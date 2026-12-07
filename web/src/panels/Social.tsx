@@ -131,23 +131,29 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
           </div>
         </Panel>
 
-        <Panel title="Coming in beta" kicker="not in this build">
+        <Panel title="Bands and bonds" kicker="party and friends">
           <p className="fineprint">
-            Parties, guilds with banks and ranks, PvP arenas and raids are the next milestones.
+            Parties and friendships are live. Form a band, join one with room in this world, and answer the requests
+            waiting on you.
           </p>
           <div className="chips">
-            <Chip color="#6b7280">parties</Chip>
+            <Chip color="var(--accent)">parties</Chip>
+            <Chip color="var(--gold)">friends</Chip>
             <Chip color="#6b7280">guilds</Chip>
             <Chip color="#6b7280">arenas</Chip>
-            <Chip color="#6b7280">raids</Chip>
           </div>
           <p className="fineprint mt">
-            They are deliberately absent from this build rather than present as broken buttons. The reputation, market
-            and combat systems they will use are already live.
+            Guilds, arenas and raids are still absent rather than present as broken buttons. The reputation, market and
+            combat systems they will use are already live.
           </p>
-          <button className="btn small ghost" onClick={() => navigate('rankings')}>
-            See the current ladders
-          </button>
+          <div className="button-row mt">
+            <button className="btn small primary" onClick={() => navigate('party')}>
+              Open party &amp; friends
+            </button>
+            <button className="btn small ghost" onClick={() => navigate('rankings')}>
+              See the current ladders
+            </button>
+          </div>
         </Panel>
       </div>
 

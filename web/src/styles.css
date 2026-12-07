@@ -2287,6 +2287,7 @@ textarea {
 .quests-panel,
 .market-panel,
 .social-panel,
+.party-panel,
 .factions-panel,
 .rankings-panel,
 .codex-panel,
@@ -2638,6 +2639,24 @@ textarea {
 .player-meta small {
   color: var(--ink-3);
   font-size: 10.5px;
+}
+.party-create {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.party-create .field {
+  margin-top: 0;
+  flex: 0 0 96px;
+}
+.friend-add {
+  margin-top: 10px;
+}
+.friend-add input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
 }
 .whisper-form {
   display: flex;

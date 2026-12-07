@@ -11,6 +11,7 @@ export type TabId =
   | 'market'
   | 'factions'
   | 'social'
+  | 'party'
   | 'rankings'
   | 'codex'
   | 'settings';

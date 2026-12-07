@@ -403,6 +403,62 @@ export interface MeResponse {
   state: GameState | null;
 }
 
+export interface PartyMemberView {
+  charId: string;
+  name: string;
+  level: number;
+  species: string;
+  leader: boolean;
+  ready: boolean;
+  joinedAt: number;
+}
+
+export interface PartyView {
+  id: string;
+  leaderCharId: string;
+  worldId: string;
+  locationId: string;
+  maxSize: number;
+  lootRule: string;
+  status: 'open' | 'closed' | 'disbanded';
+  createdAt: number;
+  updatedAt: number;
+  members: PartyMemberView[];
+}
+
+export interface OpenPartyView {
+  id: string;
+  leaderName: string;
+  worldId: string;
+  locationId: string;
+  members: number;
+  maxSize: number;
+  lootRule: string;
+  createdAt: number;
+}
+
+export interface FriendEntry {
+  charId: string;
+  name: string;
+  level: number;
+  species: string;
+  friendsSince: number;
+}
+
+export interface FriendRequestEntry {
+  requestId: string;
+  charId: string;
+  name: string;
+  level: number;
+  createdAt: number;
+  direction: 'incoming' | 'outgoing';
+}
+
+export interface FriendsView {
+  friends: FriendEntry[];
+  incoming: FriendRequestEntry[];
+}
+
 export interface Leaderboards {
   power: { rank: number; name: string; level: number; power: number; species: string }[];
   level: { rank: number; name: string; level: number; power: number; species: string }[];
