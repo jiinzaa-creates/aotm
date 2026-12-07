@@ -19,6 +19,7 @@ const STATUS_TONE: Record<string, string> = {
 export default function PartyPanel({ game }: PanelProps) {
   const state = game.state!;
   const character = state.character;
+  const { onSocial } = game;
   const [party, setParty] = useState<PartyView | null>(null);
   const [open, setOpen] = useState<OpenPartyView[]>([]);
   const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [] });
@@ -50,7 +51,10 @@ export default function PartyPanel({ game }: PanelProps) {
 
   useEffect(() => {
     void load();
-  }, [load]);
+    // The server pushes every roster and friend change, so an open panel follows
+    // the group live instead of waiting for someone to press Refresh.
+    return onSocial(() => void load());
+  }, [load, onSocial]);
 
   /** Every mutation goes through the server; the toast is the server's own answer. */
   async function run(key: string, path: string, body: unknown = {}): Promise<boolean> {

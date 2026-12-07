@@ -13,6 +13,8 @@ export interface GameApi {
   online: number;
   socketStatus: 'connecting' | 'online' | 'offline';
   act: (path: string, body?: unknown) => Promise<Record<string, unknown> | null>;
+  /** Listen for server-pushed party/friend changes; returns an unsubscribe. */
+  onSocial: (handler: (event: Record<string, unknown>) => void) => () => void;
   sendChat: (channel: 'global' | 'local', text: string) => void;
   sendPm: (to: string, text: string) => void;
   refresh: () => Promise<void>;
@@ -28,6 +30,7 @@ export function useGame(initial: GameState | null): GameApi {
   const [online, setOnline] = useState(initial?.onlineCount ?? 0);
   const [socketStatus, setSocketStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
   const socketRef = useRef<ReturnType<typeof connectGameSocket> | null>(null);
+  const socialHandlers = useRef(new Set<(event: Record<string, unknown>) => void>());
   const stateRef = useRef<GameState | null>(initial);
   const seededChat = useRef(false);
 
@@ -54,6 +57,34 @@ export function useGame(initial: GameState | null): GameApi {
     seededChat.current = true;
     setChat(initial.chat.map((c) => ({ ...c, kind: 'chat' as const })));
   }, [initial]);
+
+  /**
+   * Changes someone else made to my party are announced, because the panel may not
+   * be on screen: being kicked, promoted or disbanded on is not something to find
+   * out later. The server names the actor, so my own action is not announced back
+   * at me on top of the toast its HTTP answer already produced.
+   */
+  const announcePartyChange = useCallback(
+    (event: Record<string, unknown>) => {
+      const self = stateRef.current?.character.id;
+      const actor = typeof event.actorCharId === 'string' ? event.actorCharId : null;
+      if (!self || actor === self) return;
+      const party = event.party as { leaderCharId?: string } | null;
+      if (event.reason === 'kicked') toast('You were removed from your party.', 'bad');
+      else if (event.reason === 'disbanded') toast('Your party was disbanded.', 'bad');
+      else if (event.reason === 'promoted' && party?.leaderCharId === self) {
+        toast('You are now the party leader.', 'good');
+      }
+    },
+    [toast],
+  );
+
+  const onSocial = useCallback((handler: (event: Record<string, unknown>) => void) => {
+    socialHandlers.current.add(handler);
+    return () => {
+      socialHandlers.current.delete(handler);
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -98,7 +129,11 @@ export function useGame(initial: GameState | null): GameApi {
       onStatus: setSocketStatus,
       onEvent: (event) => {
         const type = event.type;
-        if (type === 'chat') {
+        if (type === 'party' || type === 'parties' || type === 'friends') {
+          // Panels reload from the server on these; the event itself is not state.
+          if (type === 'party') announcePartyChange(event);
+          for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'chat') {
           setChat((prev) => [
             ...prev.slice(-120),
             {
@@ -152,7 +187,7 @@ export function useGame(initial: GameState | null): GameApi {
       socket.close();
       socketRef.current = null;
     };
-  }, [toast]);
+  }, [announcePartyChange, toast]);
 
   const sendChat = useCallback(
     (channel: 'global' | 'local', text: string) => {
@@ -181,6 +216,7 @@ export function useGame(initial: GameState | null): GameApi {
     online,
     socketStatus,
     act,
+    onSocial,
     sendChat,
     sendPm,
     refresh,
