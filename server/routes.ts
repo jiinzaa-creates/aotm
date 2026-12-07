@@ -53,6 +53,21 @@ import {
   inventoryView,
 } from './game/inventory.ts';
 import { joinFaction, leaderboards, profileByName } from './game/social.ts';
+import {
+  createParty,
+  joinParty,
+  kickFromParty,
+  leaveParty,
+  LOOT_RULES,
+  MAX_PARTY_SIZE,
+  MIN_PARTY_SIZE,
+  openParties,
+  partyForChar,
+  setReady,
+  transferLeadership,
+  updateParty,
+} from './game/party.ts';
+import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
 import { announce, forceDisconnect, onlineCount, broadcastAll } from './hub.ts';
@@ -76,6 +91,38 @@ const characterSchema = schema.object({
   background: schema.string({ min: 1, max: 64 }),
   alignment: schema.string({ min: 1, max: 32 }).optional(),
   attributes: schema.record(schema.number({ min: 0, max: 99 })).optional(),
+});
+
+/* Social bodies: ids are targets only. The actor always comes from the session. */
+const partyCreateSchema = schema.object({
+  maxSize: schema.int({ min: MIN_PARTY_SIZE, max: MAX_PARTY_SIZE }).optional(),
+  lootRule: schema.enum(LOOT_RULES).optional(),
+});
+
+const partyJoinSchema = schema.object({
+  partyId: schema.string({ min: 1, max: 64 }),
+});
+
+const partyMemberSchema = schema.object({
+  charId: schema.string({ min: 1, max: 64 }),
+});
+
+const partyReadySchema = schema.object({
+  ready: schema.boolean(),
+});
+
+const partySettingsSchema = schema.object({
+  lootRule: schema.enum(LOOT_RULES).optional(),
+  status: schema.enum(['open', 'closed'] as const).optional(),
+});
+
+const friendRequestSchema = schema.object({
+  name: schema.string({ min: 1, max: 32 }),
+});
+
+const friendRespondSchema = schema.object({
+  requestId: schema.string({ min: 1, max: 64 }),
+  accept: schema.boolean(),
 });
 
 /* --------------------------------------------------------------- helpers --- */
@@ -798,6 +845,130 @@ export const routes: RouteDef[] = [
       if (!ctx.token) return { signedIn: false };
       const session = readSession(ctx.token);
       return { signedIn: Boolean(session), username: session?.username ?? null };
+    },
+  },
+  /* --------------------------------------------------------------- parties --- */
+  {
+    method: 'GET',
+    path: '/api/party',
+    handler: (ctx) => ({ party: partyForChar(activeChar(ctx).id) }),
+  },
+  {
+    method: 'GET',
+    path: '/api/party/open',
+    handler: (ctx) => ({ parties: openParties(activeChar(ctx)) }),
+  },
+  {
+    method: 'POST',
+    path: '/api/party/create',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`party:${char.id}`, 30, 60_000);
+      const body = validateBody(partyCreateSchema, ctx.body);
+      const party = createParty(char, { maxSize: body.maxSize, lootRule: body.lootRule });
+      return { party, message: `Party formed, up to ${party.maxSize} adventurers.` };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/party/join',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`party:${char.id}`, 30, 60_000);
+      const body = validateBody(partyJoinSchema, ctx.body);
+      const party = joinParty(char, body.partyId);
+      return { party, message: `You joined ${party.members.find((m) => m.leader)?.name ?? 'the party'}'s party.` };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/party/leave',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const result = leaveParty(char);
+      return {
+        party: result.party,
+        message: result.disbanded ? 'You disbanded the party.' : 'You left the party.',
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/party/kick',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(partyMemberSchema, ctx.body);
+      const party = kickFromParty(char, body.charId);
+      return { party, message: 'Removed from the party.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/party/promote',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(partyMemberSchema, ctx.body);
+      const party = transferLeadership(char, body.charId);
+      return { party, message: 'Leadership transferred.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/party/ready',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(partyReadySchema, ctx.body);
+      const party = setReady(char, body.ready);
+      return { party, message: body.ready ? 'Marked ready.' : 'No longer ready.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/party/settings',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(partySettingsSchema, ctx.body);
+      const party = updateParty(char, { lootRule: body.lootRule, status: body.status });
+      return { party, message: 'Party updated.' };
+    },
+  },
+  /* --------------------------------------------------------------- friends --- */
+  {
+    method: 'GET',
+    path: '/api/friends',
+    handler: (ctx) => friendsView(activeChar(ctx)),
+  },
+  {
+    method: 'POST',
+    path: '/api/friends/request',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`friends:${char.id}`, 20, 60_000);
+      const body = validateBody(friendRequestSchema, ctx.body);
+      return sendFriendRequest(char, body.name);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/friends/respond',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(friendRespondSchema, ctx.body);
+      const view = respondToFriendRequest(char, body.requestId, body.accept);
+      return {
+        ...view,
+        message: body.accept ? 'Friend request accepted.' : 'Friend request declined.',
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/friends/remove',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(partyMemberSchema, ctx.body);
+      const view = removeFriend(char, body.charId);
+      return { ...view, message: 'Removed from your friends.' };
     },
   },
 ];

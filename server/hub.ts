@@ -61,6 +61,25 @@ export function broadcastAll(payload: unknown): void {
   }
 }
 
+/**
+ * Deliver one event to every live socket of a single character. Domain modules
+ * call this after they have committed, so a tab hears about the change it caused
+ * and the changes others caused. Returns whether any socket was open; an absent
+ * character is not an error, because being offline is a normal state.
+ */
+export function sendToChar(charId: string, payload: unknown): boolean {
+  const entry = presence.get(charId);
+  if (!entry) return false;
+  const raw = JSON.stringify(payload);
+  let delivered = false;
+  for (const socket of entry.sockets) {
+    if (socket.readyState !== socket.OPEN) continue;
+    socket.send(raw);
+    delivered = true;
+  }
+  return delivered;
+}
+
 export function announce(text: string): void {
   broadcastAll({ type: 'system', text, at: Date.now() });
 }

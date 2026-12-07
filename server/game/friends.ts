@@ -1,0 +1,197 @@
+/**
+ * Friend requests and friendships.
+ *
+ * One row per pair, whichever way the request went: the schema's generated
+ * `pair_low`/`pair_high` columns make A→B and B→A the same pair, so a second
+ * request cannot be inserted and this module never has to clean duplicates up.
+ *
+ * Ownership: only the addressee may accept or decline, and only a party to the
+ * friendship may remove it. Anything else is reported as "not found" rather than
+ * "forbidden", so a request id cannot be used to probe other players' lists.
+ */
+import { randomUUID } from 'node:crypto';
+import { all, one, run } from '../db.ts';
+import { HttpError } from '../http.ts';
+import type { Character } from '../core.ts';
+import { sendToChar } from '../hub.ts';
+
+export interface FriendEntry {
+  charId: string;
+  name: string;
+  level: number;
+  species: string;
+  friendsSince: number;
+}
+
+export interface FriendRequestEntry {
+  requestId: string;
+  charId: string;
+  name: string;
+  level: number;
+  createdAt: number;
+  direction: 'incoming' | 'outgoing';
+}
+
+export interface FriendsView {
+  friends: FriendEntry[];
+  incoming: FriendRequestEntry[];
+}
+
+type FriendshipRow = {
+  id: string;
+  requester_char_id: string;
+  addressee_char_id: string;
+  status: 'pending' | 'accepted' | 'declined' | 'blocked';
+};
+
+/** Sorted id pair matching the generated columns in the schema. */
+function pair(charId: string, otherId: string): [string, string] {
+  return charId < otherId ? [charId, otherId] : [otherId, charId];
+}
+
+function pairRow(charId: string, otherId: string): FriendshipRow | undefined {
+  const [low, high] = pair(charId, otherId);
+  return one<FriendshipRow>('SELECT * FROM friendships WHERE pair_low = ? AND pair_high = ?', low, high);
+}
+
+export function friendsView(char: Character): FriendsView {
+  const friends = all<{ char_id: string; name: string; level: number; species: string; since: number }>(
+    `SELECT c.id AS char_id, c.name, c.level, c.species, COALESCE(f.responded_at, f.created_at) AS since
+       FROM friendships f
+       JOIN characters c
+         ON c.id = CASE WHEN f.requester_char_id = ? THEN f.addressee_char_id ELSE f.requester_char_id END
+      WHERE f.status = 'accepted' AND (f.requester_char_id = ? OR f.addressee_char_id = ?)
+      ORDER BY c.name`,
+    char.id,
+    char.id,
+    char.id,
+  );
+
+  const incoming = all<{ request_id: string; char_id: string; name: string; level: number; created_at: number }>(
+    `SELECT f.id AS request_id, c.id AS char_id, c.name, c.level, f.created_at
+       FROM friendships f
+       JOIN characters c ON c.id = f.requester_char_id
+      WHERE f.status = 'pending' AND f.addressee_char_id = ?
+      ORDER BY f.created_at DESC`,
+    char.id,
+  );
+
+  return {
+    friends: friends.map((row) => ({
+      charId: row.char_id,
+      name: row.name,
+      level: row.level,
+      species: row.species,
+      friendsSince: row.since,
+    })),
+    incoming: incoming.map((row) => ({
+      requestId: row.request_id,
+      charId: row.char_id,
+      name: row.name,
+      level: row.level,
+      createdAt: row.created_at,
+      direction: 'incoming' as const,
+    })),
+  };
+}
+
+export const FRIEND_EVENT_REASONS = ['request', 'accepted', 'declined', 'removed'] as const;
+export type FriendEventReason = (typeof FRIEND_EVENT_REASONS)[number];
+
+/**
+ * A bare "your lists changed" ping. It names nobody and states no outcome, so it
+ * can never tell a client more than its own `/api/friends` answer already does:
+ * the tab re-reads that endpoint and renders the server's view.
+ */
+function notifyFriends(charIds: string[], reason: FriendEventReason): void {
+  const payload = { type: 'friends', reason, at: Date.now() };
+  for (const charId of charIds) sendToChar(charId, payload);
+}
+
+export interface FriendRequestAck {
+  ok: true;
+  message: string;
+}
+
+/**
+ * One answer for every outcome: a new request, a duplicate, a reverse request, a
+declined pair, an accepted friendship, a blocked pair, or a name that does not
+exist. Any difference here would let a client enumerate character names and read
+other players' relationship state, so nothing outcome-specific is returned.
+ */
+export const FRIEND_REQUEST_ACK = 'If that character exists, your friend request has been sent.';
+
+export function sendFriendRequest(char: Character, name: string): FriendRequestAck {
+  const target = one<{ id: string; name: string }>(
+    'SELECT id, name FROM characters WHERE name_lower = ?',
+    name.trim().toLowerCase(),
+  );
+
+  // Only the caller's own name is answered specifically: it reveals nothing
+  // about anyone else.
+  if (target?.id === char.id) throw new HttpError(400, 'You cannot befriend yourself.', 'self_friend');
+
+  if (target) {
+    const existing = pairRow(char.id, target.id);
+    if (!existing) {
+      run(
+        `INSERT INTO friendships (id, requester_char_id, addressee_char_id, status, note, created_at)
+         VALUES (?, ?, ?, 'pending', '', ?)`,
+        randomUUID(),
+        char.id,
+        target.id,
+        Date.now(),
+      );
+      notifyFriends([target.id], 'request');
+    } else if (existing.status === 'declined') {
+      // Reuse the pair row instead of violating the unique index.
+      run(
+        `UPDATE friendships
+            SET requester_char_id = ?, addressee_char_id = ?, status = 'pending',
+                note = '', created_at = ?, responded_at = NULL
+          WHERE id = ?`,
+        char.id,
+        target.id,
+        Date.now(),
+        existing.id,
+      );
+      notifyFriends([target.id], 'request');
+    }
+    // pending, accepted or blocked: nothing changes, so there is nothing to announce.
+  }
+
+  return { ok: true, message: FRIEND_REQUEST_ACK };
+}
+
+export function respondToFriendRequest(char: Character, requestId: string, accept: boolean): FriendsView {
+  // A request that does not exist and a request addressed to someone else must
+  // be indistinguishable, or the id becomes a probe for other players' inboxes.
+  const row = one<FriendshipRow>('SELECT * FROM friendships WHERE id = ?', requestId);
+  if (!row || row.addressee_char_id !== char.id) {
+    throw new HttpError(404, 'Friend request not found.', 'no_request');
+  }
+  if (row.status !== 'pending') {
+    throw new HttpError(409, 'That request was already answered.', 'request_answered');
+  }
+  run(
+    'UPDATE friendships SET status = ?, responded_at = ? WHERE id = ?',
+    accept ? 'accepted' : 'declined',
+    Date.now(),
+    row.id,
+  );
+  // Accepting changes both lists. Declining is private to the addressee, whose
+  // inbox shrinks — announcing it would turn a silent "no" into an answer.
+  if (accept) notifyFriends([row.addressee_char_id, row.requester_char_id], 'accepted');
+  else notifyFriends([row.addressee_char_id], 'declined');
+  return friendsView(char);
+}
+
+export function removeFriend(char: Character, otherCharId: string): FriendsView {
+  const row = pairRow(char.id, otherCharId);
+  if (!row || row.status !== 'accepted') {
+    throw new HttpError(404, 'You are not friends with that character.', 'not_friends');
+  }
+  run('DELETE FROM friendships WHERE id = ?', row.id);
+  notifyFriends([char.id, otherCharId], 'removed');
+  return friendsView(char);
+}
