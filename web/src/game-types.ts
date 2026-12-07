@@ -12,6 +12,7 @@ export type TabId =
   | 'factions'
   | 'social'
   | 'party'
+  | 'guild'
   | 'rankings'
   | 'codex'
   | 'settings';

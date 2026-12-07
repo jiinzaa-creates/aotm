@@ -81,6 +81,25 @@ export function useGame(initial: GameState | null): GameApi {
     [toast],
   );
 
+  /**
+   * Guild changes made by someone else are announced for the same reason party
+   * changes are: being removed, disbanded on or invited should not be something
+   * a player discovers by opening a panel later.
+   */
+  const announceGuildChange = useCallback(
+    (event: Record<string, unknown>) => {
+      const self = stateRef.current?.character.id;
+      const actor = typeof event.actorCharId === 'string' ? event.actorCharId : null;
+      if (!self || actor === self) return;
+      const actorName = typeof event.actorName === 'string' ? event.actorName : 'Someone';
+      if (event.reason === 'kicked') toast('You were removed from your guild.', 'bad');
+      else if (event.reason === 'disbanded') toast('Your guild was disbanded.', 'bad');
+      else if (event.reason === 'invited') toast(`${actorName} invited you to a guild.`, 'info');
+      else if (event.reason === 'promoted') toast(`${actorName} changed your guild rank.`, 'info');
+    },
+    [toast],
+  );
+
   const onSocial = useCallback((handler: (event: Record<string, unknown>) => void) => {
     socialHandlers.current.add(handler);
     return () => {
@@ -131,9 +150,13 @@ export function useGame(initial: GameState | null): GameApi {
       onStatus: setSocketStatus,
       onEvent: (event) => {
         const type = event.type;
-        if (type === 'party' || type === 'parties' || type === 'friends' || type === 'loot') {
+        if (type === 'party' || type === 'parties' || type === 'friends' || type === 'loot' || type === 'guild') {
           // Panels reload from the server on these; the event itself is not state.
           // Loot also ends a fight, so the character state is re-read as well.
+          if (type === 'guild') {
+            announceGuildChange(event);
+            void refresh();
+          }
           if (type === 'party') {
             announcePartyChange(event);
             // Being disbanded on or kicked ends a shared fight too, so the
@@ -203,7 +226,7 @@ export function useGame(initial: GameState | null): GameApi {
       socket.close();
       socketRef.current = null;
     };
-  }, [announcePartyChange, refresh, toast]);
+  }, [announceGuildChange, announcePartyChange, refresh, toast]);
 
   const sendChat = useCallback(
     (channel: 'global' | 'local', text: string) => {

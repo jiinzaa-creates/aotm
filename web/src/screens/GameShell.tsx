@@ -16,6 +16,7 @@ import MarketPanel from '../panels/Market.tsx';
 import FactionsPanel from '../panels/Factions.tsx';
 import SocialPanel from '../panels/Social.tsx';
 import PartyPanel from '../panels/Party.tsx';
+import GuildPanel from '../panels/Guild.tsx';
 import RankingsPanel from '../panels/Rankings.tsx';
 import CodexPanel from '../panels/Codex.tsx';
 import SettingsPanel from '../panels/Settings.tsx';
@@ -31,6 +32,7 @@ const NAV: { id: TabId; label: string; icon: string }[] = [
   { id: 'factions', label: 'Factions', icon: 'ward' },
   { id: 'social', label: 'People', icon: 'mask' },
   { id: 'party', label: 'Party', icon: 'thread' },
+  { id: 'guild', label: 'Guild', icon: 'ward' },
   { id: 'rankings', label: 'Rankings', icon: 'light' },
   { id: 'codex', label: 'Codex', icon: 'orb' },
   { id: 'settings', label: 'Settings', icon: 'gear' },
@@ -96,6 +98,8 @@ export default function GameShell({
         return <SocialPanel {...panelProps} />;
       case 'party':
         return <PartyPanel {...panelProps} />;
+      case 'guild':
+        return <GuildPanel {...panelProps} />;
       case 'rankings':
         return <RankingsPanel {...panelProps} />;
       case 'codex':

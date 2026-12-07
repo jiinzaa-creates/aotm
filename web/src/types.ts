@@ -526,6 +526,108 @@ export interface CombatRewards {
   partyRolls?: number;
 }
 
+export interface GuildMemberView {
+  charId: string;
+  name: string;
+  level: number;
+  species: string;
+  rank: 'leader' | 'officer' | 'member' | 'recruit';
+  rankName: string;
+  leader: boolean;
+  contributedGold: number;
+  contributedXp: number;
+  joinedAt: number;
+}
+
+export interface GuildMissionView {
+  key: string;
+  name: string;
+  description: string;
+  metric: 'kills' | 'gold' | 'items';
+  progress: number;
+  target: number;
+  status: 'active' | 'complete';
+  xp: number;
+  gold: number;
+}
+
+export interface GuildUpgradeView {
+  key: string;
+  name: string;
+  description: string;
+  level: number;
+  maxLevel: number;
+  nextCost: number | null;
+  effectText: string;
+}
+
+export interface GuildBankItemView {
+  id: string;
+  name: string;
+  kind: string;
+  rarity: string;
+  rarityColor: string;
+  tier: number;
+  icon: string;
+  qty: number;
+  depositedByName: string | null;
+  depositedAt: number;
+}
+
+export interface GuildBankLogView {
+  id: string;
+  charName: string;
+  action: 'deposit' | 'withdraw' | 'gold_deposit' | 'gold_spend';
+  detail: string;
+  amount: number;
+  at: number;
+}
+
+export interface GuildInviteView {
+  id: string;
+  guildId: string;
+  guildName: string;
+  guildTag: string;
+  inviterName: string;
+  members: number;
+  memberLimit: number;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface GuildPendingInviteView {
+  id: string;
+  inviteeName: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface GuildView {
+  id: string;
+  name: string;
+  tag: string;
+  motto: string;
+  leaderCharId: string;
+  leaderName: string;
+  treasury: number;
+  xp: number;
+  level: number;
+  levelXp: number;
+  nextLevelXp: number | null;
+  memberCount: number;
+  memberLimit: number;
+  bankSlotsUsed: number;
+  bankSlotLimit: number;
+  rank: 'leader' | 'officer' | 'member' | 'recruit';
+  permissions: string[];
+  members: GuildMemberView[];
+  missions: GuildMissionView[];
+  upgrades: GuildUpgradeView[];
+  bank: GuildBankItemView[];
+  log: GuildBankLogView[];
+  invites: GuildPendingInviteView[];
+}
+
 export interface Toast {
   id: number;
   text: string;
