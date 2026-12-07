@@ -132,6 +132,34 @@ export default function CombatStage({
           </div>
         )}
 
+        {encounter.shared && encounter.shared.length > 0 && (
+          <div className="wb-mini">
+            <div className="row-between">
+              <span className="kicker">fighting with your party</span>
+              {/* Leaving is a party action, and the rest of the rail is sealed
+                  during a fight, so the way out has to live in the fight. */}
+              <button
+                className="btn tiny ghost"
+                disabled={game.busy}
+                title="As leader, leaving disbands the party."
+                onClick={async () => {
+                  const res = await game.act('/api/party/leave', {});
+                  if (res) await game.refresh();
+                }}
+              >
+                Leave party
+              </button>
+            </div>
+            <div className="chips">
+              {encounter.shared.map((fighter) => (
+                <Chip key={fighter.name} color="var(--accent)">
+                  {fighter.name} · {fighter.damage.toLocaleString()} dmg
+                </Chip>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="combat-player">
           <span className="kicker">you · round {encounter.round}</span>
           <div className="player-bars">

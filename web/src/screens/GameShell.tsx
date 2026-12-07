@@ -286,7 +286,11 @@ export default function GameShell({
                 <p className="lede">
                   {finished.rewards.bossDefeated
                     ? 'The world boss is down. Every contribution was counted; yours is in the ledger.'
-                    : 'The fight is over. Loot is already in your bag.'}
+                    : finished.rewards.partyRolls !== undefined
+                      ? finished.rewards.partyRolls > 0
+                        ? `The fight is over. ${finished.rewards.partyRolls} drop${finished.rewards.partyRolls > 1 ? 's' : ''} went to the party loot tray for the group to vote on.`
+                        : 'The fight is over. Nothing dropped this time.'
+                      : 'The fight is over. Loot is already in your bag.'}
                 </p>
                 <div className="reward-numbers">
                   <div>

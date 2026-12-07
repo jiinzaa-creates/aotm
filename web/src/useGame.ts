@@ -70,11 +70,13 @@ export function useGame(initial: GameState | null): GameApi {
       const actor = typeof event.actorCharId === 'string' ? event.actorCharId : null;
       if (!self || actor === self) return;
       const party = event.party as { leaderCharId?: string } | null;
+      const actorName = typeof event.actorName === 'string' ? event.actorName : 'Someone';
       if (event.reason === 'kicked') toast('You were removed from your party.', 'bad');
       else if (event.reason === 'disbanded') toast('Your party was disbanded.', 'bad');
       else if (event.reason === 'promoted' && party?.leaderCharId === self) {
         toast('You are now the party leader.', 'good');
-      }
+      } else if (event.reason === 'invited') toast(`${actorName} invited you to a party.`, 'info');
+      else if (event.reason === 'invite_declined') toast(`${actorName} declined your party invitation.`, 'bad');
     },
     [toast],
   );
@@ -129,9 +131,23 @@ export function useGame(initial: GameState | null): GameApi {
       onStatus: setSocketStatus,
       onEvent: (event) => {
         const type = event.type;
-        if (type === 'party' || type === 'parties' || type === 'friends') {
+        if (type === 'party' || type === 'parties' || type === 'friends' || type === 'loot') {
           // Panels reload from the server on these; the event itself is not state.
-          if (type === 'party') announcePartyChange(event);
+          // Loot also ends a fight, so the character state is re-read as well.
+          if (type === 'party') {
+            announcePartyChange(event);
+            // Being disbanded on or kicked ends a shared fight too, so the
+            // encounter shown has to come from the server, not the last frame.
+            void refresh();
+          }
+          if (type === 'loot') {
+            if (typeof event.lootText === 'string') toast(event.lootText, 'loot');
+            void refresh();
+          }
+          for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'combat') {
+          // Someone else in the party hit the enemy: re-read the shared pool.
+          void refresh();
           for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'chat') {
           setChat((prev) => [
@@ -187,7 +203,7 @@ export function useGame(initial: GameState | null): GameApi {
       socket.close();
       socketRef.current = null;
     };
-  }, [announcePartyChange, toast]);
+  }, [announcePartyChange, refresh, toast]);
 
   const sendChat = useCallback(
     (channel: 'global' | 'local', text: string) => {

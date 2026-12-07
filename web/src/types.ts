@@ -222,6 +222,7 @@ export interface CombatView {
     evading: boolean;
   };
   worldBoss: { hp: number; maxHp: number } | null;
+  shared: { name: string; level: number; damage: number }[] | null;
   log: string[];
 }
 
@@ -459,6 +460,32 @@ export interface FriendsView {
   incoming: FriendRequestEntry[];
 }
 
+export interface PartyInviteView {
+  id: string;
+  partyId: string;
+  inviterCharId: string;
+  inviterName: string;
+  inviterLevel: number;
+  members: number;
+  maxSize: number;
+  lootRule: string;
+  worldId: string;
+  locationId: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface LootRollView {
+  id: string;
+  item: { name: string; rarity: string; slot: string; icon: string; power: number };
+  rule: string;
+  createdAt: number;
+  expiresAt: number;
+  eligible: number;
+  votes: { name: string; choice: 'need' | 'greed' | 'pass' }[];
+  myChoice: 'need' | 'greed' | 'pass' | null;
+}
+
 export interface Leaderboards {
   power: { rank: number; name: string; level: number; power: number; species: string }[];
   level: { rank: number; name: string; level: number; power: number; species: string }[];
@@ -495,6 +522,8 @@ export interface CombatRewards {
   titles: string[];
   bossDamage?: number;
   bossDefeated?: boolean;
+  /** Set on a party kill: drops that became rolls instead of entering a bag. */
+  partyRolls?: number;
 }
 
 export interface Toast {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { Chip, Empty, Panel, Sigil } from '../ui.tsx';
 import { http, timeAgo } from '../api.ts';
-import type { FriendsView, OpenPartyView, PartyView } from '../types.ts';
+import type { FriendsView, LootRollView, OpenPartyView, PartyInviteView, PartyView } from '../types.ts';
 
 const LOOT_LABELS: Record<string, string> = {
   need_greed: 'need / greed',
@@ -23,10 +23,13 @@ export default function PartyPanel({ game }: PanelProps) {
   const [party, setParty] = useState<PartyView | null>(null);
   const [open, setOpen] = useState<OpenPartyView[]>([]);
   const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [] });
+  const [invites, setInvites] = useState<PartyInviteView[]>([]);
+  const [loot, setLoot] = useState<LootRollView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [maxSize, setMaxSize] = useState(4);
   const [friendName, setFriendName] = useState('');
+  const [inviteName, setInviteName] = useState('');
   const [pending, setPending] = useState('');
 
   const load = useCallback(async () => {
@@ -34,11 +37,13 @@ export default function PartyPanel({ game }: PanelProps) {
       // One parallel round trip: this reload is now driven by pushed events, so
       // every serial request here would be latency the player sees.
       const [mine, roster, listing] = await Promise.all([
-        http<{ party: PartyView | null }>('/api/party'),
+        http<{ party: PartyView | null; invites: PartyInviteView[]; loot: LootRollView[] }>('/api/party'),
         http<FriendsView>('/api/friends'),
         http<{ parties: OpenPartyView[] }>('/api/party/open'),
       ]);
       setParty(mine.party);
+      setInvites(mine.invites ?? []);
+      setLoot(mine.loot ?? []);
       setFriends(roster);
       setOpen(mine.party ? [] : listing.parties);
       setError('');
@@ -74,6 +79,13 @@ export default function PartyPanel({ game }: PanelProps) {
     const name = friendName.trim();
     if (!name) return;
     if (await run('ask', '/api/friends/request', { name })) setFriendName('');
+  }
+
+  async function invitePlayer(e: React.FormEvent) {
+    e.preventDefault();
+    const name = inviteName.trim();
+    if (!name) return;
+    if (await run('invite', '/api/party/invite', { name })) setInviteName('');
   }
 
   const self = party?.members.find((member) => member.charId === character.id);
@@ -114,6 +126,52 @@ export default function PartyPanel({ game }: PanelProps) {
             </button>
           }
         >
+          {invites.length > 0 && (
+            <div className="mt">
+              <p className="kicker">invitations</p>
+              <div className="player-list">
+                {invites.map((invite) => (
+                  <div key={invite.id} className="player-row">
+                    <Sigil icon="thread" size={34} color="var(--gold)" />
+                    <div className="player-meta">
+                      <strong>{invite.inviterName}&apos;s party</strong>
+                      <small>
+                        {invite.members} of {invite.maxSize} · {LOOT_LABELS[invite.lootRule] ?? invite.lootRule} · asked{' '}
+                        {timeAgo(invite.createdAt)}
+                      </small>
+                    </div>
+                    <div className="button-row">
+                      <button
+                        className="btn tiny primary"
+                        disabled={pending === `invite:${invite.id}`}
+                        onClick={() =>
+                          void run(`invite:${invite.id}`, '/api/party/invites/respond', {
+                            inviteId: invite.id,
+                            accept: true,
+                          })
+                        }
+                      >
+                        Join
+                      </button>
+                      <button
+                        className="btn tiny ghost"
+                        disabled={pending === `invite:${invite.id}`}
+                        onClick={() =>
+                          void run(`invite:${invite.id}`, '/api/party/invites/respond', {
+                            inviteId: invite.id,
+                            accept: false,
+                          })
+                        }
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {loading && !party && <Empty>Reading the roster…</Empty>}
 
           {!loading && !party && (
@@ -226,6 +284,21 @@ export default function PartyPanel({ game }: PanelProps) {
                   As leader, leaving disbands the party. Promote someone first if you want it to continue.
                 </p>
               )}
+              <form className="lookup friend-add" onSubmit={invitePlayer}>
+                <input
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder="invite someone in this world"
+                  maxLength={20}
+                />
+                <button className="btn small" type="submit" disabled={pending === 'invite' || !inviteName.trim()}>
+                  Invite
+                </button>
+              </form>
+              <p className="fineprint">
+                An invitation is answered from the invitee&apos;s own Party window and lapses after ten minutes. The
+                answer is the same whether or not that character exists, so it reveals nothing about who is online.
+              </p>
             </>
           )}
         </Panel>
@@ -314,6 +387,41 @@ export default function PartyPanel({ game }: PanelProps) {
             requests stay private until they are answered.
           </p>
         </Panel>
+
+        {loot.length > 0 && (
+          <Panel title="Loot to roll" kicker={`${loot.length} drop${loot.length > 1 ? 's' : ''}`} className="span-2">
+            <div className="player-list">
+              {loot.map((roll) => (
+                <div key={roll.id} className="player-row">
+                  <Sigil icon="orb" size={34} color="var(--gold)" />
+                  <div className="player-meta">
+                    <strong>{roll.item.name}</strong>
+                    <small>
+                      {roll.item.rarity} · {LOOT_LABELS[roll.rule] ?? roll.rule} · {roll.votes.length}/{roll.eligible}{' '}
+                      voted
+                    </small>
+                  </div>
+                  <div className="button-row">
+                    {(['need', 'greed', 'pass'] as const).map((choice) => (
+                      <button
+                        key={choice}
+                        className={`btn tiny ${roll.myChoice === choice ? 'primary' : 'ghost'}`}
+                        disabled={pending === `roll:${roll.id}`}
+                        onClick={() => void run(`roll:${roll.id}`, '/api/party/loot/roll', { rollId: roll.id, choice })}
+                      >
+                        {choice[0]!.toUpperCase() + choice.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="fineprint">
+              The server rolls the winner once everyone has voted; an untaken drop is settled with the votes cast after
+              five minutes. The item reaches the winner&apos;s inventory, not yours.
+            </p>
+          </Panel>
+        )}
 
         {!party && (
           <Panel title="Open parties" kicker={`${state.world.name} · room to join`} className="span-2">
