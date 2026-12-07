@@ -55,6 +55,25 @@ export function xpToNext(level: number): number {
   return Math.round(80 * Math.pow(level, 1.7));
 }
 
+/**
+ * Split a reward pool across a group. The pool grows 25% per extra member, so
+ * grouping beats soloing the same monster in total but never per head: a member
+ * of a full party earns less than they would alone, more than nothing.
+ */
+export function partyShares(base: number, size: number): { total: number; each: number } {
+  const n = clamp(Math.round(size), 1, 12);
+  const total = Math.round(base * (1 + 0.25 * (n - 1)));
+  return { total, each: Math.max(1, Math.round(total / n)) };
+}
+
+/**
+ * A shared enemy is sized for the group that starts the fight: half again the
+ * solo hit points per extra member. Members who join later do not inflate it.
+ */
+export function partyEnemyHp(baseHp: number, size: number): number {
+  return Math.round(baseHp * (1 + 0.5 * (clamp(Math.round(size), 1, 12) - 1)));
+}
+
 export function deriveStats(char: Character, bonuses: ItemBonuses, masteryBonus = 0): DerivedStats {
   const attrs = effectiveAttributes(char.attrs, bonuses);
   const maxHp = Math.round(60 + char.level * 10 + attrs.vit * 12 + bonuses.hp);

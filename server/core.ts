@@ -445,6 +445,8 @@ export interface EncounterState {
   evading: boolean;
   comboSetup: string | null;
   worldBossId: string | null;
+  /** Set when this fight is one participant's view of a party encounter. */
+  partyEncounterId?: string | null;
   log: string[];
   startedAt: number;
 }
@@ -470,4 +472,6 @@ export interface CombatRewards {
   titles: string[];
   bossDamage?: number;
   bossDefeated?: boolean;
+  /** Set on a party kill: drops that became rolls instead of entering a bag. */
+  partyRolls?: number;
 }

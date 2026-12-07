@@ -6,6 +6,8 @@ import {
   elementMultiplier,
   itemUpgradeMultiplier,
   mitigation,
+  partyEnemyHp,
+  partyShares,
   sellValue,
   xpToNext,
 } from '../server/game/formulas.ts';
@@ -119,6 +121,28 @@ test('generated items carry unique ids and exactly the affixes their rarity allo
       assert.ok(affix.value > 0, 'affix values are positive');
     }
   }
+});
+
+test('party rewards grow with the group but never beat soloing per head', () => {
+  assert.deepEqual(partyShares(100, 1), { total: 100, each: 100 }, 'soloing is unchanged');
+  const duo = partyShares(100, 2);
+  assert.equal(duo.total, 125, 'a second member adds a quarter to the pool');
+  assert.equal(duo.each, 63, 'the pool is split evenly, rounded');
+  const four = partyShares(800, 4);
+  assert.equal(four.total, 1400);
+  assert.equal(four.each, 350);
+  assert.ok(four.each < 800, 'a member of a full group earns less than they would alone');
+  assert.ok(duo.each > 50, 'but more than an even split of the solo reward');
+  assert.deepEqual(partyShares(10, 1), partyShares(10, 0), 'a size below one is a solo reward, never a divide by zero');
+  assert.ok(partyShares(5, 12).each >= 1, 'a share is at least one experience point');
+});
+
+test('a shared enemy is sized for the group that starts the fight', () => {
+  assert.equal(partyEnemyHp(100, 1), 100);
+  assert.equal(partyEnemyHp(100, 2), 150);
+  assert.equal(partyEnemyHp(100, 4), 250);
+  assert.equal(partyEnemyHp(95, 2), 143, 'odd hit points round to a whole number');
+  assert.equal(partyEnemyHp(100, 12), 650, 'the cap is twelve members');
 });
 
 test('item generation is server-side only and never trusts a client rarity', () => {
