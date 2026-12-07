@@ -338,6 +338,11 @@ test('guilds are server-authoritative', async (t) => {
     assert.equal(joined.body.guild.rank, 'recruit', 'a new member starts as a recruit');
     assert.equal(joined.body.guild.memberCount, 2);
     assert.equal(joined.body.guild.invites.length, 0, 'the invitation is consumed');
+    assert.equal(
+      (await api(alice, '/api/guild')).body.guild.invites.length,
+      0,
+      "an accepted invitation leaves the leader's pending list",
+    );
 
     expectError(
       await api(cass, '/api/guild/invite', { name: dain.name }),
@@ -361,6 +366,11 @@ test('guilds are server-authoritative', async (t) => {
     const stale = (await api(dain, '/api/guild')).body.invites[0];
     ageGuildInvite(stale.id);
     assert.equal((await api(dain, '/api/guild')).body.invites.length, 0, 'an old invitation lapses on read');
+    assert.equal(
+      (await api(alice, '/api/guild')).body.guild.invites.length,
+      0,
+      'a lapsed invitation is swept from the guild view too',
+    );
 
     setGuildValues(ironChoirId, { memberLimit: 2 });
     expectError(

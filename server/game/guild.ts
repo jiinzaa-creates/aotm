@@ -478,14 +478,21 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     at: row.at,
   }));
 
+  // An invitation that lapsed, or one whose invitee is already in the guild, is
+  // not pending: the row is swept here so a leader's window never offers to
+  // wait on someone who already joined.
+  run('DELETE FROM guild_invites WHERE expires_at <= ?', Date.now());
   const invites: GuildPendingInviteView[] = permissions.includes('invite')
     ? all<{ id: string; invitee_name: string; created_at: number; expires_at: number }>(
         `SELECT i.id, c.name AS invitee_name, i.created_at, i.expires_at
            FROM guild_invites i
            JOIN characters c ON c.id = i.invitee_char_id
           WHERE i.guild_id = ?
+            AND i.expires_at > ?
+            AND i.invitee_char_id NOT IN (SELECT m.char_id FROM guild_members m WHERE m.guild_id = i.guild_id)
           ORDER BY i.created_at DESC`,
         guild.id,
+        Date.now(),
       ).map((row) => ({
         id: row.id,
         inviteeName: row.invitee_name,
@@ -699,12 +706,17 @@ export function respondToGuildInvite(char: Character, inviteId: string, accept: 
   if (members >= guild.member_limit) throw new HttpError(409, 'That guild is full.', 'guild_full');
 
   try {
-    run(
-      "INSERT INTO guild_members (guild_id, char_id, rank, contributed_gold, contributed_xp, joined_at) VALUES (?, ?, 'recruit', 0, 0, ?)",
-      guild.id,
-      char.id,
-      Date.now(),
-    );
+    tx(() => {
+      run(
+        "INSERT INTO guild_members (guild_id, char_id, rank, contributed_gold, contributed_xp, joined_at) VALUES (?, ?, 'recruit', 0, 0, ?)",
+        guild.id,
+        char.id,
+        Date.now(),
+      );
+      // The accepted invitation is consumed, and so is every other invitation
+      // to this character: nobody should be waiting on someone already sworn in.
+      run('DELETE FROM guild_invites WHERE invitee_char_id = ?', char.id);
+    });
   } catch (err) {
     const message = String((err as Error).message);
     if (/guild member limit reached/.test(message)) throw new HttpError(409, 'That guild is full.', 'guild_full');

@@ -13,6 +13,14 @@ const RANK_TONE: Record<string, string> = {
   recruit: '#8b93a7',
 };
 
+/** An invitation expiry is in the future, so it needs its own wording. */
+function lapsesIn(at: number): string {
+  const ms = at - Date.now();
+  if (ms <= 0) return 'lapsed';
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  return `lapses in ${minutes}m`;
+}
+
 const LOG_LABELS: Record<string, string> = {
   deposit: 'deposited',
   withdraw: 'withdrew',
@@ -339,7 +347,7 @@ export default function GuildPanel({ game }: PanelProps) {
                         <div className="player-meta">
                           <strong>{invite.inviteeName}</strong>
                           <small>
-                            invited {timeAgo(invite.createdAt)} · lapses {timeAgo(invite.expiresAt)}
+                            invited {timeAgo(invite.createdAt)} · {lapsesIn(invite.expiresAt)}
                           </small>
                         </div>
                         <Chip color="#8b93a7">pending</Chip>
