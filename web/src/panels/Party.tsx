@@ -285,6 +285,15 @@ export default function PartyPanel({ game }: PanelProps) {
                     level {friend.level} · friends since {timeAgo(friend.friendsSince)}
                   </small>
                 </div>
+                <button
+                  className="btn tiny ghost"
+                  disabled={pending === `unfriend:${friend.charId}`}
+                  onClick={() =>
+                    void run(`unfriend:${friend.charId}`, '/api/friends/remove', { charId: friend.charId })
+                  }
+                >
+                  Remove
+                </button>
               </div>
             ))}
           </div>
