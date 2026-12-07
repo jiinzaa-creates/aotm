@@ -61,7 +61,7 @@ T-* = `tests/` suite names.
 | R30 | Chat (global/local) + private messages | ✅ | `hub.ts`, `routes/social.ts` | T-ws |
 | R31 | Player profiles & leaderboards | ✅ | `routes/social.ts` | T-social |
 | R32 | Shared world boss with contributions | ✅ | `game/worldboss.ts`, `hub.ts` | T-boss |
-| R33 | Parties / guilds / PvP / raids | 🟡 | parties + friend requests shipped, API and panel (§6); guilds/PvP/raids in roadmap M20–M23 | T-social, T-schema, build |
+| R33 | Parties / guilds / PvP / raids | 🟡 | parties, group play and friend requests shipped (§6); guilds/PvP/raids in roadmap M20–M23 | T-social, T-party, T-loot, T-schema, build |
 | R34 | Graphical presentation (art, FX, icons) | ✅ | `web/assets/`, CSS FX, SVG glyphs | manual |
 | R35 | Responsive UI (desktop/tablet/mobile) | ✅ | `web/src/styles.css` | manual |
 | R36 | All nav panels functional (no dead buttons) | ✅ | `web/src/App.tsx` gate | manual |
@@ -102,7 +102,7 @@ Added at Milestone 2. Gate for every row: `npm run verify` (typecheck + lint + t
 
 ## 5. Milestone 3 — persistent data model
 
-Gate for every row: `npm test` (`tests/schema.test.ts`, 16 tests) against a real SQLite database
+Gate for every row: `npm test` (`tests/schema.test.ts`, 17 tests) against a real SQLite database
 built by the real migrations. Parties and friend requests now read these tables through the API
 described in §6; the remaining tables are still storage only.
 
@@ -120,12 +120,14 @@ described in §6; the remaining tables are still storage only.
 | R73 | Every new migration has a working `down` section | ✅ | `0002`, `0003`, `0004` | T-schema: four-step rollback with populated tables |
 | R74 | Constraints enforced in the database, not only in code | ✅ | unique, partial unique, `CHECK`, JSON typing, capacity and append-only triggers | T-schema: 16 tests covering every constraint class, the cascades and the rollback |
 
-## 6. Parties and friend requests — first gameplay surface
+## 6. Parties, friends and group play
 
-Parties and friendships are the first systems served from the Milestone 3 tables. Gate for every
-row: `npm test` (`tests/social.test.ts`, three real accounts and three live sockets against a real
-server and database, plus direct fixtures that move a character between worlds and set a blocked
-pair). Guilds, mail, world events, achievements and leaderboards remain untouched.
+Parties and friendships are the first systems served from the Milestone 3 tables, and milestone 19
+is now complete: invitations, a cooperative shared encounter, three loot rules and party experience.
+Gate for every row: `npm test` — `tests/social.test.ts` (lifecycle, push events), `tests/party-play.test.ts`
+(three accounts, three live sockets, a fight both of them are in), `tests/party-loot.test.ts` (the
+loot rules a kill cannot make deterministic) and `tests/schema.test.ts`, against a real server and
+database. Guilds, mail, world events, achievements and leaderboards remain untouched.
 
 | # | Requirement | Status | Implementation | Test |
 |---|---|---|---|---|
@@ -140,7 +142,15 @@ pair). Guilds, mail, world events, achievements and leaderboards remain untouche
 | R84 | Party & friends panel, wired only to endpoints that exist | ✅ | `web/src/panels/Party.tsx`, `party` nav entry in `GameShell.tsx` | `npm run build`; manual QA step 10 in `docs/06` |
 | R85 | Roster, listing and friend changes reach an open panel without a refresh | ✅ | `sendToChar` / `broadcastToWorld` in `server/hub.ts`; `notifyParty`, `announceOpenParties` and `notifyFriends` emit after the commit; `GameApi.onSocial` reloads the panel | T-social: join, promote, ready, kick, remove, request, accept and decline all arrive over the socket; the open listing is announced world-wide with no roster; outsiders are never sent a roster and the requester is not pinged |
 | R86 | Changes another player makes to your party are announced in the UI | ✅ | `actorCharId` on the `party` event; `announcePartyChange` in `web/src/useGame.ts` toasts a kick, a disband or a promotion it did not make, whichever panel is open | T-social: every event names its actor; `npm run build`; manual QA step 10 |
-| R81 | Social state survives a restart | ✅ | all state in SQLite; no in-memory party or friend store | T-social: party and friendship re-read after a restart |
+| R81 | Social state survives a restart | ✅ | all state in SQLite; no in-memory party or friend store | T-social: party and friendship re-read after a restart; T-party: an open roll and an invitation outlive a restart |
+| R87 | Party invitations reach only the invitee and lapse | ✅ | `party_invites`, `/api/party/invite` and `/api/party/invites/respond` in `party.ts` | T-party: the same answer for an unknown name, an out-of-world character and a delivery; expiry, decline notification and a full party's refusal |
+| R88 | A party fights one shared encounter with one health pool | ✅ | `server/game/partycombat.ts`, `party_encounters` (`party_id` UNIQUE) | T-party: one row per party, both clients see the same hit points, one member's damage moves the other's bar; T-schema: one fight per party |
+| R89 | Group fights are sized for the group and pay every participant | ✅ | `partyShares`/`partyEnemyHp` in `formulas.ts`; settlement in `partycombat.ts` | T-formulas: the pool and the split; T-party: a two-player enemy has 180 hit points and both members are granted experience and gold |
+| R90 | Party combat keeps the solo rules: shared statuses, phase, telegraph, one log, one settlement | ✅ | the shared row is projected into each participant's encounter and written back after every exchange; the shared log files each exchange under its actor and reads another member's blow as theirs, never as "You" (`sharedLogFor`); the killing blow settles the group once | T-party: both participants' views follow the shared pool, the other member's blow is in the shared log under their name and never as "You", no per-member round markers, every participant is told the fight ended |
+| R91 | Loot never skips the roll table and resolves on the server | ✅ | `server/game/lootroll.ts`, `loot_rolls`, `loot_roll_eligible`, `loot_roll_votes` | T-party: a drop that is not an awarded roll is not in an inventory, need beats greed, a pass leaves it unclaimed; T-loot: leader-takes and round-robin rotation |
+| R92 | Loot rolls are unguessable and cannot hang | ✅ | one 404 for a missing roll and a foreign one; `LOOT_ROLL_TTL_MS` settlement on read | T-party: an outsider's vote answers `404 no_roll`, an overdue roll settles; T-loot: silence counts as a pass |
+| R93 | A shared fight cannot outlive the leaver's membership | ✅ | `detachFighter` on leave/kick, `clearSharedFight` on disband | T-party: leaving clears the leaver's encounter and keeps the group's, disbanding removes the row; T-schema: cascades |
+| R94 | A party can be left — and a leader can disband — while its shared fight is still running | ✅ | Leave party control in the combat strip (`web/src/panels/Combat.tsx`) calling `/api/party/leave`, then a state re-read; `useGame` re-reads state on `party` frames | manual QA step 10; T-party: leaving and disbanding cleanup |
 
 ## 7. Known limitations recorded at MVP
 
@@ -156,8 +166,19 @@ pair). Guilds, mail, world events, achievements and leaderboards remain untouche
   would restore the name-existence oracle the generic acknowledgement removes. A block endpoint is
   also missing; blocked pairs are honoured (new requests are ignored) but can only be created
   directly in the database for now.
-- Party membership has no invitation flow: joining is by party id from the open-party list, and
-  shared encounters, loot rolling and party XP are still pending (roadmap M19).
+- Shared encounters are cooperative but not simultaneous: each member resolves their own exchange
+  with the group's enemy on their own turn, and the enemy's retaliation lands on the acting member.
+  There is no turn queue, no aggro table and no mid-fight join limit beyond the party's size. The
+  enemy's hit points, statuses, phase and telegraph are shared, and the killing blow pays everyone
+  who was in the fight.
+- Party experience is paid only to the characters in the shared encounter, not to members standing
+  elsewhere in the world. That keeps an alt parked at the entrance from farming a group's kills.
+- A need/greed roll has no notification job: a roll that nobody finishes voting on is settled by the
+  next read after five minutes, with the votes cast (silence counts as a pass). An awarded item is
+  delivered to an offline winner's inventory; there is no mail fallback and no unclaimed-item tray.
+- Invitations are world-scoped and expire after ten minutes. There is no cross-world invitation, no
+  invitation listing for a party's leader (only the invitee sees it), and no way to cancel one beyond
+  letting it lapse.
 - Roster and friend events go only to the characters they concern. A change to the open-party
   listing is announced to everyone in that world instead, because the listing is already readable by
   anyone standing there: the frame says "re-read the listing" and carries no roster or party id, so

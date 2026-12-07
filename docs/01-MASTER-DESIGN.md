@@ -151,8 +151,9 @@ at runtime; all narrative is authored content, so tone stays consistent.
 - WebSocket hub: presence per world/location, `global` / `local` / `party` chat,
   live world-boss HP, kill feed, market notifications, private messages.
 - Systems shipping in MVP: presence, chat, PMs, player profiles, leaderboards, market,
-  shared world bosses, nearby-player interaction. Guilds, parties, PvP arenas, guild wars
-  and faction wars are scheduled (roadmap milestones 15–19) with schema reserved.
+  shared world bosses, nearby-player interaction. Parties shipped with milestone 19 (lifecycle,
+  invitations, friends, one shared encounter, rolled loot and party experience); guilds, PvP
+  arenas, guild wars and faction wars are scheduled (roadmap milestones 20–23) with schema reserved.
 
 ## 11. Items and economy
 

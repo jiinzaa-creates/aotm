@@ -154,6 +154,13 @@ npm test
 - `tests/social.test.ts` — parties and friend requests over HTTP with three real accounts: lifecycle,
   leader/addressee ownership, one-party and one-pair rules, non-enumerating responses, joinable-only
   listings, validation, restart persistence
+- `tests/party-play.test.ts` — invites, a shared encounter and rolled loot: invitation privacy and
+  expiry, one health pool for both fighters, both characters paid, drops only entering an inventory
+  through an awarded roll, live combat and loot events, and a leaver or disband clearing the fight
+- `tests/party-loot.test.ts` — the loot rules a kill cannot make deterministic: leader-takes, the
+  round-robin rotation, a need beating a greed, outsider votes and the timed settlement
+- `tests/schema.test.ts` — migrations, constraints, cascades and rollback, including the invite,
+  shared-fight and loot-roll tables
 
 The suites run through `scripts/test.mjs`, which points `MULTIVERSE_DB` at a throwaway file so unit
 tests never touch your development database.
@@ -171,5 +178,7 @@ tests never touch your development database.
 | [docs/07-DEVELOPMENT-INFRASTRUCTURE.md](docs/07-DEVELOPMENT-INFRASTRUCTURE.md)   | Environment, scripts, migrations, conventions        |
 | [docs/08-DATA-MODEL-SOCIAL-AND-WORLD.md](docs/08-DATA-MODEL-SOCIAL-AND-WORLD.md) | Social, mail, ledger, world and progression tables   |
 | [docs/MILESTONE-2-REPORT.md](docs/MILESTONE-2-REPORT.md)                         | Milestone 2 completion report                        |
+| [docs/MILESTONE-3-REPORT.md](docs/MILESTONE-3-REPORT.md)                         | Milestone 3 completion report                        |
+| [docs/MILESTONE-4-REPORT.md](docs/MILESTONE-4-REPORT.md)                         | Milestone 4 (parties & group play) report            |
 
 Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
