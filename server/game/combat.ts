@@ -36,6 +36,18 @@ import { grantXp } from './progression.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { BLOODLINES } from '../content/species.ts';
 import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
+import { partyForChar } from './party.ts';
+import {
+  damageSharedFight,
+  enterSharedFight,
+  leaveSharedFight,
+  loadSharedFight,
+  notifySharedFight,
+  persistSharedFight,
+  settleSharedVictory,
+  sharedFightForChar,
+  sharedLogFor,
+} from './partycombat.ts';
 import {
   bossStateFor,
   finishWorldBoss,
@@ -94,11 +106,17 @@ function beginEncounter(
   def: EnemyDef,
   kind: EncounterState['kind'],
   worldBoss: WorldBossRow | null,
+  shared?: { id: string; hp: number; maxHp: number; joined: boolean; enemyId: string },
 ): EncounterState {
   const enemy = makeCombatant(def);
   if (worldBoss) {
     enemy.hp = worldBoss.hp;
     enemy.maxHp = worldBoss.max_hp;
+  } else if (shared) {
+    // A shared pool is already at some health: joining a fight your party has
+    // been trading blows with does not start the enemy fresh.
+    enemy.hp = shared.hp;
+    enemy.maxHp = shared.maxHp;
   }
   const state: EncounterState = {
     id: uid(),
@@ -114,7 +132,10 @@ function beginEncounter(
     evading: false,
     comboSetup: null,
     worldBossId: worldBoss?.id ?? null,
-    log: [`${def.name} blocks your path.`],
+    partyEncounterId: shared?.id ?? null,
+    log: [
+      shared && shared.joined ? `You join your party's fight against ${def.name}.` : `${def.name} blocks your path.`,
+    ],
     startedAt: Date.now(),
   };
   run('DELETE FROM encounters WHERE char_id = ?', char.id);
@@ -137,6 +158,11 @@ export function startWildEncounter(charId: string, enemyId: string): EncounterSt
   if (!location.enemies.includes(enemyId)) throw new HttpError(400, 'Nothing like that lives here.', 'no_enemy');
   const def = ENEMY_BY_ID.get(enemyId);
   if (!def) throw new HttpError(404, 'Unknown enemy.', 'no_enemy');
+  const party = partyForChar(charId);
+  if (party) {
+    const shared = enterSharedFight(char, def, 'wild', party);
+    if (shared) return beginEncounter(char, def, 'wild', null, shared);
+  }
   return beginEncounter(char, def, 'wild', null);
 }
 
@@ -148,6 +174,11 @@ export function startLocationBoss(charId: string): EncounterState {
   if (!boss) throw new HttpError(404, 'Boss not found.', 'no_boss');
   const wb = worldBossAtLocation(location.id);
   if (wb && wb.def.bossId === boss.id) return beginEncounter(char, boss, 'worldboss', wb.row);
+  const party = partyForChar(charId);
+  if (party) {
+    const shared = enterSharedFight(char, boss, 'boss', party);
+    if (shared) return beginEncounter(char, boss, 'boss', null, shared);
+  }
   return beginEncounter(char, boss, 'boss', null);
 }
 
@@ -189,17 +220,25 @@ function rollDamage(input: DamageInput): { amount: number; crit: boolean } {
   return { amount: Math.max(1, Math.round(afterElement * critMult * variance * input.damageTakenMult)), crit };
 }
 
+/** The player reads their own log as "You", so their verbs do not take -s. */
+function verbFor(who: string, second: string, third: string): string {
+  return who === 'You' ? second : third;
+}
+
 function applyStatus(list: TimedStatus[], def: StatusDef | undefined, logs: LogEntry[], who: string): void {
   if (!def) return;
   const existing = list.find((s) => s.id === def.id);
   if (existing) {
     existing.remaining = Math.max(existing.remaining, def.rounds);
     existing.stacks = Math.min(5, existing.stacks + 1);
-    logs.push({ text: `${who} is already ${def.name.toLowerCase()} — the effect deepens.`, kind: 'status' });
+    logs.push({
+      text: `${who} ${verbFor(who, 'are', 'is')} already ${def.name.toLowerCase()} — the effect deepens.`,
+      kind: 'status',
+    });
     return;
   }
   list.push({ ...def, remaining: def.rounds, stacks: 1 });
-  logs.push({ text: `${who} gains ${def.name}. ${def.description}`, kind: 'status' });
+  logs.push({ text: `${who} ${verbFor(who, 'gain', 'gains')} ${def.name}. ${def.description}`, kind: 'status' });
 }
 
 function tickDots(list: TimedStatus[], logs: LogEntry[], who: string): number {
@@ -208,9 +247,15 @@ function tickDots(list: TimedStatus[], logs: LogEntry[], who: string): number {
     if (s.kind === 'dot') {
       const dmg = Math.round((s.damage ?? 0) * s.stacks);
       damage += dmg;
-      logs.push({ text: `${who} suffers ${dmg} ${s.element ?? 'physical'} damage from ${s.name}.`, kind: 'status' });
+      logs.push({
+        text: `${who} ${verbFor(who, 'suffer', 'suffers')} ${dmg} ${s.element ?? 'physical'} damage from ${s.name}.`,
+        kind: 'status',
+      });
     } else if (s.id === 'regen') {
-      logs.push({ text: `${who} regenerates ${s.power ?? 20} health.`, kind: 'status' });
+      logs.push({
+        text: `${who} ${verbFor(who, 'regenerate', 'regenerates')} ${s.power ?? 20} health.`,
+        kind: 'status',
+      });
     }
   }
   return damage;
@@ -221,12 +266,20 @@ function decayStatuses(list: TimedStatus[]): void {
   for (let i = list.length - 1; i >= 0; i--) if (list[i]!.remaining <= 0) list.splice(i, 1);
 }
 
-/** Applies damage to the enemy, keeping shared world-boss HP authoritative. */
+/**
+ * Applies damage to the enemy. World-boss and party health are both shared pools
+ * owned by the database, so what a client sees is what everyone sees; a solo
+ * fight mutates its own encounter copy.
+ */
 function damageEnemy(state: EncounterState, amount: number): void {
   if (state.kind === 'worldboss' && state.worldBossId) {
     const result = recordContribution(state.worldBossId, state.charId, amount);
     state.enemy.hp = result.worldHp;
     state.enemy.maxHp = result.worldMax;
+    return;
+  }
+  if (state.partyEncounterId) {
+    state.enemy.hp = damageSharedFight(state.partyEncounterId, state.charId, amount);
     return;
   }
   state.enemy.hp -= amount;
@@ -267,6 +320,8 @@ export interface CombatView {
     evading: boolean;
   };
   worldBoss: { hp: number; maxHp: number } | null;
+  /** The rest of the group in this fight, or null for a solo encounter. */
+  shared: { name: string; level: number; damage: number }[] | null;
   log: string[];
 }
 
@@ -276,6 +331,14 @@ export function combatView(state: EncounterState, stats: DerivedStats, char: Cha
     const row = one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', state.worldBossId);
     if (row) worldBoss = { hp: row.hp, maxHp: row.max_hp };
   }
+  // The shared row is authoritative: a party member's own encounter copy is only
+  // as fresh as their last action, so reading it would show stale health.
+  const sharedEnemy = state.partyEncounterId ? loadSharedFight(state.partyEncounterId) : undefined;
+  const enemyHp = sharedEnemy ? sharedEnemy.hp : state.enemy.hp;
+  const enemyMaxHp = sharedEnemy ? sharedEnemy.max_hp : state.enemy.maxHp;
+  const enemyStatuses = sharedEnemy
+    ? (JSON.parse(sharedEnemy.statuses_json) as StatusInstance[])
+    : state.enemy.statuses;
   return {
     id: state.id,
     kind: state.kind,
@@ -285,14 +348,14 @@ export function combatView(state: EncounterState, stats: DerivedStats, char: Cha
       contentId: state.enemy.contentId,
       name: state.enemy.name,
       level: state.enemy.level,
-      hp: Math.max(0, state.enemy.hp),
-      maxHp: state.enemy.maxHp,
+      hp: Math.max(0, enemyHp),
+      maxHp: enemyMaxHp,
       archetype: state.enemy.archetype,
       icon: state.enemy.icon,
       isBoss: Boolean(state.enemy.isBoss),
-      phaseName: state.enemy.phaseName ?? null,
-      telegraph: state.enemy.telegraph ?? null,
-      statuses: state.enemy.statuses,
+      phaseName: (sharedEnemy ? sharedEnemy.phase_name : state.enemy.phaseName) ?? null,
+      telegraph: (sharedEnemy ? sharedEnemy.telegraph : state.enemy.telegraph) ?? null,
+      statuses: enemyStatuses,
       weak: state.enemy.weak,
       resist: state.enemy.resist,
       lore: state.enemy.lore,
@@ -309,7 +372,13 @@ export function combatView(state: EncounterState, stats: DerivedStats, char: Cha
       evading: state.evading,
     },
     worldBoss,
-    log: state.log.slice(-40),
+    shared: state.partyEncounterId ? (sharedFightForChar(char.id)?.fighters ?? []) : null,
+    // A party fight has one log: seeing your ally's blows is the point of it.
+    // Their exchanges are written as they made them, so they are read back as
+    // theirs rather than as your own.
+    log: sharedEnemy
+      ? sharedLogFor(JSON.parse(sharedEnemy.log_json) as string[], char.name).slice(-40)
+      : state.log.slice(-40),
   };
 }
 
@@ -338,6 +407,23 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     if (state.round > 250) {
       run('DELETE FROM encounters WHERE char_id = ?', charId);
       throw new HttpError(409, 'That fight has gone on long enough.', 'stale_encounter');
+    }
+
+    // A party fight lives in its own row: project the shared enemy into this
+    // character's copy before the exchange, and write it back afterwards.
+    if (state.partyEncounterId) {
+      const shared = loadSharedFight(state.partyEncounterId);
+      if (!shared) {
+        run('DELETE FROM encounters WHERE char_id = ?', charId);
+        throw new HttpError(409, 'That fight is already over.', 'no_encounter');
+      }
+      state.enemy.hp = shared.hp;
+      state.enemy.maxHp = shared.max_hp;
+      state.enemy.phase = shared.phase;
+      state.enemy.phaseName = shared.phase_name;
+      state.enemy.telegraph = shared.telegraph;
+      state.enemy.statuses = JSON.parse(shared.statuses_json) as StatusInstance[];
+      state.enemy.abilityCooldowns = JSON.parse(shared.ability_cooldowns_json) as Record<string, number>;
     }
 
     const bonuses = loadItemBonuses(charId);
@@ -431,8 +517,9 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         char.stamina -= 12;
         const escapeChance = clamp(0.45 + stats.attrs.agi * 0.01 - enemyStats.agility * 0.004, 0.15, 0.9);
         if (chance(escapeChance)) {
-          logs.push({ text: 'You break away and disappear into the terrain.', kind: 'system' });
+          logs.push({ text: 'You break away, disappearing into the terrain.', kind: 'system' });
           run('DELETE FROM encounters WHERE char_id = ?', charId);
+          if (state.partyEncounterId) leaveSharedFight(state.partyEncounterId, charId);
           saveCharacter(char);
           return { view: combatView(state, stats, char), outcome: 'fled', character: char, damageNumbers: [] };
         }
@@ -453,7 +540,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         if (effect.heal) {
           const healed = Math.min(effect.heal, stats.maxHp - char.hp);
           char.hp += healed;
-          logs.push({ text: `You drink ${item.name} and recover ${Math.round(healed)} health.`, kind: 'action' });
+          logs.push({ text: `You drink ${item.name}, recovering ${Math.round(healed)} health.`, kind: 'action' });
           numbers.push({ target: 'player', amount: Math.round(healed), kind: 'heal' });
         }
         if (effect.energy) {
@@ -567,7 +654,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
 
     /* ---- player-side victory ---- */
     if (state.enemy.hp <= 0 && state.kind !== 'worldboss') {
-      rewards = settleVictory(char, state, stats, def, logs);
+      rewards = settleKill(char, state, stats, def, logs);
       outcome = 'victory';
     }
 
@@ -586,14 +673,14 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         if (state.kind === 'worldboss') {
           state.enemy.hp = Math.max(0, state.enemy.hp - enemyDot);
         } else {
-          state.enemy.hp -= enemyDot;
+          damageEnemy(state, enemyDot);
         }
         numbers.push({ target: 'enemy', amount: enemyDot, kind: 'dot' });
       }
       decayStatuses(state.enemy.statuses as TimedStatus[]);
       if (state.enemy.hp <= 0) {
         if (state.kind === 'worldboss' && state.worldBossId) rewards = settleWorldBossVictory(char, state, logs);
-        else rewards = settleVictory(char, state, stats, def, logs);
+        else rewards = settleKill(char, state, stats, def, logs);
         outcome = 'victory';
       }
 
@@ -635,6 +722,20 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     state.evading = false;
     state.log = [...state.log, ...logs.map((l) => l.text)].slice(-60);
 
+    if (state.partyEncounterId) {
+      persistSharedFight(state.partyEncounterId, {
+        hp: state.enemy.hp,
+        phase: state.enemy.phase ?? 1,
+        phaseName: state.enemy.phaseName ?? null,
+        telegraph: state.enemy.telegraph ?? null,
+        statuses: state.enemy.statuses,
+        abilityCooldowns: state.enemy.abilityCooldowns,
+        round: state.round,
+        actorName: char.name,
+        lines: logs.map((line) => line.text),
+      });
+    }
+
     if (outcome === 'victory' || outcome === 'defeat') run('DELETE FROM encounters WHERE char_id = ?', charId);
     else {
       run(
@@ -646,6 +747,8 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     }
 
     saveCharacter(char);
+    // The rest of the group sees the shared health they are actually fighting.
+    if (state.partyEncounterId && outcome === 'ongoing') notifySharedFight(state.partyEncounterId, charId);
     const refreshed = loadCharacterOrThrow(charId);
     const finalStats = derivedFor(refreshed);
     return {
@@ -826,6 +929,31 @@ function settleVictory(
     levelUps: levelResult.levelUps,
     titles: levelResult.titles,
   };
+}
+
+/**
+ * One kill, two settlements: a solo kill pays the character, a party kill pays
+ * every participant from one pool and turns the drops into rolls. The group is
+ * settled exactly once, by whoever lands the killing blow.
+ */
+function settleKill(
+  char: Character,
+  state: EncounterState,
+  stats: DerivedStats,
+  def: EnemyDef | undefined,
+  logs: LogEntry[],
+): CombatRewards {
+  if (!state.partyEncounterId) return settleVictory(char, state, stats, def, logs);
+
+  const shared = loadSharedFight(state.partyEncounterId);
+  const party = partyForChar(char.id);
+  if (!shared || !party) {
+    logs.push({ text: 'That party fight had already been settled.', kind: 'system' });
+    return { xp: 0, gold: 0, items: [], levelUps: 0, titles: [] };
+  }
+  const settled = settleSharedVictory(char, shared, party, def, state.enemy.level);
+  for (const line of settled.logs) logs.push({ text: line, kind: 'loot' });
+  return settled.rewards;
 }
 
 function settleWorldBossVictory(char: Character, state: EncounterState, logs: LogEntry[]): CombatRewards {

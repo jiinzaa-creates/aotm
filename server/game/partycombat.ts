@@ -1,0 +1,449 @@
+/**
+ * Shared party encounters.
+ *
+ * A party fights one enemy at a time: the row in `party_encounters` owns the hit
+ * points, statuses, phase and telegraph, and every participant keeps their own
+ * `encounters` row (their vouchers, cooldowns and log) pointing at it. That way a
+ * party member's action is resolved by the same combat engine as a solo fight,
+ * but everyone strikes the same pool — one player's damage is visible to the rest
+ * as the enemy's health drops.
+ *
+ * Rewards are settled once, for the whole group, by whoever lands the killing
+ * blow; every participant is paid from the same pool (`partyShares`) and the drops
+ * go through loot rolls, never straight into an inventory.
+ */
+import { randomUUID } from 'node:crypto';
+import { all, one, run, tx } from '../db.ts';
+import { BOSS_BY_ID, ENEMY_BY_ID } from '../content/enemies.ts';
+import { BLOODLINES } from '../content/species.ts';
+import type { Character, CombatRewards, EnemyDef, ItemInstance, StatusInstance } from '../core.ts';
+import { sendToChar } from '../hub.ts';
+import { derivedFor, grantGold, loadCharacterOrThrow, saveCharacter } from './character.ts';
+import { partyEnemyHp, partyShares } from './formulas.ts';
+import { generateItem, rollLootTable, rollRarity } from './loot.ts';
+import { enqueueRolls } from './lootroll.ts';
+import { grantXp } from './progression.ts';
+import { progressQuestObjectives } from './quests.ts';
+import type { PartyView } from './party.ts';
+
+export interface SharedEnemyRow {
+  id: string;
+  party_id: string;
+  kind: 'wild' | 'boss';
+  world_id: string;
+  location_id: string;
+  enemy_id: string;
+  hp: number;
+  max_hp: number;
+  phase: number;
+  phase_name: string | null;
+  telegraph: string | null;
+  statuses_json: string;
+  ability_cooldowns_json: string;
+  round: number;
+  log_json: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface SharedFighter {
+  charId: string;
+  name: string;
+  level: number;
+  damage: number;
+}
+
+export interface SharedFight extends SharedEnemyRow {
+  fighters: SharedFighter[];
+}
+
+function fightersFor(encounterId: string): SharedFighter[] {
+  return all<{ char_id: string; name: string; level: number; damage: number }>(
+    `SELECT p.char_id, c.name, c.level, p.damage
+       FROM party_encounter_participants p
+       JOIN characters c ON c.id = p.char_id
+      WHERE p.encounter_id = ?
+      ORDER BY p.joined_at, c.name`,
+    encounterId,
+  ).map((row) => ({ charId: row.char_id, name: row.name, level: row.level, damage: row.damage }));
+}
+
+export function loadSharedFight(encounterId: string): SharedEnemyRow | undefined {
+  return one<SharedEnemyRow>('SELECT * FROM party_encounters WHERE id = ?', encounterId);
+}
+
+export function sharedFightForParty(partyId: string): SharedFight | null {
+  const row = one<SharedEnemyRow>('SELECT * FROM party_encounters WHERE party_id = ?', partyId);
+  return row ? { ...row, fighters: fightersFor(row.id) } : null;
+}
+
+export function sharedFightForChar(charId: string): SharedFight | null {
+  const participant = one<{ encounter_id: string }>(
+    'SELECT encounter_id FROM party_encounter_participants WHERE char_id = ?',
+    charId,
+  );
+  if (!participant) return null;
+  const row = loadSharedFight(participant.encounter_id);
+  return row ? { ...row, fighters: fightersFor(row.id) } : null;
+}
+
+function membersAtLocation(partyId: string, locationId: string): number {
+  return (
+    one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM party_members m
+         JOIN characters c ON c.id = m.char_id
+        WHERE m.party_id = ? AND c.location_id = ?`,
+      partyId,
+      locationId,
+    )?.n ?? 1
+  );
+}
+
+export interface SharedHandle {
+  id: string;
+  hp: number;
+  maxHp: number;
+  joined: boolean;
+  enemyId: string;
+}
+
+/**
+ * Enter the party's shared fight, creating it at the group's size if this is the
+ * first member to engage. Returns null when the party already fights somewhere
+ * else — the caller then starts an ordinary solo encounter, because a fight in
+ * another location is not one this character can walk into.
+ */
+export function enterSharedFight(
+  char: Character,
+  def: EnemyDef,
+  kind: 'wild' | 'boss',
+  party: PartyView,
+): SharedHandle | null {
+  const handle = tx(() => {
+    const existing = one<SharedEnemyRow>('SELECT * FROM party_encounters WHERE party_id = ?', party.id);
+    if (existing) {
+      if (existing.location_id !== char.locationId) return null;
+      run(
+        `INSERT INTO party_encounter_participants (encounter_id, char_id, damage, joined_at)
+         VALUES (?, ?, 0, ?) ON CONFLICT(char_id) DO NOTHING`,
+        existing.id,
+        char.id,
+        Date.now(),
+      );
+      appendSharedLog(existing.id, `${char.name} joins the fight.`);
+      return { id: existing.id, hp: existing.hp, maxHp: existing.max_hp, joined: true, enemyId: existing.enemy_id };
+    }
+
+    const id = randomUUID();
+    const hp = partyEnemyHp(def.hp, membersAtLocation(party.id, char.locationId));
+    const now = Date.now();
+    run(
+      `INSERT INTO party_encounters
+         (id, party_id, kind, world_id, location_id, enemy_id, hp, max_hp, phase, phase_name, telegraph,
+          statuses_json, ability_cooldowns_json, round, log_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NULL, '[]', '{}', 1, ?, ?, ?)`,
+      id,
+      party.id,
+      kind,
+      char.worldId,
+      char.locationId,
+      def.id,
+      hp,
+      hp,
+      BOSS_BY_ID.get(def.id)?.phases[0]?.name ?? null,
+      JSON.stringify([`${char.name} engages ${def.name}.`]),
+      now,
+      now,
+    );
+    run(
+      'INSERT INTO party_encounter_participants (encounter_id, char_id, damage, joined_at) VALUES (?, ?, 0, ?)',
+      id,
+      char.id,
+      now,
+    );
+    return { id, hp, maxHp: hp, joined: false, enemyId: def.id };
+  });
+  // Outside the transaction, so the group only re-reads a fight that exists.
+  if (handle?.joined) notifySharedFight(handle.id, char.id);
+  return handle;
+}
+
+/** Append to the fight's own log — the one every participant reads. */
+function appendSharedLog(encounterId: string, ...lines: string[]): void {
+  const row = one<{ log_json: string }>('SELECT log_json FROM party_encounters WHERE id = ?', encounterId);
+  if (!row) return;
+  const log = JSON.parse(row.log_json) as string[];
+  log.push(...lines);
+  run(
+    'UPDATE party_encounters SET log_json = ?, updated_at = ? WHERE id = ?',
+    JSON.stringify(log.slice(-60)),
+    Date.now(),
+    encounterId,
+  );
+}
+
+/** Damage the shared pool and credit the character who caused it. */
+export function damageSharedFight(encounterId: string, charId: string, amount: number): number {
+  run(
+    'UPDATE party_encounters SET hp = MAX(0, hp - ?), updated_at = ? WHERE id = ?',
+    Math.max(0, Math.round(amount)),
+    Date.now(),
+    encounterId,
+  );
+  run(
+    'UPDATE party_encounter_participants SET damage = damage + ? WHERE encounter_id = ? AND char_id = ?',
+    Math.max(0, Math.round(amount)),
+    encounterId,
+    charId,
+  );
+  return one<{ hp: number }>('SELECT hp FROM party_encounters WHERE id = ?', encounterId)?.hp ?? 0;
+}
+
+const IRREGULAR_VERBS: Record<string, string> = { is: 'is', are: 'is', have: 'has', do: 'does', go: 'goes' };
+
+function thirdPersonVerb(verb: string): string {
+  const lower = verb.toLowerCase();
+  const irregular = IRREGULAR_VERBS[lower];
+  if (irregular) return irregular;
+  if (/(?:s|x|z|ch|sh|o)$/i.test(lower)) return `${verb}es`;
+  if (/[^aeiou]y$/i.test(lower)) return `${verb.slice(0, -1)}ies`;
+  return `${verb}s`;
+}
+
+/**
+ * Read one member's exchange as that member's. An exchange is written in the voice
+ * of the character who made it, so "You strike..." is only true for them; another
+ * member reads the actor's name there instead.
+ */
+export function thirdPerson(line: string, name: string): string {
+  return (
+    line
+      .replace(/(^|[.!?]\s+)Your\b/g, (_match, lead: string) => `${lead}${name}'s`)
+      .replace(/\bYour\b/g, 'their')
+      .replace(/\byour\b/g, 'their')
+      // A subject "You" takes the name and a conjugated verb; an object ("cuts off
+      // your escape") is possessive and already handled above.
+      .replace(
+        /(^|[.!?]\s+|\u2014\s*)(?:You|you)\s+(\w+)/g,
+        (_match, lead: string, verb: string) => `${lead}${name} ${thirdPersonVerb(verb)}`,
+      )
+  );
+}
+
+/**
+ * The group's log as one member reads it: their own exchanges as "You", every
+ * other member's under that member's name. Sections keep their `— Name —` header.
+ */
+export function sharedLogFor(log: string[], viewerName: string): string[] {
+  const out: string[] = [];
+  let actor: string | null = null;
+  for (const line of log) {
+    const header = /^\u2014 (.+) \u2014$/.exec(line);
+    if (header) {
+      actor = header[1]!;
+      // Your own exchange needs no name above it: the words already say "You".
+      if (actor === viewerName) continue;
+      out.push(line);
+      continue;
+    }
+    out.push(actor === null || actor === viewerName ? line : thirdPerson(line, actor));
+  }
+  return out;
+}
+
+/** Write the enemy's shared state back after a participant's exchange. */
+export function persistSharedFight(
+  encounterId: string,
+  patch: {
+    hp: number;
+    phase: number;
+    phaseName: string | null;
+    telegraph: string | null;
+    statuses: StatusInstance[];
+    abilityCooldowns: Record<string, number>;
+    round: number;
+    actorName: string;
+    /** Only this exchange's lines: the fight's log is shared, not per-member. */
+    lines: string[];
+  },
+): void {
+  // Each exchange is filed under the name of the character it happened to, and
+  // `sharedLogFor` turns it around for everyone else. A run of the same name is
+  // not re-labelled.
+  const header = `\u2014 ${patch.actorName} \u2014`;
+  const row = one<{ log_json: string }>('SELECT log_json FROM party_encounters WHERE id = ?', encounterId);
+  const log = row ? (JSON.parse(row.log_json) as string[]) : [];
+  if (log[log.length - 1] !== header) appendSharedLog(encounterId, header);
+  // Round separators count each member's own turns; in a shared log they only
+  // repeat the same round number, so the group log leaves them out.
+  appendSharedLog(encounterId, ...patch.lines.filter((line) => !/^\u2014\s*Round \d+\s*\u2014$/.test(line)));
+  run(
+    `UPDATE party_encounters SET
+       hp = MAX(0, ?), phase = ?, phase_name = ?, telegraph = ?, statuses_json = ?,
+       ability_cooldowns_json = ?, round = ?, updated_at = ?
+     WHERE id = ?`,
+    Math.round(patch.hp),
+    patch.phase,
+    patch.phaseName,
+    patch.telegraph,
+    JSON.stringify(patch.statuses),
+    JSON.stringify(patch.abilityCooldowns),
+    patch.round,
+    Date.now(),
+    encounterId,
+  );
+}
+
+export function participantsOf(encounterId: string): string[] {
+  return all<{ char_id: string }>(
+    'SELECT char_id FROM party_encounter_participants WHERE encounter_id = ?',
+    encounterId,
+  ).map((row) => row.char_id);
+}
+
+/** Tell the rest of the group the shared enemy moved, so their fight stays live. */
+export function notifySharedFight(encounterId: string, actorCharId: string): void {
+  for (const charId of participantsOf(encounterId)) {
+    if (charId === actorCharId) continue;
+    sendToChar(charId, { type: 'combat', partyEncounterId: encounterId, at: Date.now() });
+  }
+}
+
+function deleteEncountersFor(charIds: string[]): void {
+  if (charIds.length === 0) return;
+  const placeholders = charIds.map(() => '?').join(', ');
+  run(`DELETE FROM encounters WHERE char_id IN (${placeholders})`, ...charIds);
+}
+
+/** Remove one character from a fight: they keep their rewards earned so far. */
+export function leaveSharedFight(encounterId: string, charId: string): void {
+  run('DELETE FROM party_encounter_participants WHERE encounter_id = ? AND char_id = ?', encounterId, charId);
+  const left = one<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM party_encounter_participants WHERE encounter_id = ?',
+    encounterId,
+  )!.n;
+  if (left === 0) run('DELETE FROM party_encounters WHERE id = ?', encounterId);
+}
+
+/** Called when a character leaves or is removed from a party mid-fight. */
+export function detachFighter(partyId: string, charId: string): void {
+  const fight = one<{ id: string }>('SELECT id FROM party_encounters WHERE party_id = ?', partyId);
+  if (!fight) return;
+  const row = one<{ state_json: string }>('SELECT state_json FROM encounters WHERE char_id = ?', charId);
+  if (row) {
+    const state = JSON.parse(row.state_json) as { partyEncounterId?: string | null };
+    if (state.partyEncounterId === fight.id) run('DELETE FROM encounters WHERE char_id = ?', charId);
+  }
+  leaveSharedFight(fight.id, charId);
+}
+
+/** Called when a party disbands: no shared fight outlives the party. */
+export function clearSharedFight(partyId: string): void {
+  const fight = one<{ id: string }>('SELECT id FROM party_encounters WHERE party_id = ?', partyId);
+  if (!fight) return;
+  deleteEncountersFor(participantsOf(fight.id));
+  run('DELETE FROM party_encounters WHERE id = ?', fight.id);
+}
+
+export interface PartySettlement {
+  rewards: CombatRewards;
+  logs: string[];
+}
+
+/**
+ * Pay the whole group for one kill. Every participant is loaded, granted their
+ * share, saved and credited with the quest objective; the drops become rolls
+ * under the party's current rule, then the shared fight and every participant's
+ * encounter row are removed and the survivors are pinged.
+ */
+export function settleSharedVictory(
+  actor: Character,
+  fight: SharedEnemyRow,
+  party: PartyView,
+  def: EnemyDef | undefined,
+  enemyLevel: number,
+): PartySettlement {
+  const participants = fightersFor(fight.id);
+  const size = participants.length;
+  const xpBase = def?.xp ?? Math.round(enemyLevel * 20);
+  const goldBase = def?.gold ?? Math.round(enemyLevel * 5);
+  const xp = partyShares(xpBase, size);
+  const gold = partyShares(goldBase, size);
+  const luck = BLOODLINES.find((b) => b.id === actor.bloodline)?.luck ?? 0;
+
+  const items: ItemInstance[] = [];
+  if (def) {
+    items.push(...rollLootTable(def.loot, luck));
+    const boss = BOSS_BY_ID.get(def.id);
+    if (boss)
+      for (const guaranteed of boss.guaranteedLoot) items.push(generateItem(guaranteed, rollRarity(luck, 0.35)));
+  }
+
+  let actorRewards: CombatRewards = { xp: 0, gold: 0, items: [], levelUps: 0, titles: [] };
+
+  for (const participant of participants) {
+    // The actor is already loaded by the combat transaction; reusing their object
+    // keeps the rewards from being overwritten by that transaction's own save.
+    const member = participant.charId === actor.id ? actor : loadCharacterOrThrow(participant.charId);
+    const result = grantXp(member, xp.each);
+    grantGold(member, gold.each);
+    if (result.levelUps > 0) {
+      const stats = derivedFor(member);
+      member.hp = Math.min(stats.maxHp, member.hp + Math.round(stats.maxHp * 0.3));
+      member.energy = stats.maxEnergy;
+      member.stamina = stats.maxStamina;
+    }
+    if (def) {
+      progressQuestObjectives(member.id, BOSS_BY_ID.has(def.id) ? 'boss' : 'kill', def.id, 1);
+    }
+    saveCharacter(member);
+    if (member.id === actor.id) {
+      actorRewards = {
+        xp: result.xpGained,
+        gold: gold.each,
+        items: [],
+        levelUps: result.levelUps,
+        titles: result.titles,
+      };
+    }
+  }
+
+  const rolls = enqueueRolls(
+    party.id,
+    fight.id,
+    party.lootRule,
+    items,
+    participants.map((participant) => participant.charId),
+    party.leaderCharId,
+  );
+  // The killer's reward card says where the drops went, so a party kill cannot
+  // claim loot that is still waiting in the tray.
+  actorRewards = { ...actorRewards, partyRolls: rolls.length };
+
+  const enemyName = def?.name ?? ENEMY_BY_ID.get(fight.enemy_id)?.name ?? 'the enemy';
+  const logs = [
+    `${enemyName} falls. The party splits ${xp.total} experience and ${gold.total} gold, ${xp.each} and ${gold.each} each.`,
+  ];
+  for (const item of items) {
+    const roll = rolls.find((entry) => entry.item.name === item.name);
+    logs.push(
+      roll
+        ? `Loot: ${item.name} (${item.rarity}) — ${party.lootRule.replace('_', ' / ')}.`
+        : `Loot: ${item.name} (${item.rarity}).`,
+    );
+  }
+
+  const participantsIds = participants.map((participant) => participant.charId);
+  deleteEncountersFor(participantsIds);
+  run('DELETE FROM party_encounter_participants WHERE encounter_id = ?', fight.id);
+  run('DELETE FROM party_encounters WHERE id = ?', fight.id);
+
+  const lootText =
+    items.length === 0
+      ? `${enemyName} is down. No drops this time.`
+      : `${enemyName} is down — ${items.length} drop${items.length > 1 ? 's' : ''} in the loot tray.`;
+  for (const charId of participantsIds) {
+    sendToChar(charId, { type: 'loot', lootText, at: Date.now() });
+  }
+  return { rewards: actorRewards, logs };
+}
