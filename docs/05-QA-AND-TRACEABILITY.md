@@ -61,7 +61,7 @@ T-* = `tests/` suite names.
 | R30 | Chat (global/local) + private messages | ✅ | `hub.ts`, `routes/social.ts` | T-ws |
 | R31 | Player profiles & leaderboards | ✅ | `routes/social.ts` | T-social |
 | R32 | Shared world boss with contributions | ✅ | `game/worldboss.ts`, `hub.ts` | T-boss |
-| R33 | Parties / guilds / PvP / raids | ⬜ | roadmap M19–M23 | — |
+| R33 | Parties / guilds / PvP / raids | 🟡 | schema shipped (`migrations/0002_social_schema.sql`); systems in roadmap M19–M23 | T-schema (constraints, cascades) |
 | R34 | Graphical presentation (art, FX, icons) | ✅ | `web/assets/`, CSS FX, SVG glyphs | manual |
 | R35 | Responsive UI (desktop/tablet/mobile) | ✅ | `web/src/styles.css` | manual |
 | R36 | All nav panels functional (no dead buttons) | ✅ | `web/src/App.tsx` gate | manual |
@@ -100,11 +100,33 @@ Added at Milestone 2. Gate for every row: `npm run verify` (typecheck + lint + t
 | R62 | Backups and restore procedure | ✅ | `scripts/backup.mjs` (`VACUUM INTO`, integrity check, retention) | manual run |
 | R63 | Tests never touch the developer database | ✅ | `scripts/test.mjs` isolated `MULTIVERSE_DB` | suite run leaves `data/` untouched |
 
-## 5. Known limitations recorded at MVP
+## 5. Milestone 3 — persistent data model
+
+Schema only: no gameplay system reads these tables yet. Gate for every row: `npm test`
+(`tests/schema.test.ts`, 15 tests) against a real SQLite database built by the real migrations.
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R64 | Normalized guild and guild-membership schema | ✅ | `guilds`, `guild_members` (`0002`), capacity trigger | T-schema: one guild per character, one owned guild per leader, roster cascade, member limit |
+| R65 | Party and party-membership schema | ✅ | `parties`, `party_members` (`0002`), capacity trigger | T-schema: one party per character, one led party, size cap enforced by trigger, disband cascade |
+| R66 | Friends / friend-request schema without duplicate pairs | ✅ | `friendships` (`0002`), generated `pair_low`/`pair_high` | T-schema: reverse direction collides, no self-friend, state machine |
+| R67 | Mail with attachments, read/claim state and expiry | ✅ | `mail` (`0003`) | T-schema: recipient cascade, sender survives as NULL, gold/JSON-array checks |
+| R68 | Player transaction ledger for every currency/item change | ✅ | `player_transactions` (`0003`) + append-only trigger | T-schema: update aborts, balance/item/self-trade checks |
+| R69 | World event records with a schedule window | ✅ | `world_events` (`0004`) | T-schema: one active event per world, bad windows rejected |
+| R70 | Achievement progress, unlock and claim state | ✅ | `achievements` (`0004`) | T-schema: unique per character, progress clamped, unlock matches target, claim only after unlock |
+| R71 | Leaderboard snapshots and ranked entries | ✅ | `leaderboards`, `leaderboard_entries` (`0004`) | T-schema: unique board identity, unique rank, entry cascade, unrepresentable guild scope refused |
+| R72 | Indexes and ownership rules for every new table | ✅ | `migrations/0002`–`0004`, cascade matrix in `docs/08` | T-schema: `PRAGMA foreign_key_check` empty after deletes |
+| R73 | Every new migration has a working `down` section | ✅ | `0002`, `0003`, `0004` | T-schema: four-step rollback with populated tables |
+| R74 | Constraints enforced in the database, not only in code | ✅ | unique, partial unique, `CHECK`, JSON typing, capacity and append-only triggers | T-schema: 16 tests covering every constraint class, the cascades and the rollback |
+
+## 6. Known limitations recorded at MVP
 
 - Single server node (SQLite writer). Correctness over horizontal scale until M25/M26.
 - Combat is turn-based; no real-time raid mechanics.
-- Guilds/parties/PvP are visible in the roadmap but not rendered in the UI.
+- Guilds/parties/PvP are visible in the roadmap but not rendered in the UI. Their storage exists
+  as of Milestone 3; no endpoint or panel uses it yet.
+- Guild rankings are not representable yet: leaderboard entries are character rows, so a guild
+  board waits for its own storage in the guild milestone.
 - Art is generated illustration + procedural SVG; no animated character sprites (CSS FX
   provides motion).
 - Prestige exists in data model but has no UI until the level-50 content pass.

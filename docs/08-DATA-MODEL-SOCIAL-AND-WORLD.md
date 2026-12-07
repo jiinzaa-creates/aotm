@@ -1,0 +1,235 @@
+# AGE OF THE MULTIVERSE — Data Model: Social, Mail, Ledger, World & Progression
+
+Milestone 3 adds the persistent structure behind guilds, parties, friends, mail, the player
+ledger, world events, achievements and leaderboards. **No gameplay system is built on top of it
+yet** — there are no routes, no UI and no services. This document is the contract those systems
+must satisfy, and `tests/schema.test.ts` is the proof that the database itself enforces it.
+
+The tables live in three migrations, each with a complete `down` section:
+
+| Migration | Tables |
+|---|---|
+| `0002_social_schema.sql` | `guilds`, `guild_members`, `parties`, `party_members`, `friendships` (+ two capacity triggers) |
+| `0003_mail_and_ledger.sql` | `mail`, `player_transactions` (+ append-only trigger) |
+| `0004_world_and_progression.sql` | `world_events`, `achievements`, `leaderboards`, `leaderboard_entries` |
+
+Eleven tables, 26 indexes (four partial, one of them uniquely partial), 53 `CHECK` constraints
+and three triggers. `meta.schema_version` advances with each migration (`4` at the end of this
+milestone) and is restored on rollback. `schema_migrations` remains the authority on what ran.
+
+## 1. Social tables
+
+### `guilds` — one row per guild
+
+| Column | Notes |
+|---|---|
+| `id` | Primary key (UUID from the server) |
+| `name` / `name_lower` | Display name and its unique lowercase form (3–32 characters) |
+| `tag` / `tag_lower` | 2–5 character tag, unique case-insensitively |
+| `motto` | ≤ 160 characters, defaults to empty |
+| `leader_char_id` | **Owns the guild and defines the leader.** `UNIQUE`, `REFERENCES characters(id) ON DELETE CASCADE` |
+| `treasury`, `xp` | `>= 0`, both default 0 |
+| `member_limit` | 2–100, default 20 |
+| `created_at`, `updated_at` | Milliseconds since epoch |
+
+Leadership is stored **only** here. The roster has no "leader" rank, so there is no second copy
+of that fact to drift out of sync: the officer badge in the UI is `char_id = guilds.leader_char_id`.
+A character can own at most one guild (`UNIQUE`), so deleting their character cannot silently
+destroy a guild they merely belonged to.
+
+### `guild_members` — the roster
+
+Primary key `(guild_id, char_id)`; both columns cascade.
+
+* `idx_guild_members_one_guild` — **unique** on `char_id`: a character belongs to exactly one
+  guild, enforced for every writer including a second concurrent request.
+* `rank` is one of `officer`, `member`, `recruit` (leadership is not a rank, see above).
+* `contributed_gold` / `contributed_xp` are non-negative counters, so contribution totals cannot
+  be used to mint negative treasury.
+* `trg_guild_members_capacity` aborts an insert when the roster already holds `member_limit`
+  members — a count comparison a `CHECK` cannot express.
+
+### `parties` / `party_members`
+
+`parties` holds `leader_char_id` (`UNIQUE`, cascades), `world_id`, `location_id`, `max_size`
+(2–12), `loot_rule` (`need_greed`, `round_robin`, `leader`) and `status` (`open`, `closed`,
+`disbanded`). As with guilds, leadership lives on the party row and nowhere else.
+
+`party_members` is `(party_id, char_id, ready, joined_at)`, primary key `(party_id, char_id)`,
+`ready` as a 0/1 flag, `idx_party_members_one_party` unique on `char_id` (one party at a time),
+and `trg_party_members_capacity` refusing a member past `max_size`.
+
+### `friendships` — requests and accepted friendships
+
+One row per pair, whichever direction the request went:
+
+* `requester_char_id` / `addressee_char_id` both cascade with their character.
+* `pair_low` / `pair_high` are **generated stored columns** holding the two ids in sorted order.
+  The unique index on `(pair_low, pair_high)` makes A→B and B→A collide, so a pair can never
+  hold two rows (a declined or blocked pair is updated in place, not re-requested).
+* `status`: `pending`, `accepted`, `declined`, `blocked`.
+* `CHECK (requester_char_id <> addressee_char_id)` — no self-friendship.
+* `CHECK (status <> 'pending' OR responded_at IS NULL)` — a pending request cannot already be
+  answered.
+
+## 2. Mail and the ledger
+
+### `mail` — player inbox
+
+| Column | Notes |
+|---|---|
+| `sender_char_id` | `REFERENCES characters(id) ON DELETE SET NULL`; NULL for system mail |
+| `sender_name` | Display snapshot, kept so deleted senders still render |
+| `recipient_char_id` | **Owns the mail.** Cascades: an inbox dies with its character |
+| `subject` / `body` | 1–80 and ≤ 4000 characters |
+| `gold` | `>= 0` — mail can never carry a negative amount |
+| `items_json` | Must be a JSON **array** of attachment objects (`json_valid` + `json_type = 'array'`) |
+| `created_at`, `expires_at` | `expires_at > created_at` |
+| `read_at`, `claimed_at` | Both must be `>= created_at` when set |
+
+Indexes: `(recipient_char_id, created_at DESC)` for the inbox, a partial index on unread rows,
+`(expires_at) WHERE claimed_at IS NULL` for the expiry sweep, and `sender_char_id` for sent mail.
+
+Rewards are attached to mail rather than pushed straight into a character, so a claim can be
+made atomic: the transfer, the inventory write and `claimed_at` belong in one `tx()`.
+
+### `player_transactions` — append-only economy history
+
+Every gold, XP or item movement writes one row with the resulting balance, so the current value
+can be reconciled against history. The reconciler is tested: the running total of a character's
+gold rows must arrive at `characters.gold`.
+
+| Column | Notes |
+|---|---|
+| `char_id` | Cascades. Rows leave only when the character is deleted (a support action) |
+| `kind` | `combat`, `quest`, `shop`, `market`, `mail`, `guild`, `repair`, `enhance`, `salvage`, `admin`, `transfer`, `reward` |
+| `currency` | `gold`, `xp`, `item` |
+| `amount` | Signed for gold/xp, positive quantity for items; `<> 0` |
+| `balance_after` | `>= 0` — a recorded balance can never be negative |
+| `item_template_id` | Required for `item`, forbidden for currency rows |
+| `ref_type` / `ref_id` | What produced the movement (quest, market sale, mail id…) |
+| `counterparty_char_id` | `SET NULL` when that character is deleted; cannot equal `char_id` |
+
+`trg_player_transactions_append_only` is a `BEFORE UPDATE` trigger that raises
+`player_transactions is append-only`, so history cannot be rewritten to cover a dupe; corrections
+are new rows.
+
+**`DELETE` is not blocked, and this is deliberate:** SQLite cannot distinguish an application
+`DELETE` from the cascade that runs when a character is removed, so a delete trigger would make
+character deletion fail. The rule is therefore "no `UPDATE`, and no direct `DELETE` — rows leave
+only through the character cascade", enforced by review until the ledger gains its own archival
+policy.
+
+## 3. World and progression
+
+### `world_events`
+
+`event_key` (content key), `world_id`, `kind` (`world_boss`, `invasion`, `festival`, `season`,
+`anomaly`), `title`, `description`, `status` (`scheduled`, `active`, `resolved`, `cancelled`),
+`payload_json` (must be a JSON object), `starts_at`, `ends_at` with `ends_at > starts_at`.
+
+`idx_world_events_one_active` is a partial unique index on `world_id WHERE status = 'active'`:
+**at most one active event per world**, even with two schedulers running. Events are content
+state, not character state, so character deletion never touches them.
+
+### `achievements` — per-character progress
+
+Achievement *definitions* stay in the content packs alongside worlds, enemies and items, so
+adding one remains a content change with type checking. This table stores only progress:
+
+* `achievement_id` — the content key; unique per character via
+  `idx_achievements_one_per_character (char_id, achievement_id)`.
+* `category`: `general`, `combat`, `exploration`, `economy`, `social`, `collection`, `seasonal`.
+* `progress` (`>= 0`), `target` (`> 0`) with `CHECK (progress <= target)` — progress is clamped
+  at completion, never counted past it.
+* `CHECK` ties unlock state to progress: `unlocked_at` is set exactly when `progress = target`.
+* `CHECK (claimed_at IS NULL OR (unlocked_at IS NOT NULL AND claimed_at >= unlocked_at))` — a
+  reward can only be claimed after the achievement unlocked, so `claimed_at` can never pay for
+  something that was never earned.
+
+### `leaderboards` / `leaderboard_entries`
+
+A board is a computed snapshot **of characters**: `key` (`power`, `level`, `boss_damage`,
+`pvp_rating`, `achievements`), `scope` (`global`, `world`, `season`), `world_id`, `season`,
+`period_start`, `period_end`, `computed_at`.
+
+* `idx_leaderboards_identity` is unique on `(key, scope, world_id, season, period_start)`, so the
+  same board cannot be inserted twice for the same period. Empty strings rather than NULLs are
+  used for the optional parts so the index actually collides.
+* `CHECK` requires a `world_id` for world boards and a `season` for season boards.
+* `leaderboard_entries` primary key `(leaderboard_id, char_id)`, unique `(leaderboard_id, rank)`
+  — two characters can never share a rank — and both foreign keys cascade. Rebuilding a board
+  deletes its entries and reinserts, which never touches characters.
+
+**There is no guild scope or `guild_xp` key on purpose.** Entries are character rows, so a
+"guild" board would have no way to say which guild it belongs to or to store a guild's score;
+the enum would accept a board that cannot be populated meaningfully. Guild rankings will arrive
+with their own storage and a new migration when the guild milestone needs them.
+
+## 4. Ownership and cascade matrix
+
+| Delete this | Effect |
+|---|---|
+| Character | The guild they lead (and its roster), the party they lead (and its members), their memberships in other guilds/parties, friendships on either side, received mail, achievements, leaderboard entries, ledger rows. Mail they sent is kept with `sender_char_id = NULL` |
+| Guild | Its whole roster |
+| Party | Its whole roster |
+| Leaderboard | All of its entries |
+| World event | Nothing else — it references no character |
+| Achievement definition | Nothing in the database (definitions live in content) |
+
+Cascade direction is chosen so that nothing can point at a character that no longer exists.
+`tests/schema.test.ts` asserts `PRAGMA foreign_key_check` is empty after each deletion path.
+
+### Enforced by the database
+
+1. One guild per character and at most one owned guild; one party per character and at most one
+   led party.
+2. Leadership exists once, on the guild/party row.
+3. One friendship row per pair, in either direction.
+4. Roster size cannot exceed `member_limit` / `max_size`.
+5. Mail gold cannot be negative, attachments must be a JSON array, and read/claim timestamps
+   cannot precede creation.
+6. Ledger rows cannot be updated and must be internally consistent.
+7. One active world event per world.
+8. Achievement progress is clamped to its target, unlock state matches it, and a claim cannot
+   precede the unlock.
+9. One entry per character per board and one character per rank.
+
+### Enforced by the owning service, in one transaction (not expressible in SQLite)
+
+* **The leader holds a roster row.** `guilds.leader_char_id` and `guild_members` are separate
+  tables; creating a guild, transferring leadership, and removing a leader must write both.
+  (Deleting the leader's character is covered by the cascade, not by this rule.)
+* **A guild or party row is not left leaderless by a roster edit** — the service transfers or
+  disbands instead of deleting the leader's roster row.
+* **A board is rebuilt atomically** — delete entries and insert the new ranking in one `tx()`.
+* **Lowering `member_limit` / `max_size` below the current roster** is allowed by the schema and
+  blocks new members until the roster shrinks; the service decides whether to warn or refuse.
+
+## 5. Operating the migrations
+
+```bash
+npm run db:status      # 0001..0004 applied, nothing pending
+npm run db:migrate     # upgrade an existing database in place
+npm run db:rollback    # newest migration down (repeat to go further back)
+```
+
+All three migrations are reversible **with data present**: the `down` sections drop dependent
+tables (and triggers) in child-before-parent order, which is what SQLite requires when foreign
+keys are on. That path is covered by the "rolls back cleanly even with data in the new tables"
+test.
+
+Adding the next table follows the same shape: a new numbered file with `-- +migrate up` and
+`-- +migrate down`, a `CHECK` for every range, enumeration and shape, a unique or partial unique
+index for every "only one" rule, `ON DELETE CASCADE` for owned rows, a trigger for every
+count-based cap, and a test that inserts the forbidden state and expects the database to refuse
+it.
+
+## 6. Deliberately not built yet
+
+* No services, routes, WebSocket events or UI panels for guilds, parties, friends, mail, events,
+  achievements or leaderboards. The existing `/api/leaderboards` endpoint still computes from
+  `characters` and `boss_damage` and is unchanged.
+* No guild bank, PvP ladder, raid lockout, guild ranking or seasonal payout tables; those arrive
+  with their gameplay milestones, as new migrations.
+* Achievement, world-event and leaderboard **definitions** remain content-pack data, not rows.

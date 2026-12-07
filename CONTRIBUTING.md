@@ -65,7 +65,7 @@ node --test tests/infra.test.ts
 ## Migrations
 
 ```bash
-# add migrations/0002_what_it_does.sql with -- +migrate up and (if possible) -- +migrate down
+# add migrations/0005_what_it_does.sql with -- +migrate up and (if possible) -- +migrate down
 npm run db:migrate
 npm run db:status
 ```

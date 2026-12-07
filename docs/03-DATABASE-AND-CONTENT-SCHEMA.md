@@ -64,6 +64,52 @@ audit_log(id PK AUTOINCREMENT, at, actor_char_id, event, detail_json)
 meta(key PK, value)   -- schema_version, content_version, boss timers
 ```
 
+### Milestone 3 additions (foundation only — no gameplay reads them yet)
+
+```
+guilds(id PK, name, name_lower UNIQUE, tag, tag_lower UNIQUE, motto,
+       leader_char_id UNIQUE → characters ON DELETE CASCADE, treasury, xp, member_limit, ...)
+  -- leadership is stored only here; the roster has no leader flag
+  TRIGGER guild_members_capacity: roster < member_limit
+
+guild_members(guild_id → guilds CASCADE, char_id → characters CASCADE,
+              rank officer|member|recruit, contributions, joined_at)
+              PK(guild_id, char_id)  UNIQUE(char_id)
+
+parties(id PK, leader_char_id UNIQUE CASCADE, world_id, location_id, max_size, loot_rule, status)
+  TRIGGER party_members_capacity: roster < max_size
+party_members(party_id CASCADE, char_id CASCADE, ready, joined_at)
+              PK(party_id, char_id)  UNIQUE(char_id)
+
+friendships(id PK, requester_char_id CASCADE, addressee_char_id CASCADE, status, note,
+            created_at, responded_at, pair_low/pair_high GENERATED STORED)
+            UNIQUE(pair_low, pair_high)  CHECK(requester <> addressee)
+
+mail(id PK, sender_char_id → characters ON DELETE SET NULL, sender_name, recipient_char_id
+     CASCADE, subject, body, gold, items_json, created_at, expires_at, read_at, claimed_at)
+  -- items_json must be a JSON array; gold >= 0; expires_at > created_at
+
+player_transactions(id PK, char_id CASCADE, kind, currency, amount, balance_after,
+                    item_template_id, ref_type, ref_id, counterparty_char_id, at)
+  -- append-only: BEFORE UPDATE trigger raises; corrections are new rows
+
+world_events(id PK, event_key, world_id, kind, title, status, payload_json, starts_at, ends_at)
+  UNIQUE(world_id) WHERE status='active'   -- payload_json must be a JSON object
+
+achievements(id PK, char_id CASCADE, achievement_id, category, progress, target,
+             unlocked_at, claimed_at)  UNIQUE(char_id, achievement_id)
+  -- progress <= target; unlocked exactly at target; claim only after unlock
+
+leaderboards(id PK, key, scope, world_id, season, period_start, period_end, computed_at)
+             UNIQUE(key, scope, world_id, season, period_start)
+  -- character boards only: scope global|world|season (guild ranking has its own table later)
+leaderboard_entries(leaderboard_id CASCADE, char_id CASCADE, score, rank, detail_json)
+             PK(leaderboard_id, char_id)  UNIQUE(leaderboard_id, rank)
+```
+
+Full column reference, cascade matrix and the invariants each constraint protects:
+`docs/08-DATA-MODEL-SOCIAL-AND-WORLD.md`.
+
 ### Integrity rules enforced in SQL + code
 1. An item either belongs to a character (`char_id` set, `listed = 0`) or is listed on the
    market (`listed = 1`) — never both. Transfers happen inside `BEGIN IMMEDIATE`.

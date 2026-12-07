@@ -104,8 +104,14 @@ Schema changes are numbered SQL files in `migrations/`. Each file has an `-- +mi
 and, when reversible, a `-- +migrate down` section:
 
 ```
-migrations/0001_initial.sql
+migrations/0001_initial.sql              baseline schema (accounts, characters, combat, economy)
+migrations/0002_social_schema.sql        guilds, guild members, parties, party members, friendships
+migrations/0003_mail_and_ledger.sql      mail and the append-only player transaction ledger
+migrations/0004_world_and_progression.sql  world events, achievements, leaderboards
 ```
+
+The social, mail, ledger, world and progression tables are described in
+`docs/08-DATA-MODEL-SOCIAL-AND-WORLD.md`.
 
 ```bash
 npm run db:status      # what is applied, what is pending

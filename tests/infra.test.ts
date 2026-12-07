@@ -13,7 +13,7 @@ import { ConfigError, loadConfig, parseList } from '../server/config.ts';
 import { ValidationError, HttpError, errorPayload, isAppError } from '../server/errors.ts';
 import { schema, validateBody } from '../server/validate.ts';
 import { redact } from '../server/logger.ts';
-import { applyMigrations, migrationStatus, rollbackMigration } from '../server/migrate.ts';
+import { applyMigrations, loadMigrations, migrationStatus, rollbackMigration } from '../server/migrate.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'aotm-infra-'));
 
@@ -208,7 +208,8 @@ function tableNames(db: DatabaseSync): string[] {
 test('the real migrations build the schema from empty and roll back cleanly', () => {
   const db = new DatabaseSync(':memory:');
   const first = applyMigrations(db);
-  assert.deepEqual(first.applied, ['0001']);
+  const known = loadMigrations().map((migration) => migration.version);
+  assert.deepEqual(first.applied, known);
   assert.deepEqual(first.adopted, []);
 
   const tables = tableNames(db);
@@ -219,13 +220,15 @@ test('the real migrations build the schema from empty and roll back cleanly', ()
   const status = migrationStatus(db);
   assert.equal(status.upToDate, true);
   assert.equal(status.pending.length, 0);
-  assert.equal(status.current, '0001');
+  assert.equal(status.current, known[known.length - 1]);
 
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, [], 're-running must be a no-op');
 
-  assert.equal(rollbackMigration(db), '0001');
-  assert.equal(tableNames(db).includes('users'), false, 'down migration drops the tables');
+  for (const version of [...known].reverse()) {
+    assert.equal(rollbackMigration(db), version);
+  }
+  assert.equal(tableNames(db).includes('users'), false, 'down migrations drop the tables');
   assert.equal(rollbackMigration(db), null, 'nothing left to roll back');
   db.close();
 });
@@ -256,17 +259,32 @@ test('migrations are ordered, reversible only when declared, and tamper-evident'
   db.close();
 });
 
-test('a database created before migrations existed is adopted, not recreated', () => {
+test('a database created before migrations existed is adopted, then upgraded in place', () => {
+  // A real pre-migration install already has the whole baseline schema, created
+  // by hand before `schema_migrations` existed. Build exactly that, then adopt it.
   const legacy = new DatabaseSync(':memory:');
-  legacy.exec('CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT NOT NULL);');
-  legacy.exec("INSERT INTO users (id, username) VALUES ('u1', 'first-player');");
+  legacy.exec(loadMigrations()[0]!.up);
+  legacy
+    .prepare('INSERT INTO users (id, username, username_lower, pass_hash, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run('u1', 'first-player', 'first-player', 'scrypt$legacy', Date.now());
 
   const result = applyMigrations(legacy, { baselineIfPopulated: true });
   assert.deepEqual(result.adopted, ['0001']);
-  assert.deepEqual(result.applied, []);
+  assert.ok(!result.applied.includes('0001'), 'the adopted baseline is not replayed');
+  assert.deepEqual(
+    result.applied,
+    loadMigrations()
+      .slice(1)
+      .map((migration) => migration.version),
+    'every later migration is applied on top of the adopted schema',
+  );
 
   const kept = legacy.prepare('SELECT username FROM users').get() as { username: string };
   assert.equal(kept.username, 'first-player', 'existing rows survive adoption');
   assert.equal(migrationStatus(legacy).pending.length, 0);
+  const tables = (
+    legacy.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]
+  ).map((row) => row.name);
+  assert.ok(tables.includes('guilds') && tables.includes('leaderboard_entries'), 'new tables were created');
   legacy.close();
 });

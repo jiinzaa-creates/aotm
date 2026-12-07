@@ -1,0 +1,820 @@
+/**
+ * Schema tests for the Milestone 3 data model: guilds, parties, friendships,
+ * mail, the player ledger, world events, achievements and leaderboards.
+ *
+ * These tests treat the database as the last line of defence. Gameplay code is
+ * not written yet, so every ownership rule (who dies with whom), uniqueness rule
+ * ("one guild per character"), range rule, capacity rule and append-only
+ * guarantee is proven here against a real SQLite database built by the real
+ * migrations.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { applyMigrations, migrationStatus, rollbackMigration } from '../server/migrate.ts';
+
+const NOW = 1_760_000_000_000;
+
+function fresh(): DatabaseSync {
+  const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true });
+  db.exec('PRAGMA foreign_keys = ON');
+  applyMigrations(db);
+  return db;
+}
+
+function tableNames(db: DatabaseSync): string[] {
+  return (
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]
+  ).map((row) => row.name);
+}
+
+function names(db: DatabaseSync, type: 'index' | 'trigger'): string[] {
+  return (
+    db
+      .prepare(`SELECT name FROM sqlite_master WHERE type = '${type}' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+      .all() as { name: string }[]
+  ).map((row) => row.name);
+}
+
+function seedCharacter(db: DatabaseSync, id: string, name: string): string {
+  db.prepare('INSERT INTO users (id, username, username_lower, pass_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    `u-${id}`,
+    name,
+    name.toLowerCase(),
+    'scrypt$test',
+    NOW,
+  );
+  db.prepare(
+    `INSERT INTO characters
+       (id, user_id, name, name_lower, species, origin, background, alignment, attr_json,
+        hp, energy, stamina, world_id, location_id, talent, physique, bloodline, created_at, last_seen)
+     VALUES (?, ?, ?, ?, 'human', 'crossroads', 'wanderer', 'neutral', '{}',
+             100, 100, 100, 'crossroads', 'crossroads.plaza', 'gifted', 'sturdy', 'common', ?, ?)`,
+  ).run(id, `u-${id}`, name, name.toLowerCase(), NOW, NOW);
+  return id;
+}
+
+function seedGuild(db: DatabaseSync, id: string, leader: string, overrides: Record<string, number> = {}): void {
+  db.prepare(
+    `INSERT INTO guilds (id, name, name_lower, tag, tag_lower, motto, leader_char_id, treasury, xp,
+                         member_limit, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, '', ?, ?, 0, ?, ?, ?)`,
+  ).run(
+    id,
+    `Guild ${id}`,
+    `guild ${id}`,
+    id.toUpperCase().slice(0, 4),
+    `tag ${id}`,
+    leader,
+    overrides.treasury ?? 0,
+    overrides.memberLimit ?? 20,
+    NOW,
+    NOW,
+  );
+  joinGuild(db, id, leader, 'officer');
+}
+
+function joinGuild(db: DatabaseSync, guildId: string, charId: string, rank = 'member'): void {
+  db.prepare(
+    'INSERT INTO guild_members (guild_id, char_id, rank, contributed_gold, contributed_xp, joined_at) VALUES (?, ?, ?, 0, 0, ?)',
+  ).run(guildId, charId, rank, NOW);
+}
+
+function seedParty(db: DatabaseSync, id: string, leader: string, maxSize = 4): void {
+  db.prepare(
+    `INSERT INTO parties (id, leader_char_id, world_id, location_id, max_size, loot_rule, status, created_at, updated_at)
+     VALUES (?, ?, 'crossroads', 'crossroads.plaza', ?, 'need_greed', 'open', ?, ?)`,
+  ).run(id, leader, maxSize, NOW, NOW);
+  joinParty(db, id, leader);
+}
+
+function joinParty(db: DatabaseSync, partyId: string, charId: string, ready = 0): void {
+  db.prepare('INSERT INTO party_members (party_id, char_id, ready, joined_at) VALUES (?, ?, ?, ?)').run(
+    partyId,
+    charId,
+    ready,
+    NOW,
+  );
+}
+
+/* ------------------------------------------------------------ apply / status --- */
+
+test('the milestone 3 migrations apply in order and build the full data model', () => {
+  const db = fresh();
+
+  const status = migrationStatus(db);
+  assert.deepEqual(
+    status.applied.map((row) => row.version),
+    ['0001', '0002', '0003', '0004'],
+  );
+  assert.equal(status.current, '0004');
+  assert.equal(status.upToDate, true);
+  assert.deepEqual(status.pending, []);
+
+  const tables = tableNames(db);
+  for (const expected of [
+    'guilds',
+    'guild_members',
+    'parties',
+    'party_members',
+    'friendships',
+    'mail',
+    'player_transactions',
+    'world_events',
+    'achievements',
+    'leaderboards',
+    'leaderboard_entries',
+  ]) {
+    assert.ok(tables.includes(expected), `missing table ${expected}`);
+  }
+
+  // Every index the three migrations create, not a sample of them.
+  const indexes = names(db, 'index');
+  for (const expected of [
+    'idx_guilds_xp',
+    'idx_guild_members_one_guild',
+    'idx_guild_members_rank',
+    'idx_parties_world',
+    'idx_party_members_one_party',
+    'idx_party_members_party',
+    'idx_friendships_pair',
+    'idx_friendships_addressee',
+    'idx_friendships_requester',
+    'idx_mail_recipient',
+    'idx_mail_unread',
+    'idx_mail_unclaimed',
+    'idx_mail_sender',
+    'idx_player_transactions_char',
+    'idx_player_transactions_ref',
+    'idx_player_transactions_kind',
+    'idx_world_events_window',
+    'idx_world_events_world',
+    'idx_world_events_key',
+    'idx_world_events_one_active',
+    'idx_achievements_one_per_character',
+    'idx_achievements_unlocked',
+    'idx_achievements_definition',
+    'idx_leaderboards_identity',
+    'idx_leaderboard_entries_rank',
+    'idx_leaderboard_entries_score',
+  ]) {
+    assert.ok(indexes.includes(expected), `missing index ${expected}`);
+  }
+
+  for (const expected of [
+    'trg_guild_members_capacity',
+    'trg_party_members_capacity',
+    'trg_player_transactions_append_only',
+  ]) {
+    assert.ok(names(db, 'trigger').includes(expected), `missing trigger ${expected}`);
+  }
+
+  const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
+  assert.equal(version.value, '4');
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  db.close();
+});
+
+test('re-running the migrations changes nothing', () => {
+  const db = fresh();
+  const again = applyMigrations(db);
+  assert.deepEqual(again.applied, []);
+  assert.deepEqual(again.adopted, []);
+  assert.equal(migrationStatus(db).current, '0004');
+  db.close();
+});
+
+/* -------------------------------------------------------------------- guilds --- */
+
+test('guild membership cascades and allows only one guild per character', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedCharacter(db, 'c3', 'Cass');
+  seedGuild(db, 'g1', 'c1');
+  seedGuild(db, 'g2', 'c2');
+
+  joinGuild(db, 'g1', 'c3', 'officer');
+
+  assert.throws(() => joinGuild(db, 'g1', 'c3'), /UNIQUE constraint failed|PRIMARY KEY/, 'no duplicate roster row');
+  assert.throws(() => joinGuild(db, 'g2', 'c3'), /UNIQUE constraint failed/, 'one guild per character');
+
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c3');
+  const roster = db.prepare('SELECT char_id FROM guild_members WHERE guild_id = ?').all('g1') as { char_id: string }[];
+  assert.deepEqual(
+    roster.map((row) => row.char_id),
+    ['c1'],
+    'deleting a member removes only their roster row',
+  );
+
+  db.prepare('DELETE FROM guilds WHERE id = ?').run('g1');
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM guild_members WHERE guild_id = ?').get('g1') as { n: number }).n,
+    0,
+    'deleting a guild removes its roster',
+  );
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  db.close();
+});
+
+test('leadership is stored once: one owned guild, no leader rank on the roster', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedGuild(db, 'g1', 'c1');
+
+  assert.throws(() => seedGuild(db, 'g2', 'c1'), /UNIQUE constraint failed/, 'a character can own at most one guild');
+  assert.throws(
+    () => joinGuild(db, 'g1', 'c2', 'leader'),
+    /CHECK constraint failed/,
+    'the roster has no second copy of the leader flag',
+  );
+  assert.throws(
+    () => joinGuild(db, 'g1', 'c2', 'emperor'),
+    /CHECK constraint failed/,
+    'unknown ranks must be rejected',
+  );
+
+  const leader = db
+    .prepare(
+      'SELECT g.leader_char_id, m.rank FROM guilds g JOIN guild_members m ON m.guild_id = g.id AND m.char_id = g.leader_char_id WHERE g.id = ?',
+    )
+    .get('g1') as { leader_char_id: string; rank: string } | undefined;
+  assert.deepEqual({ ...leader }, { leader_char_id: 'c1', rank: 'officer' }, 'the leader holds a normal roster row');
+  db.close();
+});
+
+test('deleting the leader character removes the guild and the whole roster', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedGuild(db, 'g1', 'c1');
+  joinGuild(db, 'g1', 'c2', 'member');
+
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c1');
+
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM guilds').get() as { n: number }).n,
+    0,
+    'guild dies with its leader',
+  );
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM guild_members').get() as { n: number }).n, 0);
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM characters').get() as { n: number }).n,
+    1,
+    'other characters survive',
+  );
+  db.close();
+});
+
+test('guild values are range checked and the member limit is enforced', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedCharacter(db, 'c3', 'Cass');
+  seedCharacter(db, 'c4', 'Dane');
+  assert.throws(() => seedGuild(db, 'g1', 'c1', { treasury: -1 }), /CHECK constraint failed/);
+  assert.throws(() => seedGuild(db, 'g2', 'c1', { memberLimit: 1 }), /CHECK constraint failed/);
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          "INSERT INTO guilds (id, name, name_lower, tag, tag_lower, leader_char_id, created_at, updated_at) VALUES ('g4', 'No', 'no', 'NO', 'no', 'c1', ?, ?)",
+        )
+        .run(NOW, NOW),
+    /CHECK constraint failed/,
+    'guild names shorter than three characters are rejected',
+  );
+
+  seedGuild(db, 'g5', 'c1', { memberLimit: 2 });
+  joinGuild(db, 'g5', 'c2');
+  assert.throws(
+    () => joinGuild(db, 'g5', 'c3'),
+    /guild member limit reached/,
+    'a full guild refuses another member at the database level',
+  );
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM guild_members WHERE guild_id = 'g5'").get() as { n: number }).n,
+    2,
+  );
+  db.close();
+});
+
+/* -------------------------------------------------------------------- parties --- */
+
+test('party membership cascades and enforces one party per character', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedCharacter(db, 'c3', 'Cass');
+  seedParty(db, 'p1', 'c1');
+  seedParty(db, 'p2', 'c2');
+
+  joinParty(db, 'p1', 'c3');
+  assert.throws(() => joinParty(db, 'p1', 'c3'), /UNIQUE constraint failed|PRIMARY KEY/, 'no duplicate membership');
+  assert.throws(() => joinParty(db, 'p2', 'c3'), /UNIQUE constraint failed/, 'one party per character');
+  assert.throws(() => joinParty(db, 'p1', 'c2', 2), /CHECK constraint failed/, 'ready is a 0/1 flag');
+  assert.throws(() => seedParty(db, 'p3', 'c3', 20), /CHECK constraint failed/, 'the party size column is capped');
+
+  db.prepare('DELETE FROM parties WHERE id = ?').run('p1');
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM party_members WHERE party_id = 'p1'").get() as { n: number }).n,
+    0,
+  );
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM party_members WHERE party_id = 'p2'").get() as { n: number }).n,
+    1,
+    'disbanding one party leaves another party intact',
+  );
+
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c2');
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM parties WHERE id = 'p2'").get() as { n: number }).n,
+    0,
+    'party dies with its leader',
+  );
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM party_members WHERE party_id = 'p2'").get() as { n: number }).n,
+    0,
+  );
+  db.close();
+});
+
+test('a party refuses members past its size cap', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedCharacter(db, 'c3', 'Cass');
+  seedParty(db, 'p1', 'c1', 2);
+  joinParty(db, 'p1', 'c2');
+
+  assert.throws(() => joinParty(db, 'p1', 'c3'), /party is full/, 'a full party refuses a third member');
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM party_members WHERE party_id = 'p1'").get() as { n: number }).n,
+    2,
+  );
+  db.close();
+});
+
+/* ---------------------------------------------------------------- friendships --- */
+
+test('friend requests are unique per pair regardless of direction', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+
+  const request = (id: string, from: string, to: string, status = 'pending') =>
+    db
+      .prepare(
+        'INSERT INTO friendships (id, requester_char_id, addressee_char_id, status, created_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(id, from, to, status, NOW);
+
+  request('f1', 'c1', 'c2');
+  const pair = db.prepare("SELECT pair_low, pair_high FROM friendships WHERE id = 'f1'").get() as {
+    pair_low: string;
+    pair_high: string;
+  };
+  assert.equal(pair.pair_low, 'c1', 'pair columns are canonical regardless of who asked');
+  assert.equal(pair.pair_high, 'c2');
+
+  assert.throws(() => request('f2', 'c2', 'c1'), /UNIQUE constraint failed/, 'the reverse direction collides');
+  assert.throws(() => request('f3', 'c1', 'c1'), /CHECK constraint failed/, 'a character cannot befriend themselves');
+  assert.throws(() => request('f4', 'c1', 'c2', 'enemy'), /CHECK constraint failed/, 'unknown states are rejected');
+
+  db.prepare("UPDATE friendships SET status = 'accepted', responded_at = ? WHERE id = 'f1'").run(NOW);
+  assert.throws(
+    () => request('f5', 'c1', 'c2', 'pending'),
+    /UNIQUE constraint failed/,
+    'an accepted friendship still blocks a second request row',
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          "INSERT INTO friendships (id, requester_char_id, addressee_char_id, status, created_at, responded_at) VALUES ('f6', 'c1', 'c2', 'pending', ?, ?)",
+        )
+        .run(NOW, NOW),
+    /CHECK constraint failed/,
+    'a pending request cannot already be answered',
+  );
+
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c2');
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM friendships').get() as { n: number }).n,
+    0,
+    'friendship dies with either side',
+  );
+  db.close();
+});
+
+/* ----------------------------------------------------------------------- mail --- */
+
+test('mail cascades to the recipient and survives its sender', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+
+  const send = (id: string, sender: string | null, recipient: string, subject: string, gold = 0, items = '[]') =>
+    db
+      .prepare(
+        `INSERT INTO mail (id, sender_char_id, sender_name, recipient_char_id, subject, body, gold, items_json, created_at, expires_at)
+         VALUES (?, ?, 'Sender', ?, ?, '', ?, ?, ?, ?)`,
+      )
+      .run(id, sender, recipient, subject, gold, items, NOW, NOW + 86_400_000);
+
+  send('m1', 'c1', 'c2', 'Welcome');
+  send('m2', null, 'c2', 'System reward', 250);
+  send('m3', 'c1', 'c1', 'Note to self', 0, '[{"templateId":"iron_sword","qty":1}]');
+
+  assert.throws(() => send('m4', 'c1', 'c2', ''), /CHECK constraint failed/, 'subjects cannot be empty');
+  assert.throws(
+    () => send('m5', 'c1', 'c2', 'Negative', -10),
+    /CHECK constraint failed/,
+    'mail cannot carry negative gold',
+  );
+  assert.throws(
+    () => send('m6', 'c1', 'c2', 'Bad items', 0, 'not json'),
+    /CHECK constraint failed/,
+    'item payloads must be JSON',
+  );
+  assert.throws(
+    () => send('m7', 'c1', 'c2', 'Object items', 0, '{"templateId":"iron_sword"}'),
+    /CHECK constraint failed/,
+    'attachments must be an array, not a bare object',
+  );
+  assert.equal(
+    (
+      db.prepare("SELECT COUNT(*) AS n FROM mail WHERE recipient_char_id = 'c2' AND read_at IS NULL").get() as {
+        n: number;
+      }
+    ).n,
+    2,
+    'the unread index query returns only this inbox',
+  );
+
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c1');
+  const remaining = db.prepare('SELECT sender_char_id, sender_name FROM mail ORDER BY id').all() as {
+    sender_char_id: string | null;
+    sender_name: string;
+  }[];
+  assert.equal(remaining.length, 2, 'mail already received is kept when the sender is deleted');
+  assert.deepEqual(
+    remaining.map((row) => row.sender_char_id),
+    [null, null],
+    'sender references are nulled, not cascaded',
+  );
+  assert.equal(remaining[0]!.sender_name, 'Sender', 'the display name snapshot survives');
+
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c2');
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM mail').get() as { n: number }).n,
+    0,
+    'the inbox dies with its recipient',
+  );
+  db.close();
+});
+
+/* -------------------------------------------------------------------- ledger --- */
+
+test('the player ledger is append-only and reconciles against the balance', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+
+  const write = (
+    id: string,
+    currency: string,
+    amount: number,
+    balance: number,
+    item: string | null = null,
+    counterparty: string | null = null,
+    at = NOW,
+  ) =>
+    db
+      .prepare(
+        `INSERT INTO player_transactions (id, char_id, kind, currency, amount, balance_after, item_template_id, ref_type, ref_id, counterparty_char_id, at)
+         VALUES (?, 'c1', 'market', ?, ?, ?, ?, 'market', 'sale-1', ?, ?)`,
+      )
+      .run(id, currency, amount, balance, item, counterparty, at);
+
+  write('t1', 'gold', -500, 1_500, null, null, NOW);
+  write('t2', 'gold', 500, 2_000, null, 'c2', NOW + 1);
+  write('t3', 'item', 1, 1, 'iron_sword');
+
+  assert.throws(() => write('t4', 'gold', 0, 100), /CHECK constraint failed/, 'zero-value rows are meaningless');
+  assert.throws(() => write('t5', 'gold', 10, -1), /CHECK constraint failed/, 'a balance can never go negative');
+  assert.throws(() => write('t6', 'item', 1, 1, null), /CHECK constraint failed/, 'item rows must name a template');
+  assert.throws(
+    () => write('t7', 'gold', 10, 10, 'iron_sword'),
+    /CHECK constraint failed/,
+    'currency rows carry no template',
+  );
+  assert.throws(
+    () => write('t8', 'item', -1, 1, 'iron_sword'),
+    /CHECK constraint failed/,
+    'items only move in positive quantities',
+  );
+  assert.throws(() => write('t9', 'gold', 10, 10, null, 'c1'), /CHECK constraint failed/, 'no self-dealing');
+
+  assert.throws(
+    () => db.prepare("UPDATE player_transactions SET amount = 999999 WHERE id = 't1'").run(),
+    /append-only/,
+    'history cannot be rewritten to cover a gold dupe',
+  );
+
+  // Reconcile: the ledger's running balance must arrive at the stored balance.
+  db.prepare('UPDATE characters SET gold = 2000 WHERE id = ?').run('c1');
+  const stored = (db.prepare("SELECT gold FROM characters WHERE id = 'c1'").get() as { gold: number }).gold;
+  const rows = db
+    .prepare(
+      "SELECT amount, balance_after FROM player_transactions WHERE char_id = 'c1' AND currency = 'gold' ORDER BY at, id",
+    )
+    .all() as { amount: number; balance_after: number }[];
+  const opening = stored - rows.reduce((sum, row) => sum + row.amount, 0);
+  let running = opening;
+  for (const row of rows) {
+    running += row.amount;
+    assert.equal(row.balance_after, running, 'each ledger row records the balance it produced');
+  }
+  assert.equal(running, stored, 'the ledger arrives at the character balance');
+  assert.equal(running, 2_000);
+
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c1');
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM player_transactions').get() as { n: number }).n,
+    0,
+    'ledger rows go only when the character does',
+  );
+  db.close();
+});
+
+/* ---------------------------------------------------------------- world state --- */
+
+test('world events allow one active event per world and reject impossible windows', () => {
+  const db = fresh();
+  const insert = (
+    id: string,
+    worldId: string,
+    status: string,
+    startsAt = NOW,
+    endsAt = NOW + 3_600_000,
+    payload = '{}',
+  ) =>
+    db
+      .prepare(
+        `INSERT INTO world_events (id, event_key, world_id, kind, title, status, payload_json, starts_at, ends_at, created_at, updated_at)
+         VALUES (?, 'eclipse', ?, 'invasion', 'Eclipse', ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, worldId, status, payload, startsAt, endsAt, NOW, NOW);
+
+  insert('e1', 'crossroads', 'active');
+  insert('e2', 'verdant', 'active');
+  assert.throws(() => insert('e3', 'crossroads', 'active'), /UNIQUE constraint failed/, 'one active event per world');
+  insert('e4', 'crossroads', 'scheduled');
+
+  assert.throws(() => insert('e5', 'crossroads', 'paused'), /CHECK constraint failed/);
+  assert.throws(
+    () => insert('e6', 'crossroads', 'scheduled', NOW, NOW),
+    /CHECK constraint failed/,
+    'an event must end after it starts',
+  );
+  assert.throws(
+    () => insert('e8', 'crossroads', 'scheduled', NOW, NOW + 1, 'not json'),
+    /CHECK constraint failed/,
+    'payloads must be valid JSON',
+  );
+  assert.throws(
+    () => insert('e9', 'crossroads', 'scheduled', NOW, NOW + 1, '[]'),
+    /CHECK constraint failed/,
+    'an event payload is an object, not an array',
+  );
+
+  db.prepare("UPDATE world_events SET status = 'resolved' WHERE id = 'e1'").run();
+  insert('e7', 'crossroads', 'active');
+  db.close();
+});
+
+/* --------------------------------------------------------------- achievements --- */
+
+test('achievements are unique per character and only unlock at their target', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+
+  const grant = (
+    id: string,
+    charId: string,
+    achievementId: string,
+    progress: number,
+    target: number,
+    unlockedAt: number | null,
+    claimedAt: number | null = null,
+  ) =>
+    db
+      .prepare(
+        `INSERT INTO achievements (id, char_id, achievement_id, category, progress, target, unlocked_at, claimed_at, created_at, updated_at)
+         VALUES (?, ?, ?, 'combat', ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, charId, achievementId, progress, target, unlockedAt, claimedAt, NOW, NOW);
+
+  grant('a1', 'c1', 'first_blood', 1, 1, NOW);
+  grant('a2', 'c2', 'first_blood', 1, 1, NOW);
+
+  assert.throws(
+    () => grant('a3', 'c1', 'first_blood', 1, 1, NOW),
+    /UNIQUE constraint failed/,
+    'no duplicate unlock rows',
+  );
+  assert.throws(
+    () => grant('a4', 'c1', 'slayer', 5, 3, NOW),
+    /CHECK constraint failed/,
+    'progress cannot pass the target',
+  );
+  assert.throws(
+    () => grant('a5', 'c1', 'slayer', 3, 3, null),
+    /CHECK constraint failed/,
+    'reaching the target must unlock',
+  );
+  assert.throws(() => grant('a6', 'c1', 'slayer', 1, 3, NOW), /CHECK constraint failed/, 'cannot unlock early');
+  assert.throws(() => grant('a7', 'c1', 'slayer', 0, 0, null), /CHECK constraint failed/, 'targets must be positive');
+  assert.throws(
+    () => grant('a8', 'c1', 'slayer', 1, 1, null, NOW),
+    /CHECK constraint failed/,
+    'a reward cannot be claimed for an achievement that was never unlocked',
+  );
+  assert.throws(
+    () => grant('a9', 'c1', 'slayer', 1, 1, NOW, NOW - 1),
+    /CHECK constraint failed/,
+    'a claim cannot precede its unlock',
+  );
+
+  grant('a10', 'c1', 'slayer', 2, 3, null);
+  db.prepare("UPDATE achievements SET progress = 3, unlocked_at = ?, claimed_at = ? WHERE id = 'a10'").run(NOW, NOW);
+  assert.equal(
+    (db.prepare("SELECT claimed_at FROM achievements WHERE id = 'a10'").get() as { claimed_at: number }).claimed_at,
+    NOW,
+    'a claim after the unlock is allowed',
+  );
+
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c1');
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM achievements WHERE char_id = 'c1'").get() as { n: number }).n, 0);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM achievements WHERE char_id = 'c2'").get() as { n: number }).n, 1);
+  db.close();
+});
+
+/* --------------------------------------------------------------- leaderboards --- */
+
+test('leaderboard snapshots cascade, keep one row per rank and rank characters only', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+
+  const board = (id: string, scope = 'global', worldId = '', season = '', key = 'power') =>
+    db
+      .prepare(
+        `INSERT INTO leaderboards (id, key, scope, world_id, season, period_start, computed_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, key, scope, worldId, season, NOW, NOW, NOW);
+
+  const place = (boardId: string, charId: string, rank: number, score: number, detail = '{}') =>
+    db
+      .prepare(
+        'INSERT INTO leaderboard_entries (leaderboard_id, char_id, score, rank, detail_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run(boardId, charId, score, rank, detail, NOW);
+
+  board('b1');
+  place('b1', 'c1', 1, 9_000);
+  place('b1', 'c2', 2, 8_000);
+
+  assert.throws(
+    () => place('b1', 'c1', 3, 1_000),
+    /UNIQUE constraint failed|PRIMARY KEY/,
+    'one row per character per board',
+  );
+  assert.throws(() => place('b1', 'c2', 1, 7_000), /UNIQUE constraint failed/, 'two characters cannot share a rank');
+  assert.throws(() => place('b1', 'c2', 0, 7_000), /CHECK constraint failed/, 'ranks start at one');
+  assert.throws(() => place('b1', 'c2', 3, 7_000, '[]'), /CHECK constraint failed/, 'entry detail is an object');
+  assert.throws(() => board('b2', 'world'), /CHECK constraint failed/, 'world boards must name a world');
+  assert.throws(() => board('b3', 'season'), /CHECK constraint failed/, 'season boards must name a season');
+  assert.throws(
+    () => board('b4', 'guild'),
+    /CHECK constraint failed/,
+    'guild rankings have no storage yet, so the scope is refused instead of silently misranking characters',
+  );
+  assert.throws(() => board('b5', 'galaxy'), /CHECK constraint failed/, 'unknown scopes are rejected');
+  assert.throws(
+    () => board('b7', 'global', '', '', 'guild_xp'),
+    /CHECK constraint failed/,
+    'unknown keys are rejected',
+  );
+
+  board('b6', 'world', 'crossroads');
+  assert.throws(
+    () => board('b8', 'world', 'crossroads'),
+    /UNIQUE constraint failed/,
+    'the same board cannot be created twice for one period',
+  );
+
+  db.prepare('DELETE FROM leaderboards WHERE id = ?').run('b1');
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM leaderboard_entries').get() as { n: number }).n,
+    0,
+    'entries die with their board',
+  );
+
+  board('b9');
+  place('b9', 'c1', 1, 1);
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c1');
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM leaderboard_entries').get() as { n: number }).n,
+    0,
+    'entries die with their character',
+  );
+  db.close();
+});
+
+/* ------------------------------------------------------------- rollback safety --- */
+
+test('every migration rolls back cleanly even with data in the new tables', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedGuild(db, 'g1', 'c1');
+  joinGuild(db, 'g1', 'c2', 'member');
+  seedParty(db, 'p1', 'c1');
+  joinParty(db, 'p1', 'c2');
+  db.prepare(
+    'INSERT INTO friendships (id, requester_char_id, addressee_char_id, status, created_at) VALUES (?, ?, ?, ?, ?)',
+  ).run('f1', 'c1', 'c2', 'accepted', NOW);
+  db.prepare(
+    `INSERT INTO mail (id, sender_char_id, sender_name, recipient_char_id, subject, gold, created_at, expires_at)
+     VALUES ('m1', 'c1', 'Aria', 'c2', 'Hi', 10, ?, ?)`,
+  ).run(NOW, NOW + 1000);
+  db.prepare(
+    `INSERT INTO player_transactions (id, char_id, kind, currency, amount, balance_after, at)
+     VALUES ('t1', 'c1', 'quest', 'gold', 100, 100, ?)`,
+  ).run(NOW);
+  db.prepare(
+    `INSERT INTO world_events (id, event_key, world_id, kind, title, status, starts_at, ends_at, created_at, updated_at)
+     VALUES ('e1', 'eclipse', 'crossroads', 'invasion', 'Eclipse', 'active', ?, ?, ?, ?)`,
+  ).run(NOW, NOW + 1000, NOW, NOW);
+  db.prepare(
+    `INSERT INTO achievements (id, char_id, achievement_id, progress, target, unlocked_at, created_at, updated_at)
+     VALUES ('a1', 'c1', 'first_blood', 1, 1, ?, ?, ?)`,
+  ).run(NOW, NOW, NOW);
+  db.prepare(
+    `INSERT INTO leaderboards (id, key, scope, period_start, computed_at, created_at)
+     VALUES ('b1', 'power', 'global', ?, ?, ?)`,
+  ).run(NOW, NOW, NOW);
+  db.prepare(
+    "INSERT INTO leaderboard_entries (leaderboard_id, char_id, score, rank, updated_at) VALUES ('b1', 'c1', 10, 1, ?)",
+  ).run(NOW);
+
+  assert.deepEqual(
+    [rollbackMigration(db), rollbackMigration(db), rollbackMigration(db), rollbackMigration(db)],
+    ['0004', '0003', '0002', '0001'],
+  );
+  assert.deepEqual(
+    tableNames(db).filter((name) => !name.startsWith('sqlite_')),
+    ['schema_migrations'],
+    'the database is empty again',
+  );
+  assert.deepEqual(db.prepare('SELECT * FROM schema_migrations').all(), []);
+  assert.equal(rollbackMigration(db), null);
+  db.close();
+});
+
+test('a deleted character cannot leave rows pointing at it', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedGuild(db, 'g1', 'c1');
+  joinGuild(db, 'g1', 'c2', 'member');
+  seedParty(db, 'p1', 'c1');
+  joinParty(db, 'p1', 'c2');
+  db.prepare(
+    'INSERT INTO friendships (id, requester_char_id, addressee_char_id, status, created_at) VALUES (?, ?, ?, ?, ?)',
+  ).run('f1', 'c1', 'c2', 'pending', NOW);
+  db.prepare(
+    `INSERT INTO mail (id, sender_char_id, sender_name, recipient_char_id, subject, created_at, expires_at)
+     VALUES ('m1', 'c2', 'Bram', 'c1', 'Hello', ?, ?)`,
+  ).run(NOW, NOW + 1000);
+  db.prepare(
+    `INSERT INTO achievements (id, char_id, achievement_id, progress, target, created_at, updated_at)
+     VALUES ('a1', 'c1', 'first_blood', 0, 1, ?, ?)`,
+  ).run(NOW, NOW);
+
+  db.prepare('DELETE FROM characters WHERE id = ?').run('c1');
+
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [], 'no orphaned references remain');
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM guild_members').get() as { n: number }).n, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM guilds').get() as { n: number }).n, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM parties').get() as { n: number }).n, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM friendships').get() as { n: number }).n, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM mail').get() as { n: number }).n, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM achievements').get() as { n: number }).n, 0);
+  db.close();
+});
