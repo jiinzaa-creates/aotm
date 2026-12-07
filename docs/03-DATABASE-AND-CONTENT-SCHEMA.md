@@ -64,7 +64,8 @@ audit_log(id PK AUTOINCREMENT, at, actor_char_id, event, detail_json)
 meta(key PK, value)   -- schema_version, content_version, boss timers
 ```
 
-### Milestone 3 additions (foundation only — no gameplay reads them yet)
+### Milestone 3 additions (guilds, mail, events, achievements and boards are still foundation only;
+parties and friendships have been served since milestone 19)
 
 ```
 guilds(id PK, name, name_lower UNIQUE, tag, tag_lower UNIQUE, motto,
@@ -105,6 +106,33 @@ leaderboards(id PK, key, scope, world_id, season, period_start, period_end, comp
   -- character boards only: scope global|world|season (guild ranking has its own table later)
 leaderboard_entries(leaderboard_id CASCADE, char_id CASCADE, score, rank, detail_json)
              PK(leaderboard_id, char_id)  UNIQUE(leaderboard_id, rank)
+```
+
+### Milestone 19 additions (party group play)
+
+```
+party_invites(id PK, party_id → parties CASCADE, inviter_char_id CASCADE,
+              invitee_char_id CASCADE, created_at, expires_at)
+              UNIQUE(party_id, invitee_char_id)  CHECK(expires_at > created_at)
+              CHECK(inviter_char_id <> invitee_char_id)
+
+party_encounters(id PK, party_id UNIQUE → parties CASCADE, kind wild|boss, world_id,
+                 location_id, enemy_id, hp, max_hp, phase, phase_name, telegraph,
+                 statuses_json, ability_cooldowns_json, round, log_json, ...)
+  -- one shared fight per party; hp <= max_hp; JSON columns are validated
+
+party_encounter_participants(encounter_id → party_encounters CASCADE, char_id CASCADE,
+                             damage, joined_at)  PK(encounter_id, char_id)
+                             UNIQUE(char_id)   -- one fight per character
+
+loot_rolls(id PK, party_id CASCADE, encounter_id → party_encounters ON DELETE SET NULL,
+           item_json, rule need_greed|round_robin|leader, status open|awarded|unclaimed,
+           winner_char_id → characters ON DELETE SET NULL, created_at, resolved_at)
+  -- awarded exactly when a winner is named; resolved rolls carry a timestamp
+loot_roll_eligible(roll_id → loot_rolls CASCADE, char_id CASCADE, joined_at)
+                   PK(roll_id, char_id)   -- frozen at the kill
+loot_roll_votes(roll_id → loot_rolls CASCADE, char_id CASCADE, choice need|greed|pass,
+                created_at)  PK(roll_id, char_id)
 ```
 
 Full column reference, cascade matrix and the invariants each constraint protects:

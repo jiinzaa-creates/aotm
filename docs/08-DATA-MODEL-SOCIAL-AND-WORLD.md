@@ -256,6 +256,43 @@ promotion it did not make — from whichever panel is on screen — and stays qu
 the client through the open listing, so the Join button only appears for parties that can take
 the caller.
 
+### Invitations, shared encounters and loot
+
+Migration `0005_party_group_play.sql` adds six tables for the rest of milestone 19.
+
+* **`party_invites`** — one pending invitation per party and character (unique), created by any
+  member, naming its inviter and an absolute `expires_at`. Expired rows are swept whenever
+  invitations are read, and an accepted invitation is consumed with every other invitation to the
+  same character. Expiry must be after creation, and a character cannot invite themselves.
+* **`party_encounters`** — exactly one row per party (`party_id` UNIQUE), holding the enemy's hit
+  points, statuses, phase, telegraph, ability cooldowns and the group log. Hit points are sized when
+  the first member engages (`partyEnemyHp`: base plus half again per extra member at that location)
+  and never resized by later arrivals.
+* **`party_encounter_participants`** — who is in the fight, how much damage they have done and when
+  they joined; one row per character across all fights. This is the list the settlement pays.
+* **`loot_rolls`**, **`loot_roll_eligible`**, **`loot_roll_votes`** — a drop with the rule it is being
+  resolved under, the characters who may win it (frozen at the kill, so a late joiner cannot claim
+  it), and their votes. An awarded roll must name a winner, a resolved roll must carry a timestamp,
+  and votes are limited to need, greed or pass.
+
+A participant's own `encounters` row stores the same enemy as a projection, refreshed from the shared
+row at the start of every action and written back at the end. That is what lets one member's hit
+move the other's health bar while keeping each member's cooldowns, statuses and log their own. The
+shared row is authoritative and read for every combat view, so a stale projection cannot be shown.
+
+Loot is never inserted into an inventory at the kill. Settlement writes a roll per drop: `leader`
+awards the leader immediately, `round_robin` takes the next member in join order (counted from the
+party's already-awarded round-robin rolls), and `need_greed` stays open until every eligible member
+has voted. A need beats a greed, the winner among equals is chosen by the server, and a roll nobody
+finishes is settled by the next read five minutes later, with silence counting as a pass. Experience
+and gold are split from one pool (`partyShares`: plus 25% per extra member, divided evenly), so a
+group is worth more in total than a solo kill but never per head.
+
+Leaving or being removed from a party detaches that character's encounter and participant row; the
+rest of the group keeps fighting. A disband clears the shared row with the party (`ON DELETE CASCADE`
+is not enough on its own because the per-character encounter copies are separate rows, so the service
+deletes them in the same transaction).
+
 ## 7. Deliberately not built yet
 
 * No services, routes, WebSocket events or UI panels for guilds, mail, world events, achievements
@@ -264,6 +301,12 @@ the caller.
 * Roster and friend events go only to the characters they concern. Changes to the world's open-party
   listing are announced world-wide, but only as "re-read the listing": the frame carries no roster,
   so it discloses nothing the public listing does not already show.
+* Shared encounters are not simultaneous turns. Each participant resolves their own exchange with the
+  group's enemy on their own action; the enemy's health, statuses and phase are shared, and the
+  killing blow settles the group once. There is no aggro table, no initiative queue and no
+  cross-location fight: a member in another location starts an ordinary solo encounter.
+* There is no invitation list for the inviter and no way to cancel an invitation. The invitee's own
+  window is the only place an invitation appears, and it lapses after ten minutes.
 * No guild bank, PvP ladder, raid lockout, guild ranking or seasonal payout tables; those arrive
   with their gameplay milestones, as new migrations.
 * Achievement, world-event and leaderboard **definitions** remain content-pack data, not rows.

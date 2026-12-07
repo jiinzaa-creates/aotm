@@ -105,9 +105,9 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   const status = migrationStatus(db);
   assert.deepEqual(
     status.applied.map((row) => row.version),
-    ['0001', '0002', '0003', '0004'],
+    ['0001', '0002', '0003', '0004', '0005'],
   );
-  assert.equal(status.current, '0004');
+  assert.equal(status.current, '0005');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -124,6 +124,12 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'achievements',
     'leaderboards',
     'leaderboard_entries',
+    'party_invites',
+    'party_encounters',
+    'party_encounter_participants',
+    'loot_rolls',
+    'loot_roll_eligible',
+    'loot_roll_votes',
   ]) {
     assert.ok(tables.includes(expected), `missing table ${expected}`);
   }
@@ -157,6 +163,12 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_leaderboards_identity',
     'idx_leaderboard_entries_rank',
     'idx_leaderboard_entries_score',
+    'idx_party_invites_pair',
+    'idx_party_invites_invitee',
+    'idx_party_encounters_location',
+    'idx_party_participants_one_fight',
+    'idx_loot_rolls_party',
+    'idx_loot_rolls_encounter',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -170,7 +182,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '4');
+  assert.equal(version.value, '5');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   db.close();
 });
@@ -180,7 +192,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0004');
+  assert.equal(migrationStatus(db).current, '0005');
   db.close();
 });
 
@@ -772,10 +784,34 @@ test('every migration rolls back cleanly even with data in the new tables', () =
   db.prepare(
     "INSERT INTO leaderboard_entries (leaderboard_id, char_id, score, rank, updated_at) VALUES ('b1', 'c1', 10, 1, ?)",
   ).run(NOW);
+  db.prepare(
+    'INSERT INTO party_invites (id, party_id, inviter_char_id, invitee_char_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run('i1', 'p1', 'c1', 'c2', NOW, NOW + 1000);
+  db.prepare(
+    `INSERT INTO party_encounters
+       (id, party_id, kind, world_id, location_id, enemy_id, hp, max_hp, phase, phase_name, telegraph,
+        statuses_json, ability_cooldowns_json, round, log_json, created_at, updated_at)
+     VALUES ('pe1', 'p1', 'wild', 'crossroads', 'crossroads.plaza', 'training-construct', 40, 120, 1, NULL, NULL,
+             '[]', '{}', 1, '[]', ?, ?)`,
+  ).run(NOW, NOW);
+  db.prepare(
+    'INSERT INTO party_encounter_participants (encounter_id, char_id, damage, joined_at) VALUES (?, ?, ?, ?)',
+  ).run('pe1', 'c1', 12, NOW);
+  db.prepare(
+    `INSERT INTO loot_rolls (id, party_id, encounter_id, item_json, rule, status, winner_char_id, created_at, resolved_at)
+     VALUES ('l1', 'p1', 'pe1', '{"id":"it1","name":"Blade"}', 'need_greed', 'open', NULL, ?, NULL)`,
+  ).run(NOW);
+  db.prepare('INSERT INTO loot_roll_eligible (roll_id, char_id, joined_at) VALUES (?, ?, ?)').run('l1', 'c1', NOW);
+  db.prepare('INSERT INTO loot_roll_votes (roll_id, char_id, choice, created_at) VALUES (?, ?, ?, ?)').run(
+    'l1',
+    'c1',
+    'need',
+    NOW,
+  );
 
   assert.deepEqual(
-    [rollbackMigration(db), rollbackMigration(db), rollbackMigration(db), rollbackMigration(db)],
-    ['0004', '0003', '0002', '0001'],
+    [rollbackMigration(db), rollbackMigration(db), rollbackMigration(db), rollbackMigration(db), rollbackMigration(db)],
+    ['0005', '0004', '0003', '0002', '0001'],
   );
   assert.deepEqual(
     tableNames(db).filter((name) => !name.startsWith('sqlite_')),
@@ -806,6 +842,30 @@ test('a deleted character cannot leave rows pointing at it', () => {
     `INSERT INTO achievements (id, char_id, achievement_id, progress, target, created_at, updated_at)
      VALUES ('a1', 'c1', 'first_blood', 0, 1, ?, ?)`,
   ).run(NOW, NOW);
+  db.prepare(
+    'INSERT INTO party_invites (id, party_id, inviter_char_id, invitee_char_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run('i1', 'p1', 'c1', 'c2', NOW, NOW + 1000);
+  db.prepare(
+    `INSERT INTO party_encounters
+       (id, party_id, kind, world_id, location_id, enemy_id, hp, max_hp, phase, phase_name, telegraph,
+        statuses_json, ability_cooldowns_json, round, log_json, created_at, updated_at)
+     VALUES ('pe1', 'p1', 'wild', 'crossroads', 'crossroads.plaza', 'training-construct', 40, 120, 1, NULL, NULL,
+             '[]', '{}', 1, '[]', ?, ?)`,
+  ).run(NOW, NOW);
+  db.prepare(
+    'INSERT INTO party_encounter_participants (encounter_id, char_id, damage, joined_at) VALUES (?, ?, ?, ?)',
+  ).run('pe1', 'c1', 12, NOW);
+  db.prepare(
+    `INSERT INTO loot_rolls (id, party_id, encounter_id, item_json, rule, status, winner_char_id, created_at, resolved_at)
+     VALUES ('l1', 'p1', 'pe1', '{"id":"it1","name":"Blade"}', 'need_greed', 'open', NULL, ?, NULL)`,
+  ).run(NOW);
+  db.prepare('INSERT INTO loot_roll_eligible (roll_id, char_id, joined_at) VALUES (?, ?, ?)').run('l1', 'c1', NOW);
+  db.prepare('INSERT INTO loot_roll_votes (roll_id, char_id, choice, created_at) VALUES (?, ?, ?, ?)').run(
+    'l1',
+    'c1',
+    'need',
+    NOW,
+  );
 
   db.prepare('DELETE FROM characters WHERE id = ?').run('c1');
 
@@ -816,5 +876,88 @@ test('a deleted character cannot leave rows pointing at it', () => {
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM friendships').get() as { n: number }).n, 0);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM mail').get() as { n: number }).n, 0);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM achievements').get() as { n: number }).n, 0);
+  for (const table of [
+    'party_invites',
+    'party_encounters',
+    'party_encounter_participants',
+    'loot_rolls',
+    'loot_roll_eligible',
+    'loot_roll_votes',
+  ]) {
+    assert.equal(
+      (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n,
+      0,
+      `${table} rows go with the character they belong to`,
+    );
+  }
+  db.close();
+});
+
+test('a party holds one shared fight and loot rolls cannot be forged', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedParty(db, 'p1', 'c1');
+  seedParty(db, 'p2', 'c2');
+  const fight = db.prepare(
+    `INSERT INTO party_encounters
+       (id, party_id, kind, world_id, location_id, enemy_id, hp, max_hp, phase, phase_name, telegraph,
+        statuses_json, ability_cooldowns_json, round, log_json, created_at, updated_at)
+     VALUES (?, ?, 'wild', 'crossroads', 'crossroads.plaza', 'training-construct', 120, 120, 1, NULL, NULL,
+             '[]', '{}', 1, '[]', ?, ?)`,
+  );
+  fight.run('pe1', 'p1', NOW, NOW);
+  assert.throws(() => fight.run('pe2', 'p1', NOW, NOW), /UNIQUE constraint failed/, 'one fight per party');
+
+  const participant = db.prepare(
+    'INSERT INTO party_encounter_participants (encounter_id, char_id, damage, joined_at) VALUES (?, ?, ?, ?)',
+  );
+  participant.run('pe1', 'c1', 0, NOW);
+  assert.throws(() => participant.run('pe1', 'c1', 0, NOW), /UNIQUE|PRIMARY KEY/, 'one row per fighter per fight');
+
+  const roll = db.prepare(
+    `INSERT INTO loot_rolls (id, party_id, encounter_id, item_json, rule, status, winner_char_id, created_at, resolved_at)
+     VALUES (?, 'p1', 'pe1', '{"id":"it1"}', 'need_greed', ?, ?, ?, ?)`,
+  );
+  assert.throws(
+    () => roll.run('l-bad-status', 'pending', null, NOW, null),
+    /CHECK constraint failed/,
+    'only open, awarded or unclaimed exist',
+  );
+  assert.throws(
+    () => roll.run('l-awarded-no-winner', 'awarded', null, NOW, NOW),
+    /CHECK constraint failed/,
+    'an awarded roll must name its winner',
+  );
+  roll.run('l1', 'open', null, NOW, null);
+
+  assert.throws(
+    () =>
+      db
+        .prepare('INSERT INTO loot_roll_votes (roll_id, char_id, choice, created_at) VALUES (?, ?, ?, ?)')
+        .run('l1', 'c1', 'mine', NOW),
+    /CHECK constraint failed/,
+    'a vote is need, greed or pass',
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO party_invites (id, party_id, inviter_char_id, invitee_char_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run('i-bad', 'p1', 'c1', 'c2', NOW, NOW - 1),
+    /CHECK constraint failed/,
+    'an invitation cannot expire before it was made',
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO party_invites (id, party_id, inviter_char_id, invitee_char_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run('i-self', 'p1', 'c1', 'c1', NOW, NOW + 1000),
+    /CHECK constraint failed/,
+    'a character cannot invite themselves',
+  );
   db.close();
 });
