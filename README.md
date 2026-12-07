@@ -159,8 +159,11 @@ npm test
   through an awarded roll, live combat and loot events, and a leaver or disband clearing the fight
 - `tests/party-loot.test.ts` — the loot rules a kill cannot make deterministic: leader-takes, the
   round-robin rotation, a need beating a greed, outsider votes and the timed settlement
+- `tests/guild.test.ts` — guilds over HTTP with four real accounts and a live socket: founding cost
+  and uniqueness, invitation privacy and expiry, ranks and permissions, the vault in both
+  directions, shared missions paying once, upgrades changing real limits, handover and disband
 - `tests/schema.test.ts` — migrations, constraints, cascades and rollback, including the invite,
-  shared-fight and loot-roll tables
+  shared-fight, loot-roll and guild tables
 
 The suites run through `scripts/test.mjs`, which points `MULTIVERSE_DB` at a throwaway file so unit
 tests never touch your development database.
@@ -180,5 +183,6 @@ tests never touch your development database.
 | [docs/MILESTONE-2-REPORT.md](docs/MILESTONE-2-REPORT.md)                         | Milestone 2 completion report                        |
 | [docs/MILESTONE-3-REPORT.md](docs/MILESTONE-3-REPORT.md)                         | Milestone 3 completion report                        |
 | [docs/MILESTONE-4-REPORT.md](docs/MILESTONE-4-REPORT.md)                         | Milestone 4 (parties & group play) report            |
+| [docs/MILESTONE-5-REPORT.md](docs/MILESTONE-5-REPORT.md)                         | Milestone 5 (guilds) report                          |
 
 Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -152,8 +152,9 @@ at runtime; all narrative is authored content, so tone stays consistent.
   live world-boss HP, kill feed, market notifications, private messages.
 - Systems shipping in MVP: presence, chat, PMs, player profiles, leaderboards, market,
   shared world bosses, nearby-player interaction. Parties shipped with milestone 19 (lifecycle,
-  invitations, friends, one shared encounter, rolled loot and party experience); guilds, PvP
-  arenas, guild wars and faction wars are scheduled (roadmap milestones 20–23) with schema reserved.
+  invitations, friends, one shared encounter, rolled loot and party experience); guilds shipped
+  with milestone 20 (ranks and permissions, invitations, a shared vault, missions and upgrades).
+  PvP arenas, faction wars and raids are scheduled (roadmap milestones 21–23) with schema reserved.
 
 ## 11. Items and economy
 

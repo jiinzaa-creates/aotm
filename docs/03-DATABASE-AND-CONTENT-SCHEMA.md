@@ -135,7 +135,31 @@ loot_roll_votes(roll_id → loot_rolls CASCADE, char_id CASCADE, choice need|gre
                 created_at)  PK(roll_id, char_id)
 ```
 
-Full column reference, cascade matrix and the invariants each constraint protects:
+### Milestone 20 additions (guilds)
+
+```
+guild_invites(id PK, guild_id → guilds CASCADE, inviter_char_id CASCADE,
+              invitee_char_id CASCADE, created_at, expires_at)
+              UNIQUE(guild_id, invitee_char_id)  CHECK(expires_at > created_at)
+
+guild_bank(id PK, guild_id → guilds CASCADE, item_json (valid JSON), qty > 0,
+           deposited_by → characters ON DELETE SET NULL, deposited_at)
+
+guild_bank_log(id PK, guild_id CASCADE, char_id → characters ON DELETE SET NULL,
+               char_name (snapshot), action deposit|withdraw|gold_deposit|gold_spend,
+               detail, amount >= 0, at)
+
+guild_missions(id PK, guild_id CASCADE, mission_key, progress >= 0, target > 0,
+               status active|complete, started_at, completed_at)
+               UNIQUE(guild_id, mission_key)  CHECK(complete ⇒ completed_at)
+
+guild_upgrades(guild_id → guilds CASCADE, upgrade_key, level > 0, purchased_at)
+               PK(guild_id, upgrade_key)
+```
+
+`guilds` and `guild_members` are unchanged from milestone 3: the level is derived from `guilds.xp`,
+and `guilds.member_limit` is kept current by the service when a level or the Great Hall upgrade
+raises it. Full column reference, cascade matrix and the invariants each constraint protects:
 `docs/08-DATA-MODEL-SOCIAL-AND-WORLD.md`.
 
 ### Integrity rules enforced in SQL + code

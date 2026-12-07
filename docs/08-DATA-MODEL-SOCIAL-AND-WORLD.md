@@ -293,10 +293,45 @@ rest of the group keeps fighting. A disband clears the shared row with the party
 is not enough on its own because the per-character encounter copies are separate rows, so the service
 deletes them in the same transaction).
 
+### Guilds, vaults, missions and upgrades
+
+Migration `0006_guilds.sql` adds the five tables milestone 20 needed on top of the milestone 3
+structure (`guilds` and `guild_members` are unchanged):
+
+* **`guild_invites`** — one pending invitation per guild and character (unique), with an absolute
+  `expires_at` that must be after `created_at`. Expired rows are swept on every read, a re-invite
+  refreshes the row instead of stacking one, and an accepted invitation is consumed. A character
+  who is already in a guild is not told anything specific: the endpoint's answer is identical for
+  an unknown name, a busy character and a delivery.
+* **`guild_bank`** — one row per deposited stack, holding the complete `item_json` instance, so a
+  withdrawal returns exactly what was deposited. `qty > 0` and a JSON check keep the vault to real
+  items. Capacity is a slot count: the guild's level plus the Deep Vault upgrade, enforced by the
+  service before a deposit.
+* **`guild_bank_log`** — deposits, withdrawals, gold banked and treasury spending, with a snapshotted
+  `char_name` so a deleted member still has an answer in the history.
+* **`guild_missions`** — shared progress rows, one per mission per guild. A completed mission must
+  carry `completed_at`. Completion pays guild experience (and sometimes gold) once, credits the
+  member who finished it, and starts the next mission in the campaign.
+* **`guild_upgrades`** — one row per purchased upgrade with its level, so the Deep Vault and Great
+  Hall can be bought in levels. Their effects are real: bank slots and `guilds.member_limit` are
+  recomputed from the level and the purchases, and the next insert is refused by the existing
+  capacity trigger if the roster is full.
+
+Ranks are not rows. `leader` is `guilds.leader_char_id`; the other three (`officer`, `member`,
+`recruit`) live in `guild_members.rank` and their permissions are content
+(`server/content/guilds.ts`). The service checks the permission on every request, and the roster
+hierarchy (nobody changes or removes someone at or above their own rank, and only the leader makes
+officers) is checked before the write. A leader cannot leave a guild standing: they hand leadership
+over or disband, and the cascade removes the roster, invitations, vault, missions and upgrades.
+
+Guild experience comes from missions only, so a guild cannot be levelled by grinding without ever
+completing anything. Member kills are counted once per kill by whichever member landed it, inside
+the combat transaction.
+
 ## 7. Deliberately not built yet
 
-* No services, routes, WebSocket events or UI panels for guilds, mail, world events, achievements
-  or leaderboard snapshots. The existing `/api/leaderboards` endpoint still computes from
+* No services, routes, WebSocket events or UI panels for mail, world events, achievements or
+  leaderboard snapshots. The existing `/api/leaderboards` endpoint still computes from
   `characters` and `boss_damage` and is unchanged.
 * Roster and friend events go only to the characters they concern. Changes to the world's open-party
   listing are announced world-wide, but only as "re-read the listing": the frame carries no roster,

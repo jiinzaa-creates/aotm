@@ -124,10 +124,16 @@ described in §6; the remaining tables are still storage only.
 
 Parties and friendships are the first systems served from the Milestone 3 tables, and milestone 19
 is now complete: invitations, a cooperative shared encounter, three loot rules and party experience.
+Guilds (milestone 20) are the second system served from the Milestone 3 tables: founding, invites,
+ranks and permissions, a shared vault, five shared missions and two levelled upgrades, with a live
+`guild` frame per change.
+
 Gate for every row: `npm test` — `tests/social.test.ts` (lifecycle, push events), `tests/party-play.test.ts`
 (three accounts, three live sockets, a fight both of them are in), `tests/party-loot.test.ts` (the
-loot rules a kill cannot make deterministic) and `tests/schema.test.ts`, against a real server and
-database. Guilds, mail, world events, achievements and leaderboards remain untouched.
+loot rules a kill cannot make deterministic), `tests/guild.test.ts` (four accounts, guild creation,
+invites, ranks, the vault, missions, upgrades, handover and disband) and `tests/schema.test.ts`,
+against a real server and database. Mail, world events, achievements and leaderboards remain
+untouched.
 
 | # | Requirement | Status | Implementation | Test |
 |---|---|---|---|---|
@@ -151,14 +157,30 @@ database. Guilds, mail, world events, achievements and leaderboards remain untou
 | R92 | Loot rolls are unguessable and cannot hang | ✅ | one 404 for a missing roll and a foreign one; `LOOT_ROLL_TTL_MS` settlement on read | T-party: an outsider's vote answers `404 no_roll`, an overdue roll settles; T-loot: silence counts as a pass |
 | R93 | A shared fight cannot outlive the leaver's membership | ✅ | `detachFighter` on leave/kick, `clearSharedFight` on disband | T-party: leaving clears the leaver's encounter and keeps the group's, disbanding removes the row; T-schema: cascades |
 | R94 | A party can be left — and a leader can disband — while its shared fight is still running | ✅ | Leave party control in the combat strip (`web/src/panels/Combat.tsx`) calling `/api/party/leave`, then a state re-read; `useGame` re-reads state on `party` frames | manual QA step 10; T-party: leaving and disbanding cleanup |
+| R95 | Founding a guild costs gold, validates its name and tag, and is unique | ✅ | `createGuild` in `server/game/guild.ts`; `GUILD_CREATE_COST`, name/tag patterns and the three per-account rates | T-guild: a short purse, a bad name and tag, case-insensitive name/tag clashes, one guild per character |
+| R96 | Guild invitations are private, lapse, respect capacity and are consumed | ✅ | `guild_invites`, `/api/guild/invite` and `/api/guild/invites/respond`; one acknowledgement for every outcome; accepting deletes every invitation to that character, and the guild view filters/sweeps lapsed or already-joined invitees | T-guild: unknown name equals a delivery, invitee-only inbox, decline, expiry, a full guild's refusal, an accepted invitation leaving the leader's pending list, a lapsed one swept from the guild view |
+| R97 | Ranks and permissions are enforced from the roster, never the request | ✅ | `GUILD_RANKS` in `server/content/guilds.ts`; `requirePermission` and the roster hierarchy in `setGuildRank`/`kickFromGuild`/`purchaseGuildUpgrade` | T-guild: recruit cannot invite or buy, officer edits the motto and promotes a member, only the leader makes officers, a member cannot kick an officer |
+| R98 | The vault moves items only in the permitted direction, within a finite capacity, and is logged | ✅ | `depositItemToGuild`/`withdrawItemFromGuild`/`depositGoldToGuild`, `guild_bank`, `guild_bank_log` | T-guild: a recruit deposits but cannot withdraw, a member takes their item back, the ninth stack is refused, gold comes from the character, the log names the mover |
+| R99 | Guild missions advance from guild actions and pay exactly once | ✅ | `advanceMissions`/`recordGuildKill` in `guild.ts`; `guild_missions` | T-guild: banked gold finishes War Chest and starts the next mission, a repeat deposit pays nothing, two items finish Stockpile, one real kill finishes First Blood |
+| R100 | Upgrades spend the treasury and change limits the next request feels | ✅ | `purchaseGuildUpgrade`, `bankSlotLimitFor`, `memberLimitFor`; `guild_upgrades` | T-guild: Deep Vault raises capacity 8→12, the next level is refused when the treasury is short, the third level caps, Great Hall raises the roster to 24, an invented upgrade is a 404 |
+| R101 | Leadership, leaving and disbanding are permission-checked and cascade | ✅ | `transferGuildLeadership`, `leaveGuild`, `disbandGuild`; foreign keys and cascades in `0006` | T-guild: a leader cannot leave, handover moves the badge, the old leader cannot disband, a member leaves, disbanding clears roster, invitations, vault, missions and upgrades; T-schema: cascades and `PRAGMA foreign_key_check` |
 
 ## 7. Known limitations recorded at MVP
 
 - Single server node (SQLite writer). Correctness over horizontal scale until M25/M26.
 - Combat is turn-based; no real-time raid mechanics.
-- Guilds, mail, world events, achievements and leaderboard snapshots have storage only; nothing
-  reads them. Parties and friends are the exception: they are served and displayed in the Party
-  panel.
+- Mail, world events, achievements and leaderboard snapshots have storage only; nothing reads
+  them. Parties, friends and guilds are the exception: they are served and displayed in their own
+  panels.
+- Guilds are joined by invitation only: there is no directory, name search or cross-world listing,
+  and a guild is not tied to the world it was founded in. Ranks are the fixed leader/officer/member/
+  recruit set; permissions are content, not configurable per guild. There is no guild chat channel,
+  guild leaderboard scope or guild-versus-guild content yet (M21/M22).
+- The guild mission campaign is five fixed missions with no weekly reset or choice. Mission progress
+  from a kill is committed inside the combat transaction and appears on the next read or refresh;
+  roster, vault and upgrade changes are pushed live as a `guild` frame.
+- The vault stores one row per deposited stack (identical items do not merge), and treasury gold can
+  only be spent on upgrades: there is no leader withdrawal, guild vendor or payout.
 - `POST /api/party/join` still distinguishes an unknown party id (404) from a full or closed one
   (409). Party ids are UUIDs and unusable ones are no longer listed, so this is not a practical
   enumeration path, but it is stated rather than hidden.
