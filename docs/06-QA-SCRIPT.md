@@ -1,0 +1,109 @@
+# QA Script — Milestone 1
+
+Two layers: automated checks that must pass in CI, and a short manual pass for things only a human eye can judge. Every automated check below was run for this milestone; results are in `docs/MILESTONE-1-REPORT.md`.
+
+## 1. Commands
+
+```bash
+npm ci                     # or npm install
+npm run typecheck          # server + client + tests, no emit
+npm test                   # 28 node:test assertions (formulas, content, live API)
+node --no-warnings scripts/smoke.mjs   # 32-check end-to-end HTTP suite (needs the API on :8787)
+npm run build              # production bundle -> dist/
+```
+
+Expected:
+
+- `typecheck` exits 0.
+- `npm test` prints `pass 28 / fail 0`.
+- `npm test` boots its own server on port 8811 with a temporary database (`MULTIVERSE_DB`) and removes it afterwards, so it never touches `data/multiverse.db`.
+- `scripts/smoke.mjs` prints `ALL CHECKS PASSED` against a running server.
+
+## 2. What the automated suite proves
+
+### formulas.test.ts
+
+| Check | Why it matters |
+| --- | --- |
+| XP curve strictly increasing | progression cannot stall or invert |
+| Item bonuses do not mutate base attributes | derived stats are pure |
+| Mitigation decreases with defence, never zero | armour cannot make a character invulnerable |
+| Element multipliers 1.5 / 0.55 / 1 | weakness and resistance rules match the design doc |
+| Upgrade and sale values monotonic with a floor | no negative or free value loops |
+| 4,000 rarity rolls: only real rarities, common band > 35% | loot tables are not accidentally inverted |
+| Generated items: unique ids, affix count equals rarity, no duplicate affix stats | no dupe ids, no over-rolled gear |
+
+### content.test.ts
+
+| Check | Why it matters |
+| --- | --- |
+| `validateContent()` returns zero errors | boot-time content gate is green |
+| 11 worlds, ≥35 locations, ≥14 species, ≥30 enemies, ≥30 arts, ≥45 items, ≥15 quests, 8 factions, ≥15 portals | content volume matches the brief |
+| every world hub belongs to its world; every exit resolves | no unreachable or cross-linked locations |
+| power gates never decrease with tier | world progression is ordered |
+| ids unique across every content kind | no shadowing in registries |
+| every location has enemies, resources, NPCs, a boss or a portal | no dead rooms |
+| trainers teach real arts; merchants stock real items with positive, stable prices | no decorative NPCs |
+| quests point at real givers, worlds, items and abilities | no dangling rewards |
+
+### api.test.ts (real server, real HTTP, real WebSocket)
+
+| Check | Why it matters |
+| --- | --- |
+| health reports `db: ok` | persistence layer boots |
+| `/api/state` is 401 without a session | no anonymous state |
+| session cookie is `HttpOnly` and re-readable | session handling is safe |
+| character creation returns server-rolled fate, starting kit, starting art | creation is not client-authored |
+| forged `inventory/sell` and `merchant/buy` are rejected | client cannot invent items or currency |
+| forged `damage: 999999` in a combat action does not delete the enemy | combat is server-authoritative |
+| combat reaches a terminal outcome | encounter loop terminates |
+| merchant purchase debits exactly the listed price | economy is server-priced |
+| two real socket clients see each other's presence | multiplayer works between two sessions |
+| chat from one client is delivered to the other | live relay works, not just a local echo |
+| state identical before/after a process restart | persistence survives restarts, not just requests |
+| logout invalidates the session | session teardown works |
+
+The same file restarts the server process mid-test (`SIGTERM`, spawn again on the same DB) and re-reads state with the *same* cookie — this is the reload/session persistence check the brief demands.
+
+### scripts/smoke.mjs (running server on :8787)
+
+32 checks covering: health, bootstrap shape, anonymous rejection, register, character creation, start location, starting kit/art/gold, allocation guard, travel, wild encounter, a full fight to resolution, XP/location persistence, encounter cleanup, gathering, scouting, quest accept, merchant stock and purchase (gold and bag both move), merchant-without-stock refusal, locked ability refusal, market list / self-buy refusal / cancel, leaderboards, profile, public codex, logout.
+
+## 3. Manual pass (10 minutes, one browser)
+
+Run `npm run dev`, open the client, then:
+
+1. **Auth** — register, sign out, sign in again. The hero art fills the left panel; the world dot list shows 11 worlds.
+2. **Character gate** — create a character: spend all 10 points (the enter button stays disabled until 0 remain), pick a species and origin, confirm the summary line updates.
+3. **World** — location hero shows art, hazard chips, power rating and three vitals. Scout, gather, rest all produce a toast and change numbers.
+4. **Combat** — engage an enemy: attack, heavy, guard, evade, an art and a potion each respond; floating damage numbers appear; telegraph shows when the enemy winds up; the fight ends with a victory/defeat modal listing XP, gold and loot. Try keys 1–4. While in combat the nav rail is disabled with a "Finish the fight first" tooltip.
+5. **Inventory** — equip/unequip, use a potion, enhance an item (cost and chance shown), salvage, sell, and list an item on the market.
+6. **Market** — buy another player's listing (create a second account to make one), cancel your own listing, browse a merchant's stock and buy from it.
+7. **Quests** — accept at the giver, watch objective progress after kills, claim when complete.
+8. **Map** — travel by exit, by portal (locked portals explain why), and by clicking a charted location; world cards show power gates.
+9. **People / Rankings / Codex** — open a profile, send a whisper to a second signed-in browser, confirm both appear in each other's presence list; search the codex.
+10. **Settings** — toggle reduce motion and compact; confirm the layout responds; sign out.
+
+## 4. Running behind a proxy or tunnel
+
+The CSRF guard compares the browser's `Origin` with the `Host`/`X-Forwarded-Host` the request arrived on. A tunnel that terminates TLS and forwards internally can rewrite `Host` to a private address, which would reject every POST. In that case start the API with the public hostname allowlisted:
+
+```bash
+ALLOWED_ORIGINS=my-preview.example.com node --no-warnings server/index.ts
+```
+
+Vite needs the same hostname in its own allowlist (hostnames change per machine, so they are passed in, never committed):
+
+```bash
+VITE_ALLOWED_HOSTS="my-preview.example.com" npx vite --config web/vite.config.ts
+```
+
+Both are comma- or space-separated. Keep them to the exact hostnames in use; `ALLOWED_ORIGINS` is not a wildcard and `allowedHosts: true` is never used.
+
+## 5. Known gaps to state honestly
+
+- Guilds, parties, arenas, raids, territory wars and PvP are **not** in this build. The UI names them as beta work instead of shipping dead buttons.
+- Email, password reset and account recovery are not implemented; accounts are username + password only.
+- The client is a single-page app with a hand-rolled router (tabs), not URL-addressable routes; refresh returns to the last section only.
+- Art is generated concept art, not final production assets.
+- Balance is tuned by formula and spot checks, not by telemetry from real players.

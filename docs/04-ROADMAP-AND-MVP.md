@@ -1,0 +1,113 @@
+# AGE OF THE MULTIVERSE — Roadmap, Milestones & MVP
+
+Each milestone is independently testable, ships with acceptance criteria, and ends with a
+report (implemented / files / tests / results / limitations / next). Status reflects
+reality in the repository, not intent.
+
+Legend: ✅ shipped · 🟡 partial · ⬜ planned
+
+---
+
+## MVP (M1–M9) — "Playable persistent world"
+
+The MVP is a complete loop: **create a character → explore → fight → loot → level →
+learn abilities → travel worlds → fight a shared boss with other players → trade on the
+market → come back tomorrow with everything intact.** If any of those verbs is fake, the
+MVP is not done.
+
+| # | Milestone | Status | Acceptance criteria |
+|---|-----------|--------|---------------------|
+| 1 | Technical foundation | ✅ | dev server boots one command; SQLite persists across restart; `/api/health` reports db + content versions; typecheck and tests run |
+| 2 | Accounts & sessions | ✅ | register/login/logout; scrypt hashes; HttpOnly sessions; rate-limited auth; CSRF same-origin guard |
+| 3 | Character creation | ✅ | 14 species, 8 backgrounds, 10 origins, 10 attributes, server-only rare rolls; validation; uniqueness; one transaction |
+| 4 | Character persistence | ✅ | stats/inventory/location survive reload, logout, and server restart |
+| 5 | Core progression | ✅ | XP curve, level-ups grant points, derived stats recalc, power rating, leaderboard ordering |
+| 6 | Ability system | ✅ | data-driven abilities, trainers, mastery from use, cooldowns, cost/requirement checks, combo hooks |
+| 7 | Combat engine | ✅ | turn-based server-authoritative rounds, statuses, elements, crits, enemy archetypes, boss phases + telegraphs, persisted encounter, defeat penalty |
+| 8 | Exploration | ✅ | location graph, travel costs/gates, scout/hidden discovery, gather, random encounters, dungeons |
+| 9 | World architecture | ✅ | 10 worlds with portals, unlock requirements, hazards; adding a world = adding a data record |
+| 10 | Quests | ✅ | kill/gather/visit/boss objectives, acceptance, progress, turn-in rewards, reputation, repeatables |
+| 11 | Inventory & equipment | ✅ | slots, equip/unequip, rarity affixes, upgrades, tooltips, sell, capacity |
+| 12 | Loot | ✅ | weighted rarity roll, archetype/boss tables, guaranteed boss drops, no client-side rolls |
+| 13 | NPCs & enemies | ✅ | trainers, merchants, quest givers, 6 AI archetypes, boss mechanics |
+| 14 | Multiplayer comms | ✅ | live presence per world/location, global/local/party chat, private messages, kill feed |
+| 15 | Shared world content | ✅ | server-wide world boss with global HP, contribution tracking, tiered rewards, respawn |
+| 16 | Economy | ✅ | gold sinks (repair, enhance, trainers, 5% market tax), player market, audit log, salvage/craft |
+| 17 | UI & graphics | ✅ | responsive MMORPG dashboard, 16 panels, world/location art, animated combat FX, mobile layout |
+| 18 | Security & exploit tests | ✅ | authority tests, negative-gold tests, item-duplication test, rate-limit test, session tests |
+
+**Beta (M19–M24) — ⬜ scheduled**
+
+| # | Milestone | Notes |
+|---|-----------|-------|
+| 19 | Parties & group play | invite/accept, shared encounters, loot rules, party XP |
+| 20 | Guilds | creation, ranks/permissions, guild bank, missions, upgrades |
+| 21 | PvP & arenas | brackets by power rating, ladder, seasonal rewards, anti-win-trading |
+| 22 | Faction wars & territory | world-state ownership, war windows, faction vendors |
+| 23 | Raids & dungeons v2 | 4-player raids, lockouts, mechanic scripting |
+| 24 | Content management tools | admin CRUD over content + live balance tuning, audit trail |
+
+**Full launch (M25–M30) — ⬜ scheduled**
+
+| # | Milestone | Notes |
+|---|-----------|-------|
+| 25 | Postgres migration | repository swap, connection pooling, read replicas |
+| 26 | Hub scale-out | separate WS process, Redis fanout, per-world shards |
+| 27 | Performance pass | query profiling, payload trimming, cache headers, load test 200 sockets |
+| 28 | Security hardening | external pentest, CSP headers, audit-log anomaly alerts |
+| 29 | Closed beta | telemetry, balance sweep, onboarding funnel |
+| 30 | Production release | deploy pipeline, backups, monitoring, status page |
+
+**Post-launch:** cosmetics store (M31), seasonal cosmetic pass (M32), player housing (M33),
+cross-server bosses (M34), new worlds every 6 weeks (content cadence M35).
+
+---
+
+## MVP scope in detail (what a player can do on day one)
+
+1. Register, pick a name, choose species/origin/background, allocate 10 points, roll a
+   hidden talent, and enter the Crossroads.
+2. Read the world, travel between 10 worlds and 30+ locations, with locks explained.
+3. Fight 30+ enemy types in six AI styles; every action is server-resolved and logged like
+   `[YOU] activates Void Compression → [COMBAT] 2,450 damage → [COMBAT] spatial resistance reduced`.
+4. Loot 9 rarity tiers with random affixes; equip, compare, upgrade, salvage, sell.
+5. Learn 36 abilities from trainers, quests and drops; master them by using them.
+6. Complete 18 quests across kill/gather/visit/boss objectives; earn gold, XP, items,
+   reputation and titles.
+7. Join one of 8 factions; earn rank-gated trainers and reputation.
+8. Fight the **shared world boss** with everyone online: global HP bar, per-player damage
+   contribution, tiered rewards, kill feed, respawn timer.
+9. Chat globally and locally, private-message any online player, see who is in your world
+   and location, inspect their profile.
+10. Trade through the player market (5% tax), buy from NPC merchants.
+11. Climb three leaderboards (power, level, world-boss damage).
+12. Log out, come back next session, and find the same character, gear, cooldowns, quest
+    progress and even your unfinished fight.
+
+**Explicitly out of MVP:** guilds, parties, PvP arenas, raids, player housing, cosmetic
+store, admin UI. Buttons for unimplemented systems are **not rendered** — the UI only shows
+what works.
+
+## Minimum graphics set
+
+| Asset | Count | Purpose |
+|---|---|---|
+| World illustrations | 10 (generated, one per world) | location header art, map cards |
+| Boss portraits | 4 (generated) | boss/raid framing |
+| Hero/title art | 1 (generated) | auth & character-creation backdrop |
+| Ability glyphs | 36 (inline SVG, procedural) | icon family per tree/element |
+| Item glyphs | procedural SVG by slot+rarity | inventory readability |
+| Combat FX | CSS (impact flash, ring, floating numbers, screen shake) | feedback with zero payload |
+| Species/portrait art | procedural SVG sigils + palette per species | character identity without 14 paintings |
+
+All imagery is lazy-loaded, served locally, and never blocks first paint. Total art
+payload target < 2.5 MB.
+
+## Testing & acceptance criteria (see docs/05 for the matrix)
+
+- `npm run typecheck` — zero errors across server and web.
+- `npm test` — unit tests (formulas, loot, progression, validation) + integration tests
+  (auth, persistence across restart, combat authority, economy integrity, WS presence).
+- Manual QA script per milestone (happy path + exploit attempts + mobile viewport).
+- A milestone is only ✅ when its acceptance criteria have an automated test or a recorded
+  manual result. No "looks done" statuses.
