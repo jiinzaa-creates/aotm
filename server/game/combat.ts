@@ -48,6 +48,7 @@ import {
   sharedFightForChar,
   sharedLogFor,
 } from './partycombat.ts';
+import { recordGuildKill } from './guild.ts';
 import {
   bossStateFor,
   finishWorldBoss,
@@ -721,6 +722,8 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     state.guarding = false;
     state.evading = false;
     state.log = [...state.log, ...logs.map((l) => l.text)].slice(-60);
+    // A guild mission counts the kill once, whoever in the group landed it.
+    if (outcome === 'victory') recordGuildKill(charId);
 
     if (state.partyEncounterId) {
       persistSharedFight(state.partyEncounterId, {

@@ -105,9 +105,9 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   const status = migrationStatus(db);
   assert.deepEqual(
     status.applied.map((row) => row.version),
-    ['0001', '0002', '0003', '0004', '0005'],
+    ['0001', '0002', '0003', '0004', '0005', '0006'],
   );
-  assert.equal(status.current, '0005');
+  assert.equal(status.current, '0006');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -130,6 +130,11 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'loot_rolls',
     'loot_roll_eligible',
     'loot_roll_votes',
+    'guild_invites',
+    'guild_bank',
+    'guild_bank_log',
+    'guild_missions',
+    'guild_upgrades',
   ]) {
     assert.ok(tables.includes(expected), `missing table ${expected}`);
   }
@@ -169,6 +174,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_party_participants_one_fight',
     'idx_loot_rolls_party',
     'idx_loot_rolls_encounter',
+    'idx_guild_invites_invitee',
+    'idx_guild_bank_guild',
+    'idx_guild_bank_log_guild',
+    'idx_guild_missions_guild',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -182,7 +191,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '5');
+  assert.equal(version.value, '6');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   db.close();
 });
@@ -192,7 +201,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0005');
+  assert.equal(migrationStatus(db).current, '0006');
   db.close();
 });
 
@@ -309,6 +318,116 @@ test('guild values are range checked and the member limit is enforced', () => {
     (db.prepare("SELECT COUNT(*) AS n FROM guild_members WHERE guild_id = 'g5'").get() as { n: number }).n,
     2,
   );
+  db.close();
+});
+
+test('guild invitations, vault rows, missions and upgrades belong to exactly one guild', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedGuild(db, 'g1', 'c1');
+
+  db.prepare(
+    'INSERT INTO guild_bank (id, guild_id, item_json, qty, deposited_by, deposited_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run('b1', 'g1', '{"id":"it1","name":"Blade"}', 1, 'c1', NOW);
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO guild_bank (id, guild_id, item_json, qty, deposited_by, deposited_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run('b2', 'g1', '{"id":"it2"}', 0, 'c1', NOW),
+    /CHECK constraint failed/,
+    'an empty stack is not a deposit',
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO guild_bank (id, guild_id, item_json, qty, deposited_by, deposited_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run('b3', 'g1', 'not json', 1, 'c1', NOW),
+    /CHECK constraint failed/,
+    'the vault stores real items only',
+  );
+
+  db.prepare(
+    'INSERT INTO guild_invites (id, guild_id, inviter_char_id, invitee_char_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run('i1', 'g1', 'c1', 'c2', NOW, NOW + 1000);
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO guild_invites (id, guild_id, inviter_char_id, invitee_char_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run('i2', 'g1', 'c1', 'c2', NOW, NOW + 1000),
+    /UNIQUE constraint failed/,
+    'one pending invitation per guild and character',
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO guild_invites (id, guild_id, inviter_char_id, invitee_char_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run('i3', 'g1', 'c1', 'c2', NOW, NOW),
+    /CHECK constraint failed/,
+    'an invitation cannot expire before it was sent',
+  );
+
+  db.prepare(
+    'INSERT INTO guild_missions (id, guild_id, mission_key, progress, target, status, started_at) VALUES (?, ?, ?, 0, ?, ?, ?)',
+  ).run('m1', 'g1', 'war-chest', 500, 'active', NOW);
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO guild_missions (id, guild_id, mission_key, progress, target, status, started_at) VALUES (?, ?, ?, 0, ?, ?, ?)',
+        )
+        .run('m2', 'g1', 'war-chest', 500, 'active', NOW),
+    /UNIQUE constraint failed/,
+    'a mission is worked on once per guild',
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          "INSERT INTO guild_missions (id, guild_id, mission_key, progress, target, status, started_at) VALUES ('m3', 'g1', 'stockpile', 10, 10, 'complete', ?)",
+        )
+        .run(NOW),
+    /CHECK constraint failed/,
+    'a completed mission records when it finished',
+  );
+
+  db.prepare(
+    "INSERT INTO guild_upgrades (guild_id, upgrade_key, level, purchased_at) VALUES ('g1', 'vault', 1, ?)",
+  ).run(NOW);
+  assert.throws(
+    () =>
+      db
+        .prepare("INSERT INTO guild_upgrades (guild_id, upgrade_key, level, purchased_at) VALUES ('g1', 'vault', 1, ?)")
+        .run(NOW),
+    /UNIQUE constraint failed|PRIMARY KEY/,
+    'an upgrade is owned once',
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare("INSERT INTO guild_upgrades (guild_id, upgrade_key, level, purchased_at) VALUES ('g1', 'hall', 0, ?)")
+        .run(NOW),
+    /CHECK constraint failed/,
+    'a purchase has a level',
+  );
+
+  db.prepare('DELETE FROM guilds WHERE id = ?').run('g1');
+  for (const table of ['guild_invites', 'guild_bank', 'guild_bank_log', 'guild_missions', 'guild_upgrades']) {
+    assert.equal(
+      (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n,
+      0,
+      `deleting a guild clears ${table}`,
+    );
+  }
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   db.close();
 });
 
@@ -809,9 +928,35 @@ test('every migration rolls back cleanly even with data in the new tables', () =
     NOW,
   );
 
+  db.prepare(
+    'INSERT INTO guild_invites (id, guild_id, inviter_char_id, invitee_char_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run('gi1', 'g1', 'c1', 'c2', NOW, NOW + 1000);
+  db.prepare(
+    `INSERT INTO guild_bank (id, guild_id, item_json, qty, deposited_by, deposited_at)
+     VALUES ('gb1', 'g1', '{"id":"it1","name":"Blade"}', 1, 'c1', ?)`,
+  ).run(NOW);
+  db.prepare(
+    `INSERT INTO guild_bank_log (id, guild_id, char_id, char_name, action, detail, amount, at)
+     VALUES ('gl1', 'g1', 'c1', 'Aria', 'gold_deposit', 'Banked 10 gold', 10, ?)`,
+  ).run(NOW);
+  db.prepare(
+    `INSERT INTO guild_missions (id, guild_id, mission_key, progress, target, status, started_at)
+     VALUES ('gm1', 'g1', 'war-chest', 0, 500, 'active', ?)`,
+  ).run(NOW);
+  db.prepare(
+    "INSERT INTO guild_upgrades (guild_id, upgrade_key, level, purchased_at) VALUES ('g1', 'vault', 1, ?)",
+  ).run(NOW);
+
   assert.deepEqual(
-    [rollbackMigration(db), rollbackMigration(db), rollbackMigration(db), rollbackMigration(db), rollbackMigration(db)],
-    ['0005', '0004', '0003', '0002', '0001'],
+    [
+      rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
+    ],
+    ['0006', '0005', '0004', '0003', '0002', '0001'],
   );
   assert.deepEqual(
     tableNames(db).filter((name) => !name.startsWith('sqlite_')),

@@ -18,7 +18,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --no-warnings scripts/test.mjs tests/formulas.test.ts tests/content.test.ts tests/infra.test.ts tests/schema.test.ts tests/social.test.ts tests/party-play.test.ts tests/party-loot.test.ts tests/api.test.ts",
+    "test": "node --no-warnings scripts/test.mjs tests/formulas.test.ts tests/content.test.ts tests/infra.test.ts tests/schema.test.ts tests/social.test.ts tests/party-play.test.ts tests/party-loot.test.ts tests/guild.test.ts tests/api.test.ts",
     "verify": "npm run typecheck && npm run lint && npm test",
     "db:status": "node --no-warnings scripts/db.mjs status",
     "db:migrate": "node --no-warnings scripts/db.mjs migrate",

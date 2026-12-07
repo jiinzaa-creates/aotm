@@ -71,6 +71,24 @@ import {
   updateParty,
 } from './game/party.ts';
 import { LOOT_CHOICES, lootFor, voteOnRoll } from './game/lootroll.ts';
+import {
+  createGuild,
+  disbandGuild,
+  depositGoldToGuild,
+  depositItemToGuild,
+  guildForChar,
+  guildInvitesFor,
+  inviteToGuild,
+  kickFromGuild,
+  leaveGuild,
+  purchaseGuildUpgrade,
+  respondToGuildInvite,
+  setGuildMotto,
+  setGuildRank,
+  transferGuildLeadership,
+  withdrawItemFromGuild,
+} from './game/guild.ts';
+import { GUILD_MEMBER_RANKS } from './content/guilds.ts';
 import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
@@ -136,6 +154,46 @@ const partyInviteResponseSchema = schema.object({
 const lootRollSchema = schema.object({
   rollId: schema.string({ min: 1, max: 64 }),
   choice: schema.enum(LOOT_CHOICES),
+});
+
+const guildCreateSchema = schema.object({
+  name: schema.string({ min: 3, max: 32 }),
+  tag: schema.string({ min: 2, max: 5 }),
+  motto: schema.string({ max: 160 }).optional(),
+});
+
+const guildInviteSchema = schema.object({
+  name: schema.string({ min: 1, max: 32 }),
+});
+
+const guildInviteResponseSchema = schema.object({
+  inviteId: schema.string({ min: 1, max: 64 }),
+  accept: schema.boolean(),
+});
+
+const guildRankSchema = schema.object({
+  charId: schema.string({ min: 1, max: 64 }),
+  rank: schema.enum(GUILD_MEMBER_RANKS),
+});
+
+const guildMottoSchema = schema.object({
+  motto: schema.string({ max: 160 }),
+});
+
+const guildItemSchema = schema.object({
+  inventoryId: schema.string({ min: 1, max: 64 }),
+});
+
+const guildBankItemSchema = schema.object({
+  bankId: schema.string({ min: 1, max: 64 }),
+});
+
+const guildGoldSchema = schema.object({
+  amount: schema.int({ min: 1, max: 1_000_000 }),
+});
+
+const guildUpgradeSchema = schema.object({
+  upgrade: schema.string({ min: 1, max: 32 }),
 });
 
 const friendRespondSchema = schema.object({
@@ -1018,6 +1076,147 @@ export const routes: RouteDef[] = [
       const body = validateBody(partyMemberSchema, ctx.body);
       const view = removeFriend(char, body.charId);
       return { ...view, message: 'Removed from your friends.' };
+    },
+  },
+  /* ---------------------------------------------------------------- guilds --- */
+  {
+    method: 'GET',
+    path: '/api/guild',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return { guild: guildForChar(char.id), invites: guildInvitesFor(char.id) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/create',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`guild:${char.id}`, 10, 60_000);
+      const body = validateBody(guildCreateSchema, ctx.body);
+      const guild = createGuild(char, { name: body.name, tag: body.tag, motto: body.motto });
+      return {
+        guild,
+        message: `You founded ${guild.name} [${guild.tag}].`,
+        state: buildState(char.id),
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/invite',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`guild:${char.id}`, 20, 60_000);
+      const body = validateBody(guildInviteSchema, ctx.body);
+      return inviteToGuild(char, body.name);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/invites/respond',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(guildInviteResponseSchema, ctx.body);
+      return respondToGuildInvite(char, body.inviteId, body.accept);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/leave',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const result = leaveGuild(char);
+      return { guild: result.guild, message: 'You left the guild.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/kick',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(partyMemberSchema, ctx.body);
+      const guild = kickFromGuild(char, body.charId);
+      return { guild, message: 'Member removed from the guild.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/rank',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(guildRankSchema, ctx.body);
+      const guild = setGuildRank(char, body.charId, body.rank);
+      return { guild, message: 'Rank changed.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/settings',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(guildMottoSchema, ctx.body);
+      const guild = setGuildMotto(char, body.motto);
+      return { guild, message: 'Motto updated.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/transfer',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(partyMemberSchema, ctx.body);
+      const guild = transferGuildLeadership(char, body.charId);
+      return { guild, message: 'Leadership handed over.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/disband',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      disbandGuild(char);
+      return { guild: null, message: 'The guild is disbanded.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/bank/item',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(guildItemSchema, ctx.body);
+      const guild = depositItemToGuild(char, body.inventoryId);
+      return { guild, message: 'Deposited into the guild vault.', state: buildState(char.id) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/bank/withdraw',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(guildBankItemSchema, ctx.body);
+      const guild = withdrawItemFromGuild(char, body.bankId);
+      return { guild, message: 'Withdrawn from the guild vault.', state: buildState(char.id) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/bank/gold',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(guildGoldSchema, ctx.body);
+      const guild = depositGoldToGuild(char, body.amount);
+      return { guild, message: `Banked ${body.amount} gold.`, state: buildState(char.id) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/upgrade',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(guildUpgradeSchema, ctx.body);
+      const guild = purchaseGuildUpgrade(char, body.upgrade);
+      return { guild, message: 'Upgrade purchased from the treasury.' };
     },
   },
 ];
