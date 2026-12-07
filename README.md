@@ -87,7 +87,7 @@ server/            authoritative Node server (no build step)
   http.ts          router, cookies, rate limits, CSRF guard, static files
   routes.ts        HTTP API surface
   auth.ts          accounts and sessions (scrypt, hashed session tokens)
-  hub.ts           WebSocket presence, chat, private messages
+  hub.ts           WebSocket presence, chat, private messages, party/friend events
   game/            gameplay services: combat, world, inventory, quests, loot, ...
   content/         data-driven content packs + boot-time integrity validation
 migrations/        numbered SQL (forward + reversible down sections)
@@ -151,6 +151,9 @@ npm test
 - `tests/infra.test.ts` — config validation, request validation, error boundary, log redaction, migrations
 - `tests/api.test.ts` — boots a real server on a temporary database: registration, creation, forged
   input rejection, combat, merchants, two real WebSocket clients seeing each other, restart persistence
+- `tests/social.test.ts` — parties and friend requests over HTTP with three real accounts: lifecycle,
+  leader/addressee ownership, one-party and one-pair rules, non-enumerating responses, joinable-only
+  listings, validation, restart persistence
 
 The suites run through `scripts/test.mjs`, which points `MULTIVERSE_DB` at a throwaway file so unit
 tests never touch your development database.
@@ -166,6 +169,7 @@ tests never touch your development database.
 | [docs/05-QA-AND-TRACEABILITY.md](docs/05-QA-AND-TRACEABILITY.md)                 | Test strategy, acceptance gates, traceability matrix |
 | [docs/06-QA-SCRIPT.md](docs/06-QA-SCRIPT.md)                                     | Manual QA script                                     |
 | [docs/07-DEVELOPMENT-INFRASTRUCTURE.md](docs/07-DEVELOPMENT-INFRASTRUCTURE.md)   | Environment, scripts, migrations, conventions        |
+| [docs/08-DATA-MODEL-SOCIAL-AND-WORLD.md](docs/08-DATA-MODEL-SOCIAL-AND-WORLD.md) | Social, mail, ledger, world and progression tables   |
 | [docs/MILESTONE-2-REPORT.md](docs/MILESTONE-2-REPORT.md)                         | Milestone 2 completion report                        |
 
 Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).

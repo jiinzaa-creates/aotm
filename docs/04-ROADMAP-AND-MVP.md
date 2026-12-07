@@ -40,7 +40,7 @@ MVP is not done.
 
 | # | Milestone | Notes |
 |---|-----------|-------|
-| 19 | Parties & group play | invite/accept, shared encounters, loot rules, party XP |
+| 19 | Parties & group play | 🟡 party lifecycle, friend requests and the Party panel shipped; invites, shared encounters, loot rolling and party XP pending |
 | 20 | Guilds | creation, ranks/permissions, guild bank, missions, upgrades |
 | 21 | PvP & arenas | brackets by power rating, ladder, seasonal rewards, anti-win-trading |
 | 22 | Faction wars & territory | world-state ownership, war windows, faction vendors |

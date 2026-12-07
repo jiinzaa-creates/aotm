@@ -82,7 +82,8 @@ Run `npm run dev`, open the client, then:
 7. **Quests** — accept at the giver, watch objective progress after kills, claim when complete.
 8. **Map** — travel by exit, by portal (locked portals explain why), and by clicking a charted location; world cards show power gates.
 9. **People / Rankings / Codex** — open a profile, send a whisper to a second signed-in browser, confirm both appear in each other's presence list; search the codex.
-10. **Settings** — toggle reduce motion and compact; confirm the layout responds; sign out.
+10. **Party & friends** — with two accounts in the same world: form a party, confirm the second account sees it under Open parties and can join; ready up and watch the chip flip; as leader promote and kick; as leader disband. Ask a friend by name from one account, accept on the other, and confirm both lists update. Remove the friend and confirm both lists empty, then ask again — a removed friend can be re-added. With both Party panels already open, every change — a newly formed party appearing in the other account's Open parties list, join, promote, ready, kick, request, accept — should appear without pressing Refresh. Declining removes the request without a friendship. Then stand on the World panel on both accounts and have the other player promote, kick and disband: a toast should announce each change you did not make, and your own action should not be announced back at you beyond its normal answer. Confirm no party or friend action appears that the server would refuse with 501 or that is unimplemented.
+11. **Settings** — toggle reduce motion and compact; confirm the layout responds; sign out.
 
 ## 4. Running behind a proxy or tunnel
 

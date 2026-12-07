@@ -61,7 +61,7 @@ T-* = `tests/` suite names.
 | R30 | Chat (global/local) + private messages | ✅ | `hub.ts`, `routes/social.ts` | T-ws |
 | R31 | Player profiles & leaderboards | ✅ | `routes/social.ts` | T-social |
 | R32 | Shared world boss with contributions | ✅ | `game/worldboss.ts`, `hub.ts` | T-boss |
-| R33 | Parties / guilds / PvP / raids | 🟡 | schema shipped (`migrations/0002_social_schema.sql`); systems in roadmap M19–M23 | T-schema (constraints, cascades) |
+| R33 | Parties / guilds / PvP / raids | 🟡 | parties + friend requests shipped, API and panel (§6); guilds/PvP/raids in roadmap M20–M23 | T-social, T-schema, build |
 | R34 | Graphical presentation (art, FX, icons) | ✅ | `web/assets/`, CSS FX, SVG glyphs | manual |
 | R35 | Responsive UI (desktop/tablet/mobile) | ✅ | `web/src/styles.css` | manual |
 | R36 | All nav panels functional (no dead buttons) | ✅ | `web/src/App.tsx` gate | manual |
@@ -102,8 +102,9 @@ Added at Milestone 2. Gate for every row: `npm run verify` (typecheck + lint + t
 
 ## 5. Milestone 3 — persistent data model
 
-Schema only: no gameplay system reads these tables yet. Gate for every row: `npm test`
-(`tests/schema.test.ts`, 15 tests) against a real SQLite database built by the real migrations.
+Gate for every row: `npm test` (`tests/schema.test.ts`, 16 tests) against a real SQLite database
+built by the real migrations. Parties and friend requests now read these tables through the API
+described in §6; the remaining tables are still storage only.
 
 | # | Requirement | Status | Implementation | Test |
 |---|---|---|---|---|
@@ -119,12 +120,48 @@ Schema only: no gameplay system reads these tables yet. Gate for every row: `npm
 | R73 | Every new migration has a working `down` section | ✅ | `0002`, `0003`, `0004` | T-schema: four-step rollback with populated tables |
 | R74 | Constraints enforced in the database, not only in code | ✅ | unique, partial unique, `CHECK`, JSON typing, capacity and append-only triggers | T-schema: 16 tests covering every constraint class, the cascades and the rollback |
 
-## 6. Known limitations recorded at MVP
+## 6. Parties and friend requests — first gameplay surface
+
+Parties and friendships are the first systems served from the Milestone 3 tables. Gate for every
+row: `npm test` (`tests/social.test.ts`, three real accounts and three live sockets against a real
+server and database, plus direct fixtures that move a character between worlds and set a blocked
+pair). Guilds, mail, world events, achievements and leaderboards remain untouched.
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R75 | Party lifecycle API (create, discover, join, leave, kick, promote, ready, settings) | ✅ | `server/game/party.ts`, `/api/party/*` in `server/routes.ts` | T-social: full lifecycle over HTTP; cross-world join refused |
+| R76 | One party per character, enforced on create and join | ✅ | membership pre-check plus `party_members.char_id` UNIQUE and the capacity trigger | T-social: second create/join → 409; kicked/left character can group again |
+| R77 | Party ownership: only the leader kicks, promotes or changes settings | ✅ | `requireLeader` in `party.ts`; actor from the session, never the body | T-social: non-leader → 403, kick self → 400 |
+| R78 | Friend requests scoped to the addressee | ✅ | `server/game/friends.ts`, `/api/friends/*` | T-social: outsider and requester get the identical 404 |
+| R79 | One friendship row per pair, removable and re-requestable | ✅ | generated `pair_low`/`pair_high` plus service checks | T-social: duplicate and reverse requests acknowledged identically, only one row; re-request after removal works |
+| R80 | Every social body validated before it reaches a service | ✅ | `schema` bodies in `routes.ts`; 401 without a session | T-social: 400 invalid bodies, 401 anonymous; unknown names are not distinguishable |
+| R82 | Friend requests cannot be used to enumerate characters or relationships | ✅ | one constant acknowledgement for every outcome, no listing of sent requests, one generic 404 for foreign and missing ids | T-social: identical bodies for unknown/existing/pending/accepted/blocked targets and for foreign/missing request ids |
+| R83 | Open-party listing only offers parties the caller could join | ✅ | `openParties` omits full parties and returns nothing to a grouped caller | T-social: full party absent from the list, grouped caller gets an empty list |
+| R84 | Party & friends panel, wired only to endpoints that exist | ✅ | `web/src/panels/Party.tsx`, `party` nav entry in `GameShell.tsx` | `npm run build`; manual QA step 10 in `docs/06` |
+| R85 | Roster, listing and friend changes reach an open panel without a refresh | ✅ | `sendToChar` / `broadcastToWorld` in `server/hub.ts`; `notifyParty`, `announceOpenParties` and `notifyFriends` emit after the commit; `GameApi.onSocial` reloads the panel | T-social: join, promote, ready, kick, remove, request, accept and decline all arrive over the socket; the open listing is announced world-wide with no roster; outsiders are never sent a roster and the requester is not pinged |
+| R86 | Changes another player makes to your party are announced in the UI | ✅ | `actorCharId` on the `party` event; `announcePartyChange` in `web/src/useGame.ts` toasts a kick, a disband or a promotion it did not make, whichever panel is open | T-social: every event names its actor; `npm run build`; manual QA step 10 |
+| R81 | Social state survives a restart | ✅ | all state in SQLite; no in-memory party or friend store | T-social: party and friendship re-read after a restart |
+
+## 7. Known limitations recorded at MVP
 
 - Single server node (SQLite writer). Correctness over horizontal scale until M25/M26.
 - Combat is turn-based; no real-time raid mechanics.
-- Guilds/parties/PvP are visible in the roadmap but not rendered in the UI. Their storage exists
-  as of Milestone 3; no endpoint or panel uses it yet.
+- Guilds, mail, world events, achievements and leaderboard snapshots have storage only; nothing
+  reads them. Parties and friends are the exception: they are served and displayed in the Party
+  panel.
+- `POST /api/party/join` still distinguishes an unknown party id (404) from a full or closed one
+  (409). Party ids are UUIDs and unusable ones are no longer listed, so this is not a practical
+  enumeration path, but it is stated rather than hidden.
+- Sent friend requests are neither listed nor cancellable yet. That is deliberate: listing them
+  would restore the name-existence oracle the generic acknowledgement removes. A block endpoint is
+  also missing; blocked pairs are honoured (new requests are ignored) but can only be created
+  directly in the database for now.
+- Party membership has no invitation flow: joining is by party id from the open-party list, and
+  shared encounters, loot rolling and party XP are still pending (roadmap M19).
+- Roster and friend events go only to the characters they concern. A change to the open-party
+  listing is announced to everyone in that world instead, because the listing is already readable by
+  anyone standing there: the frame says "re-read the listing" and carries no roster or party id, so
+  it discloses only that the public listing changed.
 - Guild rankings are not representable yet: leaderboard entries are character rows, so a guild
   board waits for its own storage in the guild milestone.
 - Art is generated illustration + procedural SVG; no animated character sprites (CSS FX

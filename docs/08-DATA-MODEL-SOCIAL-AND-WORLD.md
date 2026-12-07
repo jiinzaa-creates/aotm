@@ -225,11 +225,45 @@ index for every "only one" rule, `ON DELETE CASCADE` for owned rows, a trigger f
 count-based cap, and a test that inserts the forbidden state and expects the database to refuse
 it.
 
-## 6. Deliberately not built yet
+## 6. What now reads these tables
 
-* No services, routes, WebSocket events or UI panels for guilds, parties, friends, mail, events,
-  achievements or leaderboards. The existing `/api/leaderboards` endpoint still computes from
+Parties and friendships are served by `server/game/party.ts` and `server/game/friends.ts` through
+`/api/party/*` and `/api/friends/*`. They rely on the rules above rather than re-checking them:
+the one-party and one-pair guarantees come from the unique indexes, and a race that slips past a
+service pre-check is refused by the database and translated into the same 409. Party joining is by
+id from `GET /api/party/open` (there is no invitation table yet); a party only accepts members in
+the world it was formed in, and the listing returns only parties with a free slot — nothing at all
+while the caller is already grouped — so ids are never handed out for a party they cannot join.
+
+Friend requests return one constant acknowledgement for every outcome: unknown name, new request,
+duplicate, reverse request, already friends, blocked, or a declined pair. The friends view omits
+pending *sent* requests for the same reason: a list that grows only for existing characters would
+be an existence oracle, so the acknowledgement is the only feedback until the addressee answers.
+Response to a request id is likewise identical whether the request is missing or addressed to
+someone else.
+
+The client mirrors those rules rather than second-guessing them: the Party panel reads `/api/party`,
+`/api/party/open` and `/api/friends` on open, sends every action through the same endpoints and
+refreshes from the server's answer, and renders no control for anything the server does not
+expose (no invite, no pending-sent list, no block button). Committed party mutations also send a
+`party` event to the characters they concern — the roster to members, `party: null` to whoever was
+kicked or left — and friend changes send a nameless `friends` event. Both frames say no more than
+"re-read your list", so an open panel reloads from `/api/party` and `/api/friends` rather than
+trusting the event body. A change to the world's open-party listing sends a `parties` event with no
+roster at all, so a solo player's Join list fills in without a Refresh. Each `party` event names the
+character whose action caused it (`actorCharId`), so the client announces a kick, a disband or a
+promotion it did not make — from whichever panel is on screen — and stays quiet about its own. A full or closed party never reaches
+the client through the open listing, so the Join button only appears for parties that can take
+the caller.
+
+## 7. Deliberately not built yet
+
+* No services, routes, WebSocket events or UI panels for guilds, mail, world events, achievements
+  or leaderboard snapshots. The existing `/api/leaderboards` endpoint still computes from
   `characters` and `boss_damage` and is unchanged.
+* Roster and friend events go only to the characters they concern. Changes to the world's open-party
+  listing are announced world-wide, but only as "re-read the listing": the frame carries no roster,
+  so it discloses nothing the public listing does not already show.
 * No guild bank, PvP ladder, raid lockout, guild ranking or seasonal payout tables; those arrive
   with their gameplay milestones, as new migrations.
 * Achievement, world-event and leaderboard **definitions** remain content-pack data, not rows.
