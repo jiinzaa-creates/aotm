@@ -1,0 +1,176 @@
+/**
+ * Environment configuration. One place reads process.env; everything else takes
+ * a validated `Config`. Invalid values fail fast at boot with every problem
+ * listed at once, so a typo never becomes a mysterious runtime error.
+ */
+import { resolve } from 'node:path';
+import { LOG_LEVELS, type LogLevel } from './logger.ts';
+
+export type NodeEnv = 'development' | 'test' | 'production';
+
+export interface RateLimitConfig {
+  limit: number;
+  windowMs: number;
+}
+
+export interface Config {
+  nodeEnv: NodeEnv;
+  isProduction: boolean;
+  isTest: boolean;
+  port: number;
+  host: string;
+  dbPath: string;
+  distDir: string;
+  allowedOrigins: string[];
+  logLevel: LogLevel;
+  maxBodyBytes: number;
+  sessionTtlHours: number;
+  characterLimit: number;
+  limits: {
+    user: RateLimitConfig;
+    ip: RateLimitConfig;
+    authAttempts: RateLimitConfig;
+  };
+}
+
+export class ConfigError extends Error {
+  problems: string[];
+  constructor(problems: string[]) {
+    super(`Invalid configuration:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
+    this.name = 'ConfigError';
+    this.problems = problems;
+  }
+}
+
+function raw(env: NodeJS.ProcessEnv, key: string): string | undefined {
+  const value = env[key];
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
+  return trimmed.length ? trimmed : undefined;
+}
+
+function readInt(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  fallback: number,
+  min: number,
+  max: number,
+  problems: string[],
+): number {
+  const value = raw(env, key);
+  if (value === undefined) return fallback;
+  if (!/^-?\d+$/.test(value)) {
+    problems.push(`${key} must be a whole number (received "${value}").`);
+    return fallback;
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    problems.push(`${key} must be between ${min} and ${max} (received ${parsed}).`);
+    return fallback;
+  }
+  return parsed;
+}
+
+function readEnum<T extends string>(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  allowed: readonly T[],
+  fallback: T,
+  problems: string[],
+): T {
+  const value = raw(env, key)?.toLowerCase();
+  if (value === undefined) return fallback;
+  if (!(allowed as readonly string[]).includes(value)) {
+    problems.push(`${key} must be one of: ${allowed.join(', ')} (received "${value}").`);
+    return fallback;
+  }
+  return value as T;
+}
+
+/** Comma- or whitespace-separated list, de-duplicated, order preserved. */
+export function parseList(value: string | undefined): string[] {
+  if (!value) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of value.split(/[,\s]+/)) {
+    const trimmed = entry.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+const HOSTNAME = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/i;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const problems: string[] = [];
+  const nodeEnv = readEnum<NodeEnv>(env, 'NODE_ENV', ['development', 'test', 'production'], 'development', problems);
+  const port = readInt(env, 'PORT', 8787, 1, 65535, problems);
+  const host = raw(env, 'HOST') ?? '0.0.0.0';
+  const dbPath = raw(env, 'MULTIVERSE_DB') ?? resolve(process.cwd(), 'data/multiverse.db');
+  const distDir = raw(env, 'MULTIVERSE_DIST') ?? resolve(process.cwd(), 'dist');
+  const logLevel = readEnum<LogLevel>(
+    env,
+    'LOG_LEVEL',
+    LOG_LEVELS,
+    nodeEnv === 'production' ? 'info' : 'debug',
+    problems,
+  );
+  const maxBodyBytes = readInt(env, 'MAX_BODY_BYTES', 128 * 1024, 1024, 8 * 1024 * 1024, problems);
+  const sessionTtlHours = readInt(env, 'SESSION_TTL_HOURS', 14 * 24, 1, 24 * 365, problems);
+  const characterLimit = readInt(env, 'CHARACTER_LIMIT', 4, 1, 24, problems);
+
+  const allowedOrigins = parseList(raw(env, 'ALLOWED_ORIGINS'));
+  for (const origin of allowedOrigins) {
+    if (!HOSTNAME.test(origin)) {
+      problems.push(`ALLOWED_ORIGINS entry "${origin}" is not a hostname[:port].`);
+    }
+  }
+
+  const limits = {
+    user: { limit: readInt(env, 'RATE_LIMIT_USER', 240, 1, 100_000, problems), windowMs: 60_000 },
+    ip: { limit: readInt(env, 'RATE_LIMIT_IP', 600, 1, 100_000, problems), windowMs: 60_000 },
+    authAttempts: {
+      limit: readInt(env, 'RATE_LIMIT_AUTH', 10, 1, 10_000, problems),
+      windowMs: 10 * 60_000,
+    },
+  };
+
+  if (problems.length) throw new ConfigError(problems);
+
+  return {
+    nodeEnv,
+    isProduction: nodeEnv === 'production',
+    isTest: nodeEnv === 'test',
+    port,
+    host,
+    dbPath,
+    distDir,
+    allowedOrigins,
+    logLevel,
+    maxBodyBytes,
+    sessionTtlHours,
+    characterLimit,
+    limits,
+  };
+}
+
+/** Non-fatal advice surfaced at boot. */
+export function configWarnings(config: Config): string[] {
+  const warnings: string[] = [];
+  if (config.isProduction && config.allowedOrigins.length === 0) {
+    warnings.push(
+      'ALLOWED_ORIGINS is empty; cross-origin POSTs are only accepted from the request Host. Set it when a reverse proxy rewrites Host.',
+    );
+  }
+  if (config.isProduction && config.dbPath.startsWith(process.cwd()) && !process.env.MULTIVERSE_DB) {
+    warnings.push(`MULTIVERSE_DB is unset; using the default path inside the working directory (${config.dbPath}).`);
+  }
+  if (config.host === '0.0.0.0' && config.isProduction) {
+    warnings.push('HOST is 0.0.0.0; keep the database port closed at the firewall and expose only the proxy.');
+  }
+  return warnings;
+}
+
+export const config: Config = loadConfig();

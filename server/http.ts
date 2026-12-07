@@ -1,0 +1,309 @@
+/**
+ * Minimal, dependency-free HTTP plumbing: routing, cookies, limits, error
+ * mapping, request logging, metrics and static files.
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { readSession, type SessionInfo } from './auth.ts';
+import { now } from './core.ts';
+import { config } from './config.ts';
+import { HttpError, RateLimitError, errorPayload, isAppError } from './errors.ts';
+import { logger, logError, recordRequest } from './logger.ts';
+
+export { HttpError } from './errors.ts';
+
+export interface Ctx {
+  req: IncomingMessage;
+  res: ServerResponse;
+  url: URL;
+  params: Record<string, string>;
+  query: URLSearchParams;
+  body: unknown;
+  ip: string;
+  token: string | null;
+  session: SessionInfo | null;
+  json: (status: number, payload: unknown) => void;
+  cookie: (name: string, value: string, maxAgeSec?: number) => void;
+  clearCookie: (name: string) => void;
+  requestId: string;
+}
+
+export type Handler = (ctx: Ctx) => unknown | Promise<unknown>;
+
+export interface RouteDef {
+  method: 'GET' | 'POST' | 'DELETE';
+  path: string;
+  handler: Handler;
+  public?: boolean;
+}
+
+export const SESSION_COOKIE = 'mv_session';
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx < 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function clientIp(req: IncomingMessage): string {
+  const fwd = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(fwd) ? fwd[0] : fwd;
+  const ip = raw?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+  return ip;
+}
+
+/* ----------------------------------------------------------- rate limits --- */
+
+interface Bucket {
+  count: number;
+  resetAt: number;
+}
+const buckets = new Map<string, Bucket>();
+
+export function rateLimit(key: string, limit: number, windowMs: number): void {
+  const t = now();
+  let bucket = buckets.get(key);
+  if (!bucket || bucket.resetAt < t) {
+    bucket = { count: 0, resetAt: t + windowMs };
+    buckets.set(key, bucket);
+  }
+  bucket.count++;
+  if (bucket.count > limit) {
+    const secs = Math.ceil((bucket.resetAt - t) / 1000);
+    throw new RateLimitError(`Too many requests. Try again in ${secs}s.`, secs);
+  }
+}
+
+setInterval(() => {
+  const t = now();
+  for (const [k, b] of buckets) if (b.resetAt < t) buckets.delete(k);
+}, 60_000).unref?.();
+
+/* --------------------------------------------------------------- router --- */
+
+function compile(path: string): { parts: string[]; params: string[] } {
+  const parts = path.split('/').filter(Boolean);
+  const params = parts.filter((p) => p.startsWith(':')).map((p) => p.slice(1));
+  return { parts, params };
+}
+
+function match(route: string, path: string): Record<string, string> | null {
+  const a = compile(route);
+  const b = path.split('/').filter(Boolean);
+  if (a.parts.length !== b.length) return null;
+  const out: Record<string, string> = {};
+  for (let i = 0; i < a.parts.length; i++) {
+    const rp = a.parts[i]!;
+    const bp = b[i]!;
+    if (rp.startsWith(':')) out[rp.slice(1)] = decodeURIComponent(bp);
+    else if (rp !== bp) return null;
+  }
+  return out;
+}
+
+async function readBody(req: IncomingMessage): Promise<unknown> {
+  const method = req.method ?? 'GET';
+  if (method === 'GET' || method === 'DELETE') return null;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    size += buf.length;
+    if (size > config.maxBodyBytes) throw new HttpError(413, 'Request body too large.', 'body_too_large');
+    chunks.push(buf);
+  }
+  if (!size) return {};
+  const raw = Buffer.concat(chunks).toString('utf8');
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new HttpError(400, 'Invalid JSON body.', 'bad_json');
+  }
+}
+
+/**
+ * CSRF guard. The browser tells us where the request came from; the host headers
+ * tell us where it arrived. They must agree. Behind a reverse proxy the Host is
+ * rewritten, so the forwarded host is accepted as well — browsers cannot forge
+ * X-Forwarded-* on a cross-site request, and SameSite cookies back this up.
+ */
+function assertSameOrigin(req: IncomingMessage): void {
+  if (req.method === 'GET' || req.method === 'HEAD') return;
+  const origin = req.headers.origin;
+  if (!origin) return;
+  const forwardedHost = String(req.headers['x-forwarded-host'] ?? '')
+    .split(',')[0]
+    .trim();
+  const hosts = [req.headers.host, forwardedHost, ...config.allowedOrigins].filter((value): value is string =>
+    Boolean(value),
+  );
+  const originHost = (() => {
+    try {
+      return new URL(origin).host;
+    } catch {
+      throw new HttpError(403, 'Invalid Origin header.', 'csrf');
+    }
+  })();
+  if (hosts.length === 0) return;
+  const matches = hosts.some(
+    (candidate) => candidate === originHost || candidate.split(':')[0] === originHost.split(':')[0],
+  );
+  if (!matches) {
+    logger.warn('csrf_rejected', { origin, host: req.headers.host ?? null, forwardedHost: forwardedHost || null });
+    throw new HttpError(403, 'Cross-origin request rejected.', 'csrf');
+  }
+}
+
+export function makeRouter(routes: RouteDef[]) {
+  const compiled = routes.map((r) => ({ ...r, ...compile(r.path) }));
+
+  return async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+    if (!url.pathname.startsWith('/api/')) return false;
+
+    const startedAt = performance.now();
+    const requestId = Math.random().toString(36).slice(2, 10);
+    const method = (req.method ?? 'GET') as RouteDef['method'];
+    const ip = clientIp(req);
+    const cookies = parseCookies(req.headers.cookie);
+    const token = cookies[SESSION_COOKIE] ?? null;
+
+    const found = compiled.find((r) => r.method === method && match(r.path, url.pathname) !== null);
+    const headers = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+      'X-Request-Id': requestId,
+    };
+
+    let statusSent = 0;
+    const send = (status: number, payload: unknown) => {
+      if (res.writableEnded) return;
+      statusSent = status;
+      recordRequest(status);
+      res.writeHead(status, headers);
+      res.end(JSON.stringify(payload));
+    };
+
+    const logRequest = (userId: string | null) => {
+      logger.debug('request', {
+        requestId,
+        method,
+        path: url.pathname,
+        status: statusSent || 0,
+        ms: Math.round(performance.now() - startedAt),
+        ip,
+        userId,
+      });
+    };
+
+    if (!found) {
+      send(404, { error: { message: 'Unknown endpoint.', code: 'not_found' } });
+      logRequest(null);
+      return true;
+    }
+
+    const ctx: Ctx = {
+      req,
+      res,
+      url,
+      query: url.searchParams,
+      params: match(found.path, url.pathname)!,
+      body: null,
+      ip,
+      token,
+      session: token ? readSession(token) : null,
+      requestId,
+      json: send,
+      cookie: (name, value, maxAgeSec) => {
+        const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+        if (maxAgeSec !== undefined) parts.push(`Max-Age=${maxAgeSec}`);
+        if (config.isProduction) parts.push('Secure');
+        const prev = res.getHeader('Set-Cookie');
+        const list = prev ? (Array.isArray(prev) ? prev : [String(prev)]) : [];
+        res.setHeader('Set-Cookie', [...list, parts.join('; ')]);
+      },
+      clearCookie: (name) => {
+        const parts = [`${name}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+        if (config.isProduction) parts.push('Secure');
+        res.setHeader('Set-Cookie', parts.join('; '));
+      },
+    };
+
+    try {
+      assertSameOrigin(req);
+      ctx.body = await readBody(req);
+      if (!found.public) {
+        if (!ctx.session) throw new HttpError(401, 'Not signed in.', 'unauthenticated');
+        rateLimit(`user:${ctx.session.userId}`, config.limits.user.limit, config.limits.user.windowMs);
+      }
+      rateLimit(`ip:${ip}`, config.limits.ip.limit, config.limits.ip.windowMs);
+      const result = await found.handler(ctx);
+      if (result !== undefined) send(200, result);
+      else if (!res.writableEnded) send(204, null);
+    } catch (err) {
+      if (isAppError(err)) {
+        if (err.status >= 500) logError('request_failed', err, { requestId, path: url.pathname, method });
+        send(err.status, errorPayload(err, requestId));
+      } else {
+        logError('request_crashed', err, { requestId, path: url.pathname, method });
+        send(500, errorPayload(err, requestId));
+      }
+    }
+    logRequest(ctx.session?.userId ?? null);
+    return true;
+  };
+}
+
+/* --------------------------------------------------------- static files --- */
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+};
+
+export async function serveStatic(req: IncomingMessage, res: ServerResponse, distDir: string): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+  if (url.pathname.startsWith('/api/') || url.pathname === '/ws') return false;
+
+  const rawPath = decodeURIComponent(url.pathname);
+  const safe = normalize(rawPath).replace(/^(\.\.[/\\])+/, '');
+  let filePath = join(distDir, safe);
+  if (rawPath === '/' || !extname(safe)) filePath = join(distDir, 'index.html');
+
+  try {
+    const data = await readFile(filePath);
+    const ext = extname(filePath);
+    const immutable = ext !== '.html' && filePath.includes(`${'assets'}`);
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] ?? 'application/octet-stream',
+      'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy':
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; frame-ancestors *",
+    });
+    res.end(data);
+    return true;
+  } catch {
+    return false;
+  }
+}

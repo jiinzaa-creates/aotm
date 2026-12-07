@@ -1,0 +1,368 @@
+/** Assembles the authoritative world state DTO the client renders. */
+import { all } from '../db.ts';
+import { ABILITY_BY_ID } from '../content/abilities.ts';
+import { BACKGROUNDS_BY_ID, BLOODLINES, ORIGINS_BY_ID, PHYSIQUES, SPECIES_BY_ID, TALENTS } from '../content/species.ts';
+import { ITEM_BY_ID } from '../content/items.ts';
+import { ENEMY_BY_ID, WORLD_BOSSES } from '../content/enemies.ts';
+import { LOCATION_BY_ID, NPC_BY_ID, PORTALS_FROM, WORLD_BY_ID } from '../content/worlds.ts';
+import type { Character, Element, StatusInstance } from '../core.ts';
+import { derivedFor, knownAbilityIds, loadCharacterOrThrow } from './character.ts';
+import { xpToNext } from './formulas.ts';
+import { activeQuestViews, availableQuests, questCounts } from './quests.ts';
+import { discoveriesFor, npcsHere, trainerOffers } from './world.ts';
+import { combatView, encounterForChar, inventoryConsumables } from './combat.ts';
+import { inventoryView, marketListings, myListings, type ItemView, type MarketListing } from './inventory.ts';
+import { factionViews, type FactionView } from './social.ts';
+import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
+import { presenceInWorld, type PresenceSummary } from '../hub.ts';
+
+export interface CharacterView {
+  id: string;
+  name: string;
+  species: string;
+  speciesName: string;
+  speciesPalette: [string, string];
+  affinity: string;
+  trait: { name: string; description: string };
+  origin: string;
+  originName: string;
+  background: string;
+  backgroundName: string;
+  alignment: string;
+  level: number;
+  xp: number;
+  xpNeeded: number;
+  xpPercent: number;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  stamina: number;
+  maxStamina: number;
+  attack: number;
+  spellPower: number;
+  defense: number;
+  crit: number;
+  evasion: number;
+  speed: number;
+  gold: number;
+  power: number;
+  gearScore: number;
+  attrs: Record<string, number>;
+  attributePoints: number;
+  skillPoints: number;
+  titles: string[];
+  talent: { name: string; description: string };
+  physique: { name: string; description: string };
+  bloodline: { name: string; description: string };
+  faction: FactionView | null;
+  professions: Record<string, number>;
+  worldId: string;
+  locationId: string;
+  prestige: number;
+}
+
+export interface LocationView {
+  id: string;
+  name: string;
+  kind: string;
+  description: string;
+  danger: number;
+  resting: boolean;
+  worldId: string;
+  worldName: string;
+  exits: { id: string; name: string; kind: string; worldId: string; danger: number }[];
+  portals: {
+    id: string;
+    to: string;
+    toName: string;
+    name: string;
+    flavor: string;
+    toll: number;
+    locked: string | null;
+  }[];
+  npcs: { id: string; name: string; title: string; role: string; greeting: string; quests: string[] }[];
+  resources: { id: string; name: string }[];
+  enemies: { id: string; name: string; level: number; archetype: string; hp: number; icon: string }[];
+  boss: { id: string; name: string; level: number; worldBoss: boolean; hp: number; maxHp: number | null } | null;
+  hiddenHint: string | null;
+}
+
+export interface AbilityView {
+  id: string;
+  name: string;
+  tree: string;
+  category: string;
+  description: string;
+  rarity: string;
+  element: Element;
+  power: number;
+  cost: { energy?: number; stamina?: number };
+  cooldown: number;
+  mastery: number;
+  icon: string;
+  ready: boolean;
+  cooldownLeft: number;
+}
+
+export interface GameState {
+  character: CharacterView;
+  location: LocationView;
+  world: {
+    id: string;
+    name: string;
+    tier: number;
+    tagline: string;
+    lore: string;
+    palette: [string, string];
+    image: string;
+    minPower: number;
+    hazards: string[];
+    locations: { id: string; name: string; kind: string; danger: number; reached: boolean }[];
+  };
+  inventory: { items: ItemView[]; equipped: Record<string, ItemView | null>; capacity: number };
+  abilities: { known: AbilityView[]; trainers: ReturnType<typeof trainerOffers> };
+  quests: {
+    active: ReturnType<typeof activeQuestViews>;
+    available: ReturnType<typeof availableQuests>;
+    counts: { active: number; complete: number; claimed: number };
+  };
+  encounter: ReturnType<typeof combatView> | null;
+  worldBoss: ReturnType<typeof bossStateFor> | null;
+  nearby: PresenceSummary[];
+  factions: FactionView[];
+  market: { listings: MarketListing[]; mine: MarketListing[] };
+  consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
+  chat: { id: number; channel: string; author: string; text: string; at: number }[];
+  onlineCount: number;
+}
+
+export function buildCharacterView(char: Character): CharacterView {
+  const stats = derivedFor(char);
+  const species = SPECIES_BY_ID.get(char.species);
+  const talent = TALENTS.find((t) => t.id === char.talent);
+  const physique = PHYSIQUES.find((p) => p.id === char.physique);
+  const bloodline = BLOODLINES.find((b) => b.id === char.bloodline);
+  const factions = factionViews(char);
+  const needed = xpToNext(char.level);
+  return {
+    id: char.id,
+    name: char.name,
+    species: char.species,
+    speciesName: species?.name ?? char.species,
+    speciesPalette: species?.palette ?? ['#9aa4b2', '#1b2030'],
+    affinity: species?.affinity ?? 'martial',
+    trait: species?.trait ?? { name: 'Unknown', description: '' },
+    origin: char.origin,
+    originName: ORIGINS_BY_ID.get(char.origin)?.name ?? char.origin,
+    background: char.background,
+    backgroundName: BACKGROUNDS_BY_ID.get(char.background)?.name ?? char.background,
+    alignment: char.alignment,
+    level: char.level,
+    xp: char.xp,
+    xpNeeded: needed,
+    xpPercent: Math.min(100, Math.round((char.xp / needed) * 100)),
+    hp: Math.round(char.hp),
+    maxHp: stats.maxHp,
+    energy: Math.round(char.energy),
+    maxEnergy: stats.maxEnergy,
+    stamina: Math.round(char.stamina),
+    maxStamina: stats.maxStamina,
+    attack: stats.attack,
+    spellPower: stats.spellPower,
+    defense: stats.defense,
+    crit: Number(stats.crit.toFixed(3)),
+    evasion: Number(stats.evasion.toFixed(3)),
+    speed: Math.round(stats.speed),
+    gold: char.gold,
+    power: stats.power,
+    gearScore: stats.gearScore,
+    attrs: stats.attrs as unknown as Record<string, number>,
+    attributePoints: char.attributePoints,
+    skillPoints: char.skillPoints,
+    titles: char.titles,
+    talent: { name: talent?.name ?? 'Unknown', description: talent?.description ?? '' },
+    physique: { name: physique?.name ?? 'Unknown', description: physique?.description ?? '' },
+    bloodline: { name: bloodline?.name ?? 'Unknown', description: bloodline?.description ?? '' },
+    faction: factions.find((f) => f.joined) ?? null,
+    professions: char.professions,
+    worldId: char.worldId,
+    locationId: char.locationId,
+    prestige: char.prestige,
+  };
+}
+
+function buildLocationView(char: Character): LocationView {
+  const location = LOCATION_BY_ID.get(char.locationId);
+  if (!location) throw new Error(`Character ${char.id} is at unknown location ${char.locationId}`);
+  const discovered = discoveriesFor(char.id);
+  const world = WORLD_BY_ID.get(location.worldId);
+
+  const portals = (PORTALS_FROM.get(location.id) ?? []).map((p) => {
+    const targetWorldId = LOCATION_BY_ID.get(p.to)?.worldId ?? '';
+    const targetWorld = WORLD_BY_ID.get(targetWorldId);
+    let locked: string | null = null;
+    const neededPower = Math.max(p.requirement.minPower ?? 0, targetWorld?.minPower ?? 0);
+    if (neededPower > char.power) locked = `Requires power ${neededPower}`;
+    return {
+      id: p.id,
+      to: p.to,
+      toName: LOCATION_BY_ID.get(p.to)?.name ?? p.to,
+      name: p.name,
+      flavor: p.flavor,
+      toll: p.toll,
+      locked,
+    };
+  });
+
+  let boss: LocationView['boss'] = null;
+  if (location.boss) {
+    const def = ENEMY_BY_ID.get(location.boss);
+    const isWorldBoss = WORLD_BOSSES.some((b) => b.locationId === location.id);
+    const state = isWorldBoss ? worldBossAtLocation(location.id) : null;
+    boss = {
+      id: location.boss,
+      name: def?.name ?? location.boss,
+      level: def?.level ?? 0,
+      worldBoss: isWorldBoss,
+      hp: state?.row.hp ?? 0,
+      maxHp: state ? state.row.max_hp : null,
+    };
+  }
+
+  return {
+    id: location.id,
+    name: location.name,
+    kind: location.kind,
+    description: location.description,
+    danger: location.danger,
+    resting: Boolean(location.resting),
+    worldId: location.worldId,
+    worldName: world?.name ?? location.worldId,
+    exits: location.exits.map((id) => {
+      const exit = LOCATION_BY_ID.get(id);
+      return {
+        id,
+        name: exit?.name ?? id,
+        kind: exit?.kind ?? 'wild',
+        worldId: exit?.worldId ?? location.worldId,
+        danger: exit?.danger ?? 0,
+      };
+    }),
+    portals,
+    npcs: npcsHere(location.id).map((n) => ({
+      id: n.id,
+      name: n.name,
+      title: n.title,
+      role: n.role,
+      greeting: n.greeting,
+      quests: n.quests ?? [],
+    })),
+    resources: location.resources.map((id) => ({ id, name: ITEM_BY_ID.get(id)?.name ?? id })),
+    enemies: location.enemies
+      .map((id) => ENEMY_BY_ID.get(id))
+      .filter((d): d is NonNullable<typeof d> => Boolean(d))
+      .map((d) => ({ id: d.id, name: d.name, level: d.level, archetype: d.archetype, hp: d.hp, icon: d.icon })),
+    boss,
+    hiddenHint:
+      location.hidden && !discovered.has(location.hidden.reveals)
+        ? `Something is hidden here (scout DC ${location.hidden.dc}).`
+        : null,
+  };
+}
+
+export function buildState(charId: string): GameState {
+  const char = loadCharacterOrThrow(charId);
+  const stats = derivedFor(char);
+  const { items, equipped } = inventoryView(charId);
+  const known = knownAbilityIds(charId);
+  const masteryRows = all<{ ability_id: string; mastery: number }>(
+    'SELECT ability_id, mastery FROM abilities WHERE char_id = ?',
+    charId,
+  );
+  const mastery = new Map(masteryRows.map((r) => [r.ability_id, r.mastery]));
+  const encounter = encounterForChar(charId);
+  const world = WORLD_BY_ID.get(char.worldId);
+  const location = buildLocationView(char);
+  const discovered = discoveriesFor(charId);
+
+  const abilities: AbilityView[] = [];
+  for (const id of known) {
+    const def = ABILITY_BY_ID.get(id);
+    if (!def) continue;
+    const cd = encounter?.cooldowns[id] ?? 0;
+    abilities.push({
+      id,
+      name: def.name,
+      tree: def.tree,
+      category: def.category,
+      description: def.description,
+      rarity: def.rarity,
+      element: def.element,
+      power: def.power,
+      cost: def.cost,
+      cooldown: def.cooldown,
+      mastery: mastery.get(id) ?? 0,
+      icon: def.icon,
+      ready: cd <= 0,
+      cooldownLeft: cd,
+    });
+  }
+  abilities.sort((a, b) => a.name.localeCompare(b.name));
+
+  const chatRows = all<{ id: number; channel: string; author_name: string; text: string; at: number }>(
+    "SELECT id, channel, author_name, text, at FROM chat WHERE channel = 'global' ORDER BY id DESC LIMIT 30",
+  ).reverse();
+
+  const worldLocations = world?.locations ?? [];
+
+  return {
+    character: buildCharacterView(char),
+    location,
+    world: {
+      id: world?.id ?? char.worldId,
+      name: world?.name ?? char.worldId,
+      tier: world?.tier ?? 1,
+      tagline: world?.tagline ?? '',
+      lore: world?.lore ?? '',
+      palette: world?.palette ?? ['#8fb4ff', '#241a4d'],
+      image: world?.image ?? '',
+      minPower: world?.minPower ?? 0,
+      hazards: world?.hazards ?? [],
+      locations: worldLocations.map((l) => ({
+        id: l.id,
+        name: l.name,
+        kind: l.kind,
+        danger: l.danger,
+        reached:
+          l.id === char.locationId ||
+          discovered.has(l.id) ||
+          worldLocations.some((x) => x.id === char.locationId && x.exits.includes(l.id)),
+      })),
+    },
+    inventory: { items, equipped, capacity: 60 },
+    abilities: { known: abilities, trainers: trainerOffers(char) },
+    quests: { active: activeQuestViews(charId), available: availableQuests(char), counts: questCounts(charId) },
+    encounter: encounter ? combatView(encounter, stats, char) : null,
+    worldBoss: (() => {
+      const wb = worldBossAtLocation(char.locationId);
+      return wb ? bossStateFor(wb.row) : null;
+    })(),
+    nearby: presenceInWorld(char.worldId),
+    factions: factionViews(char),
+    market: { listings: marketListings(), mine: myListings(charId) },
+    consumables: inventoryConsumables(charId)
+      .filter((c) => !c.effect?.xp)
+      .map((c) => ({ id: c.id, name: c.name, qty: c.qty, effect: { heal: c.effect?.heal, energy: c.effect?.energy } })),
+    chat: chatRows.map((r) => ({ id: r.id, channel: r.channel, author: r.author_name, text: r.text, at: r.at })),
+    onlineCount: presenceInWorld(char.worldId).length,
+  };
+}
+
+export function statusSummary(statuses: StatusInstance[]): string[] {
+  return statuses.map((s) => `${s.name} (${s.stacks})`);
+}
+
+export function npcGreeting(npcId: string): string | null {
+  return NPC_BY_ID.get(npcId)?.greeting ?? null;
+}

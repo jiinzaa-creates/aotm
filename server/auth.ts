@@ -1,0 +1,126 @@
+/** Account + session security. Passwords via scrypt, sessions stored as SHA-256. */
+import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
+import { one, run } from './db.ts';
+import { now, randomToken, sha256, uid } from './core.ts';
+import { config } from './config.ts';
+
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const KEY_LEN = 64;
+const SESSION_TTL_MS = config.sessionTtlHours * 60 * 60 * 1000;
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16);
+  const key = scryptSync(password, salt, KEY_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: 64 * 1024 * 1024 });
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt.toString('base64')}$${key.toString('base64')}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  const parts = stored.split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
+  const [, n, r, p, saltB64, keyB64] = parts;
+  try {
+    const salt = Buffer.from(saltB64!, 'base64');
+    const expected = Buffer.from(keyB64!, 'base64');
+    const actual = scryptSync(password, salt, expected.length, {
+      N: Number(n),
+      r: Number(r),
+      p: Number(p),
+      maxmem: 64 * 1024 * 1024,
+    });
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
+export interface UserRow {
+  id: string;
+  username: string;
+  username_lower: string;
+  pass_hash: string;
+  active_char: string | null;
+  created_at: number;
+}
+
+export function findUserByName(username: string): UserRow | undefined {
+  return one<UserRow>('SELECT * FROM users WHERE username_lower = ?', username.trim().toLowerCase());
+}
+
+export function createUser(username: string, password: string): UserRow {
+  const id = uid();
+  run(
+    'INSERT INTO users (id, username, username_lower, pass_hash, active_char, created_at) VALUES (?, ?, ?, ?, NULL, ?)',
+    id,
+    username,
+    username.toLowerCase(),
+    hashPassword(password),
+    now(),
+  );
+  return one<UserRow>('SELECT * FROM users WHERE id = ?', id)!;
+}
+
+export function createSession(userId: string): string {
+  const token = randomToken();
+  run(
+    'INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
+    sha256(token),
+    userId,
+    now(),
+    now() + SESSION_TTL_MS,
+  );
+  return token;
+}
+
+export interface SessionInfo {
+  userId: string;
+  username: string;
+  activeChar: string | null;
+}
+
+export function readSession(token: string): SessionInfo | null {
+  const row = one<{ user_id: string; expires_at: number; username: string; active_char: string | null }>(
+    `SELECT s.user_id, s.expires_at, u.username, u.active_char
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ?`,
+    sha256(token),
+  );
+  if (!row) return null;
+  if (row.expires_at < now()) {
+    run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
+    return null;
+  }
+  // sliding expiry, refreshed at most once per hour to keep the write path cheap
+  if (row.expires_at - now() < SESSION_TTL_MS - 60 * 60 * 1000) {
+    run('UPDATE sessions SET expires_at = ? WHERE token_hash = ?', now() + SESSION_TTL_MS, sha256(token));
+  }
+  return { userId: row.user_id, username: row.username, activeChar: row.active_char };
+}
+
+export function destroySession(token: string): void {
+  run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
+}
+
+export function setActiveCharacter(userId: string, charId: string | null): void {
+  run('UPDATE users SET active_char = ? WHERE id = ?', charId, userId);
+}
+
+export function purgeExpiredSessions(): number {
+  return run('DELETE FROM sessions WHERE expires_at < ?', now()).changes;
+}
+
+/* --------------------------------------------------------------- limits --- */
+
+export function validUsername(name: string): string | null {
+  const trimmed = name.trim();
+  if (trimmed.length < 3 || trimmed.length > 20) return 'Username must be 3-20 characters.';
+  if (!/^[a-zA-Z0-9_]+$/.test(trimmed)) return 'Username may only contain letters, numbers and underscore.';
+  return null;
+}
+
+export function validPassword(password: string): string | null {
+  if (typeof password !== 'string' || password.length < 8) return 'Password must be at least 8 characters.';
+  if (password.length > 200) return 'Password is too long.';
+  return null;
+}

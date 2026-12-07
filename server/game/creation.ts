@@ -1,0 +1,199 @@
+/** Character creation: validation, server-side fate rolls, starting kit. */
+import { BACKGROUNDS_BY_ID, BLOODLINES, ORIGINS_BY_ID, PHYSIQUES, SPECIES_BY_ID, TALENTS } from '../content/species.ts';
+import { startingAbilitiesFor } from '../content/abilities.ts';
+import { WORLD_BY_ID } from '../content/worlds.ts';
+import { generateItem } from './loot.ts';
+import { addItem, characterFromRow, loadItemBonuses, teachAbility } from './character.ts';
+import { deriveStats, emptyBonuses } from './formulas.ts';
+import { run, one, tx } from '../db.ts';
+import { HttpError } from '../http.ts';
+import { ATTR_KEYS, type Attributes, type Character, type CharacterRow, uid, weightedPick } from '../core.ts';
+
+export interface CreateInput {
+  name: string;
+  species: string;
+  origin: string;
+  background: string;
+  alignment: string;
+  attributes: Partial<Record<string, number>>;
+}
+
+const NAME_RE = /^[A-Za-z][A-Za-z' -]{2,15}$/;
+
+export function validateCharacterName(name: unknown): string {
+  if (typeof name !== 'string') throw new HttpError(400, 'Name is required.', 'bad_name');
+  const trimmed = name.trim().replace(/\s+/g, ' ');
+  if (!NAME_RE.test(trimmed)) {
+    throw new HttpError(400, 'Name must be 3-16 letters and may contain spaces, hyphens or apostrophes.', 'bad_name');
+  }
+  if (/^(admin|system|gm|moderator|npc)$/i.test(trimmed)) {
+    throw new HttpError(400, 'That name is reserved.', 'reserved_name');
+  }
+  const taken = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', trimmed.toLowerCase());
+  if (taken) throw new HttpError(409, 'That name is already taken by another legend.', 'name_taken');
+  return trimmed;
+}
+
+export function rollFate(): { talent: string; physique: string; bloodline: string; potential: number } {
+  const talent = weightedPick(TALENTS.map((t) => ({ item: t.id, weight: t.weight })));
+  const physique = weightedPick(PHYSIQUES.map((p) => ({ item: p.id, weight: p.weight })));
+  const bloodline = weightedPick(BLOODLINES.map((b) => ({ item: b.id, weight: b.weight })));
+  const potential = Number((0.95 + Math.random() * 0.25).toFixed(2));
+  return { talent, physique, bloodline, potential };
+}
+
+export function createCharacter(userId: string, input: CreateInput): Character {
+  const name = validateCharacterName(input.name);
+  const species = SPECIES_BY_ID.get(input.species);
+  if (!species) throw new HttpError(400, 'Unknown species.', 'bad_species');
+  const background = BACKGROUNDS_BY_ID.get(input.background);
+  if (!background) throw new HttpError(400, 'Unknown background.', 'bad_background');
+  const origin = ORIGINS_BY_ID.get(input.origin);
+  if (!origin) throw new HttpError(400, 'Unknown origin world.', 'bad_origin');
+  const alignment = ['order', 'balance', 'chaos'].includes(input.alignment) ? input.alignment : 'balance';
+
+  let spent = 0;
+  const alloc: Record<string, number> = {};
+  for (const key of ATTR_KEYS) {
+    const raw = input.attributes?.[key] ?? 0;
+    if (!Number.isInteger(raw) || raw < 0 || raw > 10) {
+      throw new HttpError(400, `Invalid allocation for ${key}.`, 'bad_allocation');
+    }
+    alloc[key] = raw;
+    spent += raw;
+  }
+  if (spent > 10) throw new HttpError(400, 'You may allocate at most 10 points.', 'bad_allocation');
+
+  const fate = rollFate();
+  const physique = PHYSIQUES.find((p) => p.id === fate.physique)!;
+  const bloodline = BLOODLINES.find((b) => b.id === fate.bloodline)!;
+
+  const attrs = {} as Attributes;
+  for (const key of ATTR_KEYS) {
+    let value = 5 + alloc[key]!;
+    value += species.modifiers[key] ?? 0;
+    value += species.trait.effect[key] ?? 0;
+    value += background.modifiers[key] ?? 0;
+    value += physique.bonus[key] ?? 0;
+    value += bloodline.bonus[key] ?? 0;
+    if (origin.perk === '+1 to all attributes') value += 1;
+    if (origin.perk === `+1 ${labelFor(key)}`) value += 1;
+    if (origin.perk === `+1 ${labelFor(key).toLowerCase()}`) value += 1;
+    attrs[key] = Math.max(1, value);
+  }
+
+  const worldId = origin.id;
+  const world = WORLD_BY_ID.get(worldId);
+  if (!world) throw new HttpError(400, 'Origin world is not connected yet.', 'bad_origin');
+  const locationId = world.hubLocation;
+
+  const id = uid();
+  const now = Date.now();
+  const profession = { gathering: 0, smithing: 0, alchemy: 0 };
+
+  const char: Character = {
+    id,
+    userId,
+    name,
+    species: species.id,
+    origin: origin.id,
+    background: background.id,
+    alignment,
+    level: 1,
+    xp: 0,
+    gold: background.gold + origin.gold,
+    power: 0,
+    attrs,
+    hp: 1,
+    energy: 1,
+    stamina: 1,
+    worldId,
+    locationId,
+    talent: fate.talent,
+    physique: fate.physique,
+    bloodline: fate.bloodline,
+    potential: fate.potential,
+    faction: null,
+    factionRank: 0,
+    factionRep: 0,
+    prestige: 0,
+    skillPoints: 1,
+    attributePoints: 0,
+    titles: [],
+    professions: profession,
+  };
+  const stats = deriveStats(char, emptyBonuses());
+  char.hp = stats.maxHp;
+  char.energy = stats.maxEnergy;
+  char.stamina = stats.maxStamina;
+  char.power = stats.power;
+
+  tx(() => {
+    run(
+      `INSERT INTO characters (
+        id, user_id, name, name_lower, species, origin, background, alignment,
+        level, xp, gold, power, attr_json, hp, energy, stamina, world_id, location_id,
+        talent, physique, bloodline, potential, faction, faction_rank, faction_rep,
+        prestige, skill_points, attribute_points, titles_json, profession_json, created_at, last_seen
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, 0, 0, ?, 0, '[]', ?, ?, ?)`,
+      id,
+      userId,
+      name,
+      name.toLowerCase(),
+      species.id,
+      origin.id,
+      background.id,
+      alignment,
+      char.level,
+      char.xp,
+      char.gold,
+      char.power,
+      JSON.stringify(attrs),
+      char.hp,
+      char.energy,
+      char.stamina,
+      worldId,
+      locationId,
+      fate.talent,
+      fate.physique,
+      fate.bloodline,
+      fate.potential,
+      char.skillPoints,
+      JSON.stringify(profession),
+      now,
+      now,
+    );
+
+    for (const abilityId of startingAbilitiesFor(background.id)) teachAbility(id, abilityId);
+
+    addItem(id, generateItem(background.itemTemplate, 'uncommon'));
+    addItem(id, generateItem('minor-potion', 'common'), 3);
+    if (origin.perk === 'Start with a healing potion') addItem(id, generateItem('minor-potion', 'common'), 2);
+    if (origin.perk === 'Start with Iron Ore x2') addItem(id, generateItem('iron-ore', 'common'), 2);
+    if (background.id === 'hunter-initiate') addItem(id, generateItem('hunter-tag', 'common'));
+  });
+
+  const row = one<CharacterRow>('SELECT * FROM characters WHERE id = ?', id)!;
+  const created = characterFromRow(row);
+  const bonuses = loadItemBonuses(id);
+  const finalStats = deriveStats(created, bonuses);
+  created.power = finalStats.power;
+  run('UPDATE characters SET power = ? WHERE id = ?', created.power, id);
+  return created;
+}
+
+function labelFor(key: string): string {
+  const labels: Record<string, string> = {
+    str: 'Strength',
+    dex: 'Dexterity',
+    agi: 'Agility',
+    vit: 'Vitality',
+    int: 'Intelligence',
+    wis: 'Wisdom',
+    per: 'Perception',
+    cha: 'Charisma',
+    wil: 'Willpower',
+    end: 'Endurance',
+  };
+  return labels[key] ?? key;
+}

@@ -1,0 +1,152 @@
+/** Leaderboards, profiles and factions. */
+import { all, one, run, tx } from '../db.ts';
+import { FACTION_BY_ID, FACTIONS, rankForReputation } from '../content/factions.ts';
+import { SPECIES_BY_ID } from '../content/species.ts';
+import type { Character } from '../core.ts';
+import { HttpError } from '../http.ts';
+import { derivedFor, loadCharacter } from './character.ts';
+import { inventoryView, type ItemView } from './inventory.ts';
+
+export interface LeaderboardEntry {
+  rank: number;
+  name: string;
+  level: number;
+  power: number;
+  species: string;
+}
+
+export function leaderboards(): {
+  power: LeaderboardEntry[];
+  level: LeaderboardEntry[];
+  bossDamage: { rank: number; name: string; damage: number }[];
+} {
+  const powerRows = all<{ name: string; level: number; power: number; species: string }>(
+    'SELECT name, level, power, species FROM characters ORDER BY power DESC, level DESC LIMIT 20',
+  );
+  const levelRows = all<{ name: string; level: number; power: number; species: string }>(
+    'SELECT name, level, power, species FROM characters ORDER BY level DESC, xp DESC LIMIT 20',
+  );
+  const damageRows = all<{ char_id: string; damage: number }>(
+    'SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id ORDER BY damage DESC LIMIT 20',
+  );
+  return {
+    power: powerRows.map((r, i) => ({ rank: i + 1, name: r.name, level: r.level, power: r.power, species: r.species })),
+    level: levelRows.map((r, i) => ({ rank: i + 1, name: r.name, level: r.level, power: r.power, species: r.species })),
+    bossDamage: damageRows.map((r, i) => ({
+      rank: i + 1,
+      name: loadCharacter(r.char_id)?.name ?? 'Unknown',
+      damage: r.damage,
+    })),
+  };
+}
+
+export interface ProfileView {
+  name: string;
+  level: number;
+  power: number;
+  species: string;
+  speciesName: string;
+  titles: string[];
+  faction: string | null;
+  factionName: string | null;
+  world: string;
+  location: string;
+  equipped: { slot: string; name: string; rarity: string; upgrade: number }[];
+  bossDamage: number;
+  createdAt: number;
+}
+
+export function profileByName(name: string): ProfileView {
+  const row = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', name.trim().toLowerCase());
+  if (!row) throw new HttpError(404, 'No such legend.', 'no_profile');
+  const char = loadCharacter(row.id);
+  if (!char) throw new HttpError(404, 'No such legend.', 'no_profile');
+  const { equipped } = inventoryView(char.id);
+  const damage = one<{ total: number | null }>(
+    'SELECT SUM(damage) AS total FROM boss_damage WHERE char_id = ?',
+    char.id,
+  );
+  const created = one<{ created_at: number }>('SELECT created_at FROM characters WHERE id = ?', char.id);
+  return {
+    name: char.name,
+    level: char.level,
+    power: char.power,
+    species: char.species,
+    speciesName: SPECIES_BY_ID.get(char.species)?.name ?? char.species,
+    titles: char.titles,
+    faction: char.faction,
+    factionName: char.faction ? (FACTION_BY_ID.get(char.faction)?.name ?? null) : null,
+    world: char.worldId,
+    location: char.locationId,
+    equipped: (Object.entries(equipped) as [string, ItemView | null][])
+      .filter(([, item]) => Boolean(item))
+      .map(([slot, item]) => ({ slot, name: item!.name, rarity: item!.rarity, upgrade: item!.upgrade })),
+    bossDamage: damage?.total ?? 0,
+    createdAt: created?.created_at ?? 0,
+  };
+}
+
+export interface FactionView {
+  id: string;
+  name: string;
+  alignment: string;
+  description: string;
+  color: string;
+  ranks: { name: string; rep: number; perk: string }[];
+  rivals: string[];
+  joined: boolean;
+  reputation: number;
+  rank: number;
+  rankName: string;
+  nextRank?: { name: string; rep: number };
+}
+
+export function factionViews(char: Character): FactionView[] {
+  return FACTIONS.map((f) => {
+    const joined = char.faction === f.id;
+    const reputation = joined ? char.factionRep : 0;
+    const rank = joined ? rankForReputation(f.id, reputation) : 0;
+    const next = f.ranks[rank + 1];
+    return {
+      id: f.id,
+      name: f.name,
+      alignment: f.alignment,
+      description: f.description,
+      color: f.color,
+      ranks: f.ranks,
+      rivals: f.rivals,
+      joined,
+      reputation,
+      rank,
+      rankName: f.ranks[rank]?.name ?? 'Unaffiliated',
+      nextRank: next ? { name: next.name, rep: next.rep } : undefined,
+    };
+  });
+}
+
+export function joinFaction(char: Character, factionId: string): { message: string; faction: FactionView } {
+  const faction = FACTION_BY_ID.get(factionId);
+  if (!faction) throw new HttpError(404, 'Unknown faction.', 'no_faction');
+  if (char.faction) throw new HttpError(400, 'You are already sworn to a faction.', 'already_sworn');
+  if (char.level < 3) throw new HttpError(400, 'Factions require level 3.', 'low_level');
+
+  return tx(() => {
+    char.faction = faction.id;
+    char.factionRank = 0;
+    char.factionRep = Math.max(char.factionRep, 10);
+    run(
+      'UPDATE characters SET faction = ?, faction_rank = ?, faction_rep = ? WHERE id = ?',
+      char.faction,
+      char.factionRank,
+      char.factionRep,
+      char.id,
+    );
+    const view = factionViews(char).find((f) => f.id === factionId)!;
+    return { message: `You are sworn to the ${faction.name}.`, faction: view };
+  });
+}
+
+export function powerSnapshot(char: Character): { power: number; gearScore: number } {
+  const stats = derivedFor(char);
+  return { power: stats.power, gearScore: stats.gearScore };
+}

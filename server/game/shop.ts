@@ -1,0 +1,104 @@
+/** NPC merchants: fixed stock, server prices, real gold sink. */
+import { NPC_BY_ID, LOCATION_BY_ID } from '../content/worlds.ts';
+import { ITEM_BY_ID } from '../content/items.ts';
+import type { Character, ItemInstance } from '../core.ts';
+import { HttpError } from '../http.ts';
+import { addItem, grantGold, loadCharacterOrThrow, saveCharacter, spendGold } from './character.ts';
+import { generateItem } from './loot.ts';
+import { tx } from '../db.ts';
+
+export interface ShopEntry {
+  templateId: string;
+  name: string;
+  kind: string;
+  slot: string;
+  tier: number;
+  icon: string;
+  minLevel: number;
+  desc: string;
+  price: number;
+}
+
+export function priceFor(templateId: string): number {
+  const template = ITEM_BY_ID.get(templateId);
+  if (!template) return 0;
+  const base = 18 + template.tier * 44 + template.power * 2.2 + template.defense * 1.8;
+  const kindFactor = template.kind === 'consumable' ? 0.55 : template.kind === 'material' ? 0.7 : 1;
+  return Math.max(5, Math.round(base * kindFactor));
+}
+
+export function shopFor(
+  npcId: string,
+  char?: Character,
+): { npc: string; title: string; greeting: string; items: ShopEntry[] } {
+  const npc = NPC_BY_ID.get(npcId);
+  if (!npc) throw new HttpError(404, 'No such merchant.', 'no_npc');
+  if (!npc.stock || npc.stock.length === 0) throw new HttpError(400, 'They have nothing to sell.', 'empty_shop');
+  if (char && char.locationId !== npc.locationId) {
+    throw new HttpError(400, 'You must be at that merchant to trade.', 'wrong_location');
+  }
+  const items: ShopEntry[] = npc.stock
+    .map((templateId) => ITEM_BY_ID.get(templateId))
+    .filter((t): t is NonNullable<typeof t> => Boolean(t))
+    .map((template) => ({
+      templateId: template.id,
+      name: template.name,
+      kind: template.kind,
+      slot: template.slot,
+      tier: template.tier,
+      icon: template.icon,
+      minLevel: template.minLevel,
+      desc: template.desc,
+      price: priceFor(template.id),
+    }));
+  return { npc: npc.name, title: npc.title, greeting: npc.greeting, items };
+}
+
+export function buyFromMerchant(
+  charId: string,
+  npcId: string,
+  templateId: string,
+  qty = 1,
+): {
+  character: Character;
+  item: ItemInstance;
+  price: number;
+  message: string;
+} {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const npc = NPC_BY_ID.get(npcId);
+    if (!npc) throw new HttpError(404, 'No such merchant.', 'no_npc');
+    if (char.locationId !== npc.locationId)
+      throw new HttpError(400, 'You must be at that merchant to trade.', 'wrong_location');
+    if (!(npc.stock ?? []).includes(templateId)) throw new HttpError(400, 'They do not stock that item.', 'no_stock');
+    const template = ITEM_BY_ID.get(templateId);
+    if (!template) throw new HttpError(404, 'Unknown item.', 'no_item');
+    if (char.level < template.minLevel) throw new HttpError(400, `Requires level ${template.minLevel}.`, 'low_level');
+    const amount = Math.max(1, Math.min(10, Math.round(qty)));
+    const price = priceFor(templateId) * amount;
+    if (char.gold < price) throw new HttpError(400, `That costs ${price} gold.`, 'insufficient_gold');
+
+    spendGold(char, price);
+    const item = generateItem(templateId, 'common');
+    addItem(charId, item, amount);
+    saveCharacter(char);
+    return {
+      character: char,
+      item,
+      price,
+      message: `Bought ${amount} × ${template.name} for ${price} gold.`,
+    };
+  });
+}
+
+export function merchantHere(locationId: string): string | null {
+  const location = LOCATION_BY_ID.get(locationId);
+  if (!location) return null;
+  const npc = [...NPC_BY_ID.values()].find((n) => n.locationId === locationId && n.role === 'merchant');
+  return npc?.id ?? null;
+}
+
+export function refundGold(char: Character, amount: number): void {
+  grantGold(char, amount);
+}

@@ -1,0 +1,257 @@
+/** Character persistence and derived-stat assembly. */
+import { all, one, run } from '../db.ts';
+import {
+  ATTR_KEYS,
+  type Attributes,
+  type Character,
+  type CharacterRow,
+  type InventoryRow,
+  type ItemInstance,
+  type Slot,
+} from '../core.ts';
+import { HttpError } from '../http.ts';
+import { deriveStats, emptyBonuses, type DerivedStats, type ItemBonuses } from './formulas.ts';
+
+export function parseAttrs(json: string): Attributes {
+  const raw = JSON.parse(json) as Partial<Attributes>;
+  const attrs = {} as Attributes;
+  for (const key of ATTR_KEYS) attrs[key] = Math.max(0, Number(raw[key] ?? 5));
+  return attrs;
+}
+
+export function characterFromRow(row: CharacterRow): Character {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    species: row.species,
+    origin: row.origin,
+    background: row.background,
+    alignment: row.alignment,
+    level: row.level,
+    xp: row.xp,
+    gold: row.gold,
+    power: row.power,
+    attrs: parseAttrs(row.attr_json),
+    hp: row.hp,
+    energy: row.energy,
+    stamina: row.stamina,
+    worldId: row.world_id,
+    locationId: row.location_id,
+    talent: row.talent,
+    physique: row.physique,
+    bloodline: row.bloodline,
+    potential: row.potential,
+    faction: row.faction,
+    factionRank: row.faction_rank,
+    factionRep: row.faction_rep,
+    prestige: row.prestige,
+    skillPoints: row.skill_points,
+    attributePoints: row.attribute_points,
+    titles: safeJson<string[]>(row.titles_json, []),
+    professions: safeJson<Record<string, number>>(row.profession_json, {}),
+  };
+}
+
+export function safeJson<T>(json: string | null | undefined, fallback: T): T {
+  if (!json) return fallback;
+  try {
+    return JSON.parse(json) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function loadCharacter(id: string): Character | undefined {
+  const row = one<CharacterRow>('SELECT * FROM characters WHERE id = ?', id);
+  return row ? characterFromRow(row) : undefined;
+}
+
+export function loadCharacterOrThrow(id: string): Character {
+  const char = loadCharacter(id);
+  if (!char) throw new HttpError(404, 'Character not found.', 'no_character');
+  return char;
+}
+
+export function loadCharacterByUser(userId: string): Character | undefined {
+  const row = one<{ active_char: string | null }>('SELECT active_char FROM users WHERE id = ?', userId);
+  if (row?.active_char) {
+    const char = loadCharacter(row.active_char);
+    if (char && char.userId === userId) return char;
+  }
+  return undefined;
+}
+
+export function charactersForUser(userId: string): Character[] {
+  return all<CharacterRow>('SELECT * FROM characters WHERE user_id = ? ORDER BY created_at ASC', userId).map(
+    characterFromRow,
+  );
+}
+
+export function saveCharacter(char: Character): void {
+  run(
+    `UPDATE characters SET
+       level = ?, xp = ?, gold = ?, power = ?, attr_json = ?, hp = ?, energy = ?, stamina = ?,
+       world_id = ?, location_id = ?, faction = ?, faction_rank = ?, faction_rep = ?,
+       prestige = ?, skill_points = ?, attribute_points = ?, titles_json = ?, profession_json = ?,
+       last_seen = ?
+     WHERE id = ?`,
+    char.level,
+    Math.max(0, Math.floor(char.xp)),
+    Math.max(0, Math.floor(char.gold)),
+    char.power,
+    JSON.stringify(char.attrs),
+    Math.max(0, Math.round(char.hp)),
+    Math.max(0, Math.round(char.energy)),
+    Math.max(0, Math.round(char.stamina)),
+    char.worldId,
+    char.locationId,
+    char.faction,
+    char.factionRank,
+    char.factionRep,
+    char.prestige,
+    char.skillPoints,
+    char.attributePoints,
+    JSON.stringify(char.titles),
+    JSON.stringify(char.professions),
+    Date.now(),
+    char.id,
+  );
+}
+
+export function parseItem(json: string): ItemInstance {
+  return JSON.parse(json) as ItemInstance;
+}
+
+export function inventoryRows(charId: string, includeListed = false): InventoryRow[] {
+  return all<InventoryRow>(
+    `SELECT * FROM inventory WHERE char_id = ? ${includeListed ? '' : 'AND listed = 0'} ORDER BY created_at ASC`,
+    charId,
+  );
+}
+
+export function loadItemBonuses(charId: string): ItemBonuses {
+  const bonuses = emptyBonuses();
+  const rows = all<InventoryRow>(
+    'SELECT * FROM inventory WHERE char_id = ? AND slot IS NOT NULL AND listed = 0',
+    charId,
+  );
+  for (const row of rows) {
+    const item = parseItem(row.item_json);
+    bonuses.equipped[row.slot ?? item.slot] = item;
+    const scale = 1 + item.upgrade * 0.08;
+    bonuses.attack += Math.round(item.power * scale);
+    bonuses.power += Math.round(item.power * scale);
+    bonuses.defense += Math.round(item.defense * scale);
+    bonuses.gearScore += item.tier * 8 + item.upgrade * 6 + item.affixes.length * 5;
+    for (const affix of item.affixes) {
+      const stat = affix.stat;
+      if (stat === 'hp') bonuses.hp += affix.value;
+      else if (stat === 'energy') bonuses.energy += affix.value;
+      else if (stat === 'attack') bonuses.attack += affix.value;
+      else if (stat === 'power') bonuses.power += affix.value;
+      else if (stat === 'defense') bonuses.defense += affix.value;
+      else if (stat === 'crit') bonuses.crit += affix.value;
+      else if (stat === 'evasion') bonuses.evasion += affix.value;
+      else if ((ATTR_KEYS as string[]).includes(stat)) {
+        const key = stat as keyof Attributes;
+        bonuses.attrs[key] = (bonuses.attrs[key] ?? 0) + affix.value;
+      }
+    }
+  }
+  return bonuses;
+}
+
+export function masteryBonus(charId: string): number {
+  const row = one<{ total: number | null }>('SELECT SUM(mastery) AS total FROM abilities WHERE char_id = ?', charId);
+  return (row?.total ?? 0) * 2;
+}
+
+export function derivedFor(char: Character): DerivedStats {
+  return deriveStats(char, loadItemBonuses(char.id), masteryBonus(char.id));
+}
+
+export function refreshDerived(char: Character): DerivedStats {
+  const stats = derivedFor(char);
+  char.power = stats.power;
+  char.hp = Math.min(char.hp, stats.maxHp);
+  char.energy = Math.min(char.energy, stats.maxEnergy);
+  char.stamina = Math.min(char.stamina, stats.maxStamina);
+  return stats;
+}
+
+export function addItem(charId: string, item: ItemInstance, qty = 1): void {
+  if (item.kind === 'material' || item.kind === 'consumable') {
+    const existing = one<InventoryRow>(
+      'SELECT * FROM inventory WHERE char_id = ? AND listed = 0 AND slot IS NULL AND template_id = ?',
+      charId,
+      item.templateId,
+    );
+    if (existing) {
+      run('UPDATE inventory SET qty = qty + ? WHERE id = ?', qty, existing.id);
+      return;
+    }
+  }
+  run(
+    'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, ?)',
+    item.id,
+    charId,
+    JSON.stringify(item),
+    item.templateId,
+    qty,
+    Date.now(),
+  );
+}
+
+export function removeItem(charId: string, itemId: string, qty = 1): boolean {
+  const row = one<InventoryRow>('SELECT * FROM inventory WHERE id = ? AND char_id = ? AND listed = 0', itemId, charId);
+  if (!row) return false;
+  if (row.qty <= qty) {
+    run('DELETE FROM inventory WHERE id = ?', itemId);
+  } else {
+    run('UPDATE inventory SET qty = qty - ? WHERE id = ?', qty, itemId);
+  }
+  return true;
+}
+
+export function countMaterials(charId: string, templateId: string): number {
+  const row = one<{ total: number | null }>(
+    'SELECT SUM(qty) AS total FROM inventory WHERE char_id = ? AND listed = 0 AND template_id = ?',
+    charId,
+    templateId,
+  );
+  return row?.total ?? 0;
+}
+
+export function spendGold(char: Character, amount: number): void {
+  if (amount <= 0) return;
+  const res = run('UPDATE characters SET gold = gold - ? WHERE id = ? AND gold >= ?', amount, char.id, amount);
+  if (res.changes === 0) throw new HttpError(400, 'Not enough gold.', 'insufficient_gold');
+  char.gold -= amount;
+}
+
+export function grantGold(char: Character, amount: number): void {
+  if (amount <= 0) return;
+  run('UPDATE characters SET gold = gold + ? WHERE id = ?', amount, char.id);
+  char.gold += amount;
+}
+
+export function equipSlotFor(item: ItemInstance): Slot {
+  return item.slot;
+}
+
+export function knownAbilityIds(charId: string): string[] {
+  return all<{ ability_id: string }>('SELECT ability_id FROM abilities WHERE char_id = ?', charId).map(
+    (r) => r.ability_id,
+  );
+}
+
+export function teachAbility(charId: string, abilityId: string): void {
+  run(
+    'INSERT INTO abilities (id, char_id, ability_id, mastery, uses, learned_at) VALUES (?, ?, ?, 0, 0, ?) ON CONFLICT(char_id, ability_id) DO NOTHING',
+    `${charId}:${abilityId}`,
+    charId,
+    abilityId,
+    Date.now(),
+  );
+}

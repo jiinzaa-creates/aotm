@@ -1,0 +1,323 @@
+/**
+ * End-to-end API test. Boots a real server on a throwaway database, plays a
+ * short slice of the game, restarts the process and proves state survived.
+ * Nothing here mocks the server: every assertion is a real HTTP round trip.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocket, type RawData } from 'ws';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const PORT = 8811;
+const BASE = `http://127.0.0.1:${PORT}`;
+const workDir = mkdtempSync(join(tmpdir(), 'aotm-api-'));
+const DB_PATH = join(workDir, 'test.db');
+
+let server: ChildProcess | null = null;
+let cookie = '';
+let log = '';
+
+function startServer(): Promise<void> {
+  server = spawn(process.execPath, ['--no-warnings', 'server/index.ts'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(PORT), MULTIVERSE_DB: DB_PATH, NODE_ENV: 'test' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  server.stdout!.on('data', (chunk: Buffer) => {
+    log += chunk.toString();
+  });
+  server.stderr!.on('data', (chunk: Buffer) => {
+    log += chunk.toString();
+  });
+  return waitForHealth();
+}
+
+async function waitForHealth(timeoutMs = 12_000): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const res = await fetch(`${BASE}/api/health`);
+      if (res.ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  throw new Error(`server did not become healthy in ${timeoutMs}ms\n${log}`);
+}
+
+async function stopServer(): Promise<void> {
+  if (!server) return;
+  const dying = server;
+  server = null;
+  await new Promise<void>((done) => {
+    dying.once('exit', () => done());
+    dying.kill('SIGTERM');
+    setTimeout(() => {
+      dying.kill('SIGKILL');
+      done();
+    }, 3000).unref();
+  });
+}
+
+async function api(path: string, body?: unknown): Promise<{ status: number; body: any }> {
+  const res = await fetch(BASE + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const setCookie = res.headers.getSetCookie?.() ?? [];
+  for (const entry of setCookie) {
+    if (entry.startsWith('mv_session=')) cookie = entry.split(';')[0]!;
+  }
+  const text = await res.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  return { status: res.status, body: parsed };
+}
+
+async function openSocket(session: string): Promise<WebSocket> {
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { Cookie: session } });
+  await new Promise<void>((resolveOpen, rejectOpen) => {
+    ws.once('open', () => resolveOpen());
+    ws.once('error', (err) => rejectOpen(err));
+    setTimeout(() => rejectOpen(new Error('socket did not open in time')), 5000).unref();
+  });
+  return ws;
+}
+
+function waitForEvent(ws: WebSocket, predicate: (event: any) => boolean, timeoutMs: number): Promise<any | null> {
+  return new Promise((done) => {
+    const timer = setTimeout(() => {
+      ws.off('message', onMessage);
+      done(null);
+    }, timeoutMs);
+    function onMessage(raw: RawData) {
+      let event: any;
+      try {
+        event = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      if (predicate(event)) {
+        clearTimeout(timer);
+        ws.off('message', onMessage);
+        done(event);
+      }
+    }
+    ws.on('message', onMessage);
+  });
+}
+
+async function registerAndCreate(name: string): Promise<string> {
+  const register = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: name.replace(/\s+/g, '_').toLowerCase(), password: 'multiverse-123' }),
+  });
+  assert.equal(register.status, 200, 'second account registers');
+  const session = (register.headers.getSetCookie?.() ?? [])
+    .find((entry) => entry.startsWith('mv_session='))!
+    .split(';')[0]!;
+  const created = await fetch(`${BASE}/api/characters`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: session },
+    body: JSON.stringify({
+      name,
+      species: 'vaelin',
+      origin: 'verdant-frontier',
+      background: 'street-orphan',
+      alignment: 'balance',
+      attributes: { str: 5, vit: 5 },
+    }),
+  });
+  assert.equal(created.status, 200, 'second character is created');
+  return session;
+}
+
+test('the API is authoritative, persistent and rejects forged input', { timeout: 90_000 }, async (t) => {
+  await startServer();
+  t.after(async () => {
+    await stopServer();
+    rmSync(workDir, { recursive: true, force: true });
+  });
+
+  await t.test('health reports a working database', async () => {
+    const health = await api('/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.body.ok, true);
+    assert.equal(health.body.db, 'ok');
+  });
+
+  await t.test('game state is refused without a session', async () => {
+    const anonymous = await fetch(`${BASE}/api/state`);
+    assert.equal(anonymous.status, 401);
+  });
+
+  let username = '';
+
+  await t.test('a session cookie is HttpOnly and survives a re-read', async () => {
+    username = `tester_${Math.random().toString(36).slice(2, 8)}`;
+    const register = await fetch(`${BASE}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password: 'multiverse-123' }),
+    });
+    assert.equal(register.status, 200);
+    const cookieHeaders = register.headers.getSetCookie?.() ?? [];
+    const session = cookieHeaders.find((entry) => entry.startsWith('mv_session='));
+    assert.ok(session, 'a session cookie must be issued');
+    assert.match(session!, /HttpOnly/i);
+    cookie = session!.split(';')[0]!;
+
+    const me = await api('/api/me');
+    assert.equal(me.status, 200);
+    assert.equal(me.body.user.username, username);
+    assert.equal(me.body.state, null, 'a fresh account has no active character');
+  });
+
+  let characterName = '';
+
+  await t.test('character creation is server-rolled and starts at the hub', async () => {
+    characterName = 'Tester Vale';
+    const created = await api('/api/characters', {
+      name: characterName,
+      species: 'vaelin',
+      origin: 'verdant-frontier',
+      background: 'street-orphan',
+      alignment: 'balance',
+      attributes: { str: 4, vit: 6 },
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    const state = created.body.state;
+    assert.equal(state.character.name, characterName);
+    assert.equal(state.character.level, 1);
+    assert.equal(state.location.id, 'hedgegate');
+    assert.ok(state.character.gold > 0);
+    assert.ok(state.inventory.items.length > 0, 'starting kit exists');
+    assert.ok(state.abilities.known.length > 0, 'starting art exists');
+    assert.ok(state.character.bloodline?.name, 'fate was rolled by the server');
+  });
+
+  await t.test('the client cannot invent currency or items', async () => {
+    const forgedSale = await api('/api/inventory/sell', { itemId: 'invented-item', qty: 99 });
+    assert.ok(forgedSale.status >= 400 && forgedSale.status < 500, String(forgedSale.status));
+
+    const forgedBuy = await api('/api/merchant/buy', { npcId: 'trader-orsa', templateId: 'void-shard', qty: 1 });
+    assert.ok(forgedBuy.status >= 400 && forgedBuy.status < 500, 'stock is not client-defined');
+
+    const state = await api('/api/state');
+    assert.ok(state.body.character.gold < 10_000, 'no free gold appeared');
+  });
+
+  await t.test('combat resolves server-side and ignores forged damage fields', async () => {
+    const travel = await api('/api/travel', { locationId: 'whispering-hedge' });
+    assert.equal(travel.status, 200, JSON.stringify(travel.body));
+
+    const start = await api('/api/combat/start', { enemyId: 'hedge-stalker' });
+    assert.equal(start.status, 200);
+    const enemyHp = start.body.state.encounter.enemy.hp;
+    assert.ok(enemyHp > 0);
+
+    const attack = await api('/api/combat/action', { action: 'attack', damage: 999_999, hp: 1 });
+    assert.equal(attack.status, 200, JSON.stringify(attack.body));
+    const hpAfter = attack.body.state.encounter ? attack.body.state.encounter.enemy.hp : 0;
+    assert.ok(hpAfter > 0, 'a single forged blow must not delete the enemy');
+    assert.ok(hpAfter < enemyHp || attack.body.outcome !== 'ongoing', 'the server applied its own damage roll');
+
+    let resolved = attack.body.outcome;
+    for (let round = 0; round < 40 && resolved === 'ongoing'; round++) {
+      const next = await api('/api/combat/action', { action: 'attack' });
+      assert.equal(next.status, 200, JSON.stringify(next.body));
+      resolved = next.body.outcome;
+    }
+    assert.ok(['victory', 'defeat', 'fled'].includes(resolved), `combat should resolve, saw ${resolved}`);
+    if (resolved === 'victory') {
+      assert.ok(attack.body.state.character !== undefined);
+    }
+  });
+
+  await t.test('merchants charge exactly their listed price', async () => {
+    await api('/api/travel', { locationId: 'hedgegate' });
+    const shop = await api('/api/merchant/trader-orsa');
+    assert.equal(shop.status, 200);
+    const entry = shop.body.items.find((row: { templateId: string }) => row.templateId === 'minor-potion');
+    assert.ok(entry, 'the trader stocks potions');
+
+    const before = (await api('/api/state')).body.character.gold;
+    const buy = await api('/api/merchant/buy', { npcId: 'trader-orsa', templateId: 'minor-potion', qty: 1 });
+    assert.equal(buy.status, 200, JSON.stringify(buy.body));
+    assert.equal(buy.body.state.character.gold, before - entry.price);
+  });
+
+  await t.test('two real clients see each other over the live socket', async () => {
+    const socketA = await openSocket(cookie);
+    t.after(() => socketA.close());
+    await waitForEvent(socketA, (event) => event.type === 'presence', 5000);
+
+    // Second account, second character, same starting world.
+    const otherName = `Other ${Math.random().toString(36).slice(2, 7).replace(/[0-9]/g, 'x')}`;
+    const otherCookie = await registerAndCreate(otherName);
+    const socketB = await openSocket(otherCookie);
+    t.after(() => socketB.close());
+
+    const presence = await waitForEvent(
+      socketA,
+      (event) =>
+        event.type === 'presence' &&
+        Array.isArray(event.players) &&
+        (event.players as { name: string }[]).some((player) => player.name === otherName),
+      6000,
+    );
+    assert.ok(presence, 'the first client should be told about the second player');
+
+    const state = await api('/api/state');
+    const self = state.body.nearby.find((player: { name: string }) => player.name === characterName);
+    assert.ok(self, 'a connected character appears in their own world presence list');
+    assert.ok(
+      state.body.nearby.some((player: { name: string }) => player.name === otherName),
+      'the other real client is present in the same world',
+    );
+    assert.equal(self.worldId, 'verdant-frontier');
+
+    // Chat is relayed to the other real client, not just echoed locally.
+    const chatPromise = waitForEvent(
+      socketB,
+      (event) => event.type === 'chat' && event.text === 'hello from the api test',
+      5000,
+    );
+    socketA.send(JSON.stringify({ type: 'chat', channel: 'global', text: 'hello from the api test' }));
+    const delivered = await chatPromise;
+    assert.ok(delivered, 'chat must reach the other connected client');
+  });
+
+  await t.test('state survives a full server restart', async () => {
+    const before = (await api('/api/state')).body;
+    await stopServer();
+    await startServer();
+    const after = (await api('/api/state')).body;
+    assert.equal(after.character.name, before.character.name);
+    assert.equal(after.character.xp, before.character.xp, 'experience persisted');
+    assert.equal(after.character.gold, before.character.gold, 'gold persisted');
+    assert.equal(after.character.level, before.character.level);
+    assert.equal(after.location.id, before.location.id, 'location persisted');
+    assert.equal(after.inventory.items.length, before.inventory.items.length, 'inventory persisted');
+  });
+
+  await t.test('logout destroys the session', async () => {
+    const logout = await api('/api/auth/logout', {});
+    assert.equal(logout.status, 200);
+    cookie = '';
+    const refused = await fetch(`${BASE}/api/state`);
+    assert.equal(refused.status, 401);
+  });
+});

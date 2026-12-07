@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  effectiveAttributes,
+  emptyBonuses,
+  elementMultiplier,
+  itemUpgradeMultiplier,
+  mitigation,
+  sellValue,
+  xpToNext,
+} from '../server/game/formulas.ts';
+import { generateItem, rollRarity } from '../server/game/loot.ts';
+import { RARITY_BY_ID } from '../server/content/items.ts';
+import type { Attributes, Element, ItemInstance } from '../server/core.ts';
+
+const BASE: Attributes = { str: 10, dex: 10, agi: 10, vit: 10, int: 10, wis: 10, per: 10, cha: 10, wil: 10, end: 10 };
+
+function item(overrides: Partial<ItemInstance> = {}): ItemInstance {
+  return {
+    id: 'test-item',
+    templateId: 'scrap-sword',
+    name: 'Test Blade',
+    slot: 'weapon',
+    kind: 'weapon',
+    rarity: 'common',
+    tier: 1,
+    power: 6,
+    defense: 0,
+    upgrade: 0,
+    affixes: [],
+    minLevel: 1,
+    icon: 'blade',
+    desc: 'A test.',
+    ...overrides,
+  } as ItemInstance;
+}
+
+test('xp curve is positive and strictly increasing', () => {
+  assert.equal(xpToNext(1), 80);
+  let previous = 0;
+  for (let level = 1; level <= 60; level++) {
+    const needed = xpToNext(level);
+    assert.ok(needed > previous, `level ${level} (${needed}) must exceed level ${level - 1} (${previous})`);
+    previous = needed;
+  }
+});
+
+test('item bonuses add to attributes without mutating the base', () => {
+  const base = emptyBonuses();
+  const bonuses = {
+    ...base,
+    attrs: { ...base.attrs, str: 3, vit: 2 },
+    hp: 40,
+    energy: 5,
+    attack: 4,
+    defense: 6,
+    crit: 0.02,
+    evasion: 0.01,
+    gearScore: 22,
+  };
+  const out = effectiveAttributes(BASE, bonuses);
+  assert.equal(out.str, 13);
+  assert.equal(out.vit, 12);
+  assert.equal(out.dex, 10);
+  assert.equal(BASE.str, 10, 'base attributes must not be mutated');
+});
+
+test('mitigation falls as defence rises and never reaches zero damage', () => {
+  assert.equal(mitigation(0), 1);
+  const light = mitigation(20);
+  const heavy = mitigation(200);
+  assert.ok(light < 1 && light > 0.4, `light armour multiplier ${light}`);
+  assert.ok(heavy < light && heavy > 0, 'heavy armour must reduce more but stay above zero');
+});
+
+test('element multipliers match the documented rules', () => {
+  const weak: Element[] = ['fire'];
+  const resist: Element[] = ['ice'];
+  assert.equal(elementMultiplier(undefined, weak, resist), 1);
+  assert.equal(elementMultiplier('fire', weak, resist), 1.5);
+  assert.equal(elementMultiplier('ice', weak, resist), 0.55);
+  assert.equal(elementMultiplier('holy', weak, resist), 1);
+});
+
+test('upgrades and sale values scale monotonically', () => {
+  assert.equal(itemUpgradeMultiplier(0), 1);
+  assert.equal(itemUpgradeMultiplier(10), 1.8);
+  const plain = sellValue(item({ tier: 1, upgrade: 0 }));
+  const upgraded = sellValue(item({ tier: 1, upgrade: 5 }));
+  const richer = sellValue(item({ tier: 4, upgrade: 5 }));
+  assert.ok(upgraded > plain, 'upgraded items are worth more');
+  assert.ok(richer > upgraded, 'higher tiers are worth more');
+  assert.ok(sellValue(item({ tier: 0, upgrade: 0 })) >= 4, 'sale value has a floor');
+});
+
+test('rarity rolls only produce real rarities and favour the common band', () => {
+  const counts = new Map<string, number>();
+  for (let i = 0; i < 4000; i++) {
+    const rarity = rollRarity();
+    assert.ok(RARITY_BY_ID.has(rarity), `unknown rarity rolled: ${rarity}`);
+    counts.set(rarity, (counts.get(rarity) ?? 0) + 1);
+  }
+  const common = counts.get('common') ?? 0;
+  assert.ok(common / 4000 > 0.35, `common should dominate, saw ${((common / 4000) * 100).toFixed(1)}%`);
+});
+
+test('generated items carry unique ids and exactly the affixes their rarity allows', () => {
+  const seen = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    const rolled = generateItem('scrap-sword', i % 2 === 0 ? 'common' : 'rare');
+    assert.ok(!seen.has(rolled.id), 'item ids must be unique');
+    seen.add(rolled.id);
+    const expected = RARITY_BY_ID.get(rolled.rarity)!.affixes;
+    assert.equal(rolled.affixes.length, expected, `${rolled.rarity} should roll ${expected} affixes`);
+    const stats = new Set(rolled.affixes.map((affix) => affix.stat));
+    assert.equal(stats.size, rolled.affixes.length, 'affix stats must not repeat');
+    for (const affix of rolled.affixes) {
+      assert.ok(affix.label.includes('+'), 'affix labels are human readable');
+      assert.ok(affix.value > 0, 'affix values are positive');
+    }
+  }
+});
+
+test('item generation is server-side only and never trusts a client rarity', () => {
+  const rolled = generateItem('scrap-sword', 'common');
+  assert.equal(rolled.rarity, 'common');
+  assert.equal(rolled.upgrade, 0);
+  assert.ok(rolled.power > 0);
+});

@@ -1,0 +1,124 @@
+/** Content registry + boot-time integrity validation. Broken content refuses to boot. */
+import { ABILITIES, ABILITY_BY_ID } from './abilities.ts';
+import { BOSSES, ENEMIES, WORLD_BOSSES } from './enemies.ts';
+import { ITEM_BY_ID, ITEM_TEMPLATES, RECIPES } from './items.ts';
+import { NPCS, PORTALS, LOCATION_BY_ID, LOCATIONS, WORLD_BY_ID, WORLDS } from './worlds.ts';
+import { QUESTS } from './quests.ts';
+import { FACTIONS } from './factions.ts';
+import { BACKGROUNDS } from './species.ts';
+
+export const CONTENT_VERSION = '1.0.0';
+
+export function validateContent(): string[] {
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  const unique = (kind: string, id: string) => {
+    const key = `${kind}:${id}`;
+    if (seen.has(key)) errors.push(`Duplicate ${kind} id: ${id}`);
+    seen.add(key);
+  };
+
+  for (const w of WORLDS) unique('world', w.id);
+  for (const l of LOCATIONS) unique('location', l.id);
+  for (const e of [...ENEMIES, ...BOSSES]) unique('enemy', e.id);
+  for (const a of ABILITIES) unique('ability', a.id);
+  for (const i of ITEM_TEMPLATES) unique('item', i.id);
+  for (const n of NPCS) unique('npc', n.id);
+  for (const q of QUESTS) unique('quest', q.id);
+  for (const f of FACTIONS) unique('faction', f.id);
+  for (const p of PORTALS) unique('portal', p.id);
+
+  for (const w of WORLDS) {
+    const hub = LOCATION_BY_ID.get(w.hubLocation);
+    if (!hub) errors.push(`World ${w.id} hub location missing: ${w.hubLocation}`);
+    else if (hub.worldId !== w.id) errors.push(`World ${w.id} hub ${hub.id} belongs to ${hub.worldId}`);
+  }
+
+  for (const l of LOCATIONS) {
+    if (!WORLD_BY_ID.has(l.worldId)) errors.push(`Location ${l.id} has unknown world ${l.worldId}`);
+    for (const exit of l.exits) if (!LOCATION_BY_ID.has(exit)) errors.push(`Location ${l.id} exit missing: ${exit}`);
+    for (const e of l.enemies)
+      if (!new Set([...ENEMIES.map((x) => x.id), ...BOSSES.map((b) => b.id)]).has(e))
+        errors.push(`Location ${l.id} enemy missing: ${e}`);
+    for (const r of l.resources) if (!ITEM_BY_ID.has(r)) errors.push(`Location ${l.id} resource missing: ${r}`);
+    if (l.boss && !BOSSES.some((b) => b.id === l.boss)) errors.push(`Location ${l.id} boss missing: ${l.boss}`);
+    if (l.hidden && !LOCATION_BY_ID.has(l.hidden.reveals))
+      errors.push(`Location ${l.id} hidden target missing: ${l.hidden.reveals}`);
+  }
+
+  for (const n of NPCS) {
+    if (!LOCATION_BY_ID.has(n.locationId)) errors.push(`NPC ${n.id} at unknown location ${n.locationId}`);
+    for (const a of n.trains ?? []) if (!ABILITY_BY_ID.has(a)) errors.push(`NPC ${n.id} trains unknown ability ${a}`);
+    for (const s of n.stock ?? []) if (!ITEM_BY_ID.has(s)) errors.push(`NPC ${n.id} stocks unknown item ${s}`);
+  }
+
+  for (const p of PORTALS) {
+    if (!LOCATION_BY_ID.has(p.from)) errors.push(`Portal ${p.id} from missing: ${p.from}`);
+    if (!LOCATION_BY_ID.has(p.to)) errors.push(`Portal ${p.id} to missing: ${p.to}`);
+  }
+
+  for (const q of QUESTS) {
+    if (!NPCS.some((n) => n.id === q.giver)) errors.push(`Quest ${q.id} giver missing: ${q.giver}`);
+    if (!WORLD_BY_ID.has(q.world)) errors.push(`Quest ${q.id} world missing: ${q.world}`);
+    if (q.rewards.item && !ITEM_BY_ID.has(q.rewards.item))
+      errors.push(`Quest ${q.id} reward item missing: ${q.rewards.item}`);
+    if (q.rewards.ability && !ABILITY_BY_ID.has(q.rewards.ability))
+      errors.push(`Quest ${q.id} reward ability missing: ${q.rewards.ability}`);
+    for (const o of q.objectives) {
+      if (o.type === 'kill' || o.type === 'boss') {
+        const exists = ENEMIES.some((e) => e.id === o.target) || BOSSES.some((b) => b.id === o.target);
+        if (!exists) errors.push(`Quest ${q.id} objective target missing: ${o.target}`);
+      }
+      if (o.type === 'gather' && !ITEM_BY_ID.has(o.target))
+        errors.push(`Quest ${q.id} gather target missing: ${o.target}`);
+      if (o.type === 'visit' && !LOCATION_BY_ID.has(o.target))
+        errors.push(`Quest ${q.id} visit target missing: ${o.target}`);
+    }
+    for (const pre of q.prereq)
+      if (!QUESTS.some((x) => x.id === pre)) errors.push(`Quest ${q.id} prereq missing: ${pre}`);
+  }
+
+  for (const b of BACKGROUNDS) {
+    if (!ABILITY_BY_ID.has(b.ability)) errors.push(`Background ${b.id} ability missing: ${b.ability}`);
+    if (!ITEM_BY_ID.has(b.itemTemplate)) errors.push(`Background ${b.id} item missing: ${b.itemTemplate}`);
+  }
+
+  for (const e of [...ENEMIES, ...BOSSES]) {
+    for (const l of e.loot)
+      if (!ITEM_BY_ID.has(l.templateId)) errors.push(`Enemy ${e.id} loot missing: ${l.templateId}`);
+  }
+  for (const b of BOSSES) {
+    for (const g of b.guaranteedLoot) if (!ITEM_BY_ID.has(g)) errors.push(`Boss ${b.id} guaranteed loot missing: ${g}`);
+  }
+
+  for (const wb of WORLD_BOSSES) {
+    if (!BOSSES.some((b) => b.id === wb.bossId)) errors.push(`World boss ${wb.id} missing boss ${wb.bossId}`);
+    if (!LOCATION_BY_ID.has(wb.locationId)) errors.push(`World boss ${wb.id} missing location ${wb.locationId}`);
+    for (const t of wb.rewardTiers)
+      if (t.item && !ITEM_BY_ID.has(t.item)) errors.push(`World boss ${wb.id} reward missing ${t.item}`);
+  }
+
+  for (const r of RECIPES) {
+    if (!ITEM_BY_ID.has(r.output)) errors.push(`Recipe ${r.id} output missing ${r.output}`);
+    for (const m of r.materials) if (!ITEM_BY_ID.has(m.id)) errors.push(`Recipe ${r.id} material missing ${m.id}`);
+  }
+
+  return errors;
+}
+
+export function assertContentValid(): void {
+  const errors = validateContent();
+  if (errors.length) {
+    console.error(`Content validation failed with ${errors.length} error(s):`);
+    for (const e of errors) console.error(` - ${e}`);
+    process.exit(1);
+  }
+}
+
+export * from './worlds.ts';
+export * from './abilities.ts';
+export * from './enemies.ts';
+export * from './items.ts';
+export * from './species.ts';
+export * from './quests.ts';
+export * from './factions.ts';

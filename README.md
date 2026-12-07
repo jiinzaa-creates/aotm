@@ -1,0 +1,165 @@
+# Age of the Multiverse
+
+A persistent, browser-based text MMORPG with graphics: eleven original worlds, server-authoritative
+turn-based combat, progression, loot, quests, factions, a player market, world bosses and real
+WebSocket multiplayer. The database is the only source of truth — the browser never decides damage,
+loot, currency, experience or position.
+
+**Status:** Milestone 1 (playable core) and Milestone 2 (foundation and development infrastructure)
+are implemented and verified. The full 50-milestone plan lives in
+[docs/04-ROADMAP-AND-MVP.md](docs/04-ROADMAP-AND-MVP.md); the latest completion report is
+[docs/MILESTONE-2-REPORT.md](docs/MILESTONE-2-REPORT.md).
+
+## Requirements
+
+- Node.js **24+** (native TypeScript execution and `node:sqlite`; no server build step)
+- npm 10+ (the lockfile is authoritative)
+
+## Quick start
+
+```bash
+npm ci
+npm run dev          # API on http://127.0.0.1:8787, client on http://127.0.0.1:3000
+```
+
+Open <http://127.0.0.1:3000>, create an account and a character. The database is created and
+migrated automatically at `data/multiverse.db` on first boot.
+
+Want a ready-made demo login? With the server running:
+
+```bash
+npm run seed:dev     # creates demo_warden / multiverse-demo-1 (development only)
+```
+
+## Scripts
+
+| Script                            | What it does                                                                |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| `npm run dev`                     | Authoritative server + Vite client, single foreground process               |
+| `npm run server`                  | API/WebSocket server only (`:8787`)                                         |
+| `npm run web`                     | Vite client only (`:3000`, proxies `/api` and `/ws`)                        |
+| `npm run build`                   | Production client bundle into `dist/`                                       |
+| `npm start`                       | Production server: serves `dist/` and the API on one port                   |
+| `npm run typecheck`               | `tsc --noEmit` across server, shared contracts, client and tests            |
+| `npm run lint`                    | ESLint correctness rules                                                    |
+| `npm run format` / `format:check` | Prettier write / verify                                                     |
+| `npm test`                        | Unit, infrastructure and end-to-end HTTP/WS suites on a throwaway DB        |
+| `npm run verify`                  | typecheck + lint + tests (the gate used for every milestone)                |
+| `npm run db:status`               | Applied and pending migrations                                              |
+| `npm run db:migrate`              | Apply pending migrations                                                    |
+| `npm run db:rollback`             | Roll back the newest reversible migration                                   |
+| `npm run db:reset`                | Delete and rebuild the local database (refuses in production)               |
+| `npm run seed:dev`                | Idempotent development demo account and character                           |
+| `npm run backup`                  | Verified online snapshot of the database, with retention                    |
+| `npm run smoke`                   | End-to-end script against a running server (`node scripts/smoke.mjs <url>`) |
+
+## Configuration
+
+All runtime settings are read once in [`server/config.ts`](server/config.ts), validated, and fail
+fast at boot with every problem listed. `.env.example` documents each variable; the essentials:
+
+| Variable                                                | Default                        | Purpose                                                              |
+| ------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------- |
+| `PORT` / `HOST`                                         | `8787` / `0.0.0.0`             | Listen address                                                       |
+| `NODE_ENV`                                              | `development`                  | `development` \| `test` \| `production`                              |
+| `MULTIVERSE_DB`                                         | `./data/multiverse.db`         | SQLite file (WAL)                                                    |
+| `MULTIVERSE_DIST`                                       | `./dist`                       | Static client served in production                                   |
+| `ALLOWED_ORIGINS`                                       | —                              | Extra hostnames accepted as a same-origin POST target behind a proxy |
+| `LOG_LEVEL`                                             | `debug` (`info` in production) | JSON log threshold                                                   |
+| `MAX_BODY_BYTES`                                        | `131072`                       | Request body ceiling                                                 |
+| `SESSION_TTL_HOURS`                                     | `336`                          | Sliding session lifetime                                             |
+| `CHARACTER_LIMIT`                                       | `4`                            | Characters per account                                               |
+| `RATE_LIMIT_USER` / `RATE_LIMIT_IP` / `RATE_LIMIT_AUTH` | `240` / `600` / `10`           | Requests per window                                                  |
+| `VITE_ALLOWED_HOSTS`                                    | —                              | Dev-server hostnames (per machine, never committed)                  |
+
+Preview/tunnel hostnames change per machine and are passed at launch, never hardcoded.
+
+## Layout
+
+```
+server/            authoritative Node server (no build step)
+  config.ts        validated environment configuration
+  logger.ts        structured JSON logs, redaction, in-process metrics
+  errors.ts        AppError/HttpError hierarchy and wire error shape
+  validate.ts      request-body schema validator
+  migrate.ts       migration runner (checksums, rollback, legacy adoption)
+  db.ts            SQLite connection, statement cache, transactions
+  http.ts          router, cookies, rate limits, CSRF guard, static files
+  routes.ts        HTTP API surface
+  auth.ts          accounts and sessions (scrypt, hashed session tokens)
+  hub.ts           WebSocket presence, chat, private messages
+  game/            gameplay services: combat, world, inventory, quests, loot, ...
+  content/         data-driven content packs + boot-time integrity validation
+migrations/        numbered SQL (forward + reversible down sections)
+shared/            wire contracts imported by both server and client
+web/               React 19 + Vite client (panels, screens, styles, art)
+tests/             node:test suites (unit, infrastructure, real HTTP/WS end-to-end)
+scripts/           dev runner, db CLI, seed, backup, test runner, smoke, probes
+docs/              design, technical, schema, roadmap, QA, infrastructure, reports
+```
+
+## Database and migrations
+
+Schema changes are numbered SQL files in `migrations/`. Each file has an `-- +migrate up` section
+and, when reversible, a `-- +migrate down` section:
+
+```
+migrations/0001_initial.sql
+```
+
+```bash
+npm run db:status      # what is applied, what is pending
+npm run db:migrate     # apply pending files in order
+npm run db:rollback    # undo the newest reversible migration
+```
+
+Rules enforced by the runner: files are applied in version order inside a transaction; the checksum
+of every applied file is recorded, so editing a shipped migration fails loudly instead of silently
+diverging between environments; databases created before the runner existed are adopted in place
+(`baseline_populated`) without losing rows. `schema_migrations` is the ledger.
+
+Backups use `VACUUM INTO` on the live database, verify `PRAGMA integrity_check` on the copy, and
+retain the newest `BACKUP_KEEP` snapshots (`npm run backup`).
+
+## Health and monitoring
+
+| Endpoint                   | Purpose                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------- |
+| `GET /api/health`          | Liveness: process up, database reachable, migration summary, version                          |
+| `GET /api/health/ready`    | Readiness: `200` only when database, migrations and content are all healthy (`503` otherwise) |
+| `GET /api/metrics`         | Requests by status, errors, sockets opened/closed, memory, database size, migration state     |
+| `GET /api/metrics/summary` | Player-facing counts (accounts, characters, online, listings)                                 |
+
+Logs are one JSON object per line (`event`, `level`, `time` plus contextual fields) on stdout, or
+stderr for warnings and errors. Values under keys such as `password`, `token`, `cookie`, `secret`
+and `*_hash` are redacted before writing.
+
+## Testing
+
+```bash
+npm test
+```
+
+- `tests/formulas.test.ts` — deterministic combat/economy math
+- `tests/content.test.ts` — content integrity, gating and reachability
+- `tests/infra.test.ts` — config validation, request validation, error boundary, log redaction, migrations
+- `tests/api.test.ts` — boots a real server on a temporary database: registration, creation, forged
+  input rejection, combat, merchants, two real WebSocket clients seeing each other, restart persistence
+
+The suites run through `scripts/test.mjs`, which points `MULTIVERSE_DB` at a throwaway file so unit
+tests never touch your development database.
+
+## Documentation
+
+| Document                                                                         | Contents                                             |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| [docs/01-MASTER-DESIGN.md](docs/01-MASTER-DESIGN.md)                             | Game design, worlds, systems, economy                |
+| [docs/02-TECHNICAL-DESIGN.md](docs/02-TECHNICAL-DESIGN.md)                       | Architecture, security model, deployment             |
+| [docs/03-DATABASE-AND-CONTENT-SCHEMA.md](docs/03-DATABASE-AND-CONTENT-SCHEMA.md) | Tables, constraints, content formats                 |
+| [docs/04-ROADMAP-AND-MVP.md](docs/04-ROADMAP-AND-MVP.md)                         | Milestones, scope and sequencing                     |
+| [docs/05-QA-AND-TRACEABILITY.md](docs/05-QA-AND-TRACEABILITY.md)                 | Test strategy, acceptance gates, traceability matrix |
+| [docs/06-QA-SCRIPT.md](docs/06-QA-SCRIPT.md)                                     | Manual QA script                                     |
+| [docs/07-DEVELOPMENT-INFRASTRUCTURE.md](docs/07-DEVELOPMENT-INFRASTRUCTURE.md)   | Environment, scripts, migrations, conventions        |
+| [docs/MILESTONE-2-REPORT.md](docs/MILESTONE-2-REPORT.md)                         | Milestone 2 completion report                        |
+
+Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).

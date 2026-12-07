@@ -1,0 +1,457 @@
+export type AttrKey = 'str' | 'dex' | 'agi' | 'vit' | 'int' | 'wis' | 'per' | 'cha' | 'wil' | 'end';
+
+export interface AbilityView {
+  id: string;
+  name: string;
+  tree: string;
+  category: string;
+  description: string;
+  rarity: string;
+  element: string;
+  power: number;
+  cost: { energy?: number; stamina?: number };
+  cooldown: number;
+  mastery: number;
+  icon: string;
+  ready: boolean;
+  cooldownLeft: number;
+}
+
+export interface ItemView {
+  id: string;
+  inventoryId: string;
+  templateId: string;
+  name: string;
+  kind: string;
+  slot: string;
+  rarity: string;
+  tier: number;
+  power: number;
+  defense: number;
+  upgrade: number;
+  affixes: { id: string; label: string; stat: string; value: number }[];
+  element?: string;
+  minLevel: number;
+  icon: string;
+  desc: string;
+  effect?: { heal?: number; energy?: number; teaches?: string; xp?: number };
+  qty: number;
+  equipped: boolean;
+  slotLabel: string;
+  value: number;
+  rarityColor: string;
+}
+
+export interface City {
+  name: string;
+}
+
+export interface FactionView {
+  id: string;
+  name: string;
+  alignment: string;
+  description: string;
+  color: string;
+  ranks: { name: string; rep: number; perk: string }[];
+  rivals: string[];
+  joined: boolean;
+  reputation: number;
+  rank: number;
+  rankName: string;
+  nextRank?: { name: string; rep: number };
+}
+
+export interface CharacterView {
+  id: string;
+  name: string;
+  species: string;
+  speciesName: string;
+  speciesPalette: [string, string];
+  affinity: string;
+  trait: { name: string; description: string };
+  origin: string;
+  originName: string;
+  background: string;
+  backgroundName: string;
+  alignment: string;
+  level: number;
+  xp: number;
+  xpNeeded: number;
+  xpPercent: number;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  stamina: number;
+  maxStamina: number;
+  attack: number;
+  spellPower: number;
+  defense: number;
+  crit: number;
+  evasion: number;
+  speed: number;
+  gold: number;
+  power: number;
+  gearScore: number;
+  attrs: Record<AttrKey, number>;
+  attributePoints: number;
+  skillPoints: number;
+  titles: string[];
+  talent: { name: string; description: string };
+  physique: { name: string; description: string };
+  bloodline: { name: string; description: string };
+  faction: FactionView | null;
+  professions: Record<string, number>;
+  worldId: string;
+  locationId: string;
+  prestige: number;
+}
+
+export interface NpcView {
+  id: string;
+  name: string;
+  title: string;
+  role: string;
+  greeting: string;
+  quests: string[];
+}
+
+export interface LocationView {
+  id: string;
+  name: string;
+  kind: string;
+  description: string;
+  danger: number;
+  resting: boolean;
+  worldId: string;
+  worldName: string;
+  exits: { id: string; name: string; kind: string; worldId: string; danger: number }[];
+  portals: {
+    id: string;
+    to: string;
+    toName: string;
+    name: string;
+    flavor: string;
+    toll: number;
+    locked: string | null;
+  }[];
+  npcs: NpcView[];
+  resources: { id: string; name: string }[];
+  enemies: { id: string; name: string; level: number; archetype: string; hp: number; icon: string }[];
+  boss: { id: string; name: string; level: number; worldBoss: boolean; hp: number; maxHp: number | null } | null;
+  hiddenHint: string | null;
+}
+
+export interface QuestView {
+  id: string;
+  name: string;
+  status: 'active' | 'complete' | 'claimed';
+  giverName: string;
+  world: string;
+  text: string;
+  completion: string;
+  repeatable: boolean;
+  objectives: { id: string; text: string; done: number; count: number }[];
+  rewards: { xp: number; gold: number; item?: string; ability?: string; title?: string; reputation?: number };
+}
+
+export interface QuestOffer {
+  id: string;
+  name: string;
+  minLevel: number;
+  giverName: string;
+  text: string;
+  objectives: { id: string; text: string; type: string; count: number }[];
+  rewards: QuestView['rewards'];
+  repeatable: boolean;
+  locked?: string;
+}
+
+export interface TrainerOffer {
+  abilityId: string;
+  name: string;
+  tree: string;
+  description: string;
+  rarity: string;
+  minLevel: number;
+  cost: number;
+  trainer: string;
+  known: boolean;
+  locked?: string;
+  mastery: number;
+}
+
+export interface StatusView {
+  id: string;
+  name: string;
+  kind: string;
+  stacks: number;
+  description: string;
+}
+
+export interface CombatView {
+  id: string;
+  kind: string;
+  round: number;
+  enemy: {
+    id: string;
+    contentId: string;
+    name: string;
+    level: number;
+    hp: number;
+    maxHp: number;
+    archetype: string;
+    icon: string;
+    isBoss: boolean;
+    phaseName: string | null;
+    telegraph: string | null;
+    statuses: StatusView[];
+    weak: string[];
+    resist: string[];
+    lore?: string;
+  };
+  player: {
+    hp: number;
+    maxHp: number;
+    energy: number;
+    maxEnergy: number;
+    stamina: number;
+    maxStamina: number;
+    statuses: StatusView[];
+    guarding: boolean;
+    evading: boolean;
+  };
+  worldBoss: { hp: number; maxHp: number } | null;
+  log: string[];
+}
+
+export interface MarketListing {
+  id: string;
+  sellerName: string;
+  price: number;
+  item: ItemView;
+  createdAt: number;
+}
+
+export interface BossState {
+  id: string;
+  name: string;
+  hp: number;
+  maxHp: number;
+  status: string;
+  respawnAt: number;
+  contributors: number;
+  top: { name: string; damage: number }[];
+}
+
+export interface GameState {
+  character: CharacterView;
+  location: LocationView;
+  world: {
+    id: string;
+    name: string;
+    tier: number;
+    tagline: string;
+    lore: string;
+    palette: [string, string];
+    image: string;
+    minPower: number;
+    hazards: string[];
+    locations: { id: string; name: string; kind: string; danger: number; reached: boolean }[];
+  };
+  inventory: { items: ItemView[]; equipped: Record<string, ItemView | null>; capacity: number };
+  abilities: { known: AbilityView[]; trainers: TrainerOffer[] };
+  quests: {
+    active: QuestView[];
+    available: QuestOffer[];
+    counts: { active: number; complete: number; claimed: number };
+  };
+  encounter: CombatView | null;
+  worldBoss: BossState | null;
+  nearby: { name: string; level: number; power: number; worldId: string; locationId: string; locationName: string }[];
+  factions: FactionView[];
+  market: { listings: MarketListing[]; mine: MarketListing[] };
+  consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
+  chat: { id: number; channel: string; author: string; text: string; at: number }[];
+  onlineCount: number;
+}
+
+export interface Bootstrap {
+  contentVersion: string;
+  species: {
+    id: string;
+    name: string;
+    description: string;
+    modifiers: Partial<Record<AttrKey, number>>;
+    trait: { name: string; description: string; effect: Partial<Record<AttrKey, number>> };
+    affinity: string;
+    palette: [string, string];
+  }[];
+  backgrounds: {
+    id: string;
+    name: string;
+    description: string;
+    modifiers: Partial<Record<AttrKey, number>>;
+    gold: number;
+    ability: string;
+    itemTemplate: string;
+  }[];
+  origins: { id: string; name: string; description: string; perk: string; gold: number }[];
+  talents: { id: string; name: string; description: string }[];
+  physiques: { id: string; name: string; description: string }[];
+  bloodlines: { id: string; name: string; description: string }[];
+  worlds: {
+    id: string;
+    name: string;
+    tier: number;
+    tagline: string;
+    palette: [string, string];
+    minPower: number;
+    image: string;
+    hubLocation: string;
+  }[];
+  attributeKeys: AttrKey[];
+  rarities: { id: string; name: string; color: string; affixes: number; multiplier: number }[];
+  trees: string[];
+}
+
+export interface Codex {
+  worlds: {
+    id: string;
+    name: string;
+    tier: number;
+    tagline: string;
+    lore: string;
+    minPower: number;
+    hazards: string[];
+    palette: [string, string];
+    image: string;
+    locations: { id: string; name: string; kind: string; danger: number; description: string }[];
+  }[];
+  abilities: {
+    id: string;
+    name: string;
+    tree: string;
+    category: string;
+    rarity: string;
+    description: string;
+    power: number;
+    element: string;
+    cost: { energy?: number; stamina?: number };
+    cooldown: number;
+    minLevel: number;
+    questOnly: boolean;
+    icon: string;
+  }[];
+  bestiary: {
+    id: string;
+    name: string;
+    level: number;
+    archetype: string;
+    lore: string;
+    icon: string;
+    isBoss: boolean;
+    weak: string[];
+    resist: string[];
+  }[];
+  items: {
+    id: string;
+    name: string;
+    kind: string;
+    slot: string;
+    tier: number;
+    icon: string;
+    minLevel: number;
+    desc: string;
+  }[];
+  rarities: { id: string; name: string; color: string; affixes: number }[];
+  factions: {
+    id: string;
+    name: string;
+    alignment: string;
+    description: string;
+    ranks: { name: string; rep: number; perk: string }[];
+  }[];
+  quests: { id: string; name: string; world: string; minLevel: number; giverName: string; text: string }[];
+  recipes: {
+    id: string;
+    name: string;
+    output: string;
+    qty: number;
+    gold: number;
+    materials: { id: string; qty: number }[];
+    minLevel: number;
+    description: string;
+  }[];
+  xpCurve: { level: number; xp: number }[];
+}
+
+export interface SessionCharacter {
+  id: string;
+  name: string;
+  level: number;
+  power: number;
+  species: string;
+  worldId: string;
+  locationId: string;
+}
+
+export interface MeResponse {
+  user: { id: string; username: string };
+  characters: SessionCharacter[];
+  active: string | null;
+  state: GameState | null;
+}
+
+export interface Leaderboards {
+  power: { rank: number; name: string; level: number; power: number; species: string }[];
+  level: { rank: number; name: string; level: number; power: number; species: string }[];
+  bossDamage: { rank: number; name: string; damage: number }[];
+}
+
+export interface Profile {
+  name: string;
+  level: number;
+  power: number;
+  species: string;
+  speciesName: string;
+  titles: string[];
+  factionName: string | null;
+  world: string;
+  location: string;
+  equipped: { slot: string; name: string; rarity: string; upgrade: number }[];
+  bossDamage: number;
+}
+
+export interface RewardItem {
+  templateId: string;
+  name?: string;
+  rarity?: string;
+  icon?: string;
+  qty?: number;
+}
+
+export interface CombatRewards {
+  xp: number;
+  gold: number;
+  items: RewardItem[];
+  levelUps: number;
+  titles: string[];
+  bossDamage?: number;
+  bossDefeated?: boolean;
+}
+
+export interface Toast {
+  id: number;
+  text: string;
+  kind: 'info' | 'good' | 'bad' | 'loot';
+}
+
+export interface ChatLine {
+  id: number;
+  channel: string;
+  author: string;
+  text: string;
+  at: number;
+  kind?: 'chat' | 'system' | 'pm' | 'self';
+}

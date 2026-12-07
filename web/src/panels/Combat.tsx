@@ -1,0 +1,284 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { GameApi } from '../useGame.ts';
+import type { CombatRewards, CombatView } from '../types.ts';
+import { Bar, Chip, Empty, Sigil } from '../ui.tsx';
+import { Glyph, ELEMENT_COLORS, TREE_COLORS } from '../glyphs.tsx';
+
+interface FloatFx {
+  id: number;
+  target: 'player' | 'enemy';
+  amount: number;
+  kind: string;
+  offset: number;
+}
+
+let fxSeq = 1;
+
+export default function CombatStage({
+  game,
+  onFinished,
+}: {
+  game: GameApi;
+  onFinished: (outcome: string, rewards: CombatRewards | null) => void;
+}) {
+  const state = game.state!;
+  const encounter = state.encounter as CombatView;
+  const [fx, setFx] = useState<FloatFx[]>([]);
+  const [tab, setTab] = useState<'abilities' | 'items'>('abilities');
+  const logRef = useRef<HTMLDivElement>(null);
+
+  const fire = useCallback(
+    async (action: string, extra: Record<string, unknown> = {}) => {
+      const res = await game.act('/api/combat/action', { action, ...extra });
+      if (!res) return;
+      const damage = (res.damage as { target: 'player' | 'enemy'; amount: number; kind: string }[] | undefined) ?? [];
+      if (damage.length) {
+        const next = damage.map((d) => ({ id: fxSeq++, ...d, offset: Math.round((Math.random() - 0.5) * 70) }));
+        setFx((prev) => [...prev, ...next]);
+        window.setTimeout(() => {
+          setFx((prev) => prev.filter((item) => !next.some((n) => n.id === item.id)));
+        }, 1100);
+      }
+      if (res.outcome && res.outcome !== 'ongoing') {
+        onFinished(String(res.outcome), (res.rewards as CombatRewards | null) ?? null);
+      }
+      requestAnimationFrame(() => {
+        if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+      });
+    },
+    [game, onFinished],
+  );
+
+  useEffect(() => {
+    const keys: Record<string, string> = { '1': 'attack', '2': 'heavy', '3': 'guard', '4': 'evade' };
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      const action = keys[event.key];
+      if (!action || game.busy) return;
+      event.preventDefault();
+      void fire(action);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fire, game.busy]);
+
+  const enemy = encounter.enemy;
+  const player = encounter.player;
+  const telegraph = enemy.telegraph;
+
+  return (
+    <div className={`combat ${enemy.isBoss ? 'boss-fight' : ''}`}>
+      <div className="combat-arena">
+        <div className="combat-enemy">
+          <div className="enemy-sigil-wrap">
+            <span className="orbit-ring one" />
+            <span className="orbit-ring two" />
+            <Sigil
+              icon={enemy.icon}
+              size={104}
+              color={enemy.isBoss ? 'var(--danger)' : 'var(--accent)'}
+              className="pulse"
+            />
+            {fx
+              .filter((f) => f.target === 'enemy')
+              .map((f) => (
+                <span key={f.id} className={`float-num ${f.kind}`} style={{ left: `calc(50% + ${f.offset}px)` }}>
+                  {f.kind === 'heal' ? '+' : ''}
+                  {f.amount.toLocaleString()}
+                </span>
+              ))}
+          </div>
+          <div className="enemy-title">
+            <p className="kicker">
+              {enemy.isBoss ? 'boss' : enemy.archetype} · level {enemy.level}{' '}
+              {enemy.phaseName ? `· ${enemy.phaseName}` : ''}
+            </p>
+            <h2>{enemy.name}</h2>
+            <Bar value={enemy.hp} max={enemy.maxHp} color="var(--danger)" label="Enemy health" />
+            <div className="chips">
+              {enemy.weak.map((element) => (
+                <Chip key={`w-${element}`} color={ELEMENT_COLORS[element]}>
+                  weak: {element}
+                </Chip>
+              ))}
+              {enemy.resist.map((element) => (
+                <Chip key={`r-${element}`} color="#6b7280">
+                  resists: {element}
+                </Chip>
+              ))}
+              {enemy.statuses.map((status) => (
+                <Chip key={status.id} color="#ff9ec4" title={status.description}>
+                  {status.name} ×{status.stacks}
+                </Chip>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {telegraph && (
+          <div className="telegraph">
+            <Glyph name="eye" size={18} />
+            <span>
+              <strong>Incoming:</strong> {telegraph} — guard or evade this round.
+            </span>
+          </div>
+        )}
+
+        {encounter.worldBoss && (
+          <div className="wb-mini">
+            <span className="kicker">world boss health (shared)</span>
+            <Bar value={encounter.worldBoss.hp} max={encounter.worldBoss.maxHp} color="var(--danger)" thin />
+          </div>
+        )}
+
+        <div className="combat-player">
+          <span className="kicker">you · round {encounter.round}</span>
+          <div className="player-bars">
+            <div className="bar-with-fx">
+              <Bar value={player.hp} max={player.maxHp} color="var(--hp)" label="Health" />
+              {fx
+                .filter((f) => f.target === 'player')
+                .map((f) => (
+                  <span
+                    key={f.id}
+                    className={`float-num ${f.kind} player`}
+                    style={{ left: `calc(50% + ${f.offset}px)` }}
+                  >
+                    {f.kind === 'heal' ? '+' : '−'}
+                    {f.amount.toLocaleString()}
+                  </span>
+                ))}
+            </div>
+            <Bar value={player.energy} max={player.maxEnergy} color="var(--energy)" label="Energy" />
+            <Bar value={player.stamina} max={player.maxStamina} color="var(--stamina)" label="Stamina" />
+          </div>
+          <div className="chips">
+            {player.guarding && <Chip color="#7ff5b0">guarding</Chip>}
+            {player.evading && <Chip color="#6ee7ff">evading</Chip>}
+            {player.statuses.map((status) => (
+              <Chip key={status.id} color="#ff9ec4" title={status.description}>
+                {status.name} ×{status.stacks}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="combat-controls">
+        <div className="combat-basic">
+          <button className="btn primary" disabled={game.busy} onClick={() => fire('attack')}>
+            Attack
+            <small>free · reliable</small>
+          </button>
+          <button className="btn" disabled={game.busy} onClick={() => fire('heavy')}>
+            Heavy
+            <small>12 stamina · 1.55× · less accurate</small>
+          </button>
+          <button className="btn" disabled={game.busy} onClick={() => fire('guard')}>
+            Guard
+            <small>−55% damage taken · +energy</small>
+          </button>
+          <button className="btn" disabled={game.busy} onClick={() => fire('evade')}>
+            Evade
+            <small>6 stamina · +50% evasion</small>
+          </button>
+          {encounter.kind === 'wild' && (
+            <button className="btn ghost" disabled={game.busy} onClick={() => fire('flee')}>
+              Flee
+              <small>12 stamina · may fail</small>
+            </button>
+          )}
+        </div>
+
+        <div className="combat-switch">
+          <div className="segmented small">
+            <button className={tab === 'abilities' ? 'active' : ''} onClick={() => setTab('abilities')}>
+              Arts ({state.abilities.known.length})
+            </button>
+            <button className={tab === 'items' ? 'active' : ''} onClick={() => setTab('items')}>
+              Draughts ({state.consumables.length})
+            </button>
+          </div>
+        </div>
+
+        {tab === 'abilities' ? (
+          <div className="ability-grid">
+            {state.abilities.known.length === 0 && <Empty>You know no arts. Train at the Hall of Instructors.</Empty>}
+            {state.abilities.known.map((ability) => (
+              <button
+                key={ability.id}
+                className={`ability-btn ${ability.ready ? '' : 'cooling'}`}
+                style={{ borderColor: `${TREE_COLORS[ability.tree] ?? '#8fb4ff'}55` }}
+                disabled={game.busy || !ability.ready}
+                onClick={() => fire('ability', { abilityId: ability.id })}
+                title={ability.description}
+              >
+                <span className="ability-icon" style={{ color: TREE_COLORS[ability.tree] ?? '#8fb4ff' }}>
+                  <Glyph name={ability.icon} size={20} />
+                </span>
+                <span className="ability-meta">
+                  <strong>{ability.name}</strong>
+                  <small>
+                    {ability.cost.energy ? `${ability.cost.energy} energy` : ''}
+                    {ability.cost.stamina ? `${ability.cost.stamina} stamina` : ''}
+                    {ability.cooldown ? ` · cd ${ability.cooldown}` : ''}
+                    {ability.mastery ? ` · mastery ${ability.mastery}` : ''}
+                  </small>
+                </span>
+                {!ability.ready && <span className="cooldown-badge">{ability.cooldownLeft}</span>}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="ability-grid">
+            {state.consumables.length === 0 && <Empty>No draughts left. You will have to be good at this.</Empty>}
+            {state.consumables.map((item) => (
+              <button
+                key={item.id}
+                className="ability-btn"
+                disabled={game.busy}
+                onClick={() => fire('item', { itemId: item.id })}
+              >
+                <span className="ability-icon">
+                  <Glyph name="potion" size={20} />
+                </span>
+                <span className="ability-meta">
+                  <strong>
+                    {item.name} ×{item.qty}
+                  </strong>
+                  <small>
+                    {item.effect?.heal ? `heals ${item.effect.heal}` : ''}
+                    {item.effect?.energy ? `restores ${item.effect.energy} energy` : ''}
+                  </small>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="combat-log" ref={logRef}>
+        <p className="kicker">combat log</p>
+        {encounter.log.map((line, index) => (
+          <p
+            key={`${index}-${line.slice(0, 12)}`}
+            className={`log-line ${
+              /\[PHASE|\[ENRAGE|\[TELEGRAPH|\[WARNING/.test(line)
+                ? 'phase'
+                : /damage|strikes|lands|blow|suffers/i.test(line)
+                  ? 'damage'
+                  : /Loot|Victory|experience|Level/i.test(line)
+                    ? 'loot'
+                    : /gains|afflicts|shakes off|resists|weak/i.test(line)
+                      ? 'status'
+                      : 'action'
+            }`}
+          >
+            {line}
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+}

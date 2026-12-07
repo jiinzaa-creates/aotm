@@ -1,0 +1,9 @@
+package-lock.json
+dist/
+node_modules/
+data/
+logs/
+backups/
+artifacts/
+web/public/art/
+docs/

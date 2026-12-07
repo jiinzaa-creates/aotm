@@ -1,0 +1,284 @@
+/** Quest acceptance, objective progress, turn-in and rewards. */
+import { all, one, run } from '../db.ts';
+import { QUEST_BY_ID, QUESTS } from '../content/quests.ts';
+import { NPC_BY_ID } from '../content/worlds.ts';
+import { FACTION_BY_ID, rankForReputation } from '../content/factions.ts';
+import { ABILITY_BY_ID } from '../content/abilities.ts';
+import type { Character, QuestDef } from '../core.ts';
+import { HttpError } from '../http.ts';
+import { addItem, grantGold, safeJson, saveCharacter, teachAbility } from './character.ts';
+import { generateItem } from './loot.ts';
+import { grantXp } from './progression.ts';
+import { tx } from '../db.ts';
+
+interface QuestRow {
+  id: string;
+  char_id: string;
+  quest_id: string;
+  status: string;
+  progress_json: string;
+  accepted_at: number;
+  completed_at: number | null;
+}
+
+export interface QuestProgressEntry {
+  questName: string;
+  done: number;
+  total: number;
+}
+
+export interface QuestView {
+  id: string;
+  name: string;
+  status: 'active' | 'complete' | 'claimed';
+  giverName: string;
+  world: string;
+  text: string;
+  completion: string;
+  objectives: { id: string; text: string; done: number; count: number }[];
+  rewards: QuestDef['rewards'];
+  repeatable: boolean;
+}
+
+export interface QuestOffer {
+  id: string;
+  name: string;
+  minLevel: number;
+  giverName: string;
+  text: string;
+  objectives: QuestDef['objectives'];
+  rewards: QuestDef['rewards'];
+  repeatable: boolean;
+  locked?: string;
+}
+
+function questRow(charId: string, questId: string): QuestRow | undefined {
+  return one<QuestRow>('SELECT * FROM quests WHERE char_id = ? AND quest_id = ?', charId, questId);
+}
+
+export function questsFor(charId: string): QuestRow[] {
+  return all<QuestRow>('SELECT * FROM quests WHERE char_id = ? ORDER BY accepted_at ASC', charId);
+}
+
+export function activeQuestViews(charId: string): QuestView[] {
+  const rows = questsFor(charId);
+  const out: QuestView[] = [];
+  for (const row of rows) {
+    const def = QUEST_BY_ID.get(row.quest_id);
+    if (!def) continue;
+    const progress = safeJson<Record<string, number>>(row.progress_json, {});
+    out.push({
+      id: def.id,
+      name: def.name,
+      status: row.status as QuestView['status'],
+      giverName: def.giverName,
+      world: def.world,
+      text: def.text,
+      completion: def.completion,
+      repeatable: def.repeatable,
+      rewards: def.rewards,
+      objectives: def.objectives.map((o) => ({
+        id: o.id,
+        text: o.text,
+        done: Math.min(progress[o.id] ?? 0, o.count),
+        count: o.count,
+      })),
+    });
+  }
+  return out;
+}
+
+export function availableQuests(char: Character): QuestOffer[] {
+  const out: QuestOffer[] = [];
+  for (const def of QUESTS) {
+    const npc = NPC_BY_ID.get(def.giver);
+    if (!npc || npc.locationId !== char.locationId) continue;
+    const existing = questRow(char.id, def.id);
+    if (existing && !(def.repeatable && existing.status === 'claimed')) continue;
+    const missingPrereq = def.prereq.find((p) => {
+      const row = questRow(char.id, p);
+      return !row || !['claimed', 'complete'].includes(row.status);
+    });
+    let locked: string | undefined;
+    if (char.level < def.minLevel) locked = `Requires level ${def.minLevel}`;
+    else if (missingPrereq) locked = `Requires: ${QUEST_BY_ID.get(missingPrereq)?.name ?? missingPrereq}`;
+    out.push({
+      id: def.id,
+      name: def.name,
+      minLevel: def.minLevel,
+      giverName: def.giverName,
+      text: def.text,
+      objectives: def.objectives,
+      rewards: def.rewards,
+      repeatable: def.repeatable,
+      locked,
+    });
+  }
+  return out;
+}
+
+export function acceptQuest(char: Character, questId: string): QuestView {
+  const def = QUEST_BY_ID.get(questId);
+  if (!def) throw new HttpError(404, 'Unknown quest.', 'no_quest');
+  const npc = NPC_BY_ID.get(def.giver);
+  if (!npc || npc.locationId !== char.locationId) {
+    throw new HttpError(400, `You must speak to ${def.giverName} to take this quest.`, 'wrong_location');
+  }
+  if (char.level < def.minLevel) throw new HttpError(400, `Requires level ${def.minLevel}.`, 'low_level');
+  for (const prereq of def.prereq) {
+    const row = questRow(char.id, prereq);
+    if (!row || !['claimed', 'complete'].includes(row.status)) {
+      throw new HttpError(400, `You must finish ${QUEST_BY_ID.get(prereq)?.name ?? prereq} first.`, 'prereq');
+    }
+  }
+  const existing = questRow(char.id, questId);
+  if (existing && existing.status !== 'claimed') throw new HttpError(409, 'Quest already taken.', 'quest_taken');
+
+  tx(() => {
+    if (existing) {
+      run(
+        'UPDATE quests SET status = ?, progress_json = ?, accepted_at = ?, completed_at = NULL WHERE id = ?',
+        'active',
+        '{}',
+        Date.now(),
+        existing.id,
+      );
+    } else {
+      run(
+        'INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, NULL)',
+        `${char.id}:${questId}`,
+        char.id,
+        questId,
+        'active',
+        '{}',
+        Date.now(),
+      );
+    }
+  });
+
+  const progress = questRow(char.id, questId)!;
+  return {
+    id: def.id,
+    name: def.name,
+    status: 'active',
+    giverName: def.giverName,
+    world: def.world,
+    text: def.text,
+    completion: def.completion,
+    repeatable: def.repeatable,
+    rewards: def.rewards,
+    objectives: def.objectives.map((o) => ({
+      id: o.id,
+      text: o.text,
+      done: safeJson<Record<string, number>>(progress.progress_json, {})[o.id] ?? 0,
+      count: o.count,
+    })),
+  };
+}
+
+export function progressQuestObjectives(
+  charId: string,
+  type: 'kill' | 'gather' | 'visit' | 'boss',
+  target: string,
+  count: number,
+): QuestProgressEntry[] {
+  const updates: QuestProgressEntry[] = [];
+  const rows = all<QuestRow>('SELECT * FROM quests WHERE char_id = ? AND status = ?', charId, 'active');
+  for (const row of rows) {
+    const def = QUEST_BY_ID.get(row.quest_id);
+    if (!def) continue;
+    const progress = safeJson<Record<string, number>>(row.progress_json, {});
+    let changed = false;
+    for (const objective of def.objectives) {
+      if (objective.type !== type || objective.target !== target) continue;
+      const current = progress[objective.id] ?? 0;
+      if (current >= objective.count) continue;
+      progress[objective.id] = Math.min(objective.count, current + count);
+      changed = true;
+    }
+    if (!changed) continue;
+    const complete = def.objectives.every((o) => (progress[o.id] ?? 0) >= o.count);
+    run(
+      'UPDATE quests SET progress_json = ?, status = ?, completed_at = ? WHERE id = ?',
+      JSON.stringify(progress),
+      complete ? 'complete' : 'active',
+      complete ? Date.now() : null,
+      row.id,
+    );
+    updates.push({
+      questName: def.name,
+      done: complete ? 1 : Object.values(progress).reduce((s, v) => s + v, 0),
+      total: complete ? 1 : def.objectives.reduce((s, o) => s + o.count, 0),
+    });
+  }
+  return updates;
+}
+
+export interface ClaimResult {
+  xp: number;
+  gold: number;
+  items: string[];
+  ability?: string;
+  title?: string;
+  reputation: number;
+  factionRank?: number;
+}
+
+export function claimQuest(char: Character, questId: string): ClaimResult {
+  const def = QUEST_BY_ID.get(questId);
+  if (!def) throw new HttpError(404, 'Unknown quest.', 'no_quest');
+  const row = questRow(char.id, questId);
+  if (!row) throw new HttpError(400, 'You have not taken that quest.', 'no_quest');
+  if (row.status === 'active') throw new HttpError(400, 'Objectives are not complete yet.', 'incomplete');
+  if (row.status === 'claimed') throw new HttpError(400, 'Already claimed.', 'claimed');
+
+  const result: ClaimResult = { xp: 0, gold: 0, items: [], reputation: 0 };
+
+  tx(() => {
+    const levelResult = grantXp(char, def.rewards.xp);
+    result.xp = levelResult.xpGained;
+    if (def.rewards.gold) {
+      grantGold(char, def.rewards.gold);
+      result.gold = def.rewards.gold;
+    }
+    if (def.rewards.item) {
+      const item = generateItem(def.rewards.item, 'rare');
+      addItem(char.id, item, 1);
+      result.items.push(item.name);
+    }
+    if (def.rewards.ability && ABILITY_BY_ID.has(def.rewards.ability)) {
+      teachAbility(char.id, def.rewards.ability);
+      result.ability = ABILITY_BY_ID.get(def.rewards.ability)!.name;
+    }
+    if (def.rewards.title && !char.titles.includes(def.rewards.title)) {
+      char.titles.push(def.rewards.title);
+      result.title = def.rewards.title;
+    }
+    if (def.faction && def.rewards.reputation) {
+      const rep = char.faction === def.faction ? def.rewards.reputation : Math.round(def.rewards.reputation * 0.4);
+      char.factionRep += rep;
+      result.reputation = rep;
+      if (FACTION_BY_ID.has(def.faction)) {
+        const rank = rankForReputation(def.faction, char.factionRep);
+        char.factionRank = Math.max(char.factionRank, rank);
+        result.factionRank = rank;
+      }
+    }
+    char.titles = [...new Set(char.titles)];
+    saveCharacter(char);
+
+    if (def.repeatable) run('DELETE FROM quests WHERE id = ?', row.id);
+    else run('UPDATE quests SET status = ?, completed_at = ? WHERE id = ?', 'claimed', Date.now(), row.id);
+  });
+
+  return result;
+}
+
+export function questCounts(charId: string): { active: number; complete: number; claimed: number } {
+  const rows = questsFor(charId);
+  return {
+    active: rows.filter((r) => r.status === 'active').length,
+    complete: rows.filter((r) => r.status === 'complete').length,
+    claimed: rows.filter((r) => r.status === 'claimed').length,
+  };
+}

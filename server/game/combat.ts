@@ -1,0 +1,900 @@
+/** Server-authoritative turn-based combat. The client only chooses an action. */
+import { all, one, run, tx } from '../db.ts';
+import { ABILITY_BY_ID } from '../content/abilities.ts';
+import { BOSS_BY_ID, ENEMY_BY_ID } from '../content/enemies.ts';
+import type {
+  BossDef,
+  Character,
+  Combatant,
+  CombatRewards,
+  CombatTurnResult,
+  Element,
+  EncounterState,
+  EnemyDef,
+  ItemInstance,
+  LogEntry,
+  StatusDef,
+  StatusInstance,
+} from '../core.ts';
+import { chance, clamp, pick, rollFloat, uid } from '../core.ts';
+import { HttpError } from '../http.ts';
+import {
+  addItem,
+  countMaterials,
+  derivedFor,
+  grantGold,
+  loadCharacterOrThrow,
+  loadItemBonuses,
+  masteryBonus,
+  parseItem,
+  removeItem,
+  saveCharacter,
+} from './character.ts';
+import { deriveStats, elementMultiplier, mitigation, statusMods, type DerivedStats } from './formulas.ts';
+import { generateItem, rollLootTable, rollRarity } from './loot.ts';
+import { grantXp } from './progression.ts';
+import { progressQuestObjectives } from './quests.ts';
+import { BLOODLINES } from '../content/species.ts';
+import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
+import {
+  bossStateFor,
+  finishWorldBoss,
+  recordContribution,
+  settleWorldBoss,
+  worldBossAtLocation,
+  type WorldBossRow,
+} from './worldboss.ts';
+
+export type CombatActionKind = 'attack' | 'heavy' | 'guard' | 'evade' | 'ability' | 'item' | 'flee';
+
+interface EncounterRow {
+  id: string;
+  char_id: string;
+  kind: string;
+  state_json: string;
+  created_at: number;
+  updated_at: number;
+}
+
+interface TimedStatus extends StatusInstance {
+  remaining: number;
+}
+
+const HEAVY_COST = 12;
+
+function makeCombatant(def: EnemyDef): Combatant {
+  const boss = BOSS_BY_ID.get(def.id);
+  return {
+    id: uid(),
+    contentId: def.id,
+    name: def.name,
+    level: def.level,
+    hp: def.hp,
+    maxHp: def.hp,
+    attack: def.attack,
+    defense: def.defense,
+    agility: def.agility,
+    statuses: [],
+    weak: def.weak,
+    resist: def.resist,
+    archetype: def.archetype,
+    icon: def.icon,
+    isBoss: Boolean(boss),
+    phase: 1,
+    phaseName: boss?.phases[0]?.name ?? null,
+    telegraph: null,
+    abilities: def.abilities,
+    abilityCooldowns: {},
+    lore: def.lore,
+  };
+}
+
+function beginEncounter(
+  char: Character,
+  def: EnemyDef,
+  kind: EncounterState['kind'],
+  worldBoss: WorldBossRow | null,
+): EncounterState {
+  const enemy = makeCombatant(def);
+  if (worldBoss) {
+    enemy.hp = worldBoss.hp;
+    enemy.maxHp = worldBoss.max_hp;
+  }
+  const state: EncounterState = {
+    id: uid(),
+    charId: char.id,
+    kind,
+    worldId: char.worldId,
+    locationId: char.locationId,
+    enemy,
+    playerStatuses: [],
+    cooldowns: {},
+    round: 1,
+    guarding: false,
+    evading: false,
+    comboSetup: null,
+    worldBossId: worldBoss?.id ?? null,
+    log: [`${def.name} blocks your path.`],
+    startedAt: Date.now(),
+  };
+  run('DELETE FROM encounters WHERE char_id = ?', char.id);
+  run(
+    'INSERT INTO encounters (id, char_id, kind, state_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+    state.id,
+    char.id,
+    kind,
+    JSON.stringify(state),
+    Date.now(),
+    Date.now(),
+  );
+  return state;
+}
+
+export function startWildEncounter(charId: string, enemyId: string): EncounterState {
+  const char = loadCharacterOrThrow(charId);
+  const location = LOCATION_BY_ID.get(char.locationId);
+  if (!location) throw new HttpError(400, 'Unknown location.', 'bad_location');
+  if (!location.enemies.includes(enemyId)) throw new HttpError(400, 'Nothing like that lives here.', 'no_enemy');
+  const def = ENEMY_BY_ID.get(enemyId);
+  if (!def) throw new HttpError(404, 'Unknown enemy.', 'no_enemy');
+  return beginEncounter(char, def, 'wild', null);
+}
+
+export function startLocationBoss(charId: string): EncounterState {
+  const char = loadCharacterOrThrow(charId);
+  const location = LOCATION_BY_ID.get(char.locationId);
+  if (!location?.boss) throw new HttpError(400, 'There is no boss here.', 'no_boss');
+  const boss = BOSS_BY_ID.get(location.boss);
+  if (!boss) throw new HttpError(404, 'Boss not found.', 'no_boss');
+  const wb = worldBossAtLocation(location.id);
+  if (wb && wb.def.bossId === boss.id) return beginEncounter(char, boss, 'worldboss', wb.row);
+  return beginEncounter(char, boss, 'boss', null);
+}
+
+export function startWorldBossFight(charId: string): {
+  state: EncounterState;
+  boss: ReturnType<typeof bossStateFor>;
+} {
+  const char = loadCharacterOrThrow(charId);
+  const wb = worldBossAtLocation(char.locationId);
+  if (!wb) throw new HttpError(400, 'No world boss is present here right now.', 'no_world_boss');
+  const state = beginEncounter(char, wb.boss, 'worldboss', wb.row);
+  return { state, boss: bossStateFor(wb.row) };
+}
+
+/* ----------------------------------------------------------------- damage -- */
+
+interface DamageInput {
+  power: number;
+  coeff: number;
+  scaling: number;
+  base: number;
+  element: Element;
+  critChance: number;
+  defense: number;
+  weak: Element[];
+  resist: Element[];
+  attackMult: number;
+  damageTakenMult: number;
+  variance?: number;
+}
+
+function rollDamage(input: DamageInput): { amount: number; crit: boolean } {
+  const raw = (input.power * (1 + input.scaling * 0.035) + input.base * input.coeff) * input.attackMult;
+  const afterDef = raw * mitigation(input.defense);
+  const afterElement = afterDef * elementMultiplier(input.element, input.weak, input.resist);
+  const crit = chance(clamp(input.critChance, 0, 0.75));
+  const critMult = crit ? 1.75 : 1;
+  const variance = rollFloat(0.9, 1.1) * (input.variance ?? 1);
+  return { amount: Math.max(1, Math.round(afterElement * critMult * variance * input.damageTakenMult)), crit };
+}
+
+function applyStatus(list: TimedStatus[], def: StatusDef | undefined, logs: LogEntry[], who: string): void {
+  if (!def) return;
+  const existing = list.find((s) => s.id === def.id);
+  if (existing) {
+    existing.remaining = Math.max(existing.remaining, def.rounds);
+    existing.stacks = Math.min(5, existing.stacks + 1);
+    logs.push({ text: `${who} is already ${def.name.toLowerCase()} — the effect deepens.`, kind: 'status' });
+    return;
+  }
+  list.push({ ...def, remaining: def.rounds, stacks: 1 });
+  logs.push({ text: `${who} gains ${def.name}. ${def.description}`, kind: 'status' });
+}
+
+function tickDots(list: TimedStatus[], logs: LogEntry[], who: string): number {
+  let damage = 0;
+  for (const s of list) {
+    if (s.kind === 'dot') {
+      const dmg = Math.round((s.damage ?? 0) * s.stacks);
+      damage += dmg;
+      logs.push({ text: `${who} suffers ${dmg} ${s.element ?? 'physical'} damage from ${s.name}.`, kind: 'status' });
+    } else if (s.id === 'regen') {
+      logs.push({ text: `${who} regenerates ${s.power ?? 20} health.`, kind: 'status' });
+    }
+  }
+  return damage;
+}
+
+function decayStatuses(list: TimedStatus[]): void {
+  for (const s of list) s.remaining -= 1;
+  for (let i = list.length - 1; i >= 0; i--) if (list[i]!.remaining <= 0) list.splice(i, 1);
+}
+
+/** Applies damage to the enemy, keeping shared world-boss HP authoritative. */
+function damageEnemy(state: EncounterState, amount: number): void {
+  if (state.kind === 'worldboss' && state.worldBossId) {
+    const result = recordContribution(state.worldBossId, state.charId, amount);
+    state.enemy.hp = result.worldHp;
+    state.enemy.maxHp = result.worldMax;
+    return;
+  }
+  state.enemy.hp -= amount;
+}
+
+/* ------------------------------------------------------------------ view --- */
+
+export interface CombatView {
+  id: string;
+  kind: string;
+  round: number;
+  enemy: {
+    id: string;
+    contentId: string;
+    name: string;
+    level: number;
+    hp: number;
+    maxHp: number;
+    archetype: string;
+    icon: string;
+    isBoss: boolean;
+    phaseName: string | null;
+    telegraph: string | null;
+    statuses: StatusInstance[];
+    weak: Element[];
+    resist: Element[];
+    lore?: string;
+  };
+  player: {
+    hp: number;
+    maxHp: number;
+    energy: number;
+    maxEnergy: number;
+    stamina: number;
+    maxStamina: number;
+    statuses: StatusInstance[];
+    guarding: boolean;
+    evading: boolean;
+  };
+  worldBoss: { hp: number; maxHp: number } | null;
+  log: string[];
+}
+
+export function combatView(state: EncounterState, stats: DerivedStats, char: Character): CombatView {
+  let worldBoss: { hp: number; maxHp: number } | null = null;
+  if (state.worldBossId) {
+    const row = one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', state.worldBossId);
+    if (row) worldBoss = { hp: row.hp, maxHp: row.max_hp };
+  }
+  return {
+    id: state.id,
+    kind: state.kind,
+    round: state.round,
+    enemy: {
+      id: state.enemy.id,
+      contentId: state.enemy.contentId,
+      name: state.enemy.name,
+      level: state.enemy.level,
+      hp: Math.max(0, state.enemy.hp),
+      maxHp: state.enemy.maxHp,
+      archetype: state.enemy.archetype,
+      icon: state.enemy.icon,
+      isBoss: Boolean(state.enemy.isBoss),
+      phaseName: state.enemy.phaseName ?? null,
+      telegraph: state.enemy.telegraph ?? null,
+      statuses: state.enemy.statuses,
+      weak: state.enemy.weak,
+      resist: state.enemy.resist,
+      lore: state.enemy.lore,
+    },
+    player: {
+      hp: Math.max(0, Math.round(char.hp)),
+      maxHp: stats.maxHp,
+      energy: Math.max(0, Math.round(char.energy)),
+      maxEnergy: stats.maxEnergy,
+      stamina: Math.max(0, Math.round(char.stamina)),
+      maxStamina: stats.maxStamina,
+      statuses: state.playerStatuses,
+      guarding: state.guarding,
+      evading: state.evading,
+    },
+    worldBoss,
+    log: state.log.slice(-40),
+  };
+}
+
+/* ------------------------------------------------------------------ turns -- */
+
+export interface ActionInput {
+  action: CombatActionKind;
+  abilityId?: string;
+  itemId?: string;
+}
+
+export interface ActionResult {
+  view: CombatView;
+  outcome: 'ongoing' | 'victory' | 'defeat' | 'fled';
+  rewards?: CombatRewards;
+  character: Character;
+  damageNumbers: CombatTurnResult['damageNumbers'];
+}
+
+export function performAction(charId: string, input: ActionInput): ActionResult {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const row = one<EncounterRow>('SELECT * FROM encounters WHERE char_id = ?', charId);
+    if (!row) throw new HttpError(409, 'No active encounter.', 'no_encounter');
+    const state = JSON.parse(row.state_json) as EncounterState;
+    if (state.round > 250) {
+      run('DELETE FROM encounters WHERE char_id = ?', charId);
+      throw new HttpError(409, 'That fight has gone on long enough.', 'stale_encounter');
+    }
+
+    const bonuses = loadItemBonuses(charId);
+    const stats = deriveStats(char, bonuses, masteryBonus(charId));
+    char.hp = Math.min(char.hp, stats.maxHp);
+    char.energy = Math.min(char.energy, stats.maxEnergy);
+    char.stamina = Math.min(char.stamina, stats.maxStamina);
+
+    const logs: LogEntry[] = [{ text: `— Round ${state.round} —`, kind: 'system' }];
+    const numbers: CombatTurnResult['damageNumbers'] = [];
+    const playerMods = statusMods(state.playerStatuses);
+    const enemyMods = statusMods(state.enemy.statuses);
+    const enemyStats = state.enemy;
+
+    let outcome: ActionResult['outcome'] = 'ongoing';
+    let rewards: CombatRewards | undefined;
+    const def = ENEMY_BY_ID.get(state.enemy.contentId);
+
+    switch (input.action) {
+      case 'attack': {
+        if (!chance(clamp(0.93 + (stats.attrs.dex - enemyStats.agility) * 0.004, 0.65, 0.99))) {
+          logs.push({ text: `${enemyStats.name} turns the strike aside.`, kind: 'action' });
+          break;
+        }
+        const res = rollDamage({
+          power: 6,
+          coeff: 1,
+          scaling: stats.attrs.str,
+          base: stats.attack,
+          element: 'physical',
+          critChance: stats.crit,
+          defense: enemyStats.defense,
+          weak: enemyStats.weak,
+          resist: enemyStats.resist,
+          attackMult: playerMods.attackMult,
+          damageTakenMult: enemyMods.damageTakenMult,
+        });
+        damageEnemy(state, res.amount);
+        logs.push({
+          text: `You strike ${enemyStats.name} for ${res.amount}${res.crit ? ' — critical' : ''}.`,
+          kind: 'damage',
+        });
+        numbers.push({ target: 'enemy', amount: res.amount, kind: res.crit ? 'crit' : 'physical' });
+        state.comboSetup = null;
+        break;
+      }
+      case 'heavy': {
+        if (char.stamina < HEAVY_COST) throw new HttpError(400, 'Not enough stamina for a heavy attack.', 'no_stamina');
+        char.stamina -= HEAVY_COST;
+        if (!chance(clamp(0.84 + stats.attrs.dex * 0.004, 0.5, 0.96))) {
+          logs.push({ text: 'Your heavy attack goes wide. ' + enemyStats.name + ' steps aside.', kind: 'action' });
+          break;
+        }
+        const res = rollDamage({
+          power: 14,
+          coeff: 1.55,
+          scaling: stats.attrs.str,
+          base: stats.attack,
+          element: 'physical',
+          critChance: stats.crit,
+          defense: enemyStats.defense,
+          weak: enemyStats.weak,
+          resist: enemyStats.resist,
+          attackMult: playerMods.attackMult,
+          damageTakenMult: enemyMods.damageTakenMult,
+        });
+        damageEnemy(state, res.amount);
+        logs.push({
+          text: `You bring down a heavy blow for ${res.amount}${res.crit ? ' — critical' : ''}.`,
+          kind: 'damage',
+        });
+        numbers.push({ target: 'enemy', amount: res.amount, kind: res.crit ? 'crit' : 'heavy' });
+        break;
+      }
+      case 'guard': {
+        state.guarding = true;
+        char.energy = Math.min(stats.maxEnergy, char.energy + Math.round(stats.maxEnergy * 0.2));
+        logs.push({ text: 'You set your guard, absorbing force and recovering energy.', kind: 'action' });
+        break;
+      }
+      case 'evade': {
+        if (char.stamina < 6) throw new HttpError(400, 'Not enough stamina to evade.', 'no_stamina');
+        char.stamina -= 6;
+        state.evading = true;
+        logs.push({ text: 'You ready an evasion — the next attack will have to be earned.', kind: 'action' });
+        break;
+      }
+      case 'flee': {
+        if (state.kind !== 'wild') throw new HttpError(400, 'You cannot flee this fight.', 'no_flee');
+        if (char.stamina < 12) throw new HttpError(400, 'Not enough stamina to run.', 'no_stamina');
+        char.stamina -= 12;
+        const escapeChance = clamp(0.45 + stats.attrs.agi * 0.01 - enemyStats.agility * 0.004, 0.15, 0.9);
+        if (chance(escapeChance)) {
+          logs.push({ text: 'You break away and disappear into the terrain.', kind: 'system' });
+          run('DELETE FROM encounters WHERE char_id = ?', charId);
+          saveCharacter(char);
+          return { view: combatView(state, stats, char), outcome: 'fled', character: char, damageNumbers: [] };
+        }
+        logs.push({ text: `${enemyStats.name} cuts off your escape.`, kind: 'action' });
+        break;
+      }
+      case 'item': {
+        if (!input.itemId) throw new HttpError(400, 'Choose an item.', 'no_item');
+        const itemRow = one<{ id: string; item_json: string }>(
+          'SELECT id, item_json FROM inventory WHERE id = ? AND char_id = ? AND listed = 0',
+          input.itemId,
+          charId,
+        );
+        if (!itemRow) throw new HttpError(404, 'Item not found.', 'no_item');
+        const item = parseItem(itemRow.item_json);
+        if (item.kind !== 'consumable') throw new HttpError(400, 'That is not a consumable.', 'bad_item');
+        const effect = item.effect ?? {};
+        if (effect.heal) {
+          const healed = Math.min(effect.heal, stats.maxHp - char.hp);
+          char.hp += healed;
+          logs.push({ text: `You drink ${item.name} and recover ${Math.round(healed)} health.`, kind: 'action' });
+          numbers.push({ target: 'player', amount: Math.round(healed), kind: 'heal' });
+        }
+        if (effect.energy) {
+          const gained = Math.min(effect.energy, stats.maxEnergy - char.energy);
+          char.energy += gained;
+          logs.push({ text: `${item.name} restores ${Math.round(gained)} energy.`, kind: 'action' });
+        }
+        if (effect.cure) {
+          state.playerStatuses = state.playerStatuses.filter((s) => s.kind === 'buff');
+          logs.push({ text: `${item.name} burns away every affliction.`, kind: 'status' });
+        }
+        if (effect.xp) {
+          grantXp(char, effect.xp);
+          logs.push({ text: `${item.name} grants ${effect.xp} experience.`, kind: 'loot' });
+        }
+        removeItem(charId, input.itemId, 1);
+        break;
+      }
+      case 'ability': {
+        if (!input.abilityId) throw new HttpError(400, 'Choose an ability.', 'no_ability');
+        const ability = ABILITY_BY_ID.get(input.abilityId);
+        if (!ability) throw new HttpError(404, 'Unknown ability.', 'no_ability');
+        const owned = one<{ mastery: number }>(
+          'SELECT mastery FROM abilities WHERE char_id = ? AND ability_id = ?',
+          charId,
+          input.abilityId,
+        );
+        if (!owned) throw new HttpError(403, 'You have not learned that ability.', 'not_learned');
+        if ((state.cooldowns[ability.id] ?? 0) > 0) {
+          throw new HttpError(
+            400,
+            `${ability.name} is on cooldown for ${state.cooldowns[ability.id]} more round(s).`,
+            'cooldown',
+          );
+        }
+        if (playerMods.silenced) throw new HttpError(400, 'You are silenced — techniques will not form.', 'silenced');
+        if (ability.cost.energy && char.energy < ability.cost.energy)
+          throw new HttpError(400, 'Not enough energy.', 'no_energy');
+        if (ability.cost.stamina && char.stamina < ability.cost.stamina)
+          throw new HttpError(400, 'Not enough stamina.', 'no_stamina');
+
+        if (ability.cost.energy) char.energy -= ability.cost.energy;
+        if (ability.cost.stamina) char.stamina -= ability.cost.stamina;
+        if (ability.cooldown) state.cooldowns[ability.id] = ability.cooldown + 1;
+
+        const masteryMult = 1 + owned.mastery * 0.04;
+        const comboActive = Boolean(ability.comboWith && state.comboSetup === ability.comboWith);
+        const comboMult = comboActive ? 1 + (ability.comboBonus ?? 0.5) : 1;
+
+        logs.push({
+          text: `You activate ${ability.name}${comboActive ? ' — the technique chains into place' : ''}.`,
+          kind: 'action',
+        });
+
+        if (ability.heal) {
+          const healed = Math.round(stats.maxHp * ability.heal * masteryMult);
+          const applied = Math.min(healed, stats.maxHp - char.hp);
+          char.hp += applied;
+          logs.push({ text: `${ability.name} closes ${applied} health in wounds.`, kind: 'damage' });
+          numbers.push({ target: 'player', amount: applied, kind: 'heal' });
+        }
+        if (ability.selfStatus) applyStatus(state.playerStatuses as TimedStatus[], ability.selfStatus, logs, 'You');
+
+        if (ability.power > 0) {
+          if (!chance(clamp(0.92 + (stats.attrs.dex - enemyStats.agility) * 0.004, 0.6, 0.99))) {
+            logs.push({ text: `${enemyStats.name} slips the technique.`, kind: 'action' });
+          } else {
+            const res = rollDamage({
+              power: ability.power * comboMult,
+              coeff: ability.coeff,
+              scaling: stats.attrs[ability.scaling],
+              base: ability.physical ? stats.attack : stats.spellPower,
+              element: ability.element,
+              critChance: stats.crit,
+              defense: enemyStats.defense,
+              weak: enemyStats.weak,
+              resist: enemyStats.resist,
+              attackMult: playerMods.attackMult * masteryMult,
+              damageTakenMult: enemyMods.damageTakenMult,
+            });
+            damageEnemy(state, res.amount);
+            logs.push({
+              text: `${ability.name} lands for ${res.amount}${res.crit ? ' — critical' : ''}.`,
+              kind: 'damage',
+            });
+            numbers.push({ target: 'enemy', amount: res.amount, kind: ability.element });
+            const elemMult = elementMultiplier(ability.element, enemyStats.weak, enemyStats.resist);
+            if (elemMult > 1) logs.push({ text: `${enemyStats.name} is weak to ${ability.element}.`, kind: 'system' });
+            else if (elemMult < 1)
+              logs.push({ text: `${enemyStats.name} resists ${ability.element}.`, kind: 'system' });
+
+            if (ability.status) {
+              const resistChance = enemyStats.archetype === 'sentinel' ? 0.35 : 0.15;
+              if (chance(resistChance))
+                logs.push({ text: `${enemyStats.name} shakes off ${ability.status.name}.`, kind: 'status' });
+              else applyStatus(state.enemy.statuses as TimedStatus[], ability.status, logs, enemyStats.name);
+            }
+          }
+        }
+        state.comboSetup = ability.id;
+        run(
+          'UPDATE abilities SET uses = uses + 1, mastery = MIN(10, CAST((uses + 1) / 8 AS INTEGER)) WHERE char_id = ? AND ability_id = ?',
+          charId,
+          ability.id,
+        );
+        break;
+      }
+      default:
+        throw new HttpError(400, 'Unknown action.', 'bad_action');
+    }
+
+    /* ---- player-side victory ---- */
+    if (state.enemy.hp <= 0 && state.kind !== 'worldboss') {
+      rewards = settleVictory(char, state, stats, def, logs);
+      outcome = 'victory';
+    }
+
+    if (state.enemy.hp <= 0 && state.kind === 'worldboss' && state.worldBossId) {
+      rewards = settleWorldBossVictory(char, state, logs);
+      outcome = 'victory';
+    }
+
+    /* ---- enemy turn ---- */
+    if (outcome === 'ongoing') {
+      enemyTurn(char, state, stats, logs, numbers, playerMods);
+
+      const enemyDot = tickDots(state.enemy.statuses as TimedStatus[], logs, state.enemy.name);
+      if (enemyDot > 0) {
+        // damage over time does not count toward world-boss contributions
+        if (state.kind === 'worldboss') {
+          state.enemy.hp = Math.max(0, state.enemy.hp - enemyDot);
+        } else {
+          state.enemy.hp -= enemyDot;
+        }
+        numbers.push({ target: 'enemy', amount: enemyDot, kind: 'dot' });
+      }
+      decayStatuses(state.enemy.statuses as TimedStatus[]);
+      if (state.enemy.hp <= 0) {
+        if (state.kind === 'worldboss' && state.worldBossId) rewards = settleWorldBossVictory(char, state, logs);
+        else rewards = settleVictory(char, state, stats, def, logs);
+        outcome = 'victory';
+      }
+
+      if (outcome === 'ongoing') {
+        const playerDot = tickDots(state.playerStatuses as TimedStatus[], logs, 'You');
+        if (playerDot > 0) {
+          char.hp -= playerDot;
+          numbers.push({ target: 'player', amount: playerDot, kind: 'dot' });
+        }
+        const regen = statusMods(state.playerStatuses).regen;
+        if (regen > 0) {
+          char.hp = Math.min(stats.maxHp, char.hp + regen);
+          numbers.push({ target: 'player', amount: regen, kind: 'heal' });
+        }
+        decayStatuses(state.playerStatuses as TimedStatus[]);
+        if (char.hp <= 0) {
+          outcome = 'defeat';
+          applyDefeat(char, stats, logs);
+        }
+      }
+    }
+
+    /* ---- bookkeeping ---- */
+    for (const key of Object.keys(state.cooldowns)) {
+      const next = (state.cooldowns[key] ?? 0) - 1;
+      if (next <= 0) delete state.cooldowns[key];
+      else state.cooldowns[key] = next;
+    }
+    for (const key of Object.keys(state.enemy.abilityCooldowns)) {
+      const next = (state.enemy.abilityCooldowns[key] ?? 0) - 1;
+      if (next <= 0) delete state.enemy.abilityCooldowns[key];
+      else state.enemy.abilityCooldowns[key] = next;
+    }
+    char.energy = Math.min(stats.maxEnergy, char.energy + Math.round(stats.maxEnergy * 0.03));
+    char.stamina = Math.min(stats.maxStamina, char.stamina + Math.round(stats.maxStamina * 0.04));
+
+    state.round += 1;
+    state.guarding = false;
+    state.evading = false;
+    state.log = [...state.log, ...logs.map((l) => l.text)].slice(-60);
+
+    if (outcome === 'victory' || outcome === 'defeat') run('DELETE FROM encounters WHERE char_id = ?', charId);
+    else {
+      run(
+        'UPDATE encounters SET state_json = ?, updated_at = ? WHERE char_id = ?',
+        JSON.stringify(state),
+        Date.now(),
+        charId,
+      );
+    }
+
+    saveCharacter(char);
+    const refreshed = loadCharacterOrThrow(charId);
+    const finalStats = derivedFor(refreshed);
+    return {
+      view: combatView(state, finalStats, refreshed),
+      outcome,
+      rewards,
+      character: refreshed,
+      damageNumbers: numbers,
+    };
+  });
+}
+
+/* ------------------------------------------------------------- enemy AI --- */
+
+function enemyTurn(
+  char: Character,
+  state: EncounterState,
+  stats: DerivedStats,
+  logs: LogEntry[],
+  numbers: CombatTurnResult['damageNumbers'],
+  playerMods: ReturnType<typeof statusMods>,
+): void {
+  const enemy = state.enemy;
+  const enemyMods = statusMods(enemy.statuses);
+  const boss = BOSS_BY_ID.get(enemy.contentId);
+
+  if (enemy.telegraph) logs.push({ text: `[WARNING] ${enemy.name} is unleashing ${enemy.telegraph}.`, kind: 'phase' });
+
+  let power = enemy.attack * 0.8;
+  let element: Element = 'physical';
+  let status: StatusDef | undefined;
+  let label = `${enemy.name} attacks.`;
+  let usedName: string | null = null;
+
+  if (enemy.telegraph) {
+    const telegraphed = enemy.abilities.find((a) => a.name === enemy.telegraph);
+    if (telegraphed) {
+      power = telegraphed.power * 1.3;
+      element = telegraphed.element;
+      status = telegraphed.status;
+      label = `${enemy.name} unleashes ${telegraphed.name}!`;
+      usedName = telegraphed.name;
+    }
+    enemy.telegraph = null;
+  } else {
+    const ready = enemy.abilities.filter((a) => (enemy.abilityCooldowns[a.name] ?? 0) <= 0 && !a.telegraph);
+    if (ready.length && chance(0.62)) {
+      const chosen = pick(ready);
+      power = chosen.power;
+      element = chosen.element;
+      status = chosen.status;
+      label = `${enemy.name} uses ${chosen.name}.`;
+      usedName = chosen.name;
+    }
+  }
+
+  const evasionTotal = clamp(stats.evasion + playerMods.evasionAdd + (state.evading ? 0.5 : 0), 0, 0.85);
+  if (chance(evasionTotal)) {
+    logs.push({ text: `${label} You evade it cleanly.`, kind: 'action' });
+    return;
+  }
+
+  const res = rollDamage({
+    power,
+    coeff: 0.9,
+    scaling: enemy.level * 0.5,
+    base: enemy.attack * 0.7,
+    element,
+    critChance: 0.06,
+    defense: stats.defense * (state.guarding ? 2.2 : 1),
+    weak: [],
+    resist: [],
+    attackMult: enemyMods.attackMult,
+    damageTakenMult: playerMods.damageTakenMult,
+  });
+  const finalDamage = state.guarding ? Math.max(1, Math.round(res.amount * 0.55)) : res.amount;
+  char.hp -= finalDamage;
+  logs.push({
+    text: `${label} ${finalDamage} damage taken${state.guarding ? ' (guarded)' : ''}${res.crit ? ' — critical' : ''}.`,
+    kind: 'damage',
+  });
+  numbers.push({ target: 'player', amount: finalDamage, kind: res.crit ? 'crit' : element });
+
+  if (status && chance(state.guarding ? 0.4 : 0.8)) {
+    applyStatus(state.playerStatuses as TimedStatus[], status, logs, 'You');
+  }
+
+  if (usedName) {
+    const used = enemy.abilities.find((a) => a.name === usedName);
+    if (used?.cooldown) enemy.abilityCooldowns[usedName] = used.cooldown;
+  }
+
+  if (boss) {
+    updateBossPhase(enemy, boss, logs);
+    const phase = boss.phases[Math.max(0, (enemy.phase ?? 1) - 1)];
+    if (phase && !enemy.telegraph && chance(0.4)) {
+      const heavyName = phase.abilities[phase.abilities.length - 1];
+      const heavy = enemy.abilities.find((a) => a.name === heavyName && a.telegraph);
+      if (heavy) {
+        enemy.telegraph = heavy.name;
+        logs.push({ text: `[TELEGRAPH] ${phase.telegraph}`, kind: 'phase' });
+      }
+    }
+  }
+}
+
+function updateBossPhase(enemy: Combatant, boss: BossDef, logs: LogEntry[]): void {
+  const ratio = enemy.hp / enemy.maxHp;
+  let phaseIndex = 0;
+  for (let i = 0; i < boss.phases.length; i++) {
+    if (ratio <= boss.phases[i]!.atHp) phaseIndex = i;
+  }
+  const nextPhase = phaseIndex + 1;
+  if (nextPhase > (enemy.phase ?? 1)) {
+    enemy.phase = nextPhase;
+    const phase = boss.phases[phaseIndex]!;
+    enemy.phaseName = phase.name;
+    logs.push({ text: `[PHASE ${nextPhase}] ${phase.name} — ${phase.line}`, kind: 'phase' });
+    if (ratio <= boss.enrage) logs.push({ text: `[ENRAGE] ${enemy.name} is no longer holding back.`, kind: 'phase' });
+  }
+}
+
+/* ------------------------------------------------------------- resolution -- */
+
+function settleVictory(
+  char: Character,
+  state: EncounterState,
+  stats: DerivedStats,
+  def: EnemyDef | undefined,
+  logs: LogEntry[],
+): CombatRewards {
+  const luck = BLOODLINES.find((b) => b.id === char.bloodline)?.luck ?? 0;
+  const baseXp = def?.xp ?? Math.round(state.enemy.level * 20);
+  const baseGold = def?.gold ?? Math.round(state.enemy.level * 5);
+  const items: ItemInstance[] = [];
+
+  if (def) {
+    for (const item of rollLootTable(def.loot, luck)) {
+      addItem(char.id, item, 1);
+      items.push(item);
+    }
+    const boss = BOSS_BY_ID.get(def.id);
+    if (boss) {
+      for (const guaranteed of boss.guaranteedLoot) {
+        const item = generateItem(guaranteed, rollRarity(luck, 0.35));
+        addItem(char.id, item, 1);
+        items.push(item);
+      }
+    }
+  }
+  for (const item of items) logs.push({ text: `Loot: ${item.name} (${item.rarity}).`, kind: 'loot' });
+
+  grantGold(char, baseGold);
+  const levelResult = grantXp(char, baseXp);
+  if (levelResult.levelUps > 0) {
+    char.hp = Math.min(stats.maxHp, char.hp + Math.round(stats.maxHp * 0.3));
+    char.energy = stats.maxEnergy;
+    char.stamina = stats.maxStamina;
+    logs.push({
+      text: `Level ${char.level}. ${levelResult.levelUps * 3} attribute points and ${levelResult.levelUps} skill point${levelResult.levelUps > 1 ? 's' : ''} earned.`,
+      kind: 'system',
+    });
+  }
+  for (const title of levelResult.titles) logs.push({ text: `Title earned: ${title}.`, kind: 'system' });
+
+  if (def) {
+    const objectiveType = BOSS_BY_ID.has(def.id) ? 'boss' : 'kill';
+    for (const p of progressQuestObjectives(char.id, objectiveType, def.id, 1)) {
+      logs.push({ text: `Quest updated: ${p.questName} (${p.done}/${p.total})`, kind: 'system' });
+    }
+  }
+
+  logs.push({ text: `Victory. +${levelResult.xpGained} experience, +${baseGold} gold.`, kind: 'loot' });
+  return {
+    xp: levelResult.xpGained,
+    gold: baseGold,
+    items,
+    levelUps: levelResult.levelUps,
+    titles: levelResult.titles,
+  };
+}
+
+function settleWorldBossVictory(char: Character, state: EncounterState, logs: LogEntry[]): CombatRewards {
+  const row = state.worldBossId
+    ? one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', state.worldBossId)
+    : undefined;
+  if (!row) return { xp: 0, gold: 0, items: [], levelUps: 0, titles: [] };
+  finishWorldBoss(row);
+  const settled = settleWorldBoss(row);
+  const mine = settled.payouts.find((p) => p.charId === char.id);
+  const bossDef = BOSS_BY_ID.get(state.enemy.contentId);
+  if (bossDef) {
+    for (const p of progressQuestObjectives(char.id, 'boss', bossDef.id, 1)) {
+      logs.push({ text: `Quest updated: ${p.questName} (${p.done}/${p.total})`, kind: 'system' });
+    }
+  }
+  logs.push({ text: `${state.enemy.name} falls. Every contribution is being counted.`, kind: 'system' });
+  return {
+    xp: mine?.payout.xp ?? 0,
+    gold: mine?.payout.gold ?? 0,
+    items: mine?.payout.items ?? [],
+    levelUps: 0,
+    titles: [],
+    bossDamage: mine ? state.enemy.maxHp : 0,
+    bossDefeated: true,
+  };
+}
+
+function applyDefeat(char: Character, stats: DerivedStats, logs: LogEntry[]): void {
+  const penalty = Math.min(char.gold, Math.floor(char.level * 8) + 10);
+  char.gold -= penalty;
+  char.hp = Math.max(1, Math.round(stats.maxHp * 0.3));
+  char.energy = Math.round(stats.maxEnergy * 0.3);
+  char.stamina = Math.round(stats.maxStamina * 0.5);
+  const world = WORLD_BY_ID.get(char.worldId);
+  if (world) {
+    char.locationId = world.hubLocation;
+    logs.push({
+      text: `You fall. You wake in ${LOCATION_BY_ID.get(world.hubLocation)?.name ?? 'a safe place'}, ${penalty} gold lighter.`,
+      kind: 'system',
+    });
+  }
+}
+
+/* ---------------------------------------------------------------- helpers -- */
+
+export function encounterForChar(charId: string): EncounterState | null {
+  const row = one<EncounterRow>('SELECT * FROM encounters WHERE char_id = ?', charId);
+  return row ? (JSON.parse(row.state_json) as EncounterState) : null;
+}
+
+export function inventoryConsumables(charId: string): {
+  id: string;
+  name: string;
+  qty: number;
+  effect?: ItemInstance['effect'];
+}[] {
+  const rows = all<{ id: string; item_json: string; qty: number }>(
+    'SELECT id, item_json, qty FROM inventory WHERE char_id = ? AND listed = 0 AND slot IS NULL',
+    charId,
+  );
+  const out: { id: string; name: string; qty: number; effect?: ItemInstance['effect'] }[] = [];
+  for (const r of rows) {
+    const item = parseItem(r.item_json);
+    if (item.kind === 'consumable') out.push({ id: r.id, name: item.name, qty: r.qty, effect: item.effect });
+  }
+  return out;
+}
+
+export function materialCount(charId: string, templateId: string): number {
+  return countMaterials(charId, templateId);
+}

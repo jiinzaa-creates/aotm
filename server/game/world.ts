@@ -1,0 +1,367 @@
+/** Travel, scouting, gathering, resting, trainers. */
+import { all, one, run, tx } from '../db.ts';
+import { LOCATION_BY_ID, NPC_BY_ID, NPCS_AT, PORTALS_FROM, WORLD_BY_ID } from '../content/worlds.ts';
+import { ABILITY_BY_ID, abilityCostGold } from '../content/abilities.ts';
+import { SPECIES_BY_ID } from '../content/species.ts';
+import { ITEM_BY_ID } from '../content/items.ts';
+import type { AbilityDef, Character, EncounterState, LocationDef, NpcDef } from '../core.ts';
+import { chance, pick, rollInt } from '../core.ts';
+import { HttpError } from '../http.ts';
+import {
+  addItem,
+  countMaterials,
+  derivedFor,
+  grantGold,
+  knownAbilityIds,
+  loadCharacterOrThrow,
+  refreshDerived,
+  spendGold,
+  teachAbility,
+} from './character.ts';
+import { generateItem } from './loot.ts';
+import { progressQuestObjectives } from './quests.ts';
+import { startWildEncounter } from './combat.ts';
+import { QUEST_BY_ID } from '../content/quests.ts';
+
+export function discoveriesFor(charId: string): Set<string> {
+  return new Set(
+    all<{ location_id: string }>('SELECT location_id FROM discoveries WHERE char_id = ?', charId).map(
+      (r) => r.location_id,
+    ),
+  );
+}
+
+export function knownLocations(charId: string): Set<string> {
+  return discoveriesFor(charId);
+}
+
+export interface TravelResult {
+  character: Character;
+  location: LocationDef;
+  encounter: EncounterState | null;
+  message: string;
+  toll: number;
+}
+
+export function canReach(char: Character, from: LocationDef, to: LocationDef, discovered: Set<string>): boolean {
+  if (from.exits.includes(to.id)) return true;
+  if (discovered.has(to.id)) return true;
+  return (PORTALS_FROM.get(from.id) ?? []).some((p) => p.to === to.id);
+}
+
+export function travel(charId: string, toId: string): TravelResult {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const from = LOCATION_BY_ID.get(char.locationId);
+    const to = LOCATION_BY_ID.get(toId);
+    if (!from) throw new HttpError(400, 'You are nowhere. This is a bug.', 'bad_location');
+    if (!to) throw new HttpError(404, 'That place does not exist.', 'bad_location');
+    if (to.id === from.id) throw new HttpError(400, 'You are already there.', 'same_location');
+
+    const discovered = discoveriesFor(charId);
+    const portal = (PORTALS_FROM.get(from.id) ?? []).find((p) => p.to === to.id);
+    if (!canReach(char, from, to, discovered)) {
+      throw new HttpError(403, 'There is no route from here to there.', 'no_route');
+    }
+
+    const targetWorld = WORLD_BY_ID.get(to.worldId);
+    if (!targetWorld) throw new HttpError(404, 'Unknown world.', 'bad_world');
+    if (targetWorld.minPower > char.power) {
+      throw new HttpError(
+        403,
+        `${targetWorld.name} rejects you: it requires power rating ${targetWorld.minPower}, you have ${char.power}.`,
+        'power_gate',
+      );
+    }
+
+    let toll = 0;
+    if (portal) {
+      const req = portal.requirement;
+      if (req.minPower && char.power < req.minPower) {
+        throw new HttpError(403, `${portal.name} requires power rating ${req.minPower}.`, 'power_gate');
+      }
+      if (req.minLevel && char.level < req.minLevel) {
+        throw new HttpError(403, `${portal.name} requires level ${req.minLevel}.`, 'level_gate');
+      }
+      if (req.item && countMaterials(charId, req.item) < 1) {
+        throw new HttpError(403, `${portal.name} requires ${ITEM_BY_ID.get(req.item)?.name ?? req.item}.`, 'item_gate');
+      }
+      if (req.quest) {
+        const questRow = one<{ status: string }>(
+          'SELECT status FROM quests WHERE char_id = ? AND quest_id = ?',
+          charId,
+          req.quest,
+        );
+        if (!questRow || questRow.status === 'active') {
+          throw new HttpError(
+            403,
+            `${portal.name} requires ${QUEST_BY_ID.get(req.quest)?.name ?? req.quest}.`,
+            'quest_gate',
+          );
+        }
+      }
+      toll = portal.toll;
+      if (toll > 0) spendGold(char, toll);
+    }
+
+    const staminaCost = 4 + Math.max(0, to.danger);
+    if (char.stamina < staminaCost)
+      throw new HttpError(400, 'You are too exhausted to travel. Rest first.', 'no_stamina');
+    char.stamina -= staminaCost;
+    char.locationId = to.id;
+    char.worldId = to.worldId;
+
+    for (const p of progressQuestObjectives(charId, 'visit', to.id, 1)) {
+      void p;
+    }
+
+    run('UPDATE characters SET location_id = ?, world_id = ? WHERE id = ?', char.locationId, char.worldId, char.id);
+    refreshDerived(char);
+    run(
+      'UPDATE characters SET stamina = ?, power = ?, hp = ?, energy = ? WHERE id = ?',
+      Math.round(char.stamina),
+      char.power,
+      Math.round(char.hp),
+      Math.round(char.energy),
+      char.id,
+    );
+
+    let encounter: EncounterState | null = null;
+    if (to.enemies.length && chance(to.encounterRate * 0.45)) {
+      encounter = startWildEncounter(charId, pick(to.enemies));
+    }
+
+    const message = portal
+      ? `${portal.flavor} You arrive in ${to.name}${toll ? `, ${toll} gold lighter` : ''}.`
+      : `You travel to ${to.name}.`;
+    return { character: char, location: to, encounter, message, toll };
+  });
+}
+
+export interface ScoutResult {
+  message: string;
+  discovered?: string;
+  gold?: number;
+  item?: string;
+  stamina: number;
+}
+
+export function scout(charId: string): ScoutResult {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const location = LOCATION_BY_ID.get(char.locationId);
+    if (!location) throw new HttpError(400, 'Unknown location.', 'bad_location');
+    if (char.stamina < 8) throw new HttpError(400, 'Not enough stamina to scout.', 'no_stamina');
+    char.stamina -= 8;
+    const stats = derivedFor(char);
+    const discovered = discoveriesFor(charId);
+
+    if (location.hidden && !discovered.has(location.hidden.reveals)) {
+      const roll = rollInt(1, 20) + Math.floor(stats.attrs.per / 2);
+      if (roll >= location.hidden.dc) {
+        run(
+          'INSERT INTO discoveries (char_id, location_id, found_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
+          charId,
+          location.hidden.reveals,
+          Date.now(),
+        );
+        run('UPDATE characters SET stamina = ? WHERE id = ?', Math.round(char.stamina), charId);
+        return {
+          message: `${location.hidden.text} A new path opens: ${LOCATION_BY_ID.get(location.hidden.reveals)?.name ?? 'somewhere hidden'}.`,
+          discovered: location.hidden.reveals,
+          stamina: Math.round(char.stamina),
+        };
+      }
+      run('UPDATE characters SET stamina = ? WHERE id = ?', Math.round(char.stamina), charId);
+      return {
+        message: `You search carefully (${roll} vs ${location.hidden.dc}) and find nothing this time.`,
+        stamina: Math.round(char.stamina),
+      };
+    }
+
+    const roll = rollFloatLocal();
+    if (roll < 0.35) {
+      const gold = 10 + char.level * 6 + rollInt(0, 10);
+      grantGold(char, gold);
+      run('UPDATE characters SET stamina = ? WHERE id = ?', Math.round(char.stamina), charId);
+      return { message: `You turn over a loose stone and find ${gold} gold.`, gold, stamina: Math.round(char.stamina) };
+    }
+    if (roll < 0.6) {
+      const templateId = pick(['aether-dust', 'iron-ore', 'beast-hide', 'spirit-ember']);
+      addItem(charId, generateItem(templateId, 'common'), 1);
+      run('UPDATE characters SET stamina = ? WHERE id = ?', Math.round(char.stamina), charId);
+      return {
+        message: `You find a cache of ${ITEM_BY_ID.get(templateId)?.name ?? templateId}.`,
+        item: templateId,
+        stamina: Math.round(char.stamina),
+      };
+    }
+    run('UPDATE characters SET stamina = ? WHERE id = ?', Math.round(char.stamina), charId);
+    return {
+      message: 'You scout the area thoroughly and find nothing worth carrying.',
+      stamina: Math.round(char.stamina),
+    };
+  });
+}
+
+function rollFloatLocal(): number {
+  return Math.random();
+}
+
+export interface GatherResult {
+  message: string;
+  itemId: string;
+  itemName: string;
+  qty: number;
+  stamina: number;
+  gathering: number;
+}
+
+export function gather(charId: string, itemId: string): GatherResult {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const location = LOCATION_BY_ID.get(char.locationId);
+    if (!location) throw new HttpError(400, 'Unknown location.', 'bad_location');
+    if (!location.resources.includes(itemId))
+      throw new HttpError(400, 'That resource is not found here.', 'no_resource');
+    const template = ITEM_BY_ID.get(itemId);
+    if (!template) throw new HttpError(404, 'Unknown resource.', 'no_resource');
+    if (char.stamina < 6) throw new HttpError(400, 'Not enough stamina to gather.', 'no_stamina');
+    char.stamina -= 6;
+
+    const stats = derivedFor(char);
+    const qty = 1 + (chance(0.2 + stats.attrs.per * 0.01) ? 1 : 0);
+    addItem(charId, generateItem(itemId, 'common'), qty);
+    char.professions.gathering = (char.professions.gathering ?? 0) + qty;
+    run(
+      'UPDATE characters SET stamina = ?, profession_json = ? WHERE id = ?',
+      Math.round(char.stamina),
+      JSON.stringify(char.professions),
+      charId,
+    );
+
+    for (const p of progressQuestObjectives(charId, 'gather', itemId, qty)) {
+      void p;
+    }
+
+    return {
+      message: `You gather ${qty} × ${template.name}.`,
+      itemId,
+      itemName: template.name,
+      qty,
+      stamina: Math.round(char.stamina),
+      gathering: char.professions.gathering,
+    };
+  });
+}
+
+export function rest(charId: string): { hp: number; energy: number; stamina: number; message: string } {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const location = LOCATION_BY_ID.get(char.locationId);
+    if (!location?.resting) throw new HttpError(400, 'You cannot rest here. Find an inn or a town.', 'no_rest');
+    const stats = derivedFor(char);
+    char.hp = stats.maxHp;
+    char.energy = stats.maxEnergy;
+    char.stamina = stats.maxStamina;
+    run(
+      'UPDATE characters SET hp = ?, energy = ?, stamina = ? WHERE id = ?',
+      Math.round(char.hp),
+      Math.round(char.energy),
+      Math.round(char.stamina),
+      charId,
+    );
+    return {
+      hp: Math.round(char.hp),
+      energy: Math.round(char.energy),
+      stamina: Math.round(char.stamina),
+      message: `You rest in ${location.name}. Health, energy and stamina restored.`,
+    };
+  });
+}
+
+/* ------------------------------------------------------------- trainers --- */
+
+export interface TrainerOffer {
+  abilityId: string;
+  name: string;
+  tree: string;
+  description: string;
+  rarity: string;
+  minLevel: number;
+  cost: number;
+  trainer: string;
+  known: boolean;
+  locked?: string;
+  mastery: number;
+}
+
+export function trainerOffers(char: Character): TrainerOffer[] {
+  const npcs = NPCS_AT(char.locationId).filter((n) => n.role === 'trainer');
+  const known = new Set(knownAbilityIds(char.id));
+  const masteryRows = all<{ ability_id: string; mastery: number }>(
+    'SELECT ability_id, mastery FROM abilities WHERE char_id = ?',
+    char.id,
+  );
+  const mastery = new Map(masteryRows.map((r) => [r.ability_id, r.mastery]));
+  const species = SPECIES_BY_ID.get(char.species);
+  const offers: TrainerOffer[] = [];
+  for (const npc of npcs) {
+    for (const abilityId of npc.trains ?? []) {
+      const def = ABILITY_BY_ID.get(abilityId);
+      if (!def) continue;
+      const discount = species?.affinity === def.tree ? 0.75 : 1;
+      let locked: string | undefined;
+      if (def.questOnly) locked = 'This art cannot be taught — it must be earned.';
+      else if (char.level < def.minLevel) locked = `Requires level ${def.minLevel}`;
+      offers.push({
+        abilityId,
+        name: def.name,
+        tree: def.tree,
+        description: def.description,
+        rarity: def.rarity,
+        minLevel: def.minLevel,
+        cost: Math.round(abilityCostGold(def) * discount),
+        trainer: npc.name,
+        known: known.has(abilityId),
+        locked,
+        mastery: mastery.get(abilityId) ?? 0,
+      });
+    }
+  }
+  return offers;
+}
+
+export function learnAbility(char: Character, abilityId: string): { ability: AbilityDef; cost: number; gold: number } {
+  const def = ABILITY_BY_ID.get(abilityId);
+  if (!def) throw new HttpError(404, 'Unknown ability.', 'no_ability');
+  const npc = NPCS_AT(char.locationId).find((n) => (n.trains ?? []).includes(abilityId));
+  if (!npc) throw new HttpError(400, 'No trainer here teaches that.', 'no_trainer');
+  if (def.questOnly) throw new HttpError(400, 'That art must be earned, not bought.', 'quest_only');
+  if (char.level < def.minLevel) throw new HttpError(400, `Requires level ${def.minLevel}.`, 'low_level');
+  const known = one<{ ability_id: string }>(
+    'SELECT ability_id FROM abilities WHERE char_id = ? AND ability_id = ?',
+    char.id,
+    abilityId,
+  );
+  if (known) throw new HttpError(400, 'You already know that ability.', 'already_known');
+
+  const species = SPECIES_BY_ID.get(char.species);
+  const discount = species?.affinity === def.tree ? 0.75 : 1;
+  const cost = Math.round(abilityCostGold(def) * discount);
+  if (char.gold < cost) throw new HttpError(400, `Training costs ${cost} gold.`, 'insufficient_gold');
+
+  return tx(() => {
+    spendGold(char, cost);
+    teachAbility(char.id, abilityId);
+    return { ability: def, cost, gold: char.gold };
+  });
+}
+
+export function npcsHere(locationId: string): NpcDef[] {
+  return NPCS_AT(locationId).map((n) => NPC_BY_ID.get(n.id) ?? n);
+}
+
+export function npcById(id: string): NpcDef | undefined {
+  return NPC_BY_ID.get(id);
+}

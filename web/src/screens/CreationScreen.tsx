@@ -1,0 +1,261 @@
+import { useMemo, useState } from 'react';
+import { ApiError, http } from '../api.ts';
+import type { AttrKey, Bootstrap, MeResponse } from '../types.ts';
+
+const ATTR_LABELS: Record<AttrKey, string> = {
+  str: 'Strength',
+  dex: 'Dexterity',
+  agi: 'Agility',
+  vit: 'Vitality',
+  int: 'Intelligence',
+  wis: 'Wisdom',
+  per: 'Perception',
+  cha: 'Charisma',
+  wil: 'Willpower',
+  end: 'Endurance',
+};
+
+const ATTR_BLURB: Record<AttrKey, string> = {
+  str: 'Physical damage and carrying force',
+  dex: 'Precision, weapon execution',
+  agi: 'Evasion and turn tempo',
+  vit: 'Health and survivability',
+  int: 'Arcane and technical power',
+  wis: 'Energy pool and control',
+  per: 'Detection and crit openings',
+  cha: 'Social leverage and recruitment',
+  wil: 'Mental resistance and technique scale',
+  end: 'Stamina and long fights',
+};
+
+const ZERO = { str: 0, dex: 0, agi: 0, vit: 0, int: 0, wis: 0, per: 0, cha: 0, wil: 0, end: 0 } as Record<
+  AttrKey,
+  number
+>;
+
+export default function CreationScreen({
+  boot,
+  onCreated,
+  onCancel,
+}: {
+  boot: Bootstrap;
+  onCreated: (me: MeResponse) => void;
+  onCancel?: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [species, setSpecies] = useState(boot.species[0]?.id ?? 'human');
+  const [origin, setOrigin] = useState('verdant-frontier');
+  const [background, setBackground] = useState(boot.backgrounds[0]?.id ?? 'street-orphan');
+  const [alignment, setAlignment] = useState<'order' | 'balance' | 'chaos'>('balance');
+  const [alloc, setAlloc] = useState<Record<AttrKey, number>>({ ...ZERO });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const selectedSpecies = boot.species.find((s) => s.id === species)!;
+  const selectedBackground = boot.backgrounds.find((b) => b.id === background)!;
+  const selectedOrigin = boot.origins.find((o) => o.id === origin)!;
+  const spent = Object.values(alloc).reduce((sum, v) => sum + v, 0);
+  const remaining = 10 - spent;
+
+  const preview = useMemo(() => {
+    const out = {} as Record<AttrKey, number>;
+    for (const key of boot.attributeKeys) {
+      out[key] =
+        5 +
+        alloc[key] +
+        (selectedSpecies.modifiers[key] ?? 0) +
+        (selectedSpecies.trait.effect[key] ?? 0) +
+        (selectedBackground.modifiers[key] ?? 0) +
+        (selectedOrigin.perk === '+1 to all attributes' ? 1 : 0) +
+        (selectedOrigin.perk.toLowerCase() === `+1 ${ATTR_LABELS[key].toLowerCase()}` ? 1 : 0);
+    }
+    return out;
+  }, [alloc, boot.attributeKeys, selectedBackground, selectedOrigin, selectedSpecies]);
+
+  function adjust(key: AttrKey, delta: number) {
+    const next = alloc[key] + delta;
+    if (next < 0 || next > 10) return;
+    if (delta > 0 && remaining <= 0) return;
+    setAlloc((prev) => ({ ...prev, [key]: next }));
+  }
+
+  async function submit() {
+    setBusy(true);
+    setError('');
+    try {
+      await http('/api/characters', { name, species, origin, background, alignment, attributes: alloc });
+      const me = await http<MeResponse>('/api/me');
+      onCreated(me);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'The multiverse refused the paperwork.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="creation">
+      <header className="creation-head">
+        <div>
+          <p className="kicker">step into the collapse</p>
+          <h1 className="display">Forge a legend</h1>
+          <p className="lede">
+            Your origin decides where you wake up. Your species and background decide what you carry. Everything after
+            that is earned — the server rolls your rare potential, not you.
+          </p>
+        </div>
+        {onCancel && (
+          <button className="btn ghost" onClick={onCancel}>
+            Back to characters
+          </button>
+        )}
+      </header>
+
+      <div className="creation-grid">
+        <section className="panel">
+          <h2 className="panel-title">Identity</h2>
+          <label className="field">
+            <span>Character name</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={16}
+              placeholder="e.g. Vael Ashward"
+            />
+            <small>3–16 letters; may include spaces, hyphens or apostrophes.</small>
+          </label>
+
+          <p className="kicker mt">Alignment</p>
+          <div className="segmented">
+            {(['order', 'balance', 'chaos'] as const).map((value) => (
+              <button key={value} className={alignment === value ? 'active' : ''} onClick={() => setAlignment(value)}>
+                {value}
+              </button>
+            ))}
+          </div>
+          <p className="fineprint">
+            {alignment === 'order'
+              ? 'Order gains reputation faster with institutions and pays more at their vendors.'
+              : alignment === 'chaos'
+                ? 'Chaos earns trust among outlaws and heretics, and suspicion everywhere else.'
+                : 'Balance shifts reputation more slowly but is never turned away at the door.'}
+          </p>
+        </section>
+
+        <section className="panel">
+          <h2 className="panel-title">Origin world</h2>
+          <p className="fineprint">Where the collapse deposits you. It sets your starting city and a small perk.</p>
+          <div className="choice-list scroll">
+            {boot.origins.map((option) => (
+              <button
+                key={option.id}
+                className={`choice ${origin === option.id ? 'active' : ''}`}
+                onClick={() => setOrigin(option.id)}
+              >
+                <span className="choice-title">{option.name}</span>
+                <span className="choice-body">{option.description}</span>
+                <span className="choice-perk">{option.perk}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel wide">
+          <h2 className="panel-title">Species</h2>
+          <p className="fineprint">
+            Every species carries an innate trait and an affinity: arts of that tree cost 25% less to train.
+          </p>
+          <div className="species-grid">
+            {boot.species.map((option) => (
+              <button
+                key={option.id}
+                className={`species-card ${species === option.id ? 'active' : ''}`}
+                style={{ borderColor: species === option.id ? option.palette[0] : undefined }}
+                onClick={() => setSpecies(option.id)}
+              >
+                <span
+                  className="species-swatch"
+                  style={{ background: `linear-gradient(135deg, ${option.palette[0]}, ${option.palette[1]})` }}
+                />
+                <span className="species-name">{option.name}</span>
+                <span className="species-desc">{option.description}</span>
+                <span className="species-trait">
+                  <strong>{option.trait.name}</strong> · affinity {option.affinity}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel">
+          <h2 className="panel-title">Background</h2>
+          <div className="choice-list">
+            {boot.backgrounds.map((option) => (
+              <button
+                key={option.id}
+                className={`choice ${background === option.id ? 'active' : ''}`}
+                onClick={() => setBackground(option.id)}
+              >
+                <span className="choice-title">{option.name}</span>
+                <span className="choice-body">{option.description}</span>
+                <span className="choice-perk">
+                  {Object.entries(option.modifiers)
+                    .map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${ATTR_LABELS[k as AttrKey]}`)
+                    .join(' · ')}{' '}
+                  · {option.gold} gold
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel">
+          <h2 className="panel-title">
+            Attributes <span className="accent mono">{remaining} points left</span>
+          </h2>
+          <div className="attr-alloc">
+            {boot.attributeKeys.map((key) => (
+              <div key={key} className="attr-row" title={ATTR_BLURB[key]}>
+                <div className="attr-label">
+                  <strong>{ATTR_LABELS[key]}</strong>
+                  <small>{ATTR_BLURB[key]}</small>
+                </div>
+                <div className="attr-controls">
+                  <button className="btn tiny ghost" onClick={() => adjust(key, -1)} disabled={alloc[key] <= 0}>
+                    −
+                  </button>
+                  <span className="attr-value mono">{preview[key]}</span>
+                  <button className="btn tiny ghost" onClick={() => adjust(key, 1)} disabled={remaining <= 0}>
+                    +
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="fineprint">
+            Base 5 in each attribute, plus species, trait and background modifiers. Ten free points to place.
+          </p>
+        </section>
+      </div>
+
+      <footer className="creation-footer">
+        <div className="creation-summary">
+          <span className="mono">{name.trim() || 'Unnamed'}</span>
+          <span className="dot">·</span>
+          <span>{selectedSpecies.name}</span>
+          <span className="dot">·</span>
+          <span>{selectedBackground.name}</span>
+          <span className="dot">·</span>
+          <span>{selectedOrigin.name}</span>
+          <span className={`chip ${remaining === 0 ? 'ok' : ''}`}>
+            {remaining === 0 ? 'build complete' : `${remaining} unspent`}
+          </span>
+        </div>
+        {error && <p className="form-error">{error}</p>}
+        <button className="btn primary" disabled={busy || remaining !== 0 || name.trim().length < 3} onClick={submit}>
+          {busy ? 'Writing you into the ledger…' : 'Enter the multiverse'}
+        </button>
+      </footer>
+    </div>
+  );
+}
