@@ -55,6 +55,8 @@ import {
 import { joinFaction, leaderboards, profileByName } from './game/social.ts';
 import {
   createParty,
+  inviteToParty,
+  invitesFor,
   joinParty,
   kickFromParty,
   leaveParty,
@@ -63,10 +65,12 @@ import {
   MIN_PARTY_SIZE,
   openParties,
   partyForChar,
+  respondToPartyInvite,
   setReady,
   transferLeadership,
   updateParty,
 } from './game/party.ts';
+import { LOOT_CHOICES, lootFor, voteOnRoll } from './game/lootroll.ts';
 import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
@@ -118,6 +122,20 @@ const partySettingsSchema = schema.object({
 
 const friendRequestSchema = schema.object({
   name: schema.string({ min: 1, max: 32 }),
+});
+
+const partyInviteSchema = schema.object({
+  name: schema.string({ min: 1, max: 32 }),
+});
+
+const partyInviteResponseSchema = schema.object({
+  inviteId: schema.string({ min: 1, max: 64 }),
+  accept: schema.boolean(),
+});
+
+const lootRollSchema = schema.object({
+  rollId: schema.string({ min: 1, max: 64 }),
+  choice: schema.enum(LOOT_CHOICES),
 });
 
 const friendRespondSchema = schema.object({
@@ -851,7 +869,10 @@ export const routes: RouteDef[] = [
   {
     method: 'GET',
     path: '/api/party',
-    handler: (ctx) => ({ party: partyForChar(activeChar(ctx).id) }),
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return { party: partyForChar(char.id), invites: invitesFor(char.id), loot: lootFor(char) };
+    },
   },
   {
     method: 'GET',
@@ -930,6 +951,34 @@ export const routes: RouteDef[] = [
       const body = validateBody(partySettingsSchema, ctx.body);
       const party = updateParty(char, { lootRule: body.lootRule, status: body.status });
       return { party, message: 'Party updated.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/party/invite',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`party:${char.id}`, 30, 60_000);
+      const body = validateBody(partyInviteSchema, ctx.body);
+      return inviteToParty(char, body.name);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/party/invites/respond',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(partyInviteResponseSchema, ctx.body);
+      return respondToPartyInvite(char, body.inviteId, body.accept);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/party/loot/roll',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(lootRollSchema, ctx.body);
+      return voteOnRoll(char, body.rollId, body.choice);
     },
   },
   /* --------------------------------------------------------------- friends --- */

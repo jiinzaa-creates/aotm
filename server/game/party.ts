@@ -15,6 +15,7 @@ import { all, one, run, tx } from '../db.ts';
 import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { broadcastToWorld, sendToChar } from '../hub.ts';
+import { clearSharedFight, detachFighter } from './partycombat.ts';
 
 export const LOOT_RULES = ['need_greed', 'round_robin', 'leader'] as const;
 export type LootRule = (typeof LOOT_RULES)[number];
@@ -24,6 +25,9 @@ export type PartyStatus = (typeof PARTY_STATUSES)[number];
 
 export const MIN_PARTY_SIZE = 2;
 export const MAX_PARTY_SIZE = 12;
+
+/** An unanswered invitation lapses; the row is swept whenever invitations are read. */
+export const PARTY_INVITE_TTL_MS = 10 * 60_000;
 
 interface PartyRow {
   id: string;
@@ -60,6 +64,21 @@ export interface PartyView {
   members: PartyMemberView[];
 }
 
+export interface PartyInviteView {
+  id: string;
+  partyId: string;
+  inviterCharId: string;
+  inviterName: string;
+  inviterLevel: number;
+  members: number;
+  maxSize: number;
+  lootRule: LootRule;
+  worldId: string;
+  locationId: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
 export interface OpenPartyView {
   id: string;
   leaderName: string;
@@ -80,6 +99,8 @@ export const PARTY_EVENT_REASONS = [
   'ready',
   'settings',
   'disbanded',
+  'invited',
+  'invite_declined',
 ] as const;
 export type PartyEventReason = (typeof PARTY_EVENT_REASONS)[number];
 
@@ -255,6 +276,10 @@ export function joinParty(char: Character, partyId: string): PartyView {
 /** Leaving as the leader disbands the party; the roster is removed by the schema cascade. */
 export function leaveParty(char: Character): { party: PartyView | null; disbanded: boolean } {
   const row = requireMembership(char.id);
+  // A shared fight belongs to the party, so it cannot outlive the leaver's place
+  // in it. The character's own encounter row is dropped with their membership.
+  if (row.leader_char_id === char.id) clearSharedFight(row.id);
+  else detachFighter(row.id, char.id);
   // Read the roster before the rows go: after a disband there is no membership
   // left to address the farewell event to.
   const roster = all<{ char_id: string }>('SELECT char_id FROM party_members WHERE party_id = ?', row.id).map(
@@ -290,6 +315,7 @@ export function kickFromParty(char: Character, targetCharId: string): PartyView 
     targetCharId,
   );
   if (!member) throw new HttpError(404, 'That character is not in your party.', 'not_in_party');
+  detachFighter(party.id, targetCharId);
   run('DELETE FROM party_members WHERE party_id = ? AND char_id = ?', party.id, targetCharId);
   const view = partyView(party.id)!;
   notifyParty(
@@ -406,4 +432,167 @@ export function openParties(char: Character): OpenPartyView[] {
     lootRule: row.loot_rule,
     createdAt: row.created_at,
   }));
+}
+
+/* --------------------------------------------------------------- invites -- */
+
+/**
+ * One answer for every invitation outcome, exactly like a friend request: an
+ * unknown name, a character in another world, a grouped character and a delivery
+ * all read the same, so an invitation cannot be used to test who exists or where
+ * they are. Only the caller's own state (not grouped, party full) is specific.
+ */
+const INVITE_ACK = 'If that adventurer is in this world and free to group, the invitation is waiting.';
+
+export function invitesFor(charId: string): PartyInviteView[] {
+  run('DELETE FROM party_invites WHERE expires_at <= ?', Date.now());
+  return all<{
+    id: string;
+    party_id: string;
+    inviter_char_id: string;
+    inviter_name: string;
+    inviter_level: number;
+    members: number;
+    max_size: number;
+    loot_rule: LootRule;
+    world_id: string;
+    location_id: string;
+    created_at: number;
+    expires_at: number;
+  }>(
+    `SELECT i.id, i.party_id, i.inviter_char_id, c.name AS inviter_name, c.level AS inviter_level,
+            p.world_id, p.location_id, p.max_size, p.loot_rule, i.created_at, i.expires_at,
+            (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) AS members
+       FROM party_invites i
+       JOIN characters c ON c.id = i.inviter_char_id
+       JOIN parties p ON p.id = i.party_id
+      WHERE i.invitee_char_id = ?
+      ORDER BY i.created_at DESC`,
+    charId,
+  ).map((row) => ({
+    id: row.id,
+    partyId: row.party_id,
+    inviterCharId: row.inviter_char_id,
+    inviterName: row.inviter_name,
+    inviterLevel: row.inviter_level,
+    members: row.members,
+    maxSize: row.max_size,
+    lootRule: row.loot_rule,
+    worldId: row.world_id,
+    locationId: row.location_id,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+  }));
+}
+
+export function inviteToParty(char: Character, name: string): { message: string } {
+  const party = membershipFor(char.id);
+  if (!party) throw new HttpError(400, 'You are not in a party.', 'no_party');
+
+  const target = one<{ id: string; world_id: string }>(
+    'SELECT id, world_id FROM characters WHERE name_lower = ?',
+    name.trim().toLowerCase(),
+  );
+  if (!target || target.id === char.id) return { message: INVITE_ACK };
+  if (target.world_id !== party.world_id) return { message: INVITE_ACK };
+  if (membershipFor(target.id)) return { message: INVITE_ACK };
+
+  const members = one<{ n: number }>('SELECT COUNT(*) AS n FROM party_members WHERE party_id = ?', party.id)!.n;
+  if (members >= party.max_size) throw new HttpError(409, 'Your party is full.', 'party_full');
+
+  const now = Date.now();
+  tx(() => {
+    // Re-inviting refreshes the pending row instead of stacking invitations.
+    run('DELETE FROM party_invites WHERE party_id = ? AND invitee_char_id = ?', party.id, target.id);
+    run(
+      `INSERT INTO party_invites (id, party_id, inviter_char_id, invitee_char_id, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      randomUUID(),
+      party.id,
+      char.id,
+      target.id,
+      now,
+      now + PARTY_INVITE_TTL_MS,
+    );
+  });
+
+  sendToChar(target.id, {
+    type: 'party',
+    reason: 'invited',
+    actorCharId: char.id,
+    actorName: char.name,
+    at: now,
+  });
+  return { message: INVITE_ACK };
+}
+
+export interface InviteResponse {
+  party: PartyView | null;
+  invites: PartyInviteView[];
+  message: string;
+}
+
+export function respondToPartyInvite(char: Character, inviteId: string, accept: boolean): InviteResponse {
+  run('DELETE FROM party_invites WHERE expires_at <= ?', Date.now());
+  const invite = one<{ id: string; party_id: string; inviter_char_id: string }>(
+    'SELECT id, party_id, inviter_char_id FROM party_invites WHERE id = ? AND invitee_char_id = ?',
+    inviteId,
+    char.id,
+  );
+  const party = invite ? one<PartyRow>('SELECT * FROM parties WHERE id = ?', invite.party_id) : undefined;
+  if (!invite || !party) throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
+
+  if (!accept) {
+    run('DELETE FROM party_invites WHERE id = ?', invite.id);
+    const view = partyView(party.id);
+    if (view && invite.inviter_char_id !== char.id) {
+      sendToChar(invite.inviter_char_id, {
+        type: 'party',
+        party: view,
+        reason: 'invite_declined',
+        actorCharId: char.id,
+        actorName: char.name,
+        at: Date.now(),
+      });
+    }
+    return { party: partyForChar(char.id), invites: invitesFor(char.id), message: 'Invitation declined.' };
+  }
+
+  if (membershipFor(char.id)) {
+    throw new HttpError(409, 'You are already in a party. Leave it before joining another.', 'already_in_party');
+  }
+  if (party.world_id !== char.worldId) {
+    throw new HttpError(409, 'That party is in another world now.', 'wrong_world');
+  }
+  const members = one<{ n: number }>('SELECT COUNT(*) AS n FROM party_members WHERE party_id = ?', party.id)!.n;
+  if (members >= party.max_size) throw new HttpError(409, 'That party is full.', 'party_full');
+
+  try {
+    run(
+      'INSERT INTO party_members (party_id, char_id, ready, joined_at) VALUES (?, ?, 0, ?)',
+      party.id,
+      char.id,
+      Date.now(),
+    );
+  } catch (err) {
+    const message = String((err as Error).message);
+    if (/party is full/.test(message)) throw new HttpError(409, 'That party is full.', 'party_full');
+    if (/UNIQUE constraint failed/.test(message)) {
+      throw new HttpError(409, 'You are already in a party.', 'already_in_party');
+    }
+    throw err;
+  }
+
+  // Every other invitation to this character is moot once they are grouped.
+  run('DELETE FROM party_invites WHERE invitee_char_id = ?', char.id);
+  const view = partyView(party.id)!;
+  notifyParty(
+    view.members.map((member) => member.charId),
+    view,
+    'joined',
+    char.id,
+  );
+  announceOpenParties(view.worldId);
+  const leaderName = view.members.find((member) => member.leader)?.name ?? 'the';
+  return { party: view, invites: [], message: `You joined ${leaderName}'s party.` };
 }
