@@ -37,6 +37,7 @@ import { progressQuestObjectives } from './quests.ts';
 import { BLOODLINES } from '../content/species.ts';
 import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
 import { partyForChar } from './party.ts';
+import { recordFactionKill, territoryXpMultiplier } from './factionwar.ts';
 import {
   damageSharedFight,
   enterSharedFight,
@@ -884,7 +885,8 @@ function settleVictory(
   logs: LogEntry[],
 ): CombatRewards {
   const luck = BLOODLINES.find((b) => b.id === char.bloodline)?.luck ?? 0;
-  const baseXp = def?.xp ?? Math.round(state.enemy.level * 20);
+  const territoryBonus = territoryXpMultiplier(char);
+  const baseXp = Math.round((def?.xp ?? Math.round(state.enemy.level * 20)) * (1 + territoryBonus));
   const baseGold = def?.gold ?? Math.round(state.enemy.level * 5);
   const items: ItemInstance[] = [];
 
@@ -904,6 +906,13 @@ function settleVictory(
   }
   for (const item of items) logs.push({ text: `Loot: ${item.name} (${item.rarity}).`, kind: 'loot' });
 
+  if (territoryBonus > 0) {
+    const worldName = WORLD_BY_ID.get(char.worldId)?.name ?? char.worldId;
+    logs.push({
+      text: `[TERRITORY] ${worldName} is held by your faction: +${Math.round(territoryBonus * 100)}% experience.`,
+      kind: 'system',
+    });
+  }
   grantGold(char, baseGold);
   const levelResult = grantXp(char, baseXp);
   if (levelResult.levelUps > 0) {
@@ -916,6 +925,12 @@ function settleVictory(
     });
   }
   for (const title of levelResult.titles) logs.push({ text: `Title earned: ${title}.`, kind: 'system' });
+
+  const warPoints = recordFactionKill(char, state.enemy.level);
+  if (warPoints > 0) {
+    const worldName = WORLD_BY_ID.get(char.worldId)?.name ?? char.worldId;
+    logs.push({ text: `[WAR] +${warPoints} contribution for ${worldName}.`, kind: 'system' });
+  }
 
   if (def) {
     const objectiveType = BOSS_BY_ID.has(def.id) ? 'boss' : 'kill';

@@ -53,6 +53,7 @@ import {
   inventoryView,
 } from './game/inventory.ts';
 import { joinFaction, leaderboards, profileByName } from './game/social.ts';
+import { buyFactionItem, factionWarState, supplyWar } from './game/factionwar.ts';
 import {
   createParty,
   inviteToParty,
@@ -223,6 +224,16 @@ const arenaActionSchema = schema.object({
 
 const arenaMatchSchema = schema.object({
   matchId: schema.string({ min: 1, max: 64 }),
+});
+
+const warSupplySchema = schema.object({
+  worldId: schema.string({ min: 1, max: 64 }),
+  gold: schema.int({ min: 50, max: 5000 }),
+});
+
+const factionVendorSchema = schema.object({
+  factionId: schema.string({ min: 1, max: 64 }),
+  templateId: schema.string({ min: 1, max: 64 }),
 });
 
 const friendRespondSchema = schema.object({
@@ -911,6 +922,36 @@ export const routes: RouteDef[] = [
       const char = activeChar(ctx);
       const body = (ctx.body ?? {}) as { factionId?: string };
       const result = joinFaction(char, str(body.factionId, 'Faction', 64));
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/faction/war',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return { war: factionWarState(char) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/faction/war/supply',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`faction:war:${char.id}`, 12, 60_000);
+      const body = validateBody(warSupplySchema, ctx.body);
+      const result = supplyWar(char.id, body.worldId, body.gold);
+      return { war: result.war, state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/faction/vendor/buy',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`faction:vendor:${char.id}`, 20, 60_000);
+      const body = validateBody(factionVendorSchema, ctx.body);
+      const result = buyFactionItem(char.id, body.factionId, body.templateId);
       return { state: buildState(char.id), message: result.message };
     },
   },

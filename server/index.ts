@@ -6,6 +6,7 @@ import { routes } from './routes.ts';
 import { attachHub, onlineCount } from './hub.ts';
 import { ensureWorldBoss } from './game/worldboss.ts';
 import { sweepArenas } from './game/arena.ts';
+import { ensureFactionWars, sweepFactionWars } from './game/factionwar.ts';
 import { WORLD_BOSSES } from './content/enemies.ts';
 import { CONTENT_VERSION } from './content/index.ts';
 import { purgeExpiredSessions } from './auth.ts';
@@ -16,6 +17,7 @@ import { logger, metrics, setLogLevel } from './logger.ts';
 setLogLevel(config.logLevel);
 metaSet('content_version', CONTENT_VERSION);
 for (const wb of WORLD_BOSSES) ensureWorldBoss(wb);
+ensureFactionWars();
 
 const handleApi = makeRouter(routes);
 
@@ -64,6 +66,17 @@ const arenaSweeper = setInterval(() => {
   }
 }, 5000);
 arenaSweeper.unref?.();
+
+// War windows open and close on the clock. A short sweep settles a closed
+// window even when nobody is looking at the faction panel.
+const warSweeper = setInterval(() => {
+  try {
+    sweepFactionWars();
+  } catch (err) {
+    logger.error('faction_war_sweep_failed', { message: err instanceof Error ? err.message : String(err) });
+  }
+}, 30_000);
+warSweeper.unref?.();
 
 server.listen(config.port, config.host, () => {
   for (const warning of configWarnings(config)) logger.warn('config_warning', { message: warning });

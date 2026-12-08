@@ -13,6 +13,7 @@ import { discoveriesFor, npcsHere, trainerOffers } from './world.ts';
 import { combatView, encounterForChar, inventoryConsumables } from './combat.ts';
 import { inventoryView, marketListings, myListings, type ItemView, type MarketListing } from './inventory.ts';
 import { factionViews, type FactionView } from './social.ts';
+import { factionWarState, type FactionWarView } from './factionwar.ts';
 import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, type PresenceSummary } from '../hub.ts';
 
@@ -131,6 +132,7 @@ export interface GameState {
   worldBoss: ReturnType<typeof bossStateFor> | null;
   nearby: PresenceSummary[];
   factions: FactionView[];
+  factionWar: FactionWarView;
   market: { listings: MarketListing[]; mine: MarketListing[] };
   consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
   chat: { id: number; channel: string; author: string; text: string; at: number }[];
@@ -350,6 +352,7 @@ export function buildState(charId: string): GameState {
     })(),
     nearby: presenceInWorld(char.worldId),
     factions: factionViews(char),
+    factionWar: factionWarState(char),
     market: { listings: marketListings(), mine: myListings(charId) },
     consumables: inventoryConsumables(charId)
       .filter((c) => !c.effect?.xp)
