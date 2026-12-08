@@ -5,10 +5,10 @@ turn-based combat, progression, loot, quests, factions, a player market, world b
 WebSocket multiplayer. The database is the only source of truth — the browser never decides damage,
 loot, currency, experience or position.
 
-**Status:** Milestone 1 (playable core) and Milestone 2 (foundation and development infrastructure)
-are implemented and verified. The full 50-milestone plan lives in
+**Status:** Milestones 1–21 are implemented and verified, from the playable core through parties,
+guilds and the seasonal PvP arena. The full 50-milestone plan lives in
 [docs/04-ROADMAP-AND-MVP.md](docs/04-ROADMAP-AND-MVP.md); the latest completion report is
-[docs/MILESTONE-2-REPORT.md](docs/MILESTONE-2-REPORT.md).
+[docs/MILESTONE-6-REPORT.md](docs/MILESTONE-6-REPORT.md).
 
 ## Requirements
 

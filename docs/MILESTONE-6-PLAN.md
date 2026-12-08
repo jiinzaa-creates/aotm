@@ -1,6 +1,7 @@
 # Milestone 6 — PvP and arenas (roadmap M21)
 
-Status: **plan, not implemented.** No schema, route, panel or test described here exists yet.
+Status: **implemented** in milestone 6. The plan is kept as the design record; the completion
+report, checks and deviations are in `docs/MILESTONE-6-REPORT.md`.
 Scope: asynchronous defense teams first, live queues second, with ratings, brackets, seasonal
 rewards and anti-win-trading built in from the first commit rather than bolted on.
 

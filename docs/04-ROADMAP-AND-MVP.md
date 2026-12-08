@@ -42,7 +42,7 @@ MVP is not done.
 |---|-----------|-------|
 | 19 | Parties & group play | ✅ party lifecycle, invitations, friend requests, the Party panel, cooperative shared encounters, three loot rules and party XP |
 | 20 | Guilds | ✅ creation, ranks and permissions, invitations, a shared vault, five guild missions and two levelled upgrades |
-| 21 | PvP & arenas | brackets by power rating, ladder, seasonal rewards, anti-win-trading |
+| 21 | PvP & arenas | ✅ asynchronous defense teams first, then live queues; seasonal Elo ratings, five brackets, a season ladder and payouts, pair-history anti-farming and a daily rated-defense cap |
 | 22 | Faction wars & territory | world-state ownership, war windows, faction vendors |
 | 23 | Raids & dungeons v2 | 4-player raids, lockouts, mechanic scripting |
 | 24 | Content management tools | admin CRUD over content + live balance tuning, audit trail |

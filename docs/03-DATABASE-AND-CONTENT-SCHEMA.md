@@ -162,6 +162,39 @@ and `guilds.member_limit` is kept current by the service when a level or the Gre
 raises it. Full column reference, cascade matrix and the invariants each constraint protects:
 `docs/08-DATA-MODEL-SOCIAL-AND-WORLD.md`.
 
+### Milestone 21 additions (PvP arena)
+
+```
+pvp_ratings(char_id → characters CASCADE, season, rating >= 100, peak >= 100,
+            wins, losses, streak, rated_matches, updated_at)  PK(char_id, season)
+
+pvp_defense_teams(char_id PK → characters CASCADE, season, snapshot_json (object),
+                  power >= 0, tactics aggressive|balanced|defensive, version, updated_at)
+
+pvp_matches(id PK, season, mode async|live, status active|finished|forfeit|expired,
+            attacker_char_id CASCADE, defender_char_id CASCADE,
+            attacker_rating, defender_rating, seed, state_json (object),
+            winner_char_id SET NULL, attacker_delta, defender_delta, rated 0|1,
+            created_at, started_at, last_action_at, turn_deadline, finished_at)
+            CHECK(attacker ≠ defender)
+            -- partial unique indexes: one active match per character, either side
+
+pvp_actions(match_id → pvp_matches CASCADE, char_id CASCADE, round >= 1,
+            action_json (object), submitted_at)  PK(match_id, char_id, round)
+
+pvp_pair_history(season, char_lo CASCADE, char_hi CASCADE, rated_matches,
+                 last_match_at)  PK(season, char_lo, char_hi)  CHECK(char_lo < char_hi)
+
+pvp_payouts(match_id (match id or season:<id>), char_id CASCADE,
+            kind match|defense|season, gold >= 0, xp >= 0, paid_at)
+            PK(match_id, char_id, kind)
+```
+
+The composite rating key keeps every season's rating and peak readable after a soft reset.
+`pvp_payouts` is the single idempotency guard for match, defense and season payments: the row is
+inserted in the same transaction that credits gold or XP. Deleting a character cascades their
+ratings, defenses, actions, pair history and payouts, and deletes or nulls their matches.
+
 ### Integrity rules enforced in SQL + code
 1. An item either belongs to a character (`char_id` set, `listed = 0`) or is listed on the
    market (`listed = 1`) — never both. Transfers happen inside `BEGIN IMMEDIATE`.

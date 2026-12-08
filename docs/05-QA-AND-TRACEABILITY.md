@@ -61,7 +61,7 @@ T-* = `tests/` suite names.
 | R30 | Chat (global/local) + private messages | ✅ | `hub.ts`, `routes/social.ts` | T-ws |
 | R31 | Player profiles & leaderboards | ✅ | `routes/social.ts` | T-social |
 | R32 | Shared world boss with contributions | ✅ | `game/worldboss.ts`, `hub.ts` | T-boss |
-| R33 | Parties / guilds / PvP / raids | 🟡 | parties, group play and friend requests shipped (§6); guilds/PvP/raids in roadmap M20–M23 | T-social, T-party, T-loot, T-schema, build |
+| R33 | Parties / guilds / PvP / raids | 🟡 | parties, group play, friend requests, guilds and the PvP arena shipped (§6–§6.1); raids remain in roadmap M23 | T-social, T-party, T-loot, T-guild, T-arena, T-schema, build |
 | R34 | Graphical presentation (art, FX, icons) | ✅ | `web/assets/`, CSS FX, SVG glyphs | manual |
 | R35 | Responsive UI (desktop/tablet/mobile) | ✅ | `web/src/styles.css` | manual |
 | R36 | All nav panels functional (no dead buttons) | ✅ | `web/src/App.tsx` gate | manual |
@@ -90,7 +90,7 @@ Added at Milestone 2. Gate for every row: `npm run verify` (typecheck + lint + t
 | R52 | Input validation | ✅ | `server/validate.ts`; register/login/character routes | T-infra + T-api (forged bodies) |
 | R53 | Development scripts | ✅ | `scripts/dev.mjs`, `db.mjs`, `test.mjs`, `seed.mjs`, `backup.mjs` | exercised in this milestone |
 | R54 | Production build and start scripts | ✅ | `npm run build`, `npm start` (`dist/` + API, one port) | `npm run build` exit 0 |
-| R55 | Automated test infrastructure | ✅ | `node:test` suites + isolated test runner | 44 tests passing |
+| R55 | Automated test infrastructure | ✅ | `node:test` suites + isolated test runner | 109 tests passing |
 | R56 | Code formatting and linting | ✅ | `eslint.config.js`, `.prettierrc.json`, `.editorconfig` | `npm run lint`, `format:check` |
 | R57 | Dependency management | ✅ | `package-lock.json`, `engines`, `.nvmrc` | `npm ci` |
 | R58 | Git configuration and repository documentation | ✅ | `.gitignore`, `.gitattributes`, `README.md`, `CONTRIBUTING.md` | inspection |
@@ -165,6 +165,21 @@ untouched.
 | R100 | Upgrades spend the treasury and change limits the next request feels | ✅ | `purchaseGuildUpgrade`, `bankSlotLimitFor`, `memberLimitFor`; `guild_upgrades` | T-guild: Deep Vault raises capacity 8→12, the next level is refused when the treasury is short, the third level caps, Great Hall raises the roster to 24, an invented upgrade is a 404 |
 | R101 | Leadership, leaving and disbanding are permission-checked and cascade | ✅ | `transferGuildLeadership`, `leaveGuild`, `disbandGuild`; foreign keys and cascades in `0006` | T-guild: a leader cannot leave, handover moves the badge, the old leader cannot disband, a member leaves, disbanding clears roster, invitations, vault, missions and upgrades; T-schema: cascades and `PRAGMA foreign_key_check` |
 
+### 6.1 Milestone 21 — PvP arena
+
+Gate: `npm test` (`tests/arena.test.ts`, 11 subtests) against a real server, plus `tests/schema.test.ts`
+for the six new tables. Two live accounts are required for the queue cases.
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R102 | Ratings are seasonal Elo with a floor, a narrowing K and a soft reset | ✅ | `applyRating`/`ratingRow` in `server/game/arena.ts`; `ARENA_RATING`, `ARENA_SEASON` in `server/content/arena.ts`; `pvp_ratings` keyed by `(char_id, season)` | T-arena: a new rating is 1000, a rated bout moves it, a past-season row is read without collision; T-schema: rating floor and composite key |
+| R103 | A defense team is a server snapshot and cannot change mid-match | ✅ | `setDefense`, `snapshotDefense`, `pvp_defense_teams`; client-supplied power is not read; an active match refuses a change | T-arena: the snapshot has server power, a forged power is ignored, saving tactics without a refresh keeps the version, an invented tactic is a 400 |
+| R104 | An asynchronous bout always has an opponent and resolves every round on the server | ✅ | `startAsyncMatch`, `submitArenaAction`, the defense policy, 50-round cap; rewards and rating in one transaction | T-arena: match is created against the stored defense, attacks resolve, the defender sees the mirrored result, the second challenge is refused |
+| R105 | Live actions stay hidden, the timer guards, and missed turns forfeit | ✅ | `joinQueue`/`tryPairQueue`, `submitArenaAction` pending actions, `sweepArenas` on a 5-second interval, missed-turn counter | T-arena: first action waits with round 0, both actions resolve round 1, a timeout auto-guards, the second missed turn forfeits, state survives restart |
+| R106 | Rewards are paid once and seasons pay a top-finisher purse | ✅ | `credit`, `pvp_payouts` primary key, `settleSeasonRewards`, title awards; gold and XP ledger entries | T-arena: an unrated fifth pair pays no gold, the past-season rank 1 pays 2500 once, a repeated read pays nothing; T-schema: duplicate payout is refused |
+| R107 | Win trading and rating farming are limited | ✅ | `pairMultiplier` 24-hour window (full/partial/zero), same-user exclusion in matching, guildmate multipliers, five rated defenses per day, peak rating for payouts | T-arena: pair value falls and the fifth bout is unrated with no gold, the sixth defense is unrated and the log says why, a user cannot challenge their own defense |
+| R108 | Arena routes are authenticated, origin-checked and rate-limited; one active match per character | ✅ | `server/routes.ts` arena block; partial unique indexes `idx_pvp_one_active_*`; `ARENA_LIMITS` | T-arena: anonymous 401, foreign origin 403, unknown match 409, invented action 400, one match at a time; T-schema: active-match uniqueness |
+
 ## 7. Known limitations recorded at MVP
 
 - Single server node (SQLite writer). Correctness over horizontal scale until M25/M26.
@@ -175,7 +190,13 @@ untouched.
 - Guilds are joined by invitation only: there is no directory, name search or cross-world listing,
   and a guild is not tied to the world it was founded in. Ranks are the fixed leader/officer/member/
   recruit set; permissions are content, not configurable per guild. There is no guild chat channel,
-  guild leaderboard scope or guild-versus-guild content yet (M21/M22).
+  guild leaderboard scope or guild-versus-guild content yet (M22).
+- The arena has no spectator mode, rating decay for inactivity or cross-server ladder. Live queues
+  need both fighters online; a 5-second sweep resolves turn deadlines, so a timeout can take up to
+  five seconds longer than the 45-second timer. Season purses are credited lazily on the first
+  arena read after the season ends, not by a scheduled job. Defense results are credited directly
+  to gold and XP (the arena does not use the unimplemented mail claim flow). The PvP resolver uses
+  direct-damage arts, heals and statuses, but not ability combos or mastery scaling.
 - The guild mission campaign is five fixed missions with no weekly reset or choice. Mission progress
   from a kill is committed inside the combat transaction and appears on the next read or refresh;
   roster, vault and upgrade changes are pushed live as a `guild` frame.
