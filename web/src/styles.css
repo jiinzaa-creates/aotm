@@ -2607,6 +2607,117 @@ textarea {
   font-size: 10.5px;
   color: var(--ink-3);
 }
+.war-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.war-summary p {
+  color: var(--ink-2);
+  font-size: 12px;
+  max-width: 760px;
+}
+.war-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+.war-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  background: #0b0b16;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.war-card.open {
+  border-color: #8fdc8a66;
+  box-shadow: inset 0 0 0 1px #8fdc8a1a;
+}
+.war-card header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.war-card h4 {
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 500;
+}
+.war-open {
+  color: #8fdc8a !important;
+}
+.war-standings {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 34px;
+}
+.war-standing {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #10101f;
+  font-size: 11px;
+}
+.war-card .btn {
+  align-self: flex-start;
+}
+.war-history {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.war-history p {
+  margin-top: 3px;
+}
+.vendor-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.vendor-head > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.vendor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.vendor-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  background: #0b0b16;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.vendor-item header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vendor-item h4 {
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 500;
+}
+.vendor-item .btn {
+  align-self: flex-start;
+}
 
 /* --------------------------------------------------------------- social -- */
 

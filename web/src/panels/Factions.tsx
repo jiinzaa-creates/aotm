@@ -1,9 +1,18 @@
 import type { PanelProps } from '../game-types.ts';
 import { Bar, Chip, Empty, Panel } from '../ui.tsx';
 
+function timeLeft(at: number): string {
+  const left = Math.max(0, at - Date.now());
+  const hours = Math.floor(left / 3_600_000);
+  const minutes = Math.floor((left % 3_600_000) / 60_000);
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
 export default function FactionsPanel({ game }: PanelProps) {
   const state = game.state!;
   const sworn = state.character.faction;
+  const war = state.factionWar;
+  const vendor = war?.vendor;
 
   return (
     <div className="factions-panel">
@@ -13,7 +22,7 @@ export default function FactionsPanel({ game }: PanelProps) {
           <h1 className="display">Factions</h1>
           <p className="lede">
             Reputation is earned through their quests and their enemies. Rank unlocks vendors, trainers and doors that
-            do not open for strangers. Switching later costs what switching always costs.
+            do not open for strangers. The eight faction worlds are also the ground the war is fought over.
           </p>
         </div>
         {sworn && (
@@ -26,6 +35,137 @@ export default function FactionsPanel({ game }: PanelProps) {
           </div>
         )}
       </header>
+
+      {war && (
+        <Panel
+          title="War for the worlds"
+          kicker={
+            war.openWorlds > 0 ? `${war.openWorlds} front${war.openWorlds === 1 ? '' : 's'} open` : 'all windows closed'
+          }
+          className="span-2"
+        >
+          <div className="war-summary">
+            <p>
+              Kills in a faction world and gold sent as supply earn contribution while its window is open. At the close
+              of the window the faction with the most contribution takes the world, provided it reaches{' '}
+              {war.worlds[0]?.minPointsToClaim ?? 20} points.
+            </p>
+            {war.me ? (
+              <Chip color={state.factions.find((f) => f.id === war.me!.id)?.color ?? '#8fb4ff'}>
+                {war.me.name}: {war.me.points} contribution
+              </Chip>
+            ) : (
+              <Chip>Swear to a faction to fight for a world</Chip>
+            )}
+          </div>
+
+          <div className="war-grid">
+            {war.worlds.map((world) => (
+              <article key={world.id} className={`war-card ${world.open ? 'open' : ''}`}>
+                <header>
+                  <div>
+                    <p className="kicker">{world.open ? 'window open' : 'window closed'}</p>
+                    <h4>{world.name}</h4>
+                  </div>
+                  {world.owner ? (
+                    <Chip color={world.owner.color}>{world.owner.name} holds</Chip>
+                  ) : (
+                    <Chip>unclaimed</Chip>
+                  )}
+                </header>
+                <p className={`fineprint ${world.open ? 'war-open' : ''}`}>
+                  {world.open ? `Closes in ${timeLeft(world.endsAt)}` : `Next window in ${timeLeft(world.nextOpensAt)}`}
+                  {world.myPoints > 0 ? ` · your contribution ${world.myPoints}` : ''}
+                </p>
+                <div className="war-standings">
+                  {world.standings.length === 0 && <span className="fineprint">No contribution yet.</span>}
+                  {world.standings.slice(0, 3).map((standing) => (
+                    <div key={standing.id} className="war-standing">
+                      <span style={{ color: standing.color }}>{standing.name}</span>
+                      <span className="mono">{standing.points}</span>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  className="btn small"
+                  disabled={game.busy || !war.me || !world.open || state.character.gold < 100}
+                  onClick={() => game.act('/api/faction/war/supply', { worldId: world.id, gold: 100 })}
+                  title={world.open ? 'Send 100 gold for 10 contribution' : 'This war window is closed'}
+                >
+                  Supply 100g · +10
+                </button>
+              </article>
+            ))}
+          </div>
+          {war.history.length > 0 && (
+            <div className="war-history">
+              <p className="kicker">recent settlements</p>
+              {war.history.slice(0, 4).map((entry) => (
+                <p key={`${entry.worldId}-${entry.cycle}`} className="fineprint">
+                  {entry.worldName}: {entry.winner ? `${entry.winner.name} took it` : 'no claimant'} ·{' '}
+                  {new Date(entry.settledAt).toLocaleDateString()}
+                </p>
+              ))}
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {vendor && (
+        <Panel title={vendor.title} kicker={`${vendor.npcName} · ${vendor.location.name}`} className="span-2">
+          <div className="vendor-head">
+            <p className="faction-desc">“{vendor.greeting}”</p>
+            <div>
+              <Chip color={vendor.color}>{vendor.factionName} quartermaster</Chip>
+              {vendor.discount && <Chip color="#8fdc8a">territory discount −10%</Chip>}
+            </div>
+          </div>
+          <p className={`fineprint ${vendor.accessible ? 'war-open' : ''}`}>{vendor.reason}</p>
+          <div className="vendor-grid">
+            {vendor.items.map((item) => (
+              <article key={item.templateId} className="vendor-item">
+                <header>
+                  <div>
+                    <p className="kicker">
+                      tier {item.tier} · {item.kind}
+                    </p>
+                    <h4>{item.name}</h4>
+                  </div>
+                  <span className="mono">{item.price}g</span>
+                </header>
+                <p className="fineprint">{item.desc}</p>
+                <p className="fineprint">
+                  Requires level {item.minLevel} · {item.repRequired} rep ({item.rankName})
+                </p>
+                <button
+                  className="btn small"
+                  disabled={
+                    game.busy ||
+                    !vendor.accessible ||
+                    !item.unlocked ||
+                    !item.affordable ||
+                    state.character.level < item.minLevel
+                  }
+                  onClick={() =>
+                    game.act('/api/faction/vendor/buy', {
+                      factionId: vendor.factionId,
+                      templateId: item.templateId,
+                    })
+                  }
+                >
+                  {!vendor.accessible
+                    ? 'Travel required'
+                    : !item.unlocked
+                      ? `${item.repRequired} rep`
+                      : !item.affordable
+                        ? 'Cannot afford'
+                        : `Requisition · ${item.price}g`}
+                </button>
+              </article>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       {state.factions.length === 0 && <Empty>No factions are charted yet.</Empty>}
 
@@ -107,8 +247,7 @@ export default function FactionsPanel({ game }: PanelProps) {
           <div>
             <h4>One oath</h4>
             <p>
-              A character belongs to one faction. The choice is not cosmetic: rank gates trainers, vendors and portal
-              keys.
+              A character belongs to one faction. The choice is not cosmetic: rank gates trainers, vendors and the war.
             </p>
           </div>
           <div>
@@ -126,10 +265,11 @@ export default function FactionsPanel({ game }: PanelProps) {
             </p>
           </div>
           <div>
-            <h4>Faction wars</h4>
+            <h4>War and territory</h4>
             <p>
-              Territory and war windows are scheduled for the beta milestone; the reputation ledger they will read is
-              already live.
+              Every faction world opens a six-hour war window each day. Kills there and supplied gold earn contribution;
+              the leading faction takes the world when the window closes. Holding a world gives its members +10%
+              experience there and 10% off their quartermaster.
             </p>
           </div>
         </div>

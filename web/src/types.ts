@@ -245,6 +245,76 @@ export interface BossState {
   top: { name: string; damage: number }[];
 }
 
+export interface FactionRef {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface WarStanding extends FactionRef {
+  points: number;
+}
+
+export interface WarWorldView {
+  id: string;
+  name: string;
+  owner: FactionRef | null;
+  status: 'scheduled' | 'active' | 'settled';
+  open: boolean;
+  startsAt: number;
+  endsAt: number;
+  nextOpensAt: number;
+  myPoints: number;
+  standings: WarStanding[];
+  minPointsToClaim: number;
+}
+
+export interface VendorItemView {
+  templateId: string;
+  name: string;
+  kind: string;
+  slot: string;
+  tier: number;
+  icon: string;
+  minLevel: number;
+  desc: string;
+  price: number;
+  basePrice: number;
+  repRequired: number;
+  rankName: string;
+  unlocked: boolean;
+  affordable: boolean;
+}
+
+export interface FactionVendorView {
+  factionId: string;
+  factionName: string;
+  color: string;
+  npcName: string;
+  title: string;
+  greeting: string;
+  location: { worldId: string; worldName: string; locationId: string; name: string };
+  accessible: boolean;
+  reason: string;
+  discount: boolean;
+  items: VendorItemView[];
+}
+
+export interface FactionWarView {
+  worlds: WarWorldView[];
+  me: (FactionRef & { points: number }) | null;
+  openWorlds: number;
+  nextWindowAt: number;
+  history: {
+    worldId: string;
+    worldName: string;
+    cycle: number;
+    settledAt: number;
+    winner: FactionRef | null;
+  }[];
+  vendor: FactionVendorView | null;
+}
+
 export interface GameState {
   character: CharacterView;
   location: LocationView;
@@ -271,6 +341,7 @@ export interface GameState {
   worldBoss: BossState | null;
   nearby: { name: string; level: number; power: number; worldId: string; locationId: string; locationName: string }[];
   factions: FactionView[];
+  factionWar: FactionWarView;
   market: { listings: MarketListing[]; mine: MarketListing[] };
   consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
   chat: { id: number; channel: string; author: string; text: string; at: number }[];

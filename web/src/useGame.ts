@@ -175,6 +175,10 @@ export function useGame(initial: GameState | null): GameApi {
           else if (reason === 'queue_timeout') toast('No arena opponent answered. The queue released you.', 'bad');
           if (reason === 'matched' || reason === 'finished') void refresh();
           for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'factionWar') {
+          if (event.reason === 'settled') toast('A faction war window has closed.', 'info');
+          void refresh();
+          for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'combat') {
           // Someone else in the party hit the enemy: re-read the shared pool.
           void refresh();
