@@ -195,6 +195,34 @@ The composite rating key keeps every season's rating and peak readable after a s
 inserted in the same transaction that credits gold or XP. Deleting a character cascades their
 ratings, defenses, actions, pair history and payouts, and deletes or nulls their matches.
 
+### Milestone 22 additions (faction wars and territory)
+
+```
+faction_wars(id PK, world_id, cycle >= 0, starts_at, ends_at, status scheduled|active|settled,
+             winner_faction_id, settled_at, created_at)
+             UNIQUE(world_id, cycle)  CHECK(ends_at > starts_at)
+             CHECK((status = 'settled') = (settled_at IS NOT NULL))
+             CHECK(winner_faction_id IS NULL OR status = 'settled')
+
+faction_territories(world_id PK, faction_id, control_since, updated_at)
+
+faction_war_contributions(war_id → faction_wars CASCADE, char_id → characters CASCADE,
+                          faction_id, points >= 0, updated_at)
+                          PK(war_id, char_id)
+
+faction_war_ledger(id PK, war_id CASCADE, char_id CASCADE, faction_id,
+                   source kill|supply, points > 0, gold >= 0, at)
+                   CHECK(source = 'supply' OR gold = 0)
+```
+
+A war row is one world and one daily cycle: the unique key and insert-or-ignore make midnight
+idempotent, and the settled/settled-at checks make a settlement impossible to record halfway.
+Contribution is aggregated per character but the upsert keeps the row on their current faction;
+the append-only ledger keeps every kill and supply run auditable. Deleting a war cascades its
+contributions and ledger, and deleting a character removes both. Content for the eight fronts,
+the six-hour window, the 20-point claim threshold, the 500-point per-window cap and every
+quartermaster's stock lives in `server/content/war.ts`.
+
 ### Integrity rules enforced in SQL + code
 1. An item either belongs to a character (`char_id` set, `listed = 0`) or is listed on the
    market (`listed = 1`) — never both. Transfers happen inside `BEGIN IMMEDIATE`.

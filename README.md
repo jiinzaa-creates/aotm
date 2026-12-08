@@ -5,10 +5,10 @@ turn-based combat, progression, loot, quests, factions, a player market, world b
 WebSocket multiplayer. The database is the only source of truth — the browser never decides damage,
 loot, currency, experience or position.
 
-**Status:** Milestones 1–21 are implemented and verified, from the playable core through parties,
-guilds and the seasonal PvP arena. The full 50-milestone plan lives in
+**Status:** Milestones 1–22 are implemented and verified, from the playable core through parties,
+guilds, the seasonal PvP arena and the faction war for territory. The full 50-milestone plan lives in
 [docs/04-ROADMAP-AND-MVP.md](docs/04-ROADMAP-AND-MVP.md); the latest completion report is
-[docs/MILESTONE-6-REPORT.md](docs/MILESTONE-6-REPORT.md).
+[docs/MILESTONE-7-REPORT.md](docs/MILESTONE-7-REPORT.md).
 
 ## Requirements
 
@@ -162,8 +162,13 @@ npm test
 - `tests/guild.test.ts` — guilds over HTTP with four real accounts and a live socket: founding cost
   and uniqueness, invitation privacy and expiry, ranks and permissions, the vault in both
   directions, shared missions paying once, upgrades changing real limits, handover and disband
+- `tests/arena.test.ts` — PvP over HTTP and sockets: defense snapshots, async bouts, live hidden
+  actions, timers, ratings, seasonal payouts, anti-farming and restart persistence
+- `tests/factionwar.test.ts` — faction wars over HTTP: war windows, supply, kill contribution, the
+  contribution cap, settlement and territory, the XP and vendor effects, rank gates and restart
+  persistence
 - `tests/schema.test.ts` — migrations, constraints, cascades and rollback, including the invite,
-  shared-fight, loot-roll and guild tables
+  shared-fight, loot-roll, guild, arena and faction-war tables
 
 The suites run through `scripts/test.mjs`, which points `MULTIVERSE_DB` at a throwaway file so unit
 tests never touch your development database.
@@ -184,5 +189,7 @@ tests never touch your development database.
 | [docs/MILESTONE-3-REPORT.md](docs/MILESTONE-3-REPORT.md)                         | Milestone 3 completion report                        |
 | [docs/MILESTONE-4-REPORT.md](docs/MILESTONE-4-REPORT.md)                         | Milestone 4 (parties & group play) report            |
 | [docs/MILESTONE-5-REPORT.md](docs/MILESTONE-5-REPORT.md)                         | Milestone 5 (guilds) report                          |
+| [docs/MILESTONE-6-REPORT.md](docs/MILESTONE-6-REPORT.md)                         | Milestone 6 (PvP arena) report                       |
+| [docs/MILESTONE-7-REPORT.md](docs/MILESTONE-7-REPORT.md)                         | Milestone 7 (faction wars) report                    |
 
 Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).

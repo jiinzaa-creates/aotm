@@ -90,7 +90,7 @@ Added at Milestone 2. Gate for every row: `npm run verify` (typecheck + lint + t
 | R52 | Input validation | ✅ | `server/validate.ts`; register/login/character routes | T-infra + T-api (forged bodies) |
 | R53 | Development scripts | ✅ | `scripts/dev.mjs`, `db.mjs`, `test.mjs`, `seed.mjs`, `backup.mjs` | exercised in this milestone |
 | R54 | Production build and start scripts | ✅ | `npm run build`, `npm start` (`dist/` + API, one port) | `npm run build` exit 0 |
-| R55 | Automated test infrastructure | ✅ | `node:test` suites + isolated test runner | 109 tests passing |
+| R55 | Automated test infrastructure | ✅ | `node:test` suites + isolated test runner | 121 tests passing |
 | R56 | Code formatting and linting | ✅ | `eslint.config.js`, `.prettierrc.json`, `.editorconfig` | `npm run lint`, `format:check` |
 | R57 | Dependency management | ✅ | `package-lock.json`, `engines`, `.nvmrc` | `npm ci` |
 | R58 | Git configuration and repository documentation | ✅ | `.gitignore`, `.gitattributes`, `README.md`, `CONTRIBUTING.md` | inspection |
@@ -179,6 +179,13 @@ for the six new tables. Two live accounts are required for the queue cases.
 | R106 | Rewards are paid once and seasons pay a top-finisher purse | ✅ | `credit`, `pvp_payouts` primary key, `settleSeasonRewards`, title awards; gold and XP ledger entries | T-arena: an unrated fifth pair pays no gold, the past-season rank 1 pays 2500 once, a repeated read pays nothing; T-schema: duplicate payout is refused |
 | R107 | Win trading and rating farming are limited | ✅ | `pairMultiplier` 24-hour window (full/partial/zero), same-user exclusion in matching, guildmate multipliers, five rated defenses per day, peak rating for payouts | T-arena: pair value falls and the fifth bout is unrated with no gold, the sixth defense is unrated and the log says why, a user cannot challenge their own defense |
 | R108 | Arena routes are authenticated, origin-checked and rate-limited; one active match per character | ✅ | `server/routes.ts` arena block; partial unique indexes `idx_pvp_one_active_*`; `ARENA_LIMITS` | T-arena: anonymous 401, foreign origin 403, unknown match 409, invented action 400, one match at a time; T-schema: active-match uniqueness |
+| R109 | War windows are server-created once per world and cycle and settle once | ✅ | `ensureFactionWars`, `settleDueWars`, `sweepFactionWars`; `faction_wars` unique `(world_id, cycle)` and settled-time check; 30-second sweeper | T-factionwar: eight fronts on a fresh database, a closed window refuses supply, a due window settles once, repeated reads do not settle twice; T-schema: unique cycle, window order, winner only when settled |
+| R110 | Contribution is server-calculated from kills and supplied gold, capped per character | ✅ | `recordFactionKill`, `addPoints`, `supplyWar`; `FACTION_WAR` values; `faction_war_ledger` | T-factionwar: a level-5 kill is 3 points, 500 gold is 50 points, the ledger records source and gold, a second 50-gold supply after 500 points is refused, supply below the minimum and to a neutral world are refused |
+| R111 | Supplying a war spends gold once and cannot be run without an oath or an open window | ✅ | `supplyWar` transaction: `spendGold`, `addPoints`, `saveCharacter`, audit; 12/min rate limit | T-factionwar: balance falls by exactly 500, one ledger row, unsworn supply 400, closed window 409 |
+| R112 | The leading faction takes the world at settlement; below the threshold nothing flips | ✅ | `settleDueWars` aggregates contributions, minimum 20, deterministic points/faction ordering, upserts `faction_territories` | T-factionwar: 50 vs 40 makes Wardens owner, history names the winner, a second read does not settle again; T-schema: one owner per world |
+| R113 | Holding a world gives real effects: +10% experience, remote quartermaster and 10% discount | ✅ | `territoryXpMultiplier` in `settleVictory`; `controlsWorld` in `vendorAccess` and `vendorPrice`; UI shows the bonus and discount | T-factionwar: `territoryXpMultiplier` returns 0.1 for the holder, the quartermaster is reachable from a non-hub location in a controlled world, `price < basePrice`, discount chip shown |
+| R114 | Quartermaster stock is faction, rank, level, location and gold gated; prices are server-side | ✅ | `FACTION_VENDORS`, `vendorView`, `buyFactionItem`; `priceFor` markup/discount; item generation uses the declared rarity | T-factionwar: a rival is refused, an unsworn character has no vendor, a 0-rep character cannot buy the 300-rep relic, a moved member can buy at Cinderfall, a potion purchase moves gold and bag, invented stock is 404; T-schema: war and ledger constraints |
+| R115 | War and vendor routes validate bodies and are authenticated and rate-limited | ✅ | `warSupplySchema`, `factionVendorSchema`, `server/routes.ts` faction block | T-factionwar: unauthenticated war read 401, unknown world 404, supply below minimum 400, unknown stock 404 |
 
 ## 7. Known limitations recorded at MVP
 
@@ -194,9 +201,16 @@ for the six new tables. Two live accounts are required for the queue cases.
 - The arena has no spectator mode, rating decay for inactivity or cross-server ladder. Live queues
   need both fighters online; a 5-second sweep resolves turn deadlines, so a timeout can take up to
   five seconds longer than the 45-second timer. Season purses are credited lazily on the first
-  arena read after the season ends, not by a scheduled job. Defense results are credited directly
+  arena read after the season ends, not by a scheduled job.   Defense results are credited directly
   to gold and XP (the arena does not use the unimplemented mail claim flow). The PvP resolver uses
   direct-damage arts, heals and statuses, but not ability combos or mastery scaling.
+- Faction wars count solo PvE kills and supplied gold; party kills, world-boss kills and arena wins
+  do not contribute yet. Supply can be sent from any location, and the 500-point per-window cap is
+  the only anti-funnel limit. All eight faction worlds share one six-hour daily window, a tie is
+  broken by faction id, and ownership persists until another settled window claims it — there is no
+  upkeep, siege timer or territory loss for inactivity. A character cannot change faction through
+  the UI; the contribution upsert still follows the current oath so the development path is
+  consistent. Quartermasters exist as a panel service, not a physically placed NPC in the world.
 - The guild mission campaign is five fixed missions with no weekly reset or choice. Mission progress
   from a kill is committed inside the combat transaction and appears on the next read or refresh;
   roster, vault and upgrade changes are pushed live as a `guild` frame.

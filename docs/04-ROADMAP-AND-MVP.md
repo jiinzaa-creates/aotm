@@ -36,14 +36,14 @@ MVP is not done.
 | 17 | UI & graphics | ✅ | responsive MMORPG dashboard, 16 panels, world/location art, animated combat FX, mobile layout |
 | 18 | Security & exploit tests | ✅ | authority tests, negative-gold tests, item-duplication test, rate-limit test, session tests |
 
-**Beta (M19–M24) — ⬜ scheduled**
+**Beta (M19–M24) — 🟡 in progress**
 
 | # | Milestone | Notes |
 |---|-----------|-------|
 | 19 | Parties & group play | ✅ party lifecycle, invitations, friend requests, the Party panel, cooperative shared encounters, three loot rules and party XP |
 | 20 | Guilds | ✅ creation, ranks and permissions, invitations, a shared vault, five guild missions and two levelled upgrades |
 | 21 | PvP & arenas | ✅ asynchronous defense teams first, then live queues; seasonal Elo ratings, five brackets, a season ladder and payouts, pair-history anti-farming and a daily rated-defense cap |
-| 22 | Faction wars & territory | world-state ownership, war windows, faction vendors |
+| 22 | Faction wars & territory | ✅ daily war windows over eight faction worlds, kill and gold contribution with caps, settlement into territory ownership, +10% experience and quartermaster discount for the holder, rank-gated faction vendors |
 | 23 | Raids & dungeons v2 | 4-player raids, lockouts, mechanic scripting |
 | 24 | Content management tools | admin CRUD over content + live balance tuning, audit trail |
 
