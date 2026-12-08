@@ -161,6 +161,22 @@ function moveCharacter(client: Client, worldId: string, locationId: string): voi
   handle.close();
 }
 
+/** The walk uses level 30 characters; this keeps a level-25 world boss from flattening them. */
+function boostHp(client: Client, hp = 5000): void {
+  const handle = db();
+  handle.prepare('UPDATE characters SET hp = ? WHERE id = ?').run(hp, client.charId);
+  handle.close();
+}
+
+function sharedFightCount(partyId: string): number {
+  const handle = db();
+  const row = handle.prepare('SELECT COUNT(*) AS n FROM party_encounters WHERE party_id = ?').get(partyId) as {
+    n: number;
+  };
+  handle.close();
+  return Number(row.n);
+}
+
 /** Force the current cycle's wars open without touching the server's clock. */
 function openCurrentWars(): void {
   const handle = db();
@@ -380,6 +396,103 @@ test('faction wars, territory and quartermasters', async (t) => {
       'no_stock',
       'unknown stock',
     );
+  });
+
+  await t.test('every party member earns war contribution for one shared kill', async () => {
+    moveCharacter(ivy, 'chakra-vale', 'mistfall-gorge');
+    moveCharacter(rook, 'chakra-vale', 'mistfall-gorge');
+    boostHp(ivy);
+    boostHp(rook);
+    const beforeIvy = (await war(ivy)).worlds.find((entry: any) => entry.id === 'chakra-vale').myPoints;
+    const beforeRook = (await war(rook)).worlds.find((entry: any) => entry.id === 'chakra-vale').myPoints;
+
+    const created = await api(ivy, '/api/party/create', { maxSize: 2, lootRule: 'need_greed' });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    const partyId = created.body.party.id as string;
+    const invite = await api(ivy, '/api/party/invite', { name: rook.name });
+    assert.equal(invite.status, 200, JSON.stringify(invite.body));
+    const inbox = await api(rook, '/api/party');
+    const inviteId = inbox.body.invites[0].id as string;
+    const accepted = await api(rook, '/api/party/invites/respond', { inviteId, accept: true });
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+
+    const started = await api(ivy, '/api/combat/start', { enemyId: 'mist-shinobi' });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const joined = await api(rook, '/api/combat/start', { enemyId: 'mist-shinobi' });
+    assert.equal(joined.status, 200, JSON.stringify(joined.body));
+    assert.equal(sharedFightCount(partyId), 1, 'the party shares one enemy');
+
+    for (let round = 0; round < 40 && sharedFightCount(partyId) > 0; round++) {
+      const who = round % 2 === 0 ? ivy : rook;
+      const acted = await api(who, '/api/combat/action', { action: 'attack' });
+      assert.equal(acted.status, 200, `${who.name} ${JSON.stringify(acted.body)}`);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    assert.equal(sharedFightCount(partyId), 0, 'the shared enemy is dead');
+
+    const afterIvy = (await war(ivy)).worlds.find((entry: any) => entry.id === 'chakra-vale');
+    const afterRook = (await war(rook)).worlds.find((entry: any) => entry.id === 'chakra-vale');
+    assert.equal(afterIvy.myPoints, beforeIvy + 3, 'the Warden was credited for the group kill');
+    assert.equal(afterRook.myPoints, beforeRook + 3, 'the Covenant member was credited too');
+    assert.ok(
+      afterIvy.standings.some((entry: any) => entry.id === 'wardens-of-the-hedge' && entry.points >= 3),
+      'the Warden faction is on the board',
+    );
+    assert.ok(
+      afterRook.standings.some((entry: any) => entry.id === 'ashen-covenant' && entry.points >= 6),
+      'the Covenant already had a solo kill and gained another',
+    );
+
+    const handle = db();
+    const ledger = handle
+      .prepare(
+        "SELECT COUNT(*) AS n FROM faction_war_ledger WHERE char_id IN (?, ?) AND source = 'kill' AND points = 3",
+      )
+      .get(ivy.charId, rook.charId) as { n: number };
+    handle.close();
+    assert.ok(ledger.n >= 2, 'both participants have a kill ledger row');
+
+    await api(ivy, '/api/party/leave', {});
+  });
+
+  await t.test('every world-boss contributor earns contribution in the boss world', async () => {
+    moveCharacter(ivy, 'ninefold-peaks', 'peak-nine-echoes');
+    moveCharacter(rook, 'ninefold-peaks', 'peak-nine-echoes');
+    boostHp(ivy, 8000);
+    boostHp(rook, 8000);
+    const beforeIvy = (await war(ivy)).worlds.find((entry: any) => entry.id === 'ninefold-peaks').myPoints;
+    const beforeRook = (await war(rook)).worlds.find((entry: any) => entry.id === 'ninefold-peaks').myPoints;
+
+    const first = await api(ivy, '/api/combat/worldboss', {});
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const second = await api(rook, '/api/combat/worldboss', {});
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+
+    await api(ivy, '/api/combat/action', { action: 'attack' });
+    await api(rook, '/api/combat/action', { action: 'attack' });
+
+    const handle = db();
+    handle.prepare("UPDATE world_bosses SET hp = 1 WHERE id = 'wb-abbot'").run();
+    handle.close();
+    let closed = false;
+    for (let attempt = 0; attempt < 4 && !closed; attempt++) {
+      const finishing = await api(ivy, '/api/combat/action', { action: 'attack' });
+      assert.equal(finishing.status, 200, JSON.stringify(finishing.body));
+      closed = (await api(ivy, '/api/state')).body.encounter === null;
+      if (!closed) boostHp(ivy, 500);
+    }
+    const victory = (await api(ivy, '/api/state')).body;
+    assert.equal(victory.encounter, null, 'the world boss fight is closed');
+
+    const afterIvy = (await war(ivy)).worlds.find((entry: any) => entry.id === 'ninefold-peaks');
+    const afterRook = (await war(rook)).worlds.find((entry: any) => entry.id === 'ninefold-peaks');
+    assert.equal(afterIvy.myPoints, beforeIvy + 7, 'the Abbot is level 25, so 7 points');
+    assert.equal(afterRook.myPoints, beforeRook + 7, 'every contributor is credited');
+    const standings = new Map<string, number>(
+      afterIvy.standings.map((entry: any) => [entry.id as string, entry.points as number]),
+    );
+    assert.ok((standings.get('wardens-of-the-hedge') ?? 0) >= 7);
+    assert.ok((standings.get('ashen-covenant') ?? 0) >= 7);
   });
 
   await t.test('territory, contributions and purchases survive a restart', async () => {

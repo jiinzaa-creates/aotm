@@ -164,9 +164,9 @@ npm test
   directions, shared missions paying once, upgrades changing real limits, handover and disband
 - `tests/arena.test.ts` — PvP over HTTP and sockets: defense snapshots, async bouts, live hidden
   actions, timers, ratings, seasonal payouts, anti-farming and restart persistence
-- `tests/factionwar.test.ts` — faction wars over HTTP: war windows, supply, kill contribution, the
-  contribution cap, settlement and territory, the XP and vendor effects, rank gates and restart
-  persistence
+- `tests/factionwar.test.ts` — faction wars over HTTP: war windows, supply, solo and shared party
+  kill contribution, world-boss contribution, the contribution cap, settlement and territory, the
+  XP and vendor effects, rank gates and restart persistence
 - `tests/schema.test.ts` — migrations, constraints, cascades and rollback, including the invite,
   shared-fight, loot-roll, guild, arena and faction-war tables
 

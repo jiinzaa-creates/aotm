@@ -982,6 +982,16 @@ function settleWorldBossVictory(char: Character, state: EncounterState, logs: Lo
   finishWorldBoss(row);
   const settled = settleWorldBoss(row);
   const mine = settled.payouts.find((p) => p.charId === char.id);
+  const warLines: string[] = [];
+  for (const participant of settled.payouts) {
+    const member = participant.charId === char.id ? char : loadCharacterOrThrow(participant.charId);
+    const contribution = recordFactionKill(member, state.enemy.level, row.world_id);
+    if (contribution > 0) warLines.push(`${participant.name} +${contribution}`);
+  }
+  if (warLines.length > 0) {
+    const worldName = WORLD_BY_ID.get(row.world_id)?.name ?? row.world_id;
+    logs.push({ text: `[WAR] ${worldName} contribution: ${warLines.join(', ')}.`, kind: 'system' });
+  }
   const bossDef = BOSS_BY_ID.get(state.enemy.contentId);
   if (bossDef) {
     for (const p of progressQuestObjectives(char.id, 'boss', bossDef.id, 1)) {

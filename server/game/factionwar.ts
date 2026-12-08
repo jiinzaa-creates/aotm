@@ -277,12 +277,12 @@ function addPoints(char: Character, war: WarRow, points: number, source: 'kill' 
  * called inside the combat transaction; a closed window simply contributes
  * nothing.
  */
-export function recordFactionKill(char: Character, enemyLevel: number): number {
+export function recordFactionKill(char: Character, enemyLevel: number, worldId = char.worldId): number {
   if (!char.faction) return 0;
   const now = Date.now();
   ensureFactionWars(now);
   const window = warWindow(now);
-  const war = currentWar(char.worldId, window);
+  const war = currentWar(worldId, window);
   if (!war || war.status !== 'active' || now >= war.ends_at) return 0;
   const points = FACTION_WAR.killBasePoints + Math.floor(Math.max(0, enemyLevel) / FACTION_WAR.killLevelDivisor);
   return tx(() => addPoints(char, war, points, 'kill'));

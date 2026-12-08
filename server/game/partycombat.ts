@@ -15,6 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { all, one, run, tx } from '../db.ts';
 import { BOSS_BY_ID, ENEMY_BY_ID } from '../content/enemies.ts';
+import { WORLD_BY_ID } from '../content/worlds.ts';
 import { BLOODLINES } from '../content/species.ts';
 import type { Character, CombatRewards, EnemyDef, ItemInstance, StatusInstance } from '../core.ts';
 import { sendToChar } from '../hub.ts';
@@ -24,6 +25,7 @@ import { generateItem, rollLootTable, rollRarity } from './loot.ts';
 import { enqueueRolls } from './lootroll.ts';
 import { grantXp } from './progression.ts';
 import { progressQuestObjectives } from './quests.ts';
+import { recordFactionKill } from './factionwar.ts';
 import type { PartyView } from './party.ts';
 
 export interface SharedEnemyRow {
@@ -380,6 +382,7 @@ export function settleSharedVictory(
   }
 
   let actorRewards: CombatRewards = { xp: 0, gold: 0, items: [], levelUps: 0, titles: [] };
+  const warLines: string[] = [];
 
   for (const participant of participants) {
     // The actor is already loaded by the combat transaction; reusing their object
@@ -396,6 +399,10 @@ export function settleSharedVictory(
     if (def) {
       progressQuestObjectives(member.id, BOSS_BY_ID.has(def.id) ? 'boss' : 'kill', def.id, 1);
     }
+    // A shared kill credits every participant's own faction in the world where
+    // the fight happened. It uses the same cap and ledger as a solo kill.
+    const contribution = recordFactionKill(member, enemyLevel, fight.world_id);
+    if (contribution > 0) warLines.push(`${member.name} +${contribution}`);
     saveCharacter(member);
     if (member.id === actor.id) {
       actorRewards = {
@@ -431,6 +438,10 @@ export function settleSharedVictory(
         ? `Loot: ${item.name} (${item.rarity}) — ${party.lootRule.replace('_', ' / ')}.`
         : `Loot: ${item.name} (${item.rarity}).`,
     );
+  }
+  if (warLines.length > 0) {
+    const worldName = WORLD_BY_ID.get(fight.world_id)?.name ?? fight.world_id;
+    logs.push(`[WAR] ${worldName} contribution: ${warLines.join(', ')}.`);
   }
 
   const participantsIds = participants.map((participant) => participant.charId);

@@ -12,9 +12,10 @@ content tools (M24) and the Postgres/scale-out work (M25–M30) are untouched.
 1. A character joins one of the eight factions (level 3, one oath).
 2. Every day, each of the eight faction worlds opens a six-hour war window. Outside it the world
    still belongs to somebody; inside it, contribution decides who keeps it.
-3. Contribution comes from two server-checked actions: a PvE victory in that world (2 points plus
-   one per five enemy levels) and gold sent to the front (10 gold per point). A character can add at
-   most 500 points to one window.
+3. Contribution comes from two server-checked sources: a PvE victory in that world (2 points plus
+   one per five enemy levels, credited to every party member or world-boss contributor who fought)
+   and gold sent to the front (10 gold per point). A character can add at most 500 points to one
+   window.
 4. When the window ends, the faction with the most contribution takes the world if it has at least
    20 points. Ties break by faction id. Below the threshold the current owner keeps it, or it stays
    unclaimed.
@@ -41,13 +42,17 @@ has a settlement time and a winner.
 
 | Source | Points | Guard |
 |---|---|---|
-| PvE kill in the war world | 2 + floor(enemy level / 5) | joined faction, window active, current world, 500-point cap |
+| Solo PvE kill in the war world | 2 + floor(enemy level / 5) | joined faction, window active, current world, 500-point cap |
+| Shared party kill | same, once per participant | every participant in the shared encounter, credited in the fight's world |
+| World-boss kill | same, once per contributor | every paid contributor, credited in the boss's world |
 | Gold supply | floor(gold / 10) | oath, open window, 50–5,000 gold, cap, gold actually spent |
 
-Both write a `faction_war_ledger` row (`kill` or `supply`, points, gold, time) and upsert the
-character's contribution row for that war. The upsert keeps the row on the character's current
+Every source writes a `faction_war_ledger` row (`kill` or `supply`, points, gold, time) and upserts
+the character's contribution row for that war. The upsert keeps the row on the character's current
 faction, so a development faction reset cannot leave points attributed to an oath they no longer
-hold. The cap is per character per window, not per faction.
+hold. The cap is per character per window, not per faction. Party contribution is resolved in
+`settleSharedVictory`, so the group kill pays experience, loot and faction points from one server
+transaction; a world-boss kill credits every character in `settleWorldBoss`'s payout list.
 
 ## 4. Settlement and ownership
 
@@ -91,7 +96,8 @@ character and writes an audit entry.
 
 - [x] Eight worlds have server-created war rows with a unique world/cycle key.
 - [x] Supply requires an oath and an open window; gold falls once and is audited.
-- [x] Kills in a war world add points; the per-window cap is enforced.
+- [x] Kills in a war world add points, including every party member and world-boss contributor; the
+      per-window cap is enforced.
 - [x] Settlement picks a winner at 20+ points, changes ownership and cannot run twice.
 - [x] The holder gets +10% XP, remote vendor access and a 10% discount.
 - [x] Quartermaster stock is rank/level/location/gold gated and server-priced.

@@ -41,10 +41,11 @@ with its source, points and gold.
 * **Windows** — `ensureFactionWars` creates the current cycle's rows once per process cycle;
   `settleDueWars` settles anything past its end; `sweepFactionWars` runs every 30 seconds in
   `server/index.ts`. A request also settles due rows, so a quiet server catches up.
-* **Contribution** — `recordFactionKill` is called from `settleVictory`; it uses the character's
-  current world and enemy level, refuses a closed window and clamps at the cap. `supplyWar` loads
-  the character fresh, checks the oath and window, spends the gold, writes the contribution and
-  ledger rows, saves the character and audits the supply.
+* **Contribution** — `recordFactionKill` is called from `settleVictory`, from
+  `settleSharedVictory` once per party participant, and from `settleWorldBossVictory` once per paid
+  contributor; it uses the fight's world and the enemy level, refuses a closed window and clamps at
+  the cap. `supplyWar` loads the character fresh, checks the oath and window, spends the gold,
+  writes the contribution and ledger rows, saves the character and audits the supply.
 * **Settlement** — aggregates contribution, applies the 20-point threshold and deterministic
   ordering, upserts the territory, marks the war settled, announces the result in world chat and
   broadcasts a `factionWar` frame. A repeated read cannot settle or flip a world twice.
@@ -78,7 +79,7 @@ numbers.
 | Schema | `migrations/0008_faction_war.sql` |
 | Content | `server/content/war.ts` |
 | Service | `server/game/factionwar.ts` |
-| Hooks | `server/game/combat.ts` (kill contribution and territory XP), `server/game/state.ts`, `server/index.ts` (startup and 30-second sweep) |
+| Hooks | `server/game/combat.ts` (solo, world-boss and territory XP), `server/game/partycombat.ts` (every shared-kill participant), `server/game/state.ts`, `server/index.ts` (startup and 30-second sweep) |
 | API | `server/routes.ts` |
 | Client | `web/src/panels/Factions.tsx`, `web/src/types.ts`, `web/src/useGame.ts`, `web/src/styles.css` |
 | Tests | `tests/factionwar.test.ts` (new, 11 subtests), `tests/schema.test.ts` (0008 plus migration expectations) |
@@ -119,26 +120,27 @@ Screenshot (gitignored): `artifacts/faction-war.png`.
 | Lint | `npm run lint` | exit 0, no warnings |
 | Formatting | `npm run format:check` | clean |
 | Build | `npm run build` | exit 0 |
-| Full suite | `npm test` | **121/121 pass** |
-| Faction war suite | `node --no-warnings --test tests/factionwar.test.ts` | 11/11 |
+| Full suite | `npm test` | **123/123 pass** |
+| Faction war suite | `node --no-warnings --test tests/factionwar.test.ts` | 13/13 |
 | Schema suite | `node --no-warnings --test tests/schema.test.ts` | 20/20, including 0008 rollback |
 | Dev migration | server boot | `migrations.current = "0008"` |
 | Live walk | preview, two accounts | supply, settlement, ownership, remote vendor, discount and purchase |
 
 The faction war suite proves: eight fronts start unclaimed; supply needs an oath and an open
 window; supplied gold is spent once and audited; the 500-point cap refuses a second supply; a
-level-5 kill contributes 3 points; the leader at 50 vs 40 takes the world and a repeat read does
-not settle twice; the holder gets the XP multiplier and remote discount; rank, oath, location,
-level and gold gate the quartermaster; territory, contribution and a purchased item survive a
-restart; invalid worlds, small supplies and anonymous reads are refused.
+level-5 kill contributes 3 points; every member of a shared party kill is credited once; every
+eligible world-boss contributor is credited once in the boss's world; the leader at 50 vs 40 takes
+the world and a repeat read does not settle twice; the holder gets the XP multiplier and remote
+discount; rank, oath, location, level and gold gate the quartermaster; territory, contribution and
+a purchased item survive a restart; invalid worlds, small supplies and anonymous reads are refused.
 
 ## 5. Deviations from the plan
 
 * **All eight worlds share one daily window** rather than staggered per-world windows. It keeps the
   clock understandable and makes a small server's activity concentrate into one defence window.
-* **Contribution comes from solo PvE kills and gold supply.** Party kills, world-boss kills and
-  arena wins do not contribute yet; the plan named kills and supply, and the other sources would
-  need their own anti-funnel rules.
+* **Contribution comes from PvE kills and gold supply.** Party kills credit every participant and
+  world-boss kills credit every paid contributor; arena wins do not contribute, because the arena has
+  its own seasonal ladder and pair-history rules. Each character still has one 500-point window cap.
 * **The faction markup is 40% before the 10% discount.** Faction stock is a convenience and a
   status purchase, not the cheapest route; ordinary merchants still win on price.
 * **Ties break by faction id.** A tie does not flip a world to a random or defending faction; the
@@ -150,8 +152,10 @@ restart; invalid worlds, small supplies and anonymous reads are refused.
 
 ## 6. Limitations recorded at this milestone
 
-- Party kills, world-boss kills and arena wins do not add war contribution; the combat hook covers
-  solo victories.
+- Arena wins do not add war contribution; the arena has its own ladder and anti-farm rules.
+- Party and world-boss contribution is flat per participant based on enemy level, not scaled by
+  damage share. A contributor who lands one hit before the group kill is credited the same as the
+  finisher, subject to the per-window cap.
 - Supply can be sent from anywhere, so gold can be funnelled to a front from a distance. The
   500-point per-character cap limits one wallet; it is not a coalition or account-level limit.
 - Ownership has no upkeep, siege timer or decay. A world stays with its holder until another settled
