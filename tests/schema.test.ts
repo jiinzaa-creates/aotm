@@ -105,9 +105,9 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   const status = migrationStatus(db);
   assert.deepEqual(
     status.applied.map((row) => row.version),
-    ['0001', '0002', '0003', '0004', '0005', '0006'],
+    ['0001', '0002', '0003', '0004', '0005', '0006', '0007'],
   );
-  assert.equal(status.current, '0006');
+  assert.equal(status.current, '0007');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -135,6 +135,12 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'guild_bank_log',
     'guild_missions',
     'guild_upgrades',
+    'pvp_ratings',
+    'pvp_defense_teams',
+    'pvp_matches',
+    'pvp_actions',
+    'pvp_pair_history',
+    'pvp_payouts',
   ]) {
     assert.ok(tables.includes(expected), `missing table ${expected}`);
   }
@@ -178,6 +184,13 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_guild_bank_guild',
     'idx_guild_bank_log_guild',
     'idx_guild_missions_guild',
+    'idx_pvp_ratings_season',
+    'idx_pvp_defense_rating',
+    'idx_pvp_matches_attacker',
+    'idx_pvp_matches_defender',
+    'idx_pvp_matches_season',
+    'idx_pvp_one_active_attacker',
+    'idx_pvp_one_active_defender',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -191,7 +204,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '6');
+  assert.equal(version.value, '7');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   db.close();
 });
@@ -201,7 +214,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0006');
+  assert.equal(migrationStatus(db).current, '0007');
   db.close();
 });
 
@@ -955,8 +968,9 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
-    ['0006', '0005', '0004', '0003', '0002', '0001'],
+    ['0007', '0006', '0005', '0004', '0003', '0002', '0001'],
   );
   assert.deepEqual(
     tableNames(db).filter((name) => !name.startsWith('sqlite_')),
@@ -1104,5 +1118,100 @@ test('a party holds one shared fight and loot rolls cannot be forged', () => {
     /CHECK constraint failed/,
     'a character cannot invite themselves',
   );
+  db.close();
+});
+
+/* --------------------------------------------------------------- pvp arena --- */
+
+test('the arena schema protects identities, ratings and payouts', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  seedCharacter(db, 'c3', 'Cass');
+
+  const rating = db.prepare(
+    'INSERT INTO pvp_ratings (char_id, season, rating, peak, wins, losses, streak, rated_matches, updated_at) VALUES (?, ?, ?, ?, 0, 0, 0, 0, ?)',
+  );
+  rating.run('c1', 's1', 1000, 1000, NOW);
+  assert.throws(() => rating.run('c2', 's1', 99, 1000, NOW), /CHECK constraint failed/, 'rating floor holds');
+  assert.throws(
+    () => rating.run('c1', 's1', 1000, 1000, NOW),
+    /UNIQUE constraint failed|PRIMARY KEY/,
+    'one rating row per character and season',
+  );
+
+  const defense = db.prepare(
+    'INSERT INTO pvp_defense_teams (char_id, season, snapshot_json, power, tactics, version, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?)',
+  );
+  defense.run('c2', 's1', '{"stats":{}}', 100, 'balanced', NOW);
+  assert.throws(() => defense.run('c3', 's1', '{"stats":{}}', 100, 'berserk', NOW), /CHECK constraint failed/);
+  assert.throws(() => defense.run('c3', 's1', '"not an object"', 100, 'balanced', NOW), /CHECK constraint failed/);
+
+  const match = db.prepare(
+    `INSERT INTO pvp_matches
+       (id, season, mode, status, attacker_char_id, defender_char_id, attacker_rating, defender_rating,
+        seed, state_json, rated, created_at, started_at, last_action_at, turn_deadline)
+     VALUES (?, 's1', ?, 'active', ?, ?, 1000, 1000, 'seed', '{}', 1, ?, ?, ?, ?)`,
+  );
+  assert.throws(() => match.run('m-self', 'async', 'c1', 'c1', NOW, NOW, NOW, NOW + 1000), /CHECK constraint failed/);
+  match.run('m1', 'async', 'c1', 'c2', NOW, NOW, NOW, NOW + 1000);
+  assert.throws(
+    () => match.run('m2', 'live', 'c1', 'c3', NOW, NOW, NOW, NOW + 1000),
+    /UNIQUE constraint failed/,
+    'one active match per attacker',
+  );
+  assert.throws(
+    () => match.run('m3', 'live', 'c3', 'c2', NOW, NOW, NOW, NOW + 1000),
+    /UNIQUE constraint failed/,
+    'one active match per defender',
+  );
+  db.prepare("UPDATE pvp_matches SET status = 'finished', finished_at = ? WHERE id = 'm1'").run(NOW);
+  match.run('m2', 'live', 'c1', 'c3', NOW, NOW, NOW, NOW + 1000);
+
+  const action = db.prepare(
+    'INSERT INTO pvp_actions (match_id, char_id, round, action_json, submitted_at) VALUES (?, ?, ?, ?, ?)',
+  );
+  action.run('m2', 'c1', 1, '{"action":"attack"}', NOW);
+  assert.throws(() => action.run('m2', 'c1', 1, '{"action":"guard"}', NOW), /UNIQUE constraint failed|PRIMARY KEY/);
+  assert.throws(() => action.run('m2', 'c1', 2, '[]', NOW), /CHECK constraint failed/);
+
+  db.prepare(
+    'INSERT INTO pvp_pair_history (season, char_lo, char_hi, rated_matches, last_match_at) VALUES (?, ?, ?, 1, ?)',
+  ).run('s1', 'c1', 'c2', NOW);
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO pvp_pair_history (season, char_lo, char_hi, rated_matches, last_match_at) VALUES (?, ?, ?, 1, ?)',
+        )
+        .run('s1', 'c3', 'c1', NOW),
+    /CHECK constraint failed/,
+    'pair rows are canonical',
+  );
+
+  const payout = db.prepare(
+    'INSERT INTO pvp_payouts (match_id, char_id, kind, gold, xp, paid_at) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  payout.run('m1', 'c1', 'match', 40, 10, NOW);
+  assert.throws(() => payout.run('m1', 'c1', 'match', 40, 10, NOW), /UNIQUE constraint failed|PRIMARY KEY/);
+  assert.throws(() => payout.run('m1', 'c2', 'match', -1, 0, NOW), /CHECK constraint failed/);
+
+  db.prepare("DELETE FROM characters WHERE id = 'c1'").run();
+  const cascades: [string, string][] = [
+    ['pvp_ratings', 'char_id = :id'],
+    ['pvp_defense_teams', 'char_id = :id'],
+    ['pvp_matches', 'attacker_char_id = :id OR defender_char_id = :id'],
+    ['pvp_actions', 'char_id = :id'],
+    ['pvp_pair_history', 'char_lo = :id OR char_hi = :id'],
+    ['pvp_payouts', 'char_id = :id'],
+  ];
+  for (const [table, where] of cascades) {
+    const params: Record<string, string> = { id: 'c1' };
+    assert.equal(
+      (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get(params) as { n: number }).n,
+      0,
+      `${table} cascaded`,
+    );
+  }
   db.close();
 });
