@@ -642,3 +642,91 @@ export interface ChatLine {
   at: number;
   kind?: 'chat' | 'system' | 'pm' | 'self';
 }
+
+/* ------------------------------------------------------------------ arena --- */
+
+export interface ArenaAbilityView {
+  id: string;
+  name: string;
+  cost: { energy?: number; stamina?: number };
+  cooldown: number;
+  ready: boolean;
+  element: string;
+  power: number;
+  heal: number;
+  description: string;
+}
+
+export interface ArenaFighterView {
+  name: string;
+  level: number;
+  rating: number;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  stamina: number;
+  maxStamina: number;
+  statuses: { id: string; name: string; kind: string; remaining: number; description: string }[];
+  guard: boolean;
+  evade: boolean;
+  missedTurns: number;
+  abilities?: ArenaAbilityView[];
+}
+
+export interface ArenaMatchView {
+  id: string;
+  mode: 'async' | 'live';
+  status: 'active' | 'finished' | 'forfeit' | 'expired';
+  round: number;
+  you: ArenaFighterView;
+  opponent: ArenaFighterView;
+  opponentRating: number;
+  waiting: boolean;
+  deadline: number;
+  outcome: 'ongoing' | 'victory' | 'defeat' | 'expired';
+  ratingDelta: number;
+  note: string | null;
+  log: { text: string; kind: string }[];
+}
+
+export interface ArenaDefenseView {
+  tactics: 'aggressive' | 'balanced' | 'defensive';
+  power: number;
+  version: number;
+  updatedAt: number;
+  abilities: number;
+}
+
+export interface ArenaHistoryEntry {
+  id: string;
+  mode: 'async' | 'live';
+  opponentName: string;
+  result: 'win' | 'loss' | 'expired';
+  ratingDelta: number;
+  rated: boolean;
+  at: number;
+}
+
+export interface ArenaView {
+  season: string;
+  seasonLabel: string;
+  seasonEndsAt: number;
+  rating: number;
+  peak: number;
+  bracket: { id: string; label: string; color: string; title: string; min: number };
+  nextBracket: { label: string; min: number } | null;
+  wins: number;
+  losses: number;
+  streak: number;
+  ratedMatches: number;
+  rank: number | null;
+  defense: ArenaDefenseView | null;
+  defensesToday: number;
+  defenseCap: number;
+  activeMatch: ArenaMatchView | null;
+  queue: { queued: boolean; since: number | null; window: number } | null;
+  ladder: { rank: number; name: string; rating: number; bracket: string; wins: number; losses: number }[];
+  history: ArenaHistoryEntry[];
+  seasonPayout: { season: string; rank: number; gold: number } | null;
+}

@@ -13,6 +13,7 @@ export type TabId =
   | 'social'
   | 'party'
   | 'guild'
+  | 'arena'
   | 'rankings'
   | 'codex'
   | 'settings';

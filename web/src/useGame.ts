@@ -168,6 +168,13 @@ export function useGame(initial: GameState | null): GameApi {
             void refresh();
           }
           for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'arena') {
+          const reason = String(event.reason ?? '');
+          if (reason === 'matched') toast('An arena opponent has been found.', 'good');
+          else if (reason === 'finished') toast('Your arena bout is decided.', 'info');
+          else if (reason === 'queue_timeout') toast('No arena opponent answered. The queue released you.', 'bad');
+          if (reason === 'matched' || reason === 'finished') void refresh();
+          for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'combat') {
           // Someone else in the party hit the enemy: re-read the shared pool.
           void refresh();
