@@ -1,0 +1,419 @@
+/**
+ * End-to-end tests for milestone 22: faction wars and territory.
+ *
+ * Real accounts talk to a real server. The assertions are about what a player
+ * can observe and what the database guarantees: a war window opens and closes
+ * on the server, contribution comes from supplied gold and PvE kills, the
+ * leading faction takes the world exactly once, its members get the territory
+ * bonus and quartermaster discount, rank gates real stock, and all of it
+ * survives a restart.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const PORT = 8821;
+const BASE = `http://127.0.0.1:${PORT}`;
+const workDir = mkdtempSync(join(tmpdir(), 'aotm-war-'));
+const DB_PATH = join(workDir, 'test.db');
+const VERDANT = 'verdant-frontier';
+const ASHEN = 'ashen-crown';
+const CHAKRA = 'chakra-vale';
+
+let server: ChildProcess | null = null;
+let log = '';
+
+interface Client {
+  cookie: string;
+  charId: string;
+  name: string;
+}
+
+async function startServer(): Promise<void> {
+  server = spawn(process.execPath, ['--no-warnings', 'server/index.ts'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(PORT), MULTIVERSE_DB: DB_PATH, NODE_ENV: 'test' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  server.stdout!.on('data', (chunk: Buffer) => {
+    log += chunk.toString();
+  });
+  server.stderr!.on('data', (chunk: Buffer) => {
+    log += chunk.toString();
+  });
+  await waitForHealth();
+}
+
+async function waitForHealth(timeoutMs = 12_000): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const res = await fetch(`${BASE}/api/health`);
+      if (res.ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  throw new Error(`server did not become healthy in ${timeoutMs}ms\n${log}`);
+}
+
+async function stopServer(): Promise<void> {
+  if (!server) return;
+  const dying = server;
+  server = null;
+  await new Promise<void>((done) => {
+    dying.once('exit', () => done());
+    dying.kill('SIGTERM');
+    setTimeout(() => {
+      dying.kill('SIGKILL');
+      done();
+    }, 3000).unref();
+  });
+}
+
+async function api(client: Client | null, path: string, body?: unknown): Promise<{ status: number; body: any }> {
+  const res = await fetch(BASE + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(client ? { Cookie: client.cookie } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  return { status: res.status, body: parsed };
+}
+
+async function war(client: Client): Promise<any> {
+  const res = await api(client, '/api/faction/war');
+  assert.equal(res.status, 200, `war ${client.name}: ${JSON.stringify(res.body)}`);
+  return res.body.war;
+}
+
+function expectError(res: { status: number; body: any }, status: number, code: string, label: string): void {
+  assert.equal(res.status, status, `${label}: ${JSON.stringify(res.body)}`);
+  assert.equal(res.body?.error?.code, code, `${label}: code ${res.body?.error?.code}`);
+}
+
+function db(): DatabaseSync {
+  const handle = new DatabaseSync(DB_PATH);
+  handle.exec('PRAGMA busy_timeout = 5000');
+  return handle;
+}
+
+async function registerCharacter(prefix: string): Promise<Client> {
+  const suffix = Math.random().toString(36).slice(2, 7).replace(/[0-9]/g, 'x');
+  const name = `${prefix} ${suffix}`;
+  const username = `${prefix.toLowerCase()}${suffix}`;
+  const register = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password: 'multiverse-123' }),
+  });
+  assert.equal(register.status, 200, `register ${prefix}`);
+  const cookie = (register.headers.getSetCookie?.() ?? [])
+    .find((entry) => entry.startsWith('mv_session='))!
+    .split(';')[0]!;
+
+  const created = await fetch(`${BASE}/api/characters`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify({
+      name,
+      species: 'vaelin',
+      origin: 'verdant-frontier',
+      background: 'street-orphan',
+      alignment: 'balance',
+      attributes: { str: 4, vit: 6 },
+    }),
+  });
+  const payload = (await created.json()) as any;
+  assert.equal(created.status, 200, `create ${prefix}: ${JSON.stringify(payload)}`);
+  return { cookie, charId: payload.state.character.id, name };
+}
+
+function prepareCharacter(client: Client, gold = 10_000, rep = 0): void {
+  const handle = db();
+  handle
+    .prepare('UPDATE characters SET level = 30, gold = ?, faction_rep = ? WHERE id = ?')
+    .run(gold, rep, client.charId);
+  handle.close();
+}
+
+function moveCharacter(client: Client, worldId: string, locationId: string): void {
+  const handle = db();
+  handle
+    .prepare('UPDATE characters SET world_id = ?, location_id = ? WHERE id = ?')
+    .run(worldId, locationId, client.charId);
+  handle.close();
+}
+
+/** Force the current cycle's wars open without touching the server's clock. */
+function openCurrentWars(): void {
+  const handle = db();
+  const cycle = (handle.prepare('SELECT MAX(cycle) AS c FROM faction_wars').get() as { c: number }).c;
+  const now = Date.now();
+  handle
+    .prepare(
+      `UPDATE faction_wars SET starts_at = ?, ends_at = ?, status = 'active', winner_faction_id = NULL, settled_at = NULL
+       WHERE cycle = ?`,
+    )
+    .run(now - 60_000, now + 3_600_000, cycle);
+  handle.close();
+}
+
+function closeWar(worldId: string): void {
+  const handle = db();
+  handle
+    .prepare(
+      `UPDATE faction_wars SET ends_at = ?
+       WHERE id = (SELECT id FROM faction_wars WHERE world_id = ? ORDER BY cycle DESC LIMIT 1)`,
+    )
+    .run(Date.now() - 1, worldId);
+  handle.close();
+}
+
+function warRow(worldId: string): { id: string; status: string; winner_faction_id: string | null } {
+  const handle = db();
+  const row = handle
+    .prepare('SELECT id, status, winner_faction_id FROM faction_wars WHERE world_id = ? ORDER BY cycle DESC LIMIT 1')
+    .get(worldId) as { id: string; status: string; winner_faction_id: string | null };
+  handle.close();
+  return row;
+}
+
+test('faction wars, territory and quartermasters', async (t) => {
+  await startServer();
+  t.after(async () => {
+    await stopServer();
+    rmSync(workDir, { recursive: true, force: true });
+  });
+
+  const ivy = await registerCharacter('Ivy');
+  const rook = await registerCharacter('Rook');
+  prepareCharacter(ivy, 10_000, 300);
+  prepareCharacter(rook, 10_000, 0);
+
+  await t.test('the war view starts with eight contested worlds and no owner', async () => {
+    const view = await war(ivy);
+    assert.equal(view.worlds.length, 8);
+    assert.ok(view.worlds.some((world: any) => world.id === VERDANT));
+    assert.ok(view.worlds.some((world: any) => world.id === ASHEN));
+    assert.ok(view.worlds.every((world: any) => world.owner === null));
+    assert.equal(view.me, null, 'an unsworn character has no war side');
+    assert.equal(view.vendor, null, 'there is no quartermaster before the oath');
+  });
+
+  await t.test('supply requires an oath, a joined faction and an open window', async () => {
+    expectError(
+      await api(ivy, '/api/faction/war/supply', { worldId: VERDANT, gold: 100 }),
+      400,
+      'no_faction',
+      'unsworn supply',
+    );
+
+    await api(ivy, '/api/faction/join', { factionId: 'wardens-of-the-hedge' });
+    await api(rook, '/api/faction/join', { factionId: 'ashen-covenant' });
+    const joined = await war(ivy);
+    assert.equal(joined.me.id, 'wardens-of-the-hedge');
+
+    closeWar(VERDANT);
+    expectError(
+      await api(ivy, '/api/faction/war/supply', { worldId: VERDANT, gold: 100 }),
+      409,
+      'war_closed',
+      'supply after the window closed',
+    );
+    openCurrentWars();
+  });
+
+  await t.test('supplied gold becomes contribution, is spent once and is audited', async () => {
+    const before = await war(ivy);
+    const world = before.worlds.find((entry: any) => entry.id === VERDANT);
+    assert.equal(world.open, true);
+
+    const goldBefore = (await api(ivy, '/api/state')).body?.character?.gold ?? 10_000;
+    const supplied = await api(ivy, '/api/faction/war/supply', { worldId: VERDANT, gold: 500 });
+    assert.equal(supplied.status, 200, JSON.stringify(supplied.body));
+    assert.match(supplied.body.message, /50 war contribution/);
+    const after = supplied.body.state;
+    assert.equal(after.character.gold, goldBefore - 500);
+
+    const standing = after.factionWar.worlds
+      .find((entry: any) => entry.id === VERDANT)
+      .standings.find((entry: any) => entry.id === 'wardens-of-the-hedge');
+    assert.equal(standing.points, 50);
+    assert.equal(after.factionWar.worlds.find((entry: any) => entry.id === VERDANT).myPoints, 50);
+
+    const handle = db();
+    const ledger = handle
+      .prepare('SELECT source, points, gold FROM faction_war_ledger WHERE char_id = ? ORDER BY at DESC LIMIT 1')
+      .get(ivy.charId) as { source: string; points: number; gold: number };
+    handle.close();
+    assert.deepEqual({ ...ledger }, { source: 'supply', points: 50, gold: 500 });
+  });
+
+  await t.test('one character cannot exceed the per-window contribution cap', async () => {
+    const capped = await api(ivy, '/api/faction/war/supply', { worldId: ASHEN, gold: 5000 });
+    assert.equal(capped.status, 200, JSON.stringify(capped.body));
+    expectError(
+      await api(ivy, '/api/faction/war/supply', { worldId: ASHEN, gold: 50 }),
+      400,
+      'war_capped',
+      'a second supply after reaching 500 points',
+    );
+  });
+
+  await t.test('the leading faction takes the world when the window closes', async () => {
+    await api(rook, '/api/faction/war/supply', { worldId: VERDANT, gold: 400 });
+    closeWar(VERDANT);
+
+    const settled = await war(ivy);
+    const verdant = settled.worlds.find((entry: any) => entry.id === VERDANT);
+    assert.equal(verdant.owner.id, 'wardens-of-the-hedge');
+    assert.equal(verdant.status, 'settled');
+    assert.equal(settled.history[0].worldId, VERDANT);
+    assert.equal(settled.history[0].winner.id, 'wardens-of-the-hedge');
+    assert.equal(warRow(VERDANT).winner_faction_id, 'wardens-of-the-hedge');
+    assert.equal(warRow(VERDANT).status, 'settled');
+
+    const repeat = await war(ivy);
+    assert.equal(repeat.history.filter((entry: any) => entry.worldId === VERDANT).length, 1, 'settled once');
+  });
+
+  await t.test('the controlling faction gets the territory bonus and remote quartermaster access', async () => {
+    const owned = await war(ivy);
+    assert.equal(owned.worlds.find((entry: any) => entry.id === VERDANT).owner.id, 'wardens-of-the-hedge');
+
+    moveCharacter(ivy, VERDANT, 'whispering-hedge');
+    const remote = await war(ivy);
+    assert.equal(remote.vendor.accessible, true);
+    assert.match(remote.vendor.reason, /controls this world/);
+    assert.equal(remote.vendor.discount, true);
+    const vest = remote.vendor.items.find((entry: any) => entry.templateId === 'frontier-vest');
+    assert.ok(vest.price < vest.basePrice, 'territory discount lowers the price');
+
+    // Importing the service against the same database proves the combat bonus
+    // directly; the HTTP view only exposes the ownership that causes it.
+    process.env.MULTIVERSE_DB = DB_PATH;
+    const service = await import('../server/game/factionwar.ts');
+    const characters = await import('../server/game/character.ts');
+    const char = characters.loadCharacterOrThrow(ivy.charId);
+    assert.equal(service.territoryXpMultiplier(char), 0.1);
+  });
+
+  await t.test('a PvE kill contributes points in an open faction world', async () => {
+    process.env.MULTIVERSE_DB = DB_PATH;
+    const service = await import('../server/game/factionwar.ts');
+    const characters = await import('../server/game/character.ts');
+    moveCharacter(rook, 'chakra-vale', 'bamboo-crossing');
+    const char = characters.loadCharacterOrThrow(rook.charId);
+    assert.equal(service.recordFactionKill(char, 5), 3, 'base 2 plus level 5 / 5');
+    const view = await war(rook);
+    const chakra = view.worlds.find((entry: any) => entry.id === 'chakra-vale');
+    assert.equal(chakra.myPoints, 3);
+    assert.equal(chakra.standings.find((entry: any) => entry.id === 'ashen-covenant').points, 3);
+  });
+
+  await t.test('the quartermaster gates stock by oath, rank, location and gold', async () => {
+    moveCharacter(rook, 'verdant-frontier', 'hedgegate');
+    const ashenAtHedgegate = await war(rook);
+    assert.equal(ashenAtHedgegate.vendor.accessible, false, 'the Ashen quartermaster is not in Hedgegate');
+
+    moveCharacter(rook, ASHEN, 'cinderfall');
+    const ashen = await war(rook);
+    assert.equal(ashen.vendor.accessible, true);
+    assert.equal(ashen.vendor.discount, false, 'the Covenant does not hold Cinderfall');
+    const heart = ashen.vendor.items.find((entry: any) => entry.templateId === 'ashen-heart');
+    assert.equal(heart.unlocked, false, '300 rep is required for the epic');
+    expectError(
+      await api(rook, '/api/faction/vendor/buy', {
+        factionId: 'ashen-covenant',
+        templateId: 'ashen-heart',
+      }),
+      403,
+      'low_rep',
+      'buying the rank-gated item at 0 rep',
+    );
+
+    const potion = ashen.vendor.items.find((entry: any) => entry.templateId === 'greater-potion');
+    assert.equal(potion.unlocked, true);
+    const bought = await api(rook, '/api/faction/vendor/buy', {
+      factionId: 'ashen-covenant',
+      templateId: 'greater-potion',
+    });
+    assert.equal(bought.status, 200, JSON.stringify(bought.body));
+    assert.ok(bought.body.state.character.gold < 10_000);
+    assert.ok(
+      bought.body.state.inventory.items.some((entry: any) => entry.templateId === 'greater-potion'),
+      'the potion is in the bag',
+    );
+
+    expectError(
+      await api(ivy, '/api/faction/vendor/buy', {
+        factionId: 'ashen-covenant',
+        templateId: 'greater-potion',
+      }),
+      403,
+      'wrong_faction',
+      'a Warden buying from the Covenant',
+    );
+    expectError(
+      await api(rook, '/api/faction/vendor/buy', {
+        factionId: 'ashen-covenant',
+        templateId: 'not-a-real-item',
+      }),
+      404,
+      'no_stock',
+      'unknown stock',
+    );
+  });
+
+  await t.test('territory, contributions and purchases survive a restart', async () => {
+    const before = await war(ivy);
+    await stopServer();
+    await startServer();
+    const after = await war(ivy);
+    assert.equal(
+      after.worlds.find((entry: any) => entry.id === VERDANT).owner.id,
+      before.worlds.find((entry: any) => entry.id === VERDANT).owner.id,
+    );
+    assert.equal(
+      after.worlds.find((entry: any) => entry.id === VERDANT).myPoints,
+      before.worlds.find((entry: any) => entry.id === VERDANT).myPoints,
+    );
+    assert.equal(after.history[0].winner.id, 'wardens-of-the-hedge');
+    const inventory = (await api(rook, '/api/state')).body?.inventory?.items ?? [];
+    assert.ok(inventory.some((entry: any) => entry.templateId === 'greater-potion'));
+  });
+
+  await t.test('invalid wars and supplies are refused without side effects', async () => {
+    expectError(
+      await api(ivy, '/api/faction/war/supply', { worldId: 'crossroads', gold: 100 }),
+      404,
+      'no_war_world',
+      'a neutral world is not a front',
+    );
+    expectError(
+      await api(ivy, '/api/faction/war/supply', { worldId: CHAKRA, gold: 10 }),
+      400,
+      'invalid_input',
+      'supply below the minimum',
+    );
+    const unauthenticated = await api(null, '/api/faction/war');
+    assert.equal(unauthenticated.status, 401);
+  });
+});

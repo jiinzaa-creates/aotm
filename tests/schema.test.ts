@@ -105,9 +105,9 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   const status = migrationStatus(db);
   assert.deepEqual(
     status.applied.map((row) => row.version),
-    ['0001', '0002', '0003', '0004', '0005', '0006', '0007'],
+    ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008'],
   );
-  assert.equal(status.current, '0007');
+  assert.equal(status.current, '0008');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -204,7 +204,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '7');
+  assert.equal(version.value, '8');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   db.close();
 });
@@ -214,7 +214,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0007');
+  assert.equal(migrationStatus(db).current, '0008');
   db.close();
 });
 
@@ -969,8 +969,9 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
-    ['0007', '0006', '0005', '0004', '0003', '0002', '0001'],
+    ['0008', '0007', '0006', '0005', '0004', '0003', '0002', '0001'],
   );
   assert.deepEqual(
     tableNames(db).filter((name) => !name.startsWith('sqlite_')),
@@ -1213,5 +1214,124 @@ test('the arena schema protects identities, ratings and payouts', () => {
       `${table} cascaded`,
     );
   }
+  db.close();
+});
+
+/* ------------------------------------------------------------ faction war --- */
+
+test('the faction war schema keeps one war per cycle and an auditable ledger', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+
+  const war = db.prepare(
+    `INSERT INTO faction_wars (id, world_id, cycle, starts_at, ends_at, status, settled_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  war.run('w1', 'verdant-frontier', 3, NOW, NOW + 1000, 'active', null, NOW);
+  assert.throws(
+    () => war.run('w-bad-window', 'verdant-frontier', 4, NOW, NOW, 'active', null, NOW),
+    /CHECK constraint failed/,
+    'a window must end after it starts',
+  );
+  assert.throws(
+    () => war.run('w-bad-status', 'ashen-crown', 3, NOW, NOW + 1000, 'open', null, NOW),
+    /CHECK constraint failed/,
+    'only scheduled, active or settled exist',
+  );
+  assert.throws(
+    () => war.run('w-settled-no-time', 'ashen-crown', 4, NOW, NOW + 1000, 'settled', null, NOW),
+    /CHECK constraint failed/,
+    'a settled war records when',
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          `INSERT INTO faction_wars
+             (id, world_id, cycle, starts_at, ends_at, status, winner_faction_id, settled_at, created_at)
+           VALUES (?, ?, ?, ?, ?, 'active', ?, NULL, ?)`,
+        )
+        .run('w-active-winner', 'ashen-crown', 4, NOW, NOW + 1000, 'wardens-of-the-hedge', NOW),
+    /CHECK constraint failed/,
+    'an open war cannot name a winner',
+  );
+  assert.throws(
+    () => war.run('w2', 'verdant-frontier', 3, NOW, NOW + 1000, 'scheduled', null, NOW),
+    /UNIQUE constraint failed/,
+    'one war per world and cycle',
+  );
+
+  db.prepare(
+    'INSERT INTO faction_territories (world_id, faction_id, control_since, updated_at) VALUES (?, ?, ?, ?)',
+  ).run('verdant-frontier', 'wardens-of-the-hedge', NOW, NOW);
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO faction_territories (world_id, faction_id, control_since, updated_at) VALUES (?, ?, ?, ?)',
+        )
+        .run('verdant-frontier', 'ashen-covenant', NOW, NOW),
+    /UNIQUE constraint failed|PRIMARY KEY/,
+    'one owner per world',
+  );
+
+  const contribution = db.prepare(
+    'INSERT INTO faction_war_contributions (war_id, char_id, faction_id, points, updated_at) VALUES (?, ?, ?, ?, ?)',
+  );
+  contribution.run('w1', 'c1', 'wardens-of-the-hedge', 50, NOW);
+  assert.throws(
+    () => contribution.run('w1', 'c1', 'wardens-of-the-hedge', 10, NOW),
+    /UNIQUE constraint failed|PRIMARY KEY/,
+    'one contribution row per character and war',
+  );
+  assert.throws(
+    () => contribution.run('w1', 'c2', 'ashen-covenant', -1, NOW),
+    /CHECK constraint failed/,
+    'contribution cannot go negative',
+  );
+  assert.throws(
+    () => contribution.run('w-missing', 'c2', 'ashen-covenant', 1, NOW),
+    /FOREIGN KEY constraint failed/,
+    'contribution needs a real war',
+  );
+
+  const ledger = db.prepare(
+    'INSERT INTO faction_war_ledger (id, war_id, char_id, faction_id, source, points, gold, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  ledger.run('l1', 'w1', 'c1', 'wardens-of-the-hedge', 'supply', 50, 500, NOW);
+  ledger.run('l2', 'w1', 'c1', 'wardens-of-the-hedge', 'kill', 3, 0, NOW);
+  assert.throws(
+    () => ledger.run('l-bad-source', 'w1', 'c1', 'wardens-of-the-hedge', 'quest', 1, 0, NOW),
+    /CHECK constraint failed/,
+  );
+  assert.throws(
+    () => ledger.run('l-kill-gold', 'w1', 'c1', 'wardens-of-the-hedge', 'kill', 1, 10, NOW),
+    /CHECK constraint failed/,
+    'only supply carries gold',
+  );
+  assert.throws(
+    () => ledger.run('l-zero', 'w1', 'c1', 'wardens-of-the-hedge', 'kill', 0, 0, NOW),
+    /CHECK constraint failed/,
+    'a ledger line records real points',
+  );
+
+  db.prepare("DELETE FROM characters WHERE id = 'c1'").run();
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM faction_war_contributions WHERE char_id = 'c1'").get() as { n: number }).n,
+    0,
+    'contributions cascade with the character',
+  );
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM faction_war_ledger WHERE char_id = 'c1'").get() as { n: number }).n,
+    0,
+    'ledger cascades with the character',
+  );
+  db.prepare("DELETE FROM faction_wars WHERE id = 'w1'").run();
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM faction_war_ledger').get() as { n: number }).n,
+    0,
+    'ledger cascades with the war',
+  );
   db.close();
 });
