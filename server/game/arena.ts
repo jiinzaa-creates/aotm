@@ -1,0 +1,1613 @@
+/**
+ * PvP arena: asynchronous defense teams, live queues, seasonal ratings, rewards
+ * and the anti-farm rules around them.
+ *
+ * The browser never sends a roll, a stat or a result. It sends one action for
+ * the current round, the server resolves it against a snapshot or another
+ * player's hidden action, and every rating change, reward and pair count is
+ * written in the same transaction that finishes the match.
+ *
+ * Async matches are interactive: the attacker plays their rounds against the
+ * defender's stored tactics. Live matches hold both actions for a round and
+ * resolve them together, so neither player can see the other's choice first.
+ */
+import { randomUUID } from 'node:crypto';
+import { all, one, run, tx } from '../db.ts';
+import { HttpError } from '../http.ts';
+import { clamp, type AbilityDef, type Character, type StatusInstance } from '../core.ts';
+import { ABILITY_BY_ID } from '../content/abilities.ts';
+import {
+  ARENA_ANTI_FARM,
+  ARENA_BRACKETS,
+  ARENA_HISTORY_LIMIT,
+  ARENA_LADDER_LIMIT,
+  ARENA_LIMITS,
+  ARENA_MATCHMAKING,
+  ARENA_POLICY,
+  ARENA_RATING,
+  ARENA_REWARDS,
+  ARENA_SEASON,
+  ARENA_TACTICS_IDS,
+  bracketFor,
+  previousSeasonId,
+  seasonIdFor,
+  seasonWindow,
+  type ArenaTactics,
+} from '../content/arena.ts';
+import {
+  derivedFor,
+  knownAbilityIds,
+  loadCharacter,
+  loadCharacterOrThrow,
+  parseItem,
+  removeItem,
+  saveCharacter,
+} from './character.ts';
+import { awardTitle, grantXp } from './progression.ts';
+import { sendToChar } from '../hub.ts';
+
+/* ------------------------------------------------------------------ types -- */
+
+interface Fighter {
+  charId: string;
+  name: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  stamina: number;
+  maxStamina: number;
+  attack: number;
+  spellPower: number;
+  defense: number;
+  crit: number;
+  evasion: number;
+  speed: number;
+  abilities: string[];
+  cooldowns: Record<string, number>;
+  statuses: StatusInstance[];
+  guard: boolean;
+  evade: boolean;
+  missedTurns: number;
+  potions: number;
+  tactics?: ArenaTactics;
+}
+
+export type ArenaAction = 'attack' | 'heavy' | 'guard' | 'evade' | 'ability' | 'item' | 'forfeit';
+
+export interface ArenaActionInput {
+  action: ArenaAction;
+  abilityId?: string;
+  itemId?: string;
+}
+
+interface MatchLog {
+  text: string;
+  kind: 'system' | 'action' | 'damage' | 'status' | 'heal' | 'result';
+}
+
+interface MatchState {
+  attacker: Fighter;
+  defender: Fighter;
+  round: number;
+  log: MatchLog[];
+  pending: { attacker?: ArenaActionInput; defender?: ArenaActionInput };
+  startedAt: number;
+  lastActionAt: number;
+  note?: string;
+}
+
+interface MatchRow {
+  id: string;
+  season: string;
+  mode: 'async' | 'live';
+  status: 'active' | 'finished' | 'forfeit' | 'expired';
+  attacker_char_id: string;
+  defender_char_id: string;
+  attacker_rating: number;
+  defender_rating: number;
+  seed: string;
+  state_json: string;
+  winner_char_id: string | null;
+  attacker_delta: number;
+  defender_delta: number;
+  rated: number;
+  created_at: number;
+  started_at: number;
+  last_action_at: number;
+  turn_deadline: number;
+  finished_at: number | null;
+}
+
+interface RatingRow {
+  char_id: string;
+  season: string;
+  rating: number;
+  peak: number;
+  wins: number;
+  losses: number;
+  streak: number;
+  rated_matches: number;
+  updated_at: number;
+}
+
+interface DefenseRow {
+  char_id: string;
+  season: string;
+  snapshot_json: string;
+  power: number;
+  tactics: ArenaTactics;
+  version: number;
+  updated_at: number;
+}
+
+interface DefenseSnapshot {
+  stats: {
+    maxHp: number;
+    maxEnergy: number;
+    maxStamina: number;
+    attack: number;
+    spellPower: number;
+    defense: number;
+    crit: number;
+    evasion: number;
+    speed: number;
+    power: number;
+  };
+  abilities: string[];
+  level: number;
+  tactics: ArenaTactics;
+}
+
+interface QueueEntry {
+  charId: string;
+  rating: number;
+  since: number;
+}
+
+export interface ArenaFighterView {
+  name: string;
+  level: number;
+  rating: number;
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  stamina: number;
+  maxStamina: number;
+  statuses: { id: string; name: string; kind: string; remaining: number; description: string }[];
+  guard: boolean;
+  evade: boolean;
+  missedTurns: number;
+  abilities?: {
+    id: string;
+    name: string;
+    cost: { energy?: number; stamina?: number };
+    cooldown: number;
+    ready: boolean;
+    element: string;
+    power: number;
+    heal: number;
+    description: string;
+  }[];
+}
+
+export interface ArenaMatchView {
+  id: string;
+  mode: 'async' | 'live';
+  status: MatchRow['status'];
+  round: number;
+  you: ArenaFighterView;
+  opponent: ArenaFighterView;
+  opponentRating: number;
+  waiting: boolean;
+  deadline: number;
+  outcome: 'ongoing' | 'victory' | 'defeat' | 'expired';
+  ratingDelta: number;
+  note: string | null;
+  log: MatchLog[];
+}
+
+export interface ArenaDefenseView {
+  tactics: ArenaTactics;
+  power: number;
+  version: number;
+  updatedAt: number;
+  abilities: number;
+}
+
+export interface ArenaHistoryEntry {
+  id: string;
+  mode: 'async' | 'live';
+  opponentName: string;
+  result: 'win' | 'loss' | 'expired';
+  ratingDelta: number;
+  rated: boolean;
+  at: number;
+}
+
+export interface ArenaView {
+  season: string;
+  seasonLabel: string;
+  seasonEndsAt: number;
+  rating: number;
+  peak: number;
+  bracket: { id: string; label: string; color: string; title: string; min: number };
+  nextBracket: { label: string; min: number } | null;
+  wins: number;
+  losses: number;
+  streak: number;
+  ratedMatches: number;
+  rank: number | null;
+  defense: ArenaDefenseView | null;
+  defensesToday: number;
+  defenseCap: number;
+  activeMatch: ArenaMatchView | null;
+  queue: { queued: boolean; since: number | null; window: number } | null;
+  ladder: { rank: number; name: string; rating: number; bracket: string; wins: number; losses: number }[];
+  history: ArenaHistoryEntry[];
+  seasonPayout: { season: string; rank: number; gold: number } | null;
+}
+
+/* --------------------------------------------------------------- helpers -- */
+
+const queue = new Map<string, QueueEntry>();
+
+function seasonNow(): string {
+  return seasonIdFor(Date.now());
+}
+
+function dayStart(now = Date.now()): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function pairKey(a: string, b: string): [string, string] {
+  return a < b ? [a, b] : [b, a];
+}
+
+/** Small deterministic PRNG so a stored seed reproduces a stored match. */
+function rngFor(seed: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let state = h >>> 0;
+  return () => {
+    state += 0x6d2b79f5;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function ratingRow(charId: string, season = seasonNow()): RatingRow {
+  const existing = one<RatingRow>('SELECT * FROM pvp_ratings WHERE char_id = ? AND season = ?', charId, season);
+  if (existing) return existing;
+  const previous = one<RatingRow>(
+    'SELECT * FROM pvp_ratings WHERE char_id = ? AND season < ? ORDER BY season DESC LIMIT 1',
+    charId,
+    season,
+  );
+  const rating = previous
+    ? Math.max(
+        ARENA_RATING.floor,
+        Math.round(ARENA_RATING.start + (previous.rating - ARENA_RATING.start) * ARENA_SEASON.softResetFactor),
+      )
+    : ARENA_RATING.start;
+  run(
+    'INSERT INTO pvp_ratings (char_id, season, rating, peak, wins, losses, streak, rated_matches, updated_at) VALUES (?, ?, ?, ?, 0, 0, 0, 0, ?)',
+    charId,
+    season,
+    rating,
+    rating,
+    Date.now(),
+  );
+  return one<RatingRow>('SELECT * FROM pvp_ratings WHERE char_id = ? AND season = ?', charId, season)!;
+}
+
+export function ratingFor(charId: string, season = seasonNow()): number {
+  return ratingRow(charId, season).rating;
+}
+
+/** Elo with a K that narrows as a player becomes established. */
+export function applyRating(
+  winnerRating: number,
+  loserRating: number,
+  winnerMatches: number,
+  pairMultiplier: number,
+  guildmate: boolean,
+): number {
+  const k =
+    winnerMatches < ARENA_RATING.establishedAt
+      ? ARENA_RATING.provisionalK
+      : winnerMatches < ARENA_RATING.veteranAt
+        ? ARENA_RATING.establishedK
+        : ARENA_RATING.veteranK;
+  const expected = 1 / (1 + Math.pow(10, (loserRating - winnerRating) / 400));
+  const raw = k * (1 - expected) * pairMultiplier * (guildmate ? ARENA_ANTI_FARM.guildmateRatingMultiplier : 1);
+  return clamp(Math.round(raw), 1, ARENA_RATING.maxDelta);
+}
+
+function pairMultiplier(season: string, a: string, b: string, now = Date.now()): number {
+  const [lo, hi] = pairKey(a, b);
+  const row = one<{ rated_matches: number }>(
+    'SELECT rated_matches FROM pvp_pair_history WHERE season = ? AND char_lo = ? AND char_hi = ?',
+    season,
+    lo,
+    hi,
+  );
+  if (!row) return 1;
+  const recent = one<{ rated_matches: number }>(
+    'SELECT rated_matches FROM pvp_pair_history WHERE season = ? AND char_lo = ? AND char_hi = ? AND last_match_at >= ?',
+    season,
+    lo,
+    hi,
+    now - ARENA_ANTI_FARM.windowMs,
+  );
+  const count = recent?.rated_matches ?? 0;
+  if (count < ARENA_ANTI_FARM.fullValueMatches) return 1;
+  if (count < ARENA_ANTI_FARM.partialValueMatches) return ARENA_ANTI_FARM.partialMultiplier;
+  return 0;
+}
+
+function sameGuild(a: string, b: string): boolean {
+  const row = one<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM guild_members ga
+     JOIN guild_members gb ON gb.guild_id = ga.guild_id
+     WHERE ga.char_id = ? AND gb.char_id = ?`,
+    a,
+    b,
+  );
+  return (row?.n ?? 0) > 0;
+}
+
+function defenseCountToday(charId: string): number {
+  const row = one<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM pvp_matches
+     WHERE defender_char_id = ? AND mode = 'async' AND rated = 1 AND finished_at >= ?`,
+    charId,
+    dayStart(),
+  );
+  return row?.n ?? 0;
+}
+
+function defenseRow(charId: string, season = seasonNow()): DefenseRow | undefined {
+  return one<DefenseRow>('SELECT * FROM pvp_defense_teams WHERE char_id = ? AND season = ?', charId, season);
+}
+
+function fighterFromCharacter(char: Character): Fighter {
+  const stats = derivedFor(char);
+  const abilities = knownAbilityIds(char.id).filter((id) => ABILITY_BY_ID.has(id));
+  return {
+    charId: char.id,
+    name: char.name,
+    level: char.level,
+    hp: stats.maxHp,
+    maxHp: stats.maxHp,
+    energy: stats.maxEnergy,
+    maxEnergy: stats.maxEnergy,
+    stamina: stats.maxStamina,
+    maxStamina: stats.maxStamina,
+    attack: stats.attack,
+    spellPower: stats.spellPower,
+    defense: stats.defense,
+    crit: stats.crit,
+    evasion: stats.evasion,
+    speed: stats.speed,
+    abilities,
+    cooldowns: {},
+    statuses: [],
+    guard: false,
+    evade: false,
+    missedTurns: 0,
+    potions: 2,
+  };
+}
+
+function fighterFromDefense(row: DefenseRow, char: Character): Fighter {
+  const snapshot = JSON.parse(row.snapshot_json) as DefenseSnapshot;
+  return {
+    charId: char.id,
+    name: char.name,
+    level: snapshot.level,
+    hp: snapshot.stats.maxHp,
+    maxHp: snapshot.stats.maxHp,
+    energy: snapshot.stats.maxEnergy,
+    maxEnergy: snapshot.stats.maxEnergy,
+    stamina: snapshot.stats.maxStamina,
+    maxStamina: snapshot.stats.maxStamina,
+    attack: snapshot.stats.attack,
+    spellPower: snapshot.stats.spellPower,
+    defense: snapshot.stats.defense,
+    crit: snapshot.stats.crit,
+    evasion: snapshot.stats.evasion,
+    speed: snapshot.stats.speed,
+    abilities: snapshot.abilities,
+    cooldowns: {},
+    statuses: [],
+    guard: false,
+    evade: false,
+    missedTurns: 0,
+    potions: 2,
+    tactics: snapshot.tactics,
+  };
+}
+
+function fighterView(fighter: Fighter, rating: number, self: boolean): ArenaFighterView {
+  return {
+    name: fighter.name,
+    level: fighter.level,
+    rating,
+    hp: Math.max(0, Math.round(fighter.hp)),
+    maxHp: fighter.maxHp,
+    energy: Math.round(fighter.energy),
+    maxEnergy: fighter.maxEnergy,
+    stamina: Math.round(fighter.stamina),
+    maxStamina: fighter.maxStamina,
+    statuses: fighter.statuses.map((status) => ({
+      id: status.id,
+      name: status.name,
+      kind: status.kind,
+      remaining: status.rounds,
+      description: status.description,
+    })),
+    guard: fighter.guard,
+    evade: fighter.evade,
+    missedTurns: fighter.missedTurns,
+    abilities: self
+      ? fighter.abilities
+          .map((id) => ABILITY_BY_ID.get(id))
+          .filter((ability): ability is AbilityDef => Boolean(ability))
+          .map((ability) => ({
+            id: ability.id,
+            name: ability.name,
+            cost: ability.cost,
+            cooldown: ability.cooldown,
+            ready: (fighter.cooldowns[ability.id] ?? 0) <= 0,
+            element: ability.element,
+            power: ability.power,
+            heal: ability.heal ?? 0,
+            description: ability.description,
+          }))
+      : undefined,
+  };
+}
+
+function sideFor(match: MatchRow, charId: string): 'attacker' | 'defender' {
+  if (match.attacker_char_id === charId) return 'attacker';
+  if (match.defender_char_id === charId) return 'defender';
+  throw new HttpError(404, 'That match is not yours.', 'not_your_match');
+}
+
+function matchView(match: MatchRow, charId: string, state: MatchState): ArenaMatchView {
+  const side = sideFor(match, charId);
+  const rating = side === 'attacker' ? match.attacker_rating : match.defender_rating;
+  const opponentRating = side === 'attacker' ? match.defender_rating : match.attacker_rating;
+  const you = state[side];
+  const opponent = state[side === 'attacker' ? 'defender' : 'attacker'];
+  const outcome: ArenaMatchView['outcome'] =
+    match.status === 'active'
+      ? 'ongoing'
+      : match.status === 'expired'
+        ? 'expired'
+        : match.winner_char_id === charId
+          ? 'victory'
+          : 'defeat';
+  return {
+    id: match.id,
+    mode: match.mode,
+    status: match.status,
+    round: state.round,
+    you: fighterView(you, rating, true),
+    opponent: fighterView(opponent, opponentRating, false),
+    opponentRating,
+    waiting:
+      match.status === 'active' &&
+      Boolean(state.pending[side]) &&
+      !state.pending[side === 'attacker' ? 'defender' : 'attacker'],
+    deadline: match.turn_deadline,
+    outcome,
+    ratingDelta: side === 'attacker' ? match.attacker_delta : match.defender_delta,
+    note: state.note ?? null,
+    log: state.log.slice(-60),
+  };
+}
+
+function matchRow(id: string): MatchRow | undefined {
+  return one<MatchRow>('SELECT * FROM pvp_matches WHERE id = ?', id);
+}
+
+function activeMatchFor(charId: string): MatchRow | undefined {
+  return one<MatchRow>(
+    "SELECT * FROM pvp_matches WHERE status = 'active' AND (attacker_char_id = ? OR defender_char_id = ?) ORDER BY started_at DESC LIMIT 1",
+    charId,
+    charId,
+  );
+}
+
+function requireActiveMatch(charId: string, matchId?: string): MatchRow {
+  const row = matchId
+    ? one<MatchRow>("SELECT * FROM pvp_matches WHERE id = ? AND status = 'active'", matchId)
+    : activeMatchFor(charId);
+  if (!row) throw new HttpError(409, 'You have no active arena match.', 'no_match');
+  sideFor(row, charId);
+  return row;
+}
+
+/* ---------------------------------------------------------------- damage -- */
+
+function outgoing(fighter: Fighter): number {
+  let mult = 1;
+  for (const status of fighter.statuses) {
+    if (status.id === 'surge' || status.id === 'bloodlust' || status.id === 'ascension') {
+      mult += status.power ?? 0.2;
+    }
+    if (status.id === 'weaken') mult -= status.power ?? 0.25;
+  }
+  return Math.max(0.1, mult);
+}
+
+function incoming(fighter: Fighter): number {
+  let mult = 1;
+  for (const status of fighter.statuses) {
+    if (status.id === 'fortify') mult += status.power ?? 0.4;
+    if (status.id === 'mark') mult += status.power ?? 0.15;
+  }
+  return mult;
+}
+
+function strike(
+  state: MatchState,
+  attacker: Fighter,
+  defender: Fighter,
+  base: number,
+  opts: { heavy?: boolean; element?: string; crit?: boolean; label: string },
+): void {
+  const rng = rngFor(`${attacker.charId}:${state.round}:${opts.label}:${defender.hp}`);
+  const evadeBonus = defender.evade ? 0.25 : 0;
+  const hitChance = clamp(0.93 - defender.evasion - evadeBonus, 0.2, 0.97);
+  if (rng() > hitChance) {
+    state.log.push({ text: `${attacker.name} ${opts.label}, but ${defender.name} slips aside.`, kind: 'action' });
+    return;
+  }
+  const crit = Boolean(opts.crit) && rng() < clamp(attacker.crit, 0, 0.55);
+  const defense = Math.max(0, defender.defense) * (defender.guard ? 1.6 : 1);
+  const mitigation = 100 / (100 + defense * 1.6);
+  const damage = Math.max(
+    1,
+    Math.round(
+      base * outgoing(attacker) * mitigation * incoming(defender) * (defender.guard ? 0.5 : 1) * (crit ? 1.75 : 1),
+    ),
+  );
+  defender.hp = Math.max(0, defender.hp - damage);
+  state.log.push({
+    text: `${attacker.name} ${opts.label} ${defender.name} for ${damage}${crit ? ' (critical)' : ''}.`,
+    kind: 'damage',
+  });
+}
+
+function tickStatuses(fighter: Fighter, state: MatchState): void {
+  for (const status of fighter.statuses) {
+    if (status.kind === 'dot') {
+      const damage = Math.max(1, status.damage ?? 5);
+      fighter.hp = Math.max(0, fighter.hp - damage);
+      state.log.push({ text: `${fighter.name} suffers ${damage} from ${status.name}.`, kind: 'status' });
+    }
+    if (status.id === 'regen') {
+      const healed = Math.min(fighter.maxHp - fighter.hp, status.power ?? 20);
+      if (healed > 0) {
+        fighter.hp += healed;
+        state.log.push({ text: `${fighter.name} recovers ${healed} health.`, kind: 'heal' });
+      }
+    }
+    status.rounds -= 1;
+  }
+  fighter.statuses = fighter.statuses.filter((status) => status.rounds > 0);
+}
+
+function applyAbility(state: MatchState, actor: Fighter, target: Fighter, ability: AbilityDef): void {
+  if ((actor.cooldowns[ability.id] ?? 0) > 0) {
+    throw new HttpError(409, `${ability.name} is still recovering.`, 'ability_cooldown');
+  }
+  const energy = ability.cost.energy ?? 0;
+  const stamina = ability.cost.stamina ?? 0;
+  if (actor.energy < energy) throw new HttpError(409, 'Not enough energy.', 'insufficient_energy');
+  if (actor.stamina < stamina) throw new HttpError(409, 'Not enough stamina.', 'insufficient_stamina');
+  actor.energy -= energy;
+  actor.stamina -= stamina;
+  actor.cooldowns[ability.id] = ability.cooldown;
+  if (ability.power > 0) {
+    const base =
+      (ability.physical ? actor.attack : actor.spellPower) * (1 + ability.coeff * 0.15) + ability.power * ability.coeff;
+    strike(state, actor, target, base, { label: `unleashes ${ability.name} on`, element: ability.element });
+  } else if (ability.heal) {
+    const healed = Math.min(actor.maxHp - actor.hp, Math.round(ability.heal * (1 + actor.spellPower / 100)));
+    actor.hp += healed;
+    state.log.push({ text: `${actor.name} weaves ${ability.name} and recovers ${healed} health.`, kind: 'heal' });
+  }
+  for (const statusDef of [ability.status, ability.selfStatus]) {
+    if (!statusDef) continue;
+    const holder = statusDef === ability.selfStatus ? actor : target;
+    const existing = holder.statuses.find((status) => status.id === statusDef.id);
+    if (existing) existing.rounds = statusDef.rounds;
+    else holder.statuses.push({ ...statusDef, stacks: 1 });
+    state.log.push({ text: `${holder.name} is ${statusDef.name}.`, kind: 'status' });
+  }
+}
+
+function usePotion(state: MatchState, actor: Fighter, itemId: string | undefined): void {
+  if (!itemId) throw new HttpError(400, 'Choose a potion.', 'bad_input');
+  const row = one<{ id: string; item_json: string }>(
+    'SELECT id, item_json FROM inventory WHERE id = ? AND char_id = ? AND listed = 0',
+    itemId,
+    actor.charId,
+  );
+  if (!row) throw new HttpError(404, 'That item is not in your bag.', 'no_item');
+  const item = parseItem(row.item_json);
+  if (item.kind !== 'consumable' || !item.effect?.heal) {
+    throw new HttpError(400, 'That is not a healing consumable.', 'not_consumable');
+  }
+  if (!removeItem(actor.charId, itemId)) throw new HttpError(409, 'That item just moved.', 'no_item');
+  const healed = Math.min(actor.maxHp - actor.hp, item.effect.heal);
+  actor.hp += healed;
+  state.log.push({ text: `${actor.name} drinks ${item.name} and recovers ${healed} health.`, kind: 'heal' });
+}
+
+function performFighterAction(state: MatchState, actor: Fighter, target: Fighter, input: ArenaActionInput): void {
+  switch (input.action) {
+    case 'attack':
+      strike(state, actor, target, actor.attack, { label: 'strikes' });
+      return;
+    case 'heavy': {
+      if (actor.stamina < 12) throw new HttpError(409, 'Not enough stamina for a heavy blow.', 'insufficient_stamina');
+      actor.stamina -= 12;
+      strike(state, actor, target, actor.attack * 1.45, { heavy: true, label: 'drives a heavy blow into' });
+      return;
+    }
+    case 'guard':
+      actor.guard = true;
+      actor.energy = Math.min(actor.maxEnergy, actor.energy + 5);
+      state.log.push({ text: `${actor.name} sets a guard.`, kind: 'action' });
+      return;
+    case 'evade':
+      actor.evade = true;
+      actor.stamina = Math.min(actor.maxStamina, actor.stamina + 8);
+      state.log.push({ text: `${actor.name} circles, ready to slip away.`, kind: 'action' });
+      return;
+    case 'ability': {
+      const ability = input.abilityId ? ABILITY_BY_ID.get(input.abilityId) : undefined;
+      if (!ability) throw new HttpError(404, 'No such art.', 'no_ability');
+      if (!actor.abilities.includes(ability.id))
+        throw new HttpError(403, 'You have not learned that art.', 'not_learned');
+      applyAbility(state, actor, target, ability);
+      return;
+    }
+    case 'item':
+      usePotion(state, actor, input.itemId);
+      return;
+    case 'forfeit':
+      throw new HttpError(400, 'Use the forfeit action to leave a match.', 'bad_input');
+    default:
+      throw new HttpError(400, 'That is not an arena action.', 'bad_input');
+  }
+}
+
+/* ------------------------------------------------------------ defense AI -- */
+
+function chooseAiAction(state: MatchState, defender: Fighter): ArenaActionInput {
+  const tactics = defender.tactics ?? 'balanced';
+  const policy = ARENA_POLICY[tactics];
+  const ratio = defender.hp / defender.maxHp;
+  if (ratio <= policy.potionBelow && defender.potions > 0) {
+    defender.potions -= 1;
+    const healed = Math.min(defender.maxHp - defender.hp, Math.round(defender.maxHp * 0.35));
+    defender.hp += healed;
+    state.log.push({ text: `${defender.name} drinks a reserve draught and recovers ${healed} health.`, kind: 'heal' });
+    return { action: 'guard' };
+  }
+  if (ratio <= policy.guardBelow) return { action: 'guard' };
+
+  const ready = defender.abilities
+    .map((id) => ABILITY_BY_ID.get(id))
+    .filter((ability): ability is AbilityDef => Boolean(ability))
+    .filter((ability) => ability.power > 0 && (defender.cooldowns[ability.id] ?? 0) <= 0)
+    .filter(
+      (ability) => defender.energy >= (ability.cost.energy ?? 0) && defender.stamina >= (ability.cost.stamina ?? 0),
+    )
+    .sort((a, b) => b.power - a.power);
+  const rng = rngFor(`${defender.charId}:${state.round}:policy`);
+  if (ready.length > 0 && rng() < policy.abilityBias) {
+    return { action: 'ability', abilityId: ready[0]!.id };
+  }
+  if (defender.stamina >= 12 && policy.preferHeavy) return { action: 'heavy' };
+  return { action: 'attack' };
+}
+
+/* ----------------------------------------------------------- match setup -- */
+
+function snapshotDefense(char: Character, tactics: ArenaTactics): DefenseSnapshot {
+  const stats = derivedFor(char);
+  return {
+    level: char.level,
+    tactics,
+    abilities: knownAbilityIds(char.id).filter((id) => ABILITY_BY_ID.has(id)),
+    stats: {
+      maxHp: stats.maxHp,
+      maxEnergy: stats.maxEnergy,
+      maxStamina: stats.maxStamina,
+      attack: stats.attack,
+      spellPower: stats.spellPower,
+      defense: stats.defense,
+      crit: stats.crit,
+      evasion: stats.evasion,
+      speed: stats.speed,
+      power: stats.power,
+    },
+  };
+}
+
+export function setDefense(char: Character, input: { tactics?: string; refresh?: boolean }): ArenaView {
+  const tactics = (input.tactics ?? 'balanced') as ArenaTactics;
+  if (!ARENA_TACTICS_IDS.includes(tactics)) throw new HttpError(400, 'Unknown tactics.', 'bad_tactics');
+  if (activeMatchFor(char.id)) throw new HttpError(409, 'Finish your match before changing defense.', 'match_active');
+  const season = seasonNow();
+  const existing = defenseRow(char.id, season);
+  if (existing && input.refresh !== true) {
+    run('UPDATE pvp_defense_teams SET tactics = ?, updated_at = ? WHERE char_id = ?', tactics, Date.now(), char.id);
+  } else {
+    const snapshot = snapshotDefense(char, tactics);
+    run(
+      `INSERT INTO pvp_defense_teams (char_id, season, snapshot_json, power, tactics, version, updated_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?)
+       ON CONFLICT(char_id) DO UPDATE SET
+         season = excluded.season, snapshot_json = excluded.snapshot_json, power = excluded.power,
+         tactics = excluded.tactics, version = pvp_defense_teams.version + 1, updated_at = excluded.updated_at`,
+      char.id,
+      season,
+      JSON.stringify(snapshot),
+      snapshot.stats.power,
+      tactics,
+      Date.now(),
+    );
+  }
+  return arenaView(char);
+}
+
+function pickAsyncOpponent(char: Character, rating: number): { row: DefenseRow; char: Character } {
+  const candidates = all<{ char_id: string; power: number; rating: number }>(
+    `SELECT d.char_id, d.power, r.rating
+     FROM pvp_defense_teams d
+     JOIN pvp_ratings r ON r.char_id = d.char_id AND r.season = d.season
+     JOIN characters c ON c.id = d.char_id
+     WHERE d.season = ? AND d.char_id <> ? AND c.user_id <> ?
+       AND NOT EXISTS (
+         SELECT 1 FROM pvp_matches m
+         WHERE m.status = 'active' AND (m.attacker_char_id = d.char_id OR m.defender_char_id = d.char_id)
+       )
+     ORDER BY ABS(r.rating - ?) ASC, d.updated_at ASC
+     LIMIT 12`,
+    seasonNow(),
+    char.id,
+    char.userId,
+    rating,
+  );
+  const window =
+    candidates.length > 0 && Math.abs(candidates[0]!.rating - rating) <= ARENA_MATCHMAKING.asyncWindow
+      ? ARENA_MATCHMAKING.asyncWindow
+      : ARENA_MATCHMAKING.asyncWideWindow;
+  for (const candidate of candidates) {
+    if (Math.abs(candidate.rating - rating) > window) continue;
+    const row = defenseRow(candidate.char_id);
+    const opponent = loadCharacter(candidate.char_id);
+    if (row && opponent) return { row, char: opponent };
+  }
+  throw new HttpError(409, 'No defense team is close enough yet — the ladder is still forming.', 'no_opponent');
+}
+
+export function startAsyncMatch(char: Character): ArenaMatchView {
+  if (activeMatchFor(char.id)) throw new HttpError(409, 'You already have an arena match.', 'match_active');
+  const season = seasonNow();
+  const rating = ratingRow(char.id, season).rating;
+  const opponent = pickAsyncOpponent(char, rating);
+  const attacker = fighterFromCharacter(char);
+  const defender = fighterFromDefense(opponent.row, opponent.char);
+  const state: MatchState = {
+    attacker,
+    defender,
+    round: 0,
+    log: [
+      {
+        text: `The arena accepts ${char.name} (${rating}) against ${opponent.char.name}'s defense (${opponent.row.power} power).`,
+        kind: 'system',
+      },
+    ],
+    pending: {},
+    startedAt: Date.now(),
+    lastActionAt: Date.now(),
+  };
+  const id = randomUUID();
+  const now = Date.now();
+  try {
+    run(
+      `INSERT INTO pvp_matches
+         (id, season, mode, status, attacker_char_id, defender_char_id, attacker_rating, defender_rating,
+          seed, state_json, rated, created_at, started_at, last_action_at, turn_deadline)
+       VALUES (?, ?, 'async', 'active', ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      id,
+      season,
+      char.id,
+      opponent.char.id,
+      rating,
+      ratingRow(opponent.char.id, season).rating,
+      randomUUID(),
+      JSON.stringify(state),
+      now,
+      now,
+      now,
+      now + ARENA_LIMITS.asyncTtlMs,
+    );
+  } catch (err) {
+    // The partial unique index is the concurrency guard: the chosen defender
+    // may have entered a live match between selection and insert.
+    if (err instanceof Error && /UNIQUE constraint failed/.test(err.message)) {
+      throw new HttpError(409, 'That defense just entered another match. Try again.', 'no_opponent');
+    }
+    throw err;
+  }
+  return matchView(matchRow(id)!, char.id, state);
+}
+
+function createLiveMatch(a: Character, b: Character): MatchRow {
+  const season = seasonNow();
+  const ratingA = ratingRow(a.id, season).rating;
+  const ratingB = ratingRow(b.id, season).rating;
+  const state: MatchState = {
+    attacker: fighterFromCharacter(a),
+    defender: fighterFromCharacter(b),
+    round: 0,
+    log: [{ text: `${a.name} and ${b.name} step into the same arena.`, kind: 'system' }],
+    pending: {},
+    startedAt: Date.now(),
+    lastActionAt: Date.now(),
+  };
+  const id = randomUUID();
+  const now = Date.now();
+  run(
+    `INSERT INTO pvp_matches
+       (id, season, mode, status, attacker_char_id, defender_char_id, attacker_rating, defender_rating,
+        seed, state_json, rated, created_at, started_at, last_action_at, turn_deadline)
+     VALUES (?, ?, 'live', 'active', ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+    id,
+    season,
+    a.id,
+    b.id,
+    ratingA,
+    ratingB,
+    randomUUID(),
+    JSON.stringify(state),
+    now,
+    now,
+    now,
+    now + ARENA_LIMITS.turnMs,
+  );
+  return matchRow(id)!;
+}
+
+/* --------------------------------------------------------------- rewards -- */
+
+function credit(
+  char: Character,
+  matchId: string,
+  kind: 'match' | 'defense' | 'season',
+  gold: number,
+  xp: number,
+): void {
+  if (gold <= 0 && xp <= 0) return;
+  const existing = one<{ match_id: string }>(
+    'SELECT match_id FROM pvp_payouts WHERE match_id = ? AND char_id = ? AND kind = ?',
+    matchId,
+    char.id,
+    kind,
+  );
+  if (existing) return;
+  run(
+    'INSERT INTO pvp_payouts (match_id, char_id, kind, gold, xp, paid_at) VALUES (?, ?, ?, ?, ?, ?)',
+    matchId,
+    char.id,
+    kind,
+    gold,
+    xp,
+    Date.now(),
+  );
+  if (gold > 0) {
+    run('UPDATE characters SET gold = gold + ? WHERE id = ?', gold, char.id);
+    char.gold += gold;
+    run(
+      `INSERT INTO player_transactions (id, char_id, kind, currency, amount, balance_after, ref_type, ref_id, at)
+       VALUES (?, ?, 'reward', 'gold', ?, ?, 'arena', ?, ?)`,
+      randomUUID(),
+      char.id,
+      gold,
+      char.gold,
+      matchId,
+      Date.now(),
+    );
+  }
+  if (xp > 0) {
+    const gained = grantXp(char, xp).xpGained;
+    run(
+      `INSERT INTO player_transactions (id, char_id, kind, currency, amount, balance_after, ref_type, ref_id, at)
+       VALUES (?, ?, 'reward', 'xp', ?, ?, 'arena', ?, ?)`,
+      randomUUID(),
+      char.id,
+      gained,
+      char.xp,
+      matchId,
+      Date.now(),
+    );
+  }
+  saveCharacter(char);
+}
+
+function rewardFor(level: number, won: boolean): { gold: number; xp: number } {
+  if (won) {
+    return {
+      gold: Math.round(ARENA_REWARDS.winGoldBase + level * ARENA_REWARDS.winGoldPerLevel),
+      xp: Math.round(ARENA_REWARDS.winXpBase + level * ARENA_REWARDS.winXpPerLevel),
+    };
+  }
+  return {
+    gold: Math.round(ARENA_REWARDS.lossGoldBase + level * ARENA_REWARDS.lossGoldPerLevel),
+    xp: Math.round(ARENA_REWARDS.lossXpBase + level * ARENA_REWARDS.lossXpPerLevel),
+  };
+}
+
+function firstWinToday(charId: string): boolean {
+  const row = one<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM pvp_matches
+     WHERE winner_char_id = ? AND status = 'finished' AND finished_at >= ?`,
+    charId,
+    dayStart(),
+  );
+  return (row?.n ?? 0) === 0;
+}
+
+function awardBracketTitle(char: Character, rating: number): void {
+  const bracket = bracketFor(rating);
+  if (bracket.min < 900) return;
+  if (awardTitle(char, bracket.title)) saveCharacter(char);
+}
+
+/* ---------------------------------------------------------------- finish -- */
+
+interface Finished {
+  winner: string;
+  state: MatchState;
+  attackerDelta: number;
+  defenderDelta: number;
+  rated: boolean;
+}
+
+function settleMatch(
+  matchId: string,
+  winnerCharId: string | null,
+  status: 'finished' | 'forfeit' | 'expired',
+  note: string,
+): Finished | null {
+  return tx(() => {
+    const match = matchRow(matchId);
+    if (!match || match.status !== 'active') return null;
+    const state = JSON.parse(match.state_json) as MatchState;
+    state.note = note;
+    const now = Date.now();
+
+    if (!winnerCharId || status === 'expired') {
+      run(
+        'UPDATE pvp_matches SET status = ?, state_json = ?, finished_at = ?, last_action_at = ? WHERE id = ?',
+        status,
+        JSON.stringify(state),
+        now,
+        now,
+        matchId,
+      );
+      return { winner: '', state, attackerDelta: 0, defenderDelta: 0, rated: false };
+    }
+
+    const attacker = loadCharacterOrThrow(match.attacker_char_id);
+    const defender = loadCharacterOrThrow(match.defender_char_id);
+    const attackerRating = ratingRow(attacker.id, match.season);
+    const defenderRating = ratingRow(defender.id, match.season);
+    const guildmate = sameGuild(attacker.id, defender.id);
+    const pair = pairMultiplier(match.season, attacker.id, defender.id, now);
+    const defenseCapHit =
+      match.mode === 'async' &&
+      winnerCharId !== defender.id &&
+      defenseCountToday(defender.id) >= ARENA_ANTI_FARM.ratedDefensesPerDay;
+    const rated = match.rated === 1 && pair > 0 && !defenseCapHit;
+
+    let attackerDelta = 0;
+    let defenderDelta = 0;
+    if (rated) {
+      const attackerWon = winnerCharId === attacker.id;
+      const winner = attackerWon ? attackerRating : defenderRating;
+      const loser = attackerWon ? defenderRating : attackerRating;
+      const delta = applyRating(winner.rating, loser.rating, winner.rated_matches, pair, guildmate);
+      if (attackerWon) {
+        attackerDelta = delta;
+        defenderDelta = -Math.min(delta, Math.max(0, defenderRating.rating - ARENA_RATING.floor));
+      } else {
+        defenderDelta = delta;
+        attackerDelta = -Math.min(delta, Math.max(0, attackerRating.rating - ARENA_RATING.floor));
+      }
+      const apply = (row: RatingRow, char: Character, deltaValue: number, won: boolean): void => {
+        const rating = Math.max(ARENA_RATING.floor, row.rating + deltaValue);
+        const peak = Math.max(row.peak, rating);
+        run(
+          `UPDATE pvp_ratings SET rating = ?, peak = ?, wins = wins + ?, losses = losses + ?,
+             streak = ?, rated_matches = rated_matches + 1, updated_at = ?
+           WHERE char_id = ? AND season = ?`,
+          rating,
+          peak,
+          won ? 1 : 0,
+          won ? 0 : 1,
+          won ? Math.max(1, row.streak + 1) : Math.min(-1, row.streak - 1),
+          Date.now(),
+          char.id,
+          match.season,
+        );
+        awardBracketTitle(char, peak);
+      };
+      apply(attackerRating, attacker, attackerDelta, attackerDelta > 0);
+      apply(defenderRating, defender, defenderDelta, defenderDelta > 0);
+
+      const [lo, hi] = pairKey(attacker.id, defender.id);
+      run(
+        `INSERT INTO pvp_pair_history (season, char_lo, char_hi, rated_matches, last_match_at)
+         VALUES (?, ?, ?, 1, ?)
+         ON CONFLICT(season, char_lo, char_hi) DO UPDATE SET
+           rated_matches = CASE WHEN pvp_pair_history.last_match_at >= ? THEN pvp_pair_history.rated_matches + 1 ELSE 1 END,
+           last_match_at = excluded.last_match_at`,
+        match.season,
+        lo,
+        hi,
+        now,
+        now - ARENA_ANTI_FARM.windowMs,
+      );
+    }
+
+    const attackerWon = winnerCharId === attacker.id;
+    const winner = attackerWon ? attacker : defender;
+    const loser = attackerWon ? defender : attacker;
+    const winnerReward = rewardFor(winner.level, true);
+    const loserReward = rewardFor(loser.level, false);
+    const rewardMultiplier = (guildmate ? ARENA_ANTI_FARM.guildmateRewardMultiplier : 1) * pair;
+    let winnerGold = Math.round(winnerReward.gold * rewardMultiplier);
+    let winnerXp = Math.round(winnerReward.xp * rewardMultiplier);
+    if (attackerWon && match.mode === 'async') {
+      winnerGold = Math.round(winnerGold);
+    }
+    if (!attackerWon && match.mode === 'async') {
+      winnerGold = Math.round(winnerGold * ARENA_REWARDS.defenseRewardMultiplier);
+      winnerXp = Math.round(winnerXp * ARENA_REWARDS.defenseRewardMultiplier);
+    }
+    if (rated && pair > 0 && winnerCharId === attacker.id && firstWinToday(attacker.id)) {
+      winnerGold += ARENA_REWARDS.firstWinGold;
+    }
+    credit(winner, matchId, 'match', winnerGold, winnerXp);
+    credit(
+      loser,
+      matchId,
+      'match',
+      Math.round(loserReward.gold * rewardMultiplier),
+      Math.round(loserReward.xp * rewardMultiplier),
+    );
+
+    const ratedNote = !rated
+      ? pair === 0
+        ? ' Unrated: this pair has already fought too often today.'
+        : defenseCapHit
+          ? ' Unrated: the defender has reached the daily rated-defense limit.'
+          : ' Unrated.'
+      : '';
+    state.log.push({
+      text: `${winner.name} wins. ${attacker.name} ${attackerDelta >= 0 ? '+' : ''}${attackerDelta}, ${defender.name} ${defenderDelta >= 0 ? '+' : ''}${defenderDelta}.${ratedNote}`,
+      kind: 'result',
+    });
+    run(
+      `UPDATE pvp_matches SET status = ?, state_json = ?, winner_char_id = ?, attacker_delta = ?,
+         defender_delta = ?, rated = ?, finished_at = ?, last_action_at = ? WHERE id = ?`,
+      status,
+      JSON.stringify(state),
+      winnerCharId,
+      attackerDelta,
+      defenderDelta,
+      rated ? 1 : 0,
+      now,
+      now,
+      matchId,
+    );
+    return { winner: winnerCharId, state, attackerDelta, defenderDelta, rated };
+  });
+}
+
+function notifyMatch(matchId: string, reason: 'matched' | 'turn' | 'finished' | 'expired'): void {
+  const row = matchRow(matchId);
+  if (!row) return;
+  const state = JSON.parse(row.state_json) as MatchState;
+  for (const charId of [row.attacker_char_id, row.defender_char_id]) {
+    sendToChar(charId, {
+      type: 'arena',
+      reason,
+      matchId,
+      match: matchView(row, charId, state),
+    });
+  }
+}
+
+/* ------------------------------------------------------------- resolution -- */
+
+function finishIfDead(match: MatchRow, state: MatchState): boolean {
+  if (state.attacker.hp <= 0 || state.defender.hp <= 0) {
+    let winner: string | null = null;
+    if (state.attacker.hp <= 0 && state.defender.hp > 0) winner = match.defender_char_id;
+    else if (state.defender.hp <= 0 && state.attacker.hp > 0) winner = match.attacker_char_id;
+    else winner = state.attacker.hp >= state.defender.hp ? match.attacker_char_id : match.defender_char_id;
+    settleMatch(
+      match.id,
+      winner,
+      'finished',
+      `${state[winner === match.attacker_char_id ? 'attacker' : 'defender'].name} stands.`,
+    );
+    notifyMatch(match.id, 'finished');
+    return true;
+  }
+  if (state.round >= ARENA_LIMITS.maxRounds) {
+    const attackerRatio = state.attacker.hp / state.attacker.maxHp;
+    const defenderRatio = state.defender.hp / state.defender.maxHp;
+    const winner = attackerRatio > defenderRatio ? match.attacker_char_id : match.defender_char_id;
+    settleMatch(match.id, winner, 'finished', 'The judges call the bout on remaining health.');
+    notifyMatch(match.id, 'finished');
+    return true;
+  }
+  return false;
+}
+
+function advanceRound(
+  match: MatchRow,
+  state: MatchState,
+  actions: { attacker?: ArenaActionInput; defender?: ArenaActionInput },
+): void {
+  state.round += 1;
+  state.attacker.guard = false;
+  state.attacker.evade = false;
+  state.defender.guard = false;
+  state.defender.evade = false;
+  state.pending = {};
+  state.log.push({ text: `— Round ${state.round} —`, kind: 'system' });
+
+  const order: ('attacker' | 'defender')[] =
+    state.attacker.speed >= state.defender.speed ? ['attacker', 'defender'] : ['defender', 'attacker'];
+  for (const side of order) {
+    const actor = state[side];
+    const target = state[side === 'attacker' ? 'defender' : 'attacker'];
+    if (actor.hp <= 0 || target.hp <= 0) continue;
+    const input = actions[side] ?? { action: 'guard' };
+    try {
+      performFighterAction(state, actor, target, input);
+    } catch (err) {
+      // A stale item or a cooldown that changed between submission and
+      // resolution must not abort the round: the fighter loses the action.
+      if (!(err instanceof HttpError) || err.status >= 500) throw err;
+      actor.guard = true;
+      state.log.push({ text: `${actor.name} loses the action and guards.`, kind: 'action' });
+    }
+    if (target.hp <= 0) break;
+  }
+  if (state.attacker.hp > 0 && state.defender.hp > 0) {
+    tickStatuses(state.attacker, state);
+    tickStatuses(state.defender, state);
+  }
+  for (const fighter of [state.attacker, state.defender]) {
+    fighter.energy = Math.min(fighter.maxEnergy, fighter.energy + 2);
+    fighter.stamina = Math.min(fighter.maxStamina, fighter.stamina + 3);
+    for (const id of Object.keys(fighter.cooldowns)) {
+      fighter.cooldowns[id] = Math.max(0, (fighter.cooldowns[id] ?? 0) - 1);
+    }
+  }
+  state.lastActionAt = Date.now();
+}
+
+function persistActive(match: MatchRow, state: MatchState, deadline: number): void {
+  run(
+    "UPDATE pvp_matches SET state_json = ?, last_action_at = ?, turn_deadline = ? WHERE id = ? AND status = 'active'",
+    JSON.stringify(state),
+    Date.now(),
+    deadline,
+    match.id,
+  );
+}
+
+/* ------------------------------------------------------------------ entry -- */
+
+export function submitArenaAction(char: Character, matchId: string, input: ArenaActionInput): ArenaMatchView {
+  const match = requireActiveMatch(char.id, matchId);
+  if (input.action === 'forfeit') return forfeitArenaMatch(char, matchId);
+  if (match.mode === 'async') {
+    if (match.attacker_char_id !== char.id) {
+      throw new HttpError(403, 'The defender does not act in an asynchronous match.', 'not_attacker');
+    }
+    return tx(() => {
+      const row = matchRow(matchId)!;
+      if (row.status !== 'active') throw new HttpError(409, 'That match is already over.', 'match_over');
+      const state = JSON.parse(row.state_json) as MatchState;
+      const defenderInput = chooseAiAction(state, state.defender);
+      advanceRound(row, state, { attacker: input, defender: defenderInput });
+      if (finishIfDead(row, state)) {
+        const done = matchRow(matchId)!;
+        return matchView(done, char.id, JSON.parse(done.state_json) as MatchState);
+      }
+      persistActive(row, state, Date.now() + ARENA_LIMITS.asyncTtlMs);
+      notifyMatch(matchId, 'turn');
+      return matchView(matchRow(matchId)!, char.id, state);
+    });
+  }
+
+  return tx(() => {
+    const row = matchRow(matchId)!;
+    if (row.status !== 'active') throw new HttpError(409, 'That match is already over.', 'match_over');
+    const side = sideFor(row, char.id);
+    const state = JSON.parse(row.state_json) as MatchState;
+    if (state.pending[side]) throw new HttpError(409, 'Your action for this round is already in.', 'action_pending');
+    validateAction(state[side], input);
+    run(
+      `INSERT INTO pvp_actions (match_id, char_id, round, action_json, submitted_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(match_id, char_id, round) DO NOTHING`,
+      matchId,
+      char.id,
+      state.round + 1,
+      JSON.stringify(input),
+      Date.now(),
+    );
+    state.pending[side] = input;
+    state[side].missedTurns = 0;
+    row.last_action_at = Date.now();
+    if (state.pending.attacker && state.pending.defender) {
+      const actions = { ...state.pending };
+      state.pending = {};
+      advanceRound(row, state, actions);
+      if (!finishIfDead(row, state)) {
+        persistActive(row, state, Date.now() + ARENA_LIMITS.turnMs);
+        notifyMatch(matchId, 'turn');
+      } else {
+        notifyMatch(matchId, 'finished');
+      }
+    } else {
+      persistActive(row, state, row.turn_deadline);
+      notifyMatch(matchId, 'turn');
+    }
+    return matchView(matchRow(matchId)!, char.id, state);
+  });
+}
+
+function validateAction(fighter: Fighter, input: ArenaActionInput): void {
+  if (input.action === 'ability') {
+    const ability = input.abilityId ? ABILITY_BY_ID.get(input.abilityId) : undefined;
+    if (!ability || !fighter.abilities.includes(ability.id)) throw new HttpError(404, 'No such art.', 'no_ability');
+    if ((fighter.cooldowns[ability.id] ?? 0) > 0)
+      throw new HttpError(409, 'That art is recovering.', 'ability_cooldown');
+    if (fighter.energy < (ability.cost.energy ?? 0))
+      throw new HttpError(409, 'Not enough energy.', 'insufficient_energy');
+    if (fighter.stamina < (ability.cost.stamina ?? 0))
+      throw new HttpError(409, 'Not enough stamina.', 'insufficient_stamina');
+  }
+  if (input.action === 'heavy' && fighter.stamina < 12) {
+    throw new HttpError(409, 'Not enough stamina for a heavy blow.', 'insufficient_stamina');
+  }
+  if (input.action === 'item') {
+    if (!input.itemId) throw new HttpError(400, 'Choose a potion.', 'bad_input');
+    const row = one<{ id: string }>(
+      'SELECT id FROM inventory WHERE id = ? AND char_id = ? AND listed = 0',
+      input.itemId,
+      fighter.charId,
+    );
+    if (!row) throw new HttpError(404, 'That item is not in your bag.', 'no_item');
+  }
+}
+
+export function forfeitArenaMatch(char: Character, matchId: string): ArenaMatchView {
+  const match = requireActiveMatch(char.id, matchId);
+  const side = sideFor(match, char.id);
+  const winner = side === 'attacker' ? match.defender_char_id : match.attacker_char_id;
+  const state = JSON.parse(match.state_json) as MatchState;
+  state.log.push({ text: `${char.name} concedes the bout.`, kind: 'result' });
+  settleMatch(matchId, winner, 'forfeit', `${char.name} forfeits.`);
+  notifyMatch(matchId, 'finished');
+  const done = matchRow(matchId)!;
+  return matchView(done, char.id, JSON.parse(done.state_json) as MatchState);
+}
+
+/* ------------------------------------------------------------------ queue -- */
+
+export function queueView(charId: string): ArenaView['queue'] {
+  const entry = queue.get(charId);
+  if (!entry) return null;
+  const elapsed = Date.now() - entry.since;
+  const window = Math.min(
+    ARENA_MATCHMAKING.liveMaxWindow,
+    ARENA_MATCHMAKING.liveWindow + Math.floor(elapsed / ARENA_MATCHMAKING.widenEveryMs) * ARENA_MATCHMAKING.liveStep,
+  );
+  return { queued: true, since: entry.since, window };
+}
+
+export function joinQueue(char: Character): ArenaView {
+  if (activeMatchFor(char.id)) throw new HttpError(409, 'You already have an arena match.', 'match_active');
+  if (!queue.has(char.id)) {
+    queue.set(char.id, { charId: char.id, rating: ratingRow(char.id).rating, since: Date.now() });
+  }
+  tryPairQueue();
+  return arenaView(char);
+}
+
+export function leaveQueue(char: Character): ArenaView {
+  queue.delete(char.id);
+  return arenaView(char);
+}
+
+function tryPairQueue(): void {
+  const entries = [...queue.values()].sort((a, b) => a.rating - b.rating);
+  for (let i = 0; i < entries.length; i++) {
+    const a = entries[i]!;
+    if (!queue.has(a.charId)) continue;
+    for (let j = i + 1; j < entries.length; j++) {
+      const b = entries[j]!;
+      if (!queue.has(b.charId)) continue;
+      const elapsed = Math.min(Date.now() - a.since, Date.now() - b.since);
+      const window = Math.min(
+        ARENA_MATCHMAKING.liveMaxWindow,
+        ARENA_MATCHMAKING.liveWindow +
+          Math.floor(elapsed / ARENA_MATCHMAKING.widenEveryMs) * ARENA_MATCHMAKING.liveStep,
+      );
+      if (Math.abs(a.rating - b.rating) > window) continue;
+      const charA = loadCharacter(a.charId);
+      const charB = loadCharacter(b.charId);
+      if (!charA || !charB || charA.userId === charB.userId) continue;
+      if (activeMatchFor(charA.id) || activeMatchFor(charB.id)) {
+        queue.delete(charA.id);
+        queue.delete(charB.id);
+        continue;
+      }
+      queue.delete(charA.id);
+      queue.delete(charB.id);
+      try {
+        const match = createLiveMatch(charA, charB);
+        notifyMatch(match.id, 'matched');
+      } catch {
+        /* a match row was created by another path; both are already out of the queue */
+      }
+      break;
+    }
+  }
+}
+
+/* --------------------------------------------------------------- sweepers -- */
+
+export function sweepArenas(now = Date.now()): void {
+  tryPairQueue();
+  for (const [charId, entry] of queue) {
+    if (now - entry.since > ARENA_MATCHMAKING.queueTimeoutMs) {
+      queue.delete(charId);
+      sendToChar(charId, { type: 'arena', reason: 'queue_timeout' });
+    }
+  }
+  const active = all<MatchRow>("SELECT * FROM pvp_matches WHERE status = 'active'");
+  for (const match of active) {
+    const state = JSON.parse(match.state_json) as MatchState;
+    if (match.mode === 'async') {
+      if (now - match.last_action_at > ARENA_LIMITS.asyncTtlMs) {
+        settleMatch(match.id, null, 'expired', 'The challenge lapsed.');
+        notifyMatch(match.id, 'expired');
+      }
+      continue;
+    }
+    if (now - match.started_at > ARENA_LIMITS.liveTtlMs) {
+      settleMatch(match.id, null, 'expired', 'The bout ran out of time.');
+      notifyMatch(match.id, 'expired');
+      continue;
+    }
+    if (now < match.turn_deadline) continue;
+    const missing: ('attacker' | 'defender')[] = [];
+    if (!state.pending.attacker) missing.push('attacker');
+    if (!state.pending.defender) missing.push('defender');
+    if (missing.length === 2) {
+      // Both players are away: no rating change, no winner.
+      settleMatch(match.id, null, 'expired', 'Both fighters failed to act.');
+      notifyMatch(match.id, 'expired');
+      continue;
+    }
+    const actions: { attacker?: ArenaActionInput; defender?: ArenaActionInput } = { ...state.pending };
+    for (const side of missing) {
+      state[side].missedTurns += 1;
+      actions[side] = { action: 'guard' };
+    }
+    for (const side of ['attacker', 'defender'] as const) {
+      if (!missing.includes(side)) state[side].missedTurns = 0;
+    }
+    const quitter = missing.find((side) => state[side].missedTurns >= ARENA_LIMITS.maxMissedTurns);
+    if (quitter) {
+      const winner = quitter === 'attacker' ? match.defender_char_id : match.attacker_char_id;
+      const loserChar = loadCharacter(quitter === 'attacker' ? match.attacker_char_id : match.defender_char_id);
+      state.log.push({ text: `${loserChar?.name ?? 'A fighter'} is gone too long and forfeits.`, kind: 'result' });
+      settleMatch(match.id, winner, 'forfeit', 'Two turns were missed.');
+      notifyMatch(match.id, 'finished');
+      continue;
+    }
+    state.pending = {};
+    advanceRound(match, state, actions);
+    if (!finishIfDead(match, state)) {
+      persistActive(match, state, now + ARENA_LIMITS.turnMs);
+      notifyMatch(match.id, 'turn');
+    }
+  }
+}
+
+/* ------------------------------------------------------------- season pay -- */
+
+function settleSeasonRewards(char: Character, season: string): ArenaView['seasonPayout'] {
+  const previous = previousSeasonId(season);
+  const window = seasonWindow(previous);
+  if (Date.now() < window.end) return null;
+  const ratings = all<RatingRow>('SELECT * FROM pvp_ratings WHERE season = ? ORDER BY rating DESC', previous);
+  const mine = ratings.find((row) => row.char_id === char.id);
+  if (!mine || mine.rated_matches < ARENA_SEASON.minMatchesForPayout) return null;
+  const claimed = one<{ gold: number }>(
+    'SELECT gold FROM pvp_payouts WHERE match_id = ? AND char_id = ? AND kind = ?',
+    `season:${previous}`,
+    char.id,
+    'season',
+  );
+  if (claimed) return { season: previous, rank: ratings.indexOf(mine) + 1, gold: claimed.gold };
+  const rank = ratings.indexOf(mine) + 1;
+  const top = Math.max(1, Math.ceil(ratings.length * ARENA_SEASON.payoutPercent));
+  if (rank > top) return null;
+  const gold =
+    rank === 1
+      ? ARENA_REWARDS.seasonPayouts[0]!.gold
+      : rank <= 3
+        ? ARENA_REWARDS.seasonPayouts[1]!.gold
+        : rank <= Math.max(1, Math.ceil(ratings.length * 0.1))
+          ? ARENA_REWARDS.seasonPayouts[2]!.gold
+          : ARENA_REWARDS.seasonPayouts[3]!.gold;
+  credit(char, `season:${previous}`, 'season', gold, 0);
+  return { season: previous, rank, gold };
+}
+
+/* ------------------------------------------------------------------ views -- */
+
+export function arenaView(char: Character): ArenaView {
+  const season = seasonNow();
+  const row = ratingRow(char.id, season);
+  const bracket = bracketFor(row.rating);
+  const next = ARENA_BRACKETS.find((entry) => entry.min > row.rating) ?? null;
+  const ladderRows = all<{ char_id: string; name: string; rating: number; wins: number; losses: number }>(
+    `SELECT r.char_id, c.name, r.rating, r.wins, r.losses
+     FROM pvp_ratings r JOIN characters c ON c.id = r.char_id
+     WHERE r.season = ? AND r.rated_matches > 0
+     ORDER BY r.rating DESC, r.peak DESC LIMIT ?`,
+    season,
+    ARENA_LADDER_LIMIT,
+  );
+  const above = one<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM pvp_ratings WHERE season = ? AND rated_matches > 0 AND rating > ?',
+    season,
+    row.rating,
+  );
+  const active = activeMatchFor(char.id);
+  const defense = defenseRow(char.id, season);
+  const history = all<{
+    id: string;
+    mode: 'async' | 'live';
+    status: string;
+    winner_char_id: string | null;
+    attacker_char_id: string;
+    attacker_delta: number;
+    defender_delta: number;
+    rated: number;
+    finished_at: number;
+    attacker_name: string;
+    defender_name: string;
+  }>(
+    `SELECT m.id, m.mode, m.status, m.winner_char_id, m.attacker_char_id, m.attacker_delta, m.defender_delta,
+            m.rated, m.finished_at, a.name AS attacker_name, d.name AS defender_name
+     FROM pvp_matches m
+     JOIN characters a ON a.id = m.attacker_char_id
+     JOIN characters d ON d.id = m.defender_char_id
+     WHERE (m.attacker_char_id = ? OR m.defender_char_id = ?) AND m.status <> 'active'
+     ORDER BY m.finished_at DESC LIMIT ?`,
+    char.id,
+    char.id,
+    ARENA_HISTORY_LIMIT,
+  );
+  const seasonPayout = settleSeasonRewards(char, season);
+
+  return {
+    season,
+    seasonLabel: `Season ${Number(season.slice(1))}`,
+    seasonEndsAt: seasonWindow(season).end,
+    rating: row.rating,
+    peak: row.peak,
+    bracket: { id: bracket.id, label: bracket.label, color: bracket.color, title: bracket.title, min: bracket.min },
+    nextBracket: next ? { label: next.label, min: next.min } : null,
+    wins: row.wins,
+    losses: row.losses,
+    streak: row.streak,
+    ratedMatches: row.rated_matches,
+    rank: row.rated_matches > 0 ? (above?.n ?? 0) + 1 : null,
+    defense: defense
+      ? {
+          tactics: defense.tactics,
+          power: defense.power,
+          version: defense.version,
+          updatedAt: defense.updated_at,
+          abilities: (JSON.parse(defense.snapshot_json) as DefenseSnapshot).abilities.length,
+        }
+      : null,
+    defensesToday: defenseCountToday(char.id),
+    defenseCap: ARENA_ANTI_FARM.ratedDefensesPerDay,
+    activeMatch: active ? matchView(active, char.id, JSON.parse(active.state_json) as MatchState) : null,
+    queue: queueView(char.id),
+    ladder: ladderRows.map((entry, index) => ({
+      rank: index + 1,
+      name: entry.name,
+      rating: entry.rating,
+      bracket: bracketFor(entry.rating).label,
+      wins: entry.wins,
+      losses: entry.losses,
+    })),
+    history: history.map((entry) => {
+      const mine = entry.attacker_char_id === char.id;
+      return {
+        id: entry.id,
+        mode: entry.mode,
+        opponentName: mine ? entry.defender_name : entry.attacker_name,
+        result: entry.status === 'expired' ? 'expired' : entry.winner_char_id === char.id ? 'win' : 'loss',
+        ratingDelta: mine ? entry.attacker_delta : entry.defender_delta,
+        rated: entry.rated === 1,
+        at: entry.finished_at,
+      } as ArenaHistoryEntry;
+    }),
+    seasonPayout,
+  };
+}
+
+export function arenaLadder(limit = ARENA_LADDER_LIMIT): ArenaView['ladder'] {
+  return all<{ name: string; rating: number; wins: number; losses: number }>(
+    `SELECT c.name, r.rating, r.wins, r.losses
+     FROM pvp_ratings r JOIN characters c ON c.id = r.char_id
+     WHERE r.season = ? AND r.rated_matches > 0
+     ORDER BY r.rating DESC, r.peak DESC LIMIT ?`,
+    seasonNow(),
+    clamp(limit, 1, ARENA_LADDER_LIMIT),
+  ).map((entry, index) => ({
+    rank: index + 1,
+    name: entry.name,
+    rating: entry.rating,
+    bracket: bracketFor(entry.rating).label,
+    wins: entry.wins,
+    losses: entry.losses,
+  }));
+}
+
+export function arenaHistory(charId: string): ArenaHistoryEntry[] {
+  return arenaView(loadCharacterOrThrow(charId)).history;
+}
+
+/** Test/ops hook: clear the in-memory queue without touching matches. */
+export function clearQueue(): void {
+  queue.clear();
+}

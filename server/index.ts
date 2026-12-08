@@ -5,6 +5,7 @@ import { makeRouter, serveStatic } from './http.ts';
 import { routes } from './routes.ts';
 import { attachHub, onlineCount } from './hub.ts';
 import { ensureWorldBoss } from './game/worldboss.ts';
+import { sweepArenas } from './game/arena.ts';
 import { WORLD_BOSSES } from './content/enemies.ts';
 import { CONTENT_VERSION } from './content/index.ts';
 import { purgeExpiredSessions } from './auth.ts';
@@ -52,6 +53,17 @@ const sessionSweeper = setInterval(
   60 * 60 * 1000,
 );
 sessionSweeper.unref?.();
+
+// Arena turns have deadlines. One short sweep resolves timeouts, pairs queued
+// players whose window has widened, and expires abandoned challenges.
+const arenaSweeper = setInterval(() => {
+  try {
+    sweepArenas();
+  } catch (err) {
+    logger.error('arena_sweep_failed', { message: err instanceof Error ? err.message : String(err) });
+  }
+}, 5000);
+arenaSweeper.unref?.();
 
 server.listen(config.port, config.host, () => {
   for (const warning of configWarnings(config)) logger.warn('config_warning', { message: warning });

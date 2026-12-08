@@ -89,6 +89,19 @@ import {
   withdrawItemFromGuild,
 } from './game/guild.ts';
 import { GUILD_MEMBER_RANKS } from './content/guilds.ts';
+import {
+  arenaHistory,
+  arenaLadder,
+  arenaView,
+  forfeitArenaMatch,
+  joinQueue,
+  leaveQueue,
+  setDefense,
+  startAsyncMatch,
+  submitArenaAction,
+  type ArenaAction,
+} from './game/arena.ts';
+import { ARENA_TACTICS_IDS } from './content/arena.ts';
 import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
@@ -194,6 +207,22 @@ const guildGoldSchema = schema.object({
 
 const guildUpgradeSchema = schema.object({
   upgrade: schema.string({ min: 1, max: 32 }),
+});
+
+const arenaDefenseSchema = schema.object({
+  tactics: schema.enum(ARENA_TACTICS_IDS).optional(),
+  refresh: schema.boolean().optional(),
+});
+
+const arenaActionSchema = schema.object({
+  matchId: schema.string({ min: 1, max: 64 }),
+  action: schema.enum(['attack', 'heavy', 'guard', 'evade', 'ability', 'item', 'forfeit'] as const),
+  abilityId: schema.string({ min: 1, max: 64 }).optional(),
+  itemId: schema.string({ min: 1, max: 64 }).optional(),
+});
+
+const arenaMatchSchema = schema.object({
+  matchId: schema.string({ min: 1, max: 64 }),
 });
 
 const friendRespondSchema = schema.object({
@@ -1217,6 +1246,93 @@ export const routes: RouteDef[] = [
       const body = validateBody(guildUpgradeSchema, ctx.body);
       const guild = purchaseGuildUpgrade(char, body.upgrade);
       return { guild, message: 'Upgrade purchased from the treasury.' };
+    },
+  },
+  /* ---------------------------------------------------------------- arena --- */
+  {
+    method: 'GET',
+    path: '/api/arena',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return { arena: arenaView(char) };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/arena/ladder',
+    handler: () => ({ ladder: arenaLadder() }),
+  },
+  {
+    method: 'GET',
+    path: '/api/arena/history',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return { history: arenaHistory(char.id) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/arena/defense',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`arena:defense:${char.id}`, 20, 60_000);
+      const body = validateBody(arenaDefenseSchema, ctx.body);
+      const arena = setDefense(char, { tactics: body.tactics, refresh: body.refresh });
+      return { arena, message: 'Defense team set.', state: buildState(char.id) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/arena/async',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`arena:start:${char.id}`, 20, 60_000);
+      const arena = arenaView(char);
+      if (arena.activeMatch) throw new HttpError(409, 'You already have an arena match.', 'match_active');
+      const match = startAsyncMatch(char);
+      return { match, arena: arenaView(char), message: 'A defense team answers your challenge.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/arena/action',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`arena:action:${char.id}`, 20, 1000);
+      const body = validateBody(arenaActionSchema, ctx.body);
+      const match = submitArenaAction(char, body.matchId, {
+        action: body.action as ArenaAction,
+        abilityId: body.abilityId,
+        itemId: body.itemId,
+      });
+      return { match, arena: arenaView(char), state: buildState(char.id) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/arena/queue',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`arena:queue:${char.id}`, 20, 60_000);
+      return { arena: joinQueue(char), message: 'Looking for an opponent.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/arena/queue/leave',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return { arena: leaveQueue(char), message: 'Left the queue.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/arena/forfeit',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(arenaMatchSchema, ctx.body);
+      const match = forfeitArenaMatch(char, body.matchId);
+      return { match, arena: arenaView(char), state: buildState(char.id), message: 'You concede the bout.' };
     },
   },
 ];
