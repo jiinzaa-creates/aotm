@@ -333,6 +333,35 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     assert.equal(visit.status, 404, 'an unknown name answers 404');
   });
 
+  await t.test('a cross-server boss is one pool with a door in another world', async () => {
+    const board = await api('/api/crossboss');
+    assert.equal(board.status, 200, JSON.stringify(board.body));
+    assert.equal(board.body.bosses.length, 3);
+    const ember = board.body.bosses.find((boss: { id: string }) => boss.id === 'xb-ember-crown');
+    assert.ok(ember, 'the low-tier cross boss is on the board');
+    assert.equal(ember.status, 'alive');
+    assert.equal(ember.hp, ember.maxHp);
+    assert.equal(ember.worlds.length, 0, 'nothing has struck it yet');
+    assert.equal(ember.rendezvous.length, 3);
+    assert.equal(ember.rendezvous.filter((door: { here: boolean }) => door.here).length, 0);
+
+    const refused = await api('/api/combat/worldboss', {});
+    assert.equal(refused.status, 400, 'there is no door at the hub');
+    assert.equal(refused.body.error.code, 'no_world_boss');
+
+    const travel = await api('/api/travel', { locationId: 'old-watchtower' });
+    assert.equal(travel.status, 200, JSON.stringify(travel.body));
+    const join = await api('/api/combat/worldboss', {});
+    assert.equal(join.status, 200, JSON.stringify(join.body));
+    assert.equal(join.body.state.encounter.kind, 'worldboss');
+    assert.equal(join.body.boss.id, 'xb-ember-crown');
+    assert.equal(join.body.boss.kind, 'cross');
+
+    // Leave the fight for the next subtest and return to the hub, so the rest
+    // of the API walk starts from the place it expects.
+    await api('/api/travel', { locationId: 'hedgegate' });
+  });
+
   await t.test('combat resolves server-side and ignores forged damage fields', async () => {
     const travel = await api('/api/travel', { locationId: 'whispering-hedge' });
     assert.equal(travel.status, 200, JSON.stringify(travel.body));

@@ -167,6 +167,7 @@ import { ARENA_TACTICS_IDS } from './content/arena.ts';
 import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
+import { crossBossAtLocation, crossBossViews, crossBossWorldNames } from './game/crossboss.ts';
 import { announce, forceDisconnect, onlineCount, broadcastAll, sendToChar } from './hub.ts';
 import { applyPresenceUpdate, handleClientMessage } from './hub.ts';
 import { requireInternal } from './internal.ts';
@@ -1336,7 +1337,13 @@ export const routes: RouteDef[] = [
         itemId: body.itemId ? String(body.itemId) : undefined,
       });
       if (result.outcome === 'victory' && result.rewards?.bossDefeated) {
-        announce(`${char.name} landed the final blow on a world boss.`);
+        const cross = crossBossAtLocation(char.locationId);
+        if (cross) {
+          const worlds = crossBossWorldNames(cross.def.id);
+          announce(`${char.name} landed the final blow on ${cross.def.name}. ${worlds.join(', ')} brought it down.`);
+        } else {
+          announce(`${char.name} landed the final blow on a world boss.`);
+        }
       } else if (result.outcome === 'victory' && result.rewards) {
         announce(`${char.name} defeated ${result.view.enemy.name}.`);
       }
@@ -1626,6 +1633,13 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/house/visit/:name',
     handler: (ctx) => visitHouse(ctx.params.name!),
+  },
+  /* ----------------------------------------------------------- season pass --- */
+  /* --------------------------------------------------------- cross-server --- */
+  {
+    method: 'GET',
+    path: '/api/crossboss',
+    handler: (ctx) => crossBossViews(activeChar(ctx)),
   },
   /* ----------------------------------------------------------- season pass --- */
   {
