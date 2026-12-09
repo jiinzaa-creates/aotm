@@ -5,7 +5,8 @@ import { config } from './config.ts';
 import { metrics, metricsSnapshot } from './logger.ts';
 import { queryStats } from './profiling.ts';
 import { schema, validateBody } from './validate.ts';
-import type { HealthResponse, MetricsResponse, ReadinessResponse } from '../shared/api.ts';
+import type { HealthResponse, MetricsResponse, ReadinessResponse, VersionResponse } from '../shared/api.ts';
+import { releaseInfo } from './release.ts';
 import {
   banIsActive,
   createSession,
@@ -465,6 +466,17 @@ export const routes: RouteDef[] = [
         migrations: migrationSummary(),
       };
     },
+  },
+  {
+    method: 'GET',
+    path: '/api/version',
+    public: true,
+    // What a deploy check compares against the local release manifest.
+    handler: (): VersionResponse => ({
+      ...releaseInfo(),
+      node: process.version,
+      startedAt: metrics.startedAt,
+    }),
   },
   {
     method: 'POST',

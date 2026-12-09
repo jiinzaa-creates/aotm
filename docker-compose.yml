@@ -1,0 +1,58 @@
+# Reference production topology: one game process, one gateway, one Redis.
+#
+#   cp .env.example .env        # set INTERNAL_TOKEN, REDIS_URL, METRICS_TOKEN, ALLOWED_ORIGINS
+#   docker compose up --build
+#
+# The game process owns game state and the database; the gateway owns sockets and
+# fans frames through Redis. Scale gateways with `docker compose up --scale gateway=2`
+# and set GATEWAY_SHARDS / GATEWAY_SHARD per instance.
+#
+# This file is reviewed configuration; it was not run in the development
+# environment (no Docker daemon was available).
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--save', '60', '1']
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+  app:
+    build: .
+    image: age-of-the-multiverse:latest
+    depends_on:
+      - redis
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HUB_MODE: remote
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: ${DATABASE_URL:-}
+      MULTIVERSE_DB: /data/multiverse.db
+    ports:
+      - '8787:8787'
+    volumes:
+      - app-data:/data
+      - ./backups:/app/backups
+    restart: unless-stopped
+
+  gateway:
+    image: age-of-the-multiverse:latest
+    depends_on:
+      - app
+      - redis
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HUB_MODE: remote
+      REDIS_URL: redis://redis:6379
+      GAME_HTTP_URL: http://app:8787
+    command: ['node', '--no-warnings', 'server/gateway.ts']
+    ports:
+      - '8788:8788'
+    restart: unless-stopped
+
+volumes:
+  app-data:
+  redis-data:

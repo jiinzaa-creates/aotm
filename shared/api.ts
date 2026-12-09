@@ -37,6 +37,28 @@ export interface ReadinessResponse {
   migrations: MigrationSummary;
 }
 
+export interface VersionResponse {
+  version: string;
+  contentVersion: string;
+  commit: string | null;
+  builtAt: number | null;
+  /** `manifest` after a release build, `dev` when no `dist/release.json` exists. */
+  source: 'manifest' | 'dev';
+  node: string;
+  startedAt: number;
+}
+
+export interface StatusResponse {
+  status: 'ok' | 'degraded' | 'down';
+  checkedAt: number;
+  uptimeMs: number;
+  online: number;
+  version: { version: string; contentVersion: string; commit: string | null; builtAt: number | null };
+  checks: { name: 'database' | 'migrations' | 'content' | 'backup'; ok: boolean; detail: string }[];
+  backup: { at: number | null; ageMs: number | null; file: string | null; ok: boolean };
+  migrations: MigrationSummary;
+}
+
 export interface QueryStatView {
   sql: string;
   count: number;
@@ -56,6 +78,17 @@ export interface QueryStatsView {
   statements: number;
   truncated: number;
   top: QueryStatView[];
+}
+
+export interface VersionResponse {
+  version: string;
+  contentVersion: string;
+  commit: string | null;
+  builtAt: number | null;
+  /** `manifest` after a release build, `dev` when no `dist/release.json` exists. */
+  source: 'manifest' | 'dev';
+  node: string;
+  startedAt: number;
 }
 
 export interface MetricsResponse {
