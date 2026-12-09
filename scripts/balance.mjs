@@ -3,7 +3,7 @@
  * Boss balance check against the real combat engine.
  *
  *   npm run balance -- graft-mother 120   one boss, three characters at its band
- *   npm run balance -- --band 20          every solo boss up to level 35,
+ *   npm run balance -- --band 20          every solo boss up to level 50,
  *                                         each fought at its own level
  *
  * Builds throwaway characters, gives them gear for their level and a few
@@ -53,7 +53,7 @@ const { ITEM_BY_ID } = await import('../server/content/items.ts');
 const { RAIDS } = await import('../server/content/raids.ts');
 
 /** Highest boss level the solo band covers. Above it the endgame fights need a party. */
-const MAX_BOSS_LEVEL = 35;
+const MAX_BOSS_LEVEL = 50;
 
 const ROUNDS_MIN = 12;
 const ROUNDS_MAX = 20;
@@ -71,7 +71,19 @@ const KITS = {
     'spirit-weave-sandals',
   ],
   4: ['starfall-glaive', 'singularity-orb', 'void-mantle', 'void-crown', 'void-treads', 'void-signet'],
-  5: ['eternity-edge', 'void-mantle', 'void-crown', 'void-treads', 'void-signet', 'eternity-relic'],
+  5: [
+    'eternity-edge',
+    'void-mantle',
+    'void-crown',
+    'void-treads',
+    'eternity-plate',
+    'eternity-halo',
+    'eternity-greaves',
+    'eternity-gauntlets',
+    'eternity-sabatons',
+    'void-signet',
+    'eternity-relic',
+  ],
 };
 
 /** Lowest kit tier first, so `kitFor` can pick the best piece per slot. */
@@ -94,19 +106,16 @@ function attrsFor(level) {
   };
 }
 
-function tierFor(level) {
-  if (level >= 35) return 5;
-  if (level >= 24) return 4;
-  if (level >= 11) return 3;
-  return 2;
-}
-
 /**
  * The best kit the level can actually wear: for every slot, the highest tier
  * whose `minLevel` the character already meets. A tier-4 chest needs level 24,
  * so a level-20 character keeps the tier-3 chest and only upgrades the weapon.
+ *
+ * The weapon follows the boss: no prepared player carries an arcane blade to a
+ * boss that resists arcane, so a weapon the boss is weak to beats a stronger
+ * neutral one, and a resisted weapon is only used when nothing better exists.
  */
-function kitFor(level) {
+function kitFor(level, boss = null) {
   const bySlot = new Map();
   for (const tier of TIERS) {
     for (const templateId of KITS[tier]) {
@@ -120,11 +129,25 @@ function kitFor(level) {
     const template = ITEM_BY_ID.get(templateId);
     return template.power + template.defense;
   };
+  const elementScore = (templateId) => {
+    if (!boss) return 1;
+    const element = ITEM_BY_ID.get(templateId).element;
+    if (!element) return 1;
+    if (boss.weak?.includes(element)) return 2;
+    if (boss.resist?.includes(element)) return 0;
+    return 1;
+  };
   const pieces = [];
   for (const list of bySlot.values()) {
-    list.sort((a, b) => b.tier - a.tier || strength(b.templateId) - strength(a.templateId));
-    const worn = list.find((entry) => ITEM_BY_ID.get(entry.templateId).minLevel <= level);
-    if (worn) pieces.push(worn.templateId);
+    const wearable = list.filter((entry) => ITEM_BY_ID.get(entry.templateId).minLevel <= level);
+    if (wearable.length === 0) continue;
+    const best = wearable.sort(
+      (a, b) =>
+        elementScore(b.templateId) - elementScore(a.templateId) ||
+        b.tier - a.tier ||
+        strength(b.templateId) - strength(a.templateId),
+    )[0];
+    pieces.push(best.templateId);
   }
   return pieces.sort();
 }
@@ -326,7 +349,7 @@ function verdict(row) {
 function singleBossProfiles(boss) {
   if (boss.level > 17) {
     const level = boss.level;
-    const kit = kitFor(level);
+    const kit = kitFor(level, boss);
     return [
       {
         name: `level ${level}, common best kit, 3 draughts`,
@@ -350,7 +373,7 @@ function singleBossProfiles(boss) {
         name: `level ${level + 2}, rare best kit, 5 draughts`,
         level: level + 2,
         attrs: attrsFor(level + 2),
-        kit: kitFor(level + 2),
+        kit: kitFor(level + 2, boss),
         rarity: 'rare',
         upgrade: 1,
         potions: 5,
@@ -436,7 +459,7 @@ function bandBosses(count) {
       skipped.push(`${boss.id}: no location`);
       continue;
     }
-    const kit = kitFor(boss.level);
+    const kit = kitFor(boss.level, boss);
     const profile = {
       name: `level ${boss.level}, best wearable kit, 5 draughts`,
       level: boss.level,

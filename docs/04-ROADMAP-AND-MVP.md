@@ -78,7 +78,9 @@ MVP is not done.
 
 | 39 | Endgame boss balance | ✅ every solo boss up to level 35 is measured at its own level with the best kit that level can wear: four health changes (Cradle Core 7200 → 2500, Ninefold Abbot 12000 → 5500, Lantern Warden 16000 → 3500, Moonfall Oni 20000 → 4300) and `npm run balance:band` reads 10/10. The two raid bosses need four players and the bosses at level 40 and 50 need tier-5 armour that does not exist yet, so both stay out of the band and the sweep names them. See [MILESTONE-25-REPORT.md](MILESTONE-25-REPORT.md) |
 
-Planned: a band for four-player raids, the bosses above level 35 (they need a full tier-5 kit first), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 40 | Tier-5 armour and the last two bosses | ✅ a five-piece tier-5 **Eternity Regalia** set (chest, head, legs, hands, feet) at level 35 with its own set bonus, dropped by the two endgame bosses and sold by the Void Choir vendor; the probe now brings a weapon the boss does not resist, so the sweep covers every solo boss up to level 50: The Unnameable 32000 → 6500, The Eternity Sovereign 60000 → 5700, Moonfall Oni 4300 → 6600 (its M39 number assumed the resisted arcane blade). `npm run balance:band` reads 12/12. See [MILESTONE-26-REPORT.md](MILESTONE-26-REPORT.md) |
+
+Planned: a band for four-player raids, the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
 

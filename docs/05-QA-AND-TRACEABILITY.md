@@ -402,6 +402,14 @@ Gate: `npm test` (`tests/items.test.ts` plus the full suite), `npm run typecheck
 | R208 | Every solo boss up to level 35 sits inside the band | ✅ | band: 12–20 rounds, 70%+ wins for a prepared character at the boss's level, last phase in 70%+ fights. Health changed on four bosses (Cradle Core 7200→2500, Ninefold Abbot 12000→5500, Lantern Warden 16000→3500, Moonfall Oni 20000→4300); the six tier-2 bosses kept their M38 numbers | `npm run balance:band`: 10/10 inside, exit 0 |
 | R209 | The fights outside the band are named, not hidden | ✅ | the sweep skips The Spire Tyrant and The Drowned Choir because a raid needs four ready players, and stops at level 35 because the item table has no tier-5 armour for The Unnameable (40) and The Eternity Sovereign (50); a live shared world boss at the same lair is parked so the probe reports the location boss | the sweep prints both `skipped … raid boss for four players` lines; the M39 report records both limits |
 
+### 6.22 Tier-5 armour and the last two bosses (M40)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R210 | A level-40 and level-50 character can wear a full tier-5 set | ✅ | `server/content/items.ts`: **Eternity Regalia**, five tier-5 pieces at level 35 (plate 62 defense, halo 38, greaves 42, gauntlets 26, sabatons 30) with set tiers at 2, 4 and 5 pieces; boot validation counts the five members against `pieceCount` | T-content: `validateContent()` reports zero errors and the set has enough pieces; T-items: the set bonus adds its defense, health and attack on top of the pieces |
+| R211 | The set is reachable before the fights it was measured in | ✅ | the two endgame bosses drop the pieces (Unnameable: plate, halo; Sovereign: greaves, gauntlets, sabatons) and the Void Choir vendor stocks all five at reputation 0–300; the vendor refuses an item above the buyer's level, so the set opens at 35 | T-content: every loot template and vendor stock id exists; the vendor calls `minLevel` before the gold check |
+| R212 | Every solo boss in the game sits inside the band | ✅ | band: 12–20 rounds, 70%+ wins for a prepared character at the boss's level, last phase in 70%+ fights. The probe now picks a weapon by element as well as strength, and the sweep covers up to level 50: health changed on Moonfall Oni 4300→6600, The Unnameable 32000→6500 and The Eternity Sovereign 60000→5700 | `npm run balance:band`: 12/12 inside, exit 0 (two runs); `npm run balance -- the-unnameable 20` recorded in the M40 report |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica

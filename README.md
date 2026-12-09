@@ -72,7 +72,7 @@ npm run seed:dev     # creates demo_warden / multiverse-demo-1 (development only
 | `npm run backup`                  | Verified online snapshot of the database, with retention                                                                                    |
 | `npm run smoke`                   | End-to-end script against a running server (`node scripts/smoke.mjs <url>`)                                                                 |
 | `npm run balance -- <boss>`       | Fight a boss with band-level characters and report rounds, damage taken and last-phase reach                                                |
-| `npm run balance:band`            | Fight every solo boss up to level 35 at its own level and report which ones sit inside the 12–20 round band; names the raid bosses it skips |
+| `npm run balance:band`            | Fight every solo boss up to level 50 at its own level and report which ones sit inside the 12–20 round band; names the raid bosses it skips |
 | `npm run load:gateway`            | Gateway load test: 200 sockets open and close; checks the health counters, the Redis subscriptions and memory against baseline              |
 | `npm run beta:report`             | Closed-beta report as text: onboarding funnel, balance sweep and daily active accounts (default 14 days)                                    |
 | `npm run release`                 | Build the client, write `dist/release.json`; `--verify <url>` checks a deployed target against it                                           |
