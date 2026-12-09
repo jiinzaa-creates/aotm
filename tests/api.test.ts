@@ -191,6 +191,15 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     assert.match(await allowed.text(), /^aotm_up 1$/m);
   });
 
+  await t.test('the status page is served as HTML without script', async () => {
+    const page = await fetch(`${BASE}/status`);
+    const html = await page.text();
+    assert.equal(page.status, 200);
+    assert.match(String(page.headers.get('content-type')), /text\/html/);
+    assert.match(html, /Service status/);
+    assert.equal(html.includes('<script'), false, 'the status page has no script');
+  });
+
   await t.test('metrics profile queries and the bootstrap read revalidates', async () => {
     const probe = await fetch(`${BASE}/api/health`);
     assert.equal(probe.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'");

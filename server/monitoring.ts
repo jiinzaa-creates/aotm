@@ -264,3 +264,82 @@ export function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+function humanDuration(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return 'under a minute';
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h ${minutes % 60} min`;
+  return `${Math.floor(hours / 24)} d ${hours % 24} h`;
+}
+
+/**
+ * The public status page. One self-contained document, no script and no external
+ * asset, so it renders even when the client bundle is broken. It refreshes every
+ * 60 seconds on its own.
+ */
+export function renderStatusPage(report: StatusResponse, at = Date.now()): string {
+  const label =
+    report.status === 'ok' ? 'All systems normal' : report.status === 'degraded' ? 'Degraded' : 'Service down';
+  const tone = report.status === 'ok' ? '#3ecf8e' : report.status === 'degraded' ? '#e0b341' : '#e05a4f';
+  const rows = report.checks
+    .map(
+      (check) => `<tr>
+        <td>${escapeHtml(check.name)}</td>
+        <td class="${check.ok ? 'ok' : 'bad'}">${check.ok ? 'operational' : 'attention'}</td>
+        <td>${escapeHtml(check.detail)}</td>
+      </tr>`,
+    )
+    .join('\n');
+  const commit = report.version.commit ? ` · ${escapeHtml(report.version.commit.slice(0, 12))}` : '';
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>Age of the Multiverse — Status</title>
+<style>
+:root { color-scheme: dark; }
+body { margin: 0; background: #0d1017; color: #d7dce6; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 40px 20px 64px; }
+h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: 0.01em; }
+p.kicker { margin: 0 0 24px; color: #8d97a8; font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; }
+.badge { display: inline-block; margin-bottom: 24px; padding: 6px 12px; border-radius: 999px; background: ${tone}22; color: ${tone}; border: 1px solid ${tone}55; font-size: 13px; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0 24px; }
+th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #1e2533; font-size: 13.5px; }
+th { color: #8d97a8; font-weight: 500; text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
+td.ok { color: #3ecf8e; }
+td.bad { color: #e05a4f; }
+dl { display: grid; grid-template-columns: 180px 1fr; gap: 8px 12px; margin: 0 0 24px; font-size: 13.5px; }
+dt { color: #8d97a8; }
+dd { margin: 0; }
+footer { color: #6c7686; font-size: 12px; border-top: 1px solid #1e2533; padding-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+<p class="kicker">Age of the Multiverse</p>
+<h1>Service status</h1>
+<div class="badge">${label}</div>
+<table>
+<thead><tr><th>Check</th><th>State</th><th>Detail</th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table>
+<dl>
+<dt>Uptime</dt><dd>${escapeHtml(humanDuration(report.uptimeMs))}</dd>
+<dt>Players online</dt><dd>${report.online}</dd>
+<dt>Version</dt><dd>${escapeHtml(report.version.version)} · content ${escapeHtml(report.version.contentVersion)}${commit}</dd>
+<dt>Migrations</dt><dd>${escapeHtml(report.migrations.current ?? 'none')} · ${report.migrations.pending} pending</dd>
+<dt>Last backup</dt><dd>${report.backup.at ? escapeHtml(new Date(report.backup.at).toISOString()) : 'no backup recorded'}</dd>
+<dt>Checked</dt><dd>${escapeHtml(new Date(at).toISOString())}</dd>
+</dl>
+<footer>This page refreshes every 60 seconds. It reports checks and counts only; no player data appears here.</footer>
+</main>
+</body>
+</html>
+`;
+}

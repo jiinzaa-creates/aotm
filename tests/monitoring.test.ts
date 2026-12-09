@@ -12,6 +12,7 @@ import {
   escapeLabel,
   metricsAuthorized,
   prometheusText,
+  renderStatusPage,
   statusReport,
 } from '../server/monitoring.ts';
 
@@ -82,4 +83,25 @@ test('a stale backup degrades the report and never makes it down', () => {
   assert.equal(fresh.status, 'ok');
   assert.match(fresh.checks[3]!.detail, /1m ago/);
   assert.equal(backupState(now).ok, true);
+});
+
+test('the status page is self-contained and has no script', () => {
+  const at = Date.now();
+  const html = renderStatusPage(statusReport(2, at), at);
+  assert.match(html, /<title>Age of the Multiverse — Status<\/title>/);
+  assert.match(html, /Service status/);
+  assert.match(html, /http-equiv="refresh" content="60"/);
+  assert.match(html, /<td>database<\/td>/);
+  assert.match(html, /Players online<\/dt><dd>2<\/dd>/);
+  assert.equal(html.includes('<script'), false);
+  assert.equal(html.includes('src='), false);
+});
+
+test('the page escapes a hostile content version', () => {
+  const at = Date.now();
+  const report = statusReport(0, at);
+  report.version.contentVersion = '<img src=x onerror=alert(1)>';
+  const html = renderStatusPage(report, at);
+  assert.equal(html.includes('<img src=x'), false);
+  assert.match(html, /&lt;img src=x/);
 });

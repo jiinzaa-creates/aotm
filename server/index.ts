@@ -9,7 +9,7 @@ import { ensureWorldBoss } from './game/worldboss.ts';
 import { sweepArenas } from './game/arena.ts';
 import { sweepSecurityAlerts } from './game/alerts.ts';
 import { pruneTelemetry } from './game/telemetry.ts';
-import { metricsAuthorized, prometheusText } from './monitoring.ts';
+import { metricsAuthorized, prometheusText, renderStatusPage, statusReport } from './monitoring.ts';
 import { ensureFactionWars, sweepFactionWars } from './game/factionwar.ts';
 import { WORLD_BOSSES } from './content/enemies.ts';
 import { assertContentValid, CONTENT_VERSION } from './content/index.ts';
@@ -36,6 +36,16 @@ for (const wb of WORLD_BOSSES) ensureWorldBoss(wb);
 ensureFactionWars();
 
 const handleApi = makeRouter(routes);
+
+// The page reads the database and the backup record; a ten-second cache stops a
+// refresh loop (or a stranger) from turning a status page into load.
+let statusCache: { at: number; html: string } | null = null;
+function statusPage(at = Date.now()): string {
+  if (statusCache && at - statusCache.at < 10_000) return statusCache.html;
+  const html = renderStatusPage(statusReport(onlineCount(), at), at);
+  statusCache = { at, html };
+  return html;
+}
 
 const server = createServer(async (req, res) => {
   try {
@@ -64,6 +74,18 @@ const server = createServer(async (req, res) => {
         'Referrer-Policy': 'same-origin',
       });
       res.end(prometheusText(onlineCount()));
+      return;
+    }
+
+    if (req.method === 'GET' && path === '/status') {
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'same-origin',
+      });
+      res.end(statusPage());
       return;
     }
 
