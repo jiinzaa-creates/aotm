@@ -251,6 +251,14 @@ four slots. `POST /api/cosmetics/buy` spends the catalog price, `POST /api/cosme
 per character, one item per slot. A cosmetic never changes a stat, and real-money purchase is not
 included: no payment provider is configured.
 
+## Season pass
+
+`GET /api/pass` returns the current 28-day season, the account's points and the six reward tiers
+with `reached` and `claimed` flags. `POST /api/pass/claim` claims a reached tier once and grants
+its cosmetic to the account for free. Points come from the fights, quests, levels and new worlds
+already recorded as beta telemetry, counted once per row and only inside the season. A pass reward
+cannot be bought: the store answers `not_for_sale`.
+
 Logs are one JSON object per line (`event`, `level`, `time` plus contextual fields) on stdout, or
 stderr for warnings and errors. Values under keys such as `password`, `token`, `cookie`, `secret`
 and `*_hash` are redacted before writing.
@@ -311,7 +319,10 @@ npm test
 - `tests/cosmetics.test.ts` — the store on a throwaway database: catalog validity, a purchase that
   deducts the catalog price and writes ownership and audit, a second purchase and an unaffordable one
   refused, an equip refused without ownership, one cosmetic per slot, account-wide ownership with a
-  per-character look, and derived stats unchanged by a full set
+  per-character look, derived stats unchanged by a full set, and a pass reward refused by the store
+- `tests/pass.test.ts` — the season pass on a throwaway database: fixed 28-day windows, tier
+  thresholds, telemetry points counted once and only in the window, the ledger surviving retention,
+  a locked claim refused, a reached tier claimed once for a free cosmetic, and account-wide progress
 - `tests/items.test.ts` — items over HTTP on a throwaway database: equipping and unequipping change
   the derived attack and power, a draught at full health is refused instead of consumed, a hurt
   character heals for the real amount, an experience tonic grants its experience, three granted

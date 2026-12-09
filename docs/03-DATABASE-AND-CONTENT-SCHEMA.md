@@ -234,6 +234,25 @@ snapshot of what a player actually spent, so a later price change does not rewri
 There is no stat column; `server/game/cosmetics.ts` is the only writer and every buy, equip
 and unequip writes an `audit_log` row.
 
+### Seasonal cosmetic pass (0016)
+
+```
+season_progress(user_id → users CASCADE, season_id 1–8 chars,
+                points >= 0, last_event_id >= 0, updated_at)
+                PK(user_id, season_id)  -- a ledger per account and season
+
+season_claim(user_id → users CASCADE, season_id 1–8 chars, tier >= 1,
+             cosmetic_id 1–48 chars, claimed_at)
+             PK(user_id, season_id, tier)  -- a tier is claimed once
+```
+
+`season_progress` is a ledger, not a cache: `points` holds the season points already counted and
+`last_event_id` the highest `telemetry_event` row counted. A read adds only rows above that id
+that fall inside the season window, so an event is worth points once and counted points survive
+retention pruning. The season id (`s13`, …) and its 28-day window are derived from the clock in
+`server/content/pass.ts`, never stored. A claim inserts into `cosmetic_owned` with
+`price_paid = 0`, so a reward is owned exactly like a purchase, and writes a `pass.claim` audit row.
+
 ### Milestone 20 additions (guilds)
 
 ```

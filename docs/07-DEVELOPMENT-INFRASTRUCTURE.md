@@ -241,6 +241,17 @@ and unequip writes an audit row. There is no stat column: a cosmetic changes the
 nothing else. Real-money purchase is not implemented; `price_paid` is kept so a future
 purchase ledger can reuse it.
 
+### 5.6 Seasonal cosmetic pass
+
+`server/content/pass.ts` is the season: a 28-day window from the arena epoch, six tier
+thresholds, six reward ids and the point weight of each telemetry event. `server/game/pass.ts`
+is the only writer. `season_progress` is a ledger per account and season: it holds the points
+already counted and the highest telemetry row id counted, so a read adds only new rows inside
+the window and the same event is never worth points twice. A claim needs the tier reached and
+unclaimed, then inserts `cosmetic_owned` with `price_paid = 0` and a `pass.claim` audit row, so
+a reward is owned exactly like a purchase. A pass item cannot be bought: the store answers
+`not_for_sale`. The pass reads beta telemetry (`user_ref`); nothing else writes progress.
+
 ## 6. Input validation
 
 `server/validate.ts` is a small schema DSL with no runtime dependency:
@@ -274,8 +285,8 @@ SQLite: `server/migrate.ts` + `migrations/*.sql`. Postgres: `server/migrate-post
 `migrations/postgres/*.sql`. Both use the same version, checksum, transactional and rollback rules;
 the Postgres baseline `0010` is the final shape of SQLite `0001`–`0010`, and later numbered files
 (`0011_live_events_and_player_ops.sql`, `0012_war_event_channel.sql`,
-`0013_quest_gold_event_channel.sql`, `0014_beta_telemetry.sql`, `0015_cosmetics.sql`) exist in
-both trees.
+`0013_quest_gold_event_channel.sql`, `0014_beta_telemetry.sql`, `0015_cosmetics.sql`,
+`0016_season_pass.sql`) exist in both trees.
 
 - File naming: `<version>_<name>.sql`, applied in ascending version order.
 - Sections: `-- +migrate up` and `-- +migrate down`. A file with no markers is up-only and therefore
@@ -379,7 +390,8 @@ exit; a 3-second watchdog forces exit if a connection refuses to drain. `unhandl
 | Content | `tests/content.test.ts` | Every reference resolves, gates are monotonic, no duplicate ids |
 | Infrastructure | `tests/infra.test.ts` | Config validation, schema validation, error mapping, log redaction, migration up/down/adoption/checksum |
 | Integration | `tests/api.test.ts` | Real HTTP + WebSocket: auth, creation, forged input rejection, combat, merchants, two live clients, restart persistence |
-| Store | `tests/cosmetics.test.ts` | Catalog validity, server-priced purchase, ownership and audit, account-wide ownership, one per slot, no stat change |
+| Store | `tests/cosmetics.test.ts` | Catalog validity, server-priced purchase, ownership and audit, account-wide ownership, one per slot, no stat change, pass rewards not for sale |
+| Pass | `tests/pass.test.ts` | Season windows, weighted ledger counted once, retention safety, tier thresholds, one claim per tier, free reward, account-wide progress |
 
 Principles: negative paths are mandatory for mutating endpoints; the API suite never mocks the
 server; a bug fix lands with the test that would have caught it; no test is skipped to make a
