@@ -307,10 +307,31 @@ state the game itself could not reach.
 | `GET /api/health/ready` | `200` when database, migrations and content are healthy | `503` with per-check detail |
 | `GET /api/metrics` | `200` counters and resource usage | — |
 | `GET /api/metrics/summary` | `200` player-facing totals | — |
+| `GET /api/version` | `200` release identity | `source: dev` without a build manifest |
+| `GET /metrics` | `200` Prometheus text with the bearer token | `404` when unset, `401` when wrong |
+| `GET /api/status` | `200` public status report | `status: down` with a failing hard check |
+| `GET /status` | `200` public HTML page, no script | — |
 
 Readiness deliberately fails while a migration is pending, so a deployment cannot take traffic on a
 half-upgraded schema. Content validity is re-checked on the readiness probe because broken content is
 a service-level fault, not just a boot-time warning.
+
+`server/monitoring.ts` owns the three views so they cannot disagree: `readinessReport()` (also used by
+`/api/health/ready`), `statusReport()` and `prometheusText()`. The Prometheus body covers up/status,
+requests by status, errors, sockets, memory, database size and rows, query totals and slow count,
+pending migrations, content version and backup age. `/metrics` is hidden unless `METRICS_TOKEN` is
+set (16+ characters) and then checks a bearer token in constant time. The status page is rendered on
+the server, cached for ten seconds and shows counts and versions only; only database, migrations and
+content can make it `down`, while a stale backup makes it `degraded`.
+
+Backup freshness comes from `meta.last_backup_at`, written by `scripts/backup.mjs` after a verified
+snapshot. `BACKUP_MAX_AGE_HOURS` (default 26) is the limit before the report degrades. A Postgres
+deployment has no row, so the page reports "no backup recorded" rather than a false claim. Operator
+procedures are in [PRODUCTION-RUNBOOK.md](PRODUCTION-RUNBOOK.md).
+
+Shutdown: `SIGINT`/`SIGTERM` stop accepting connections, checkpoint the WAL, close the database and
+exit; a 3-second watchdog forces exit if a connection refuses to drain. `unhandledRejection` and
+`uncaughtException` are logged before shutdown rather than killing the process silently.
 
 ---
 
@@ -329,6 +350,9 @@ a service-level fault, not just a boot-time warning.
 | `scripts/load-gateway.mjs` (`npm run load:gateway`) | Gateway load test: seeds 200 accounts, opens and closes 200 sockets three times, then compares the gateway health counters, its heap and RSS and the Redis subscription counts with the baseline |
 | `scripts/beta-report.mjs` (`npm run beta:report`) | Closed-beta report as text: onboarding funnel, balance sweep and daily active accounts (default 14 days, override with an argument) |
 | `scripts/persist-probe.mjs` | Fingerprint of persisted rows, compared across a restart |
+| `scripts/release.mjs` (`npm run release`) | Build the client, write `dist/release.json`, or `--verify <url>` a deployed target against it |
+| `scripts/restore.mjs` (`npm run restore`) | Verify a SQLite snapshot, keep a pre-restore copy and replace the live database |
+| `scripts/probe.mjs` (`npm run probe`) | Uptime check for a scheduler: readiness and identity, exit 1 on failure |
 
 `npm run verify` (`typecheck` + `lint` + `test`) is the gate for every milestone.
 
@@ -354,18 +378,18 @@ real Redis deployment.
 
 ---
 
-## 12. Continuous integration recommendation
+## 12. Continuous integration and deploy
 
-The repository is CI-ready but no pipeline is committed yet. A minimal job would be:
+`.github/workflows/ci.yml` runs the local gate on every push and pull request: Node 24, `npm ci`,
+`format:check`, `typecheck`, `lint`, `test`, `build`, then `npm run release -- --skip-build` and the
+`dist` artifact. It was written against the same commands this repository runs locally; no runner was
+available in the development environment, so it has not executed yet.
 
-```yaml
-- uses: actions/setup-node@v4
-  with: { node-version: 24, cache: npm }
-- run: npm ci
-- run: npm run verify
-- run: npm run build
-- run: npm run format:check
-```
+`Dockerfile` and `docker-compose.yml` are the reference deployment: multi-stage build, production
+dependencies only, non-root user, `/data` volume, health check through `scripts/probe.mjs`, game plus
+gateway plus Redis. They were not built here (no Docker daemon); the scripts they call are covered by
+tests and a live drill.
 
-`npm run verify` already fails on type errors, lint errors and any failing test, and the test runner
-propagates the child exit code.
+The deploy gate is `npm run release -- --verify <url>`: it fails when the target serves a different
+version, content version or commit. Migrations run at boot, and readiness refuses traffic while one
+is pending. [PRODUCTION-RUNBOOK.md](PRODUCTION-RUNBOOK.md) is the step-by-step procedure.

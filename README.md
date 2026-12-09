@@ -73,37 +73,42 @@ npm run seed:dev     # creates demo_warden / multiverse-demo-1 (development only
 | `npm run smoke`                   | End-to-end script against a running server (`node scripts/smoke.mjs <url>`)                                                    |
 | `npm run load:gateway`            | Gateway load test: 200 sockets open and close; checks the health counters, the Redis subscriptions and memory against baseline |
 | `npm run beta:report`             | Closed-beta report as text: onboarding funnel, balance sweep and daily active accounts (default 14 days)                       |
+| `npm run release`                 | Build the client, write `dist/release.json`; `--verify <url>` checks a deployed target against it                              |
+| `npm run restore -- <snapshot>`   | Verify a SQLite snapshot, keep a pre-restore copy and replace the live database                                                |
+| `npm run probe -- <url>`          | Uptime probe for schedulers: readiness and identity, exit 1 on failure                                                         |
 
 ## Configuration
 
 All runtime settings are read once in [`server/config.ts`](server/config.ts), validated, and fail
 fast at boot with every problem listed. `.env.example` documents each variable; the essentials:
 
-| Variable                                                | Default                        | Purpose                                                              |
-| ------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------- |
-| `PORT` / `HOST`                                         | `8787` / `0.0.0.0`             | Listen address                                                       |
-| `NODE_ENV`                                              | `development`                  | `development` \| `test` \| `production`                              |
-| `MULTIVERSE_DB`                                         | `./data/multiverse.db`         | SQLite file when `DATABASE_URL` is unset                             |
-| `DATABASE_URL`                                          | —                              | Postgres primary; replaces SQLite                                    |
-| `DATABASE_REPLICA_URL`                                  | —                              | Optional read replica for public snapshots                           |
-| `DATABASE_POOL_MAX`                                     | `10`                           | Maximum connections per pool                                         |
-| `DATABASE_STATEMENT_TIMEOUT_MS`                         | `10000`                        | Server-side statement timeout                                        |
-| `SLOW_QUERY_MS`                                         | `100`                          | Statements at or above this are counted and logged as slow           |
-| `TELEMETRY_RETENTION_DAYS`                              | `90`                           | Beta telemetry rows older than this are pruned twice a day           |
-| `HUB_MODE`                                              | `embedded`                     | `remote` moves live sockets to the gateway process                   |
-| `REDIS_URL`                                             | —                              | Redis fan-out bus (`redis://` or `rediss://`); required for `remote` |
-| `INTERNAL_TOKEN`                                        | —                              | Shared secret for gateway → game calls; required for `remote`        |
-| `GATEWAY_PORT`                                          | `8788`                         | Gateway listen port                                                  |
-| `GATEWAY_SHARDS` / `GATEWAY_SHARD`                      | `1` / `0`                      | World shards in total / the shard this gateway serves                |
-| `GAME_HTTP_URL`                                         | `http://127.0.0.1:8787`        | Game API the gateway calls back into                                 |
-| `MULTIVERSE_DIST`                                       | `./dist`                       | Static client served in production                                   |
-| `ALLOWED_ORIGINS`                                       | —                              | Extra hostnames accepted as a same-origin POST target behind a proxy |
-| `LOG_LEVEL`                                             | `debug` (`info` in production) | JSON log threshold                                                   |
-| `MAX_BODY_BYTES`                                        | `131072`                       | Request body ceiling                                                 |
-| `SESSION_TTL_HOURS`                                     | `336`                          | Sliding session lifetime                                             |
-| `CHARACTER_LIMIT`                                       | `4`                            | Characters per account                                               |
-| `RATE_LIMIT_USER` / `RATE_LIMIT_IP` / `RATE_LIMIT_AUTH` | `240` / `600` / `10`           | Requests per window                                                  |
-| `VITE_ALLOWED_HOSTS`                                    | —                              | Dev-server hostnames; also fills `ALLOWED_ORIGINS` for `npm run dev` |
+| Variable                                                | Default                        | Purpose                                                                    |
+| ------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------- |
+| `PORT` / `HOST`                                         | `8787` / `0.0.0.0`             | Listen address                                                             |
+| `NODE_ENV`                                              | `development`                  | `development` \| `test` \| `production`                                    |
+| `MULTIVERSE_DB`                                         | `./data/multiverse.db`         | SQLite file when `DATABASE_URL` is unset                                   |
+| `DATABASE_URL`                                          | —                              | Postgres primary; replaces SQLite                                          |
+| `DATABASE_REPLICA_URL`                                  | —                              | Optional read replica for public snapshots                                 |
+| `DATABASE_POOL_MAX`                                     | `10`                           | Maximum connections per pool                                               |
+| `DATABASE_STATEMENT_TIMEOUT_MS`                         | `10000`                        | Server-side statement timeout                                              |
+| `SLOW_QUERY_MS`                                         | `100`                          | Statements at or above this are counted and logged as slow                 |
+| `TELEMETRY_RETENTION_DAYS`                              | `90`                           | Beta telemetry rows older than this are pruned twice a day                 |
+| `METRICS_TOKEN`                                         | —                              | Bearer token for `/metrics` (16+ chars); the endpoint is hidden when unset |
+| `BACKUP_MAX_AGE_HOURS`                                  | `26`                           | A backup older than this makes the status page report `degraded`           |
+| `HUB_MODE`                                              | `embedded`                     | `remote` moves live sockets to the gateway process                         |
+| `REDIS_URL`                                             | —                              | Redis fan-out bus (`redis://` or `rediss://`); required for `remote`       |
+| `INTERNAL_TOKEN`                                        | —                              | Shared secret for gateway → game calls; required for `remote`              |
+| `GATEWAY_PORT`                                          | `8788`                         | Gateway listen port                                                        |
+| `GATEWAY_SHARDS` / `GATEWAY_SHARD`                      | `1` / `0`                      | World shards in total / the shard this gateway serves                      |
+| `GAME_HTTP_URL`                                         | `http://127.0.0.1:8787`        | Game API the gateway calls back into                                       |
+| `MULTIVERSE_DIST`                                       | `./dist`                       | Static client served in production                                         |
+| `ALLOWED_ORIGINS`                                       | —                              | Extra hostnames accepted as a same-origin POST target behind a proxy       |
+| `LOG_LEVEL`                                             | `debug` (`info` in production) | JSON log threshold                                                         |
+| `MAX_BODY_BYTES`                                        | `131072`                       | Request body ceiling                                                       |
+| `SESSION_TTL_HOURS`                                     | `336`                          | Sliding session lifetime                                                   |
+| `CHARACTER_LIMIT`                                       | `4`                            | Characters per account                                                     |
+| `RATE_LIMIT_USER` / `RATE_LIMIT_IP` / `RATE_LIMIT_AUTH` | `240` / `600` / `10`           | Requests per window                                                        |
+| `VITE_ALLOWED_HOSTS`                                    | —                              | Dev-server hostnames; also fills `ALLOWED_ORIGINS` for `npm run dev`       |
 
 Preview/tunnel hostnames change per machine and are passed at launch, never hardcoded.
 
@@ -232,6 +237,10 @@ out of this pass.
 | `GET /api/health/ready`    | Readiness: `200` only when database, migrations and content are all healthy (`503` otherwise)     |
 | `GET /api/metrics`         | Requests by status, errors, sockets, memory, query profile and slow queries, database, migrations |
 | `GET /api/metrics/summary` | Player-facing counts (accounts, characters, online, listings)                                     |
+| `GET /api/version`         | Release identity: version, content version, commit, build time and `source`                       |
+| `GET /metrics`             | Prometheus text; needs `Authorization: Bearer $METRICS_TOKEN`, hidden when the token is unset     |
+| `GET /api/status`          | Public status report: checks, uptime, online, version, last backup                                |
+| `GET /status`              | Public HTML status page, no script, refreshes every 60 seconds                                    |
 | `GET /api/admin/alerts`    | Admin: audit-log anomaly rules and current firing alerts (`?window=` 5–1440 minutes)              |
 
 Logs are one JSON object per line (`event`, `level`, `time` plus contextual fields) on stdout, or
