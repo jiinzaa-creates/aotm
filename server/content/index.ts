@@ -10,6 +10,7 @@ import { COSMETIC_BY_ID, COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
 import { PASS_TIERS } from './pass.ts';
 import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUSE_STORAGE } from './housing.ts';
 import { BACKGROUNDS } from './species.ts';
+import { CROSS_BOSSES } from './crossboss.ts';
 
 export const CONTENT_VERSION = '1.0.0';
 
@@ -34,6 +35,7 @@ export function validateContent(): string[] {
   for (const p of PORTALS) unique('portal', p.id);
   for (const r of RAIDS) unique('raid', r.id);
   for (const c of COSMETICS) unique('cosmetic', c.id);
+  for (const b of CROSS_BOSSES) unique('cross boss', b.id);
 
   for (const i of ITEM_TEMPLATES) {
     if (i.setId && !ITEM_SET_BY_ID.has(i.setId)) errors.push(`Item ${i.id} belongs to unknown set ${i.setId}`);
@@ -210,6 +212,53 @@ export function validateContent(): string[] {
       if (t.item && !ITEM_BY_ID.has(t.item)) errors.push(`World boss ${wb.id} reward missing ${t.item}`);
   }
 
+  const doors = new Map<string, string>();
+  for (const xb of CROSS_BOSSES) {
+    if (!BOSSES.some((b) => b.id === xb.bossId)) errors.push(`Cross boss ${xb.id} missing boss ${xb.bossId}`);
+    if (!Number.isInteger(xb.maxHp) || xb.maxHp <= 0) errors.push(`Cross boss ${xb.id} needs a positive health pool`);
+    if (!Number.isInteger(xb.respawnMinutes) || xb.respawnMinutes <= 0) {
+      errors.push(`Cross boss ${xb.id} needs a positive respawn time`);
+    }
+    if (xb.rendezvous.length < 2) errors.push(`Cross boss ${xb.id} needs at least two rendezvous points`);
+    const worlds = new Set(xb.rendezvous.map((door) => door.worldId));
+    if (worlds.size < 2) errors.push(`Cross boss ${xb.id} must reach at least two worlds`);
+    for (const door of xb.rendezvous) {
+      if (!WORLD_BY_ID.has(door.worldId)) {
+        errors.push(`Cross boss ${xb.id} rendezvous has unknown world ${door.worldId}`);
+        continue;
+      }
+      const location = LOCATION_BY_ID.get(door.locationId);
+      if (!location) {
+        errors.push(`Cross boss ${xb.id} rendezvous has unknown location ${door.locationId}`);
+        continue;
+      }
+      if (location.worldId !== door.worldId) {
+        errors.push(`Cross boss ${xb.id} rendezvous ${door.locationId} belongs to ${location.worldId}`);
+      }
+      if (location.boss) errors.push(`Cross boss ${xb.id} rendezvous ${door.locationId} already has a boss`);
+      if (WORLD_BOSSES.some((wb) => wb.locationId === door.locationId)) {
+        errors.push(`Cross boss ${xb.id} rendezvous ${door.locationId} is a world-boss location`);
+      }
+      const owner = doors.get(door.locationId);
+      if (owner) errors.push(`Cross boss ${xb.id} shares rendezvous ${door.locationId} with ${owner}`);
+      doors.set(door.locationId, xb.id);
+    }
+    if (xb.rewardTiers.length === 0) errors.push(`Cross boss ${xb.id} has no reward tiers`);
+    let lastDamage = 0;
+    for (const tier of xb.rewardTiers) {
+      if (!Number.isInteger(tier.minDamage) || tier.minDamage <= lastDamage) {
+        errors.push(`Cross boss ${xb.id} needs reward tiers in rising damage order`);
+      }
+      lastDamage = tier.minDamage;
+      if (!Number.isInteger(tier.gold) || tier.gold < 0) errors.push(`Cross boss ${xb.id} has a bad gold reward`);
+      if (!Number.isInteger(tier.xp) || tier.xp <= 0) errors.push(`Cross boss ${xb.id} has a bad experience reward`);
+      if (tier.item && !ITEM_BY_ID.has(tier.item)) errors.push(`Cross boss ${xb.id} reward missing ${tier.item}`);
+    }
+    for (const color of xb.colors) {
+      if (!/^#[0-9a-f]{6}$/i.test(color)) errors.push(`Cross boss ${xb.id} has a non-hex colour ${color}`);
+    }
+  }
+
   for (const r of RECIPES) {
     if (!ITEM_BY_ID.has(r.output)) errors.push(`Recipe ${r.id} output missing ${r.output}`);
     for (const m of r.materials) if (!ITEM_BY_ID.has(m.id)) errors.push(`Recipe ${r.id} material missing ${m.id}`);
@@ -235,3 +284,4 @@ export * from './species.ts';
 export * from './quests.ts';
 export * from './factions.ts';
 export * from './raids.ts';
+export * from './crossboss.ts';

@@ -124,9 +124,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0016',
       '0017',
       '0018',
+      '0019',
     ],
   );
-  assert.equal(status.current, '0018');
+  assert.equal(status.current, '0019');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -226,6 +227,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_content_tuning_updated',
     'idx_live_events_window',
     'idx_live_events_open',
+    'idx_boss_damage_world',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -239,7 +241,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '18');
+  assert.equal(version.value, '19');
+  const bossWorld = db.prepare("SELECT name FROM pragma_table_info('boss_damage') WHERE name = 'world_id'").get() as
+    { name: string } | undefined;
+  assert.equal(bossWorld?.name, 'world_id', 'a contribution records the world that struck');
   const role = db.prepare("SELECT dflt_value FROM pragma_table_info('users') WHERE name = 'role'").get() as {
     dflt_value: string;
   };
@@ -278,7 +283,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0018');
+  assert.equal(migrationStatus(db).current, '0019');
   db.close();
 });
 
@@ -1102,8 +1107,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0019',
       '0018',
       '0017',
       '0016',
