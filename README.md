@@ -366,6 +366,8 @@ npm test
   consecutive six-week steps, every shipped world open, a held world refusing entry while local
   travel works, the calendar and the next window, open now, hold and reset with their audit rows,
   and no stat change
+- `tests/quests.test.ts` — a quest chain on a throwaway database: a claimed quest leaves the
+  in-progress list, is counted as complete, and unlocks its follow-up only after the claim
 - `tests/items.test.ts` — items over HTTP on a throwaway database: equipping and unequipping change
   the derived attack and power, a draught at full health is refused instead of consumed, a hurt
   character heals for the real amount, an experience tonic grants its experience, three granted

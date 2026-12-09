@@ -34,7 +34,7 @@ T-* = `tests/` suite names.
 | R3 | Server-authoritative state | ✅ | `server/game/*`, `routes/*` | T-authority |
 | R4 | Persistent characters across reload/restart | ✅ | `characters` table, `loadCharacter` | T-persistence |
 | R5 | Modular world architecture | ✅ | `content/worlds.ts` + validator | T-content |
-| R6 | 11 worlds, tiered power expectations | ✅ | `content/worlds.ts` | T-content |
+| R6 | 12 worlds, tiered power expectations | ✅ | `content/worlds.ts` | T-content |
 | R7 | Dimensional travel with unlock requirements | ✅ | `game/travel.ts`, `routes/travel.ts` | T-travel |
 | R8 | Character customization (species/origin/background/attributes) | ✅ | `content/species.ts`, `routes/characters.ts` | T-create |
 | R9 | Server-only rare rolls (talent/physique/bloodline) | ✅ | `game/creation.ts` | T-create |
@@ -361,6 +361,22 @@ Gate: `npm test` (`tests/items.test.ts` plus the full suite), `npm run typecheck
 | R192 | A world before its window refuses entry and keeps local travel | ✅ | `travel()` calls `assertWorldOpen()` for a move into another world and answers `403 world_closed` with the date and the wait; a move inside the current world is untouched | T-cadence: a held world refuses the door with the date, a character inside still travels locally, the reset lets the world in; T-api: the calendar reports every world open |
 | R193 | The calendar reports every window and the next one | ✅ | `cadenceView()` returns each window with its date, state, reason, the open count and the next window on the grid; `GET /api/cadence` serves it and the map's **World calendar** panel reads it | T-cadence: the view, the date order, the next window on the grid and the next release; T-api: `GET /api/cadence` shape |
 | R194 | Operator actions are admin-only, audited and change no stat | ✅ | `openWorldNow()`, `holdWorld()` and `resetWorldWindow()` are admin routes with rate limits; a hold is 1–720 hours and a refused action writes nothing; each action writes `world.open_early`, `world.hold` or `world.window_reset` | T-cadence: open now, hold and reset, the audit rows, a bad world and a bad hold refused, derived stats identical |
+
+### 6.17 The Glass Coast content (M35)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R195 | The new world is complete and reachable | ✅ | `server/content/worlds.ts`: tier 2, power gate 300, hub **Mirror Harbour** and five locations, a **Door of Glass** from Nexus Plaza with a toll and a free return door, one quest giver and one boss location with no exit of its own; `validateContent()` keeps every exit, resource, NPC and boss resolvable | T-content: the catalog validates, every location offers an activity and every exit resolves; T-cadence: the world owns window 1; T-api: the calendar names it |
+| R196 | The world has a climax with its own loot | ✅ | **The Wreckmaster**, a level-15 boss with three phases and one telegraphed hit, in **The Wrecker’s Trench**; it drops the **Wrecker Hook** (tier-3 weapon) and **Ledger Lantern** (tier-3 relic), with Star Metal and Aether Dust, the relic and dust guaranteed. Balance probe: 17 rounds and 47% of health for a geared level 15, 22% wins without gear, third phase in 97% of runs | T-content: location, boss, item and loot validation; browser drill: all three phase names, victory loot and a defeat at half health; probe numbers recorded in the report |
+| R197 | A claim clears the list and unlocks the follow-up | ✅ | `activeQuestViews()` leaves claimed quests out of the in-progress list, and `availableQuests()`/`acceptQuest()` unlock **The Wreckmaster’s Hoard** only once **Lights for the Ledger** is claimed; the starter quest is one-time, because a repeatable quest deletes its row on claim and could never satisfy the check | T-quests: the lock before, the claim, the empty active list, the counts, the unlocked offer and a fresh boss quest; T-api and browser drill: the offer, the accept and the turn-in |
+
+### 6.18 Release rehearsal (M36)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R198 | One command runs the production path | ✅ | `scripts/rehearse.mjs`: build and manifest, production boot on a temporary database, deploy gate, public endpoints, metrics token, smoke suite, backup and restore, migration status; fifteen checks, non-zero exit on failure | `npm run rehearse` 15/15; smoke 38 checks |
+| R199 | The rehearsal proves the artifact and leaves no trace | ✅ | the server reports the manifest commit through `/api/version` and `release -- --verify` accepts it; the database, backup directory and build output live in a temporary directory removed at the end; no provider is called | R198 run: `release --verify` passed, the backup restored two users and two characters, no file outside the temporary directory was written |
+| R200 | Config gates hold in production mode | ✅ | a short `METRICS_TOKEN` refuses to boot, `/metrics` answers 401 without the token and 200 with it, and `/api/status` reports the migration set and is not down | R198 run; T-infra and T-monitoring for the config and scrape rules |
 
 ## 7. Known limitations recorded at MVP
 

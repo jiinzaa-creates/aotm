@@ -28,7 +28,7 @@ traceability rows and QA step were in place and the gate was green. This report 
 | `npm run typecheck` | exit 0 |
 | `npm run lint` | exit 0 |
 | `npx prettier --check .` | clean |
-| `npm test` | **255 pass, 0 fail** (66.2 s) |
+| `npm test` | **256 pass, 0 fail** (62.1 s) |
 | `npm run build` | exit 0 (437.59 kB JS / 123.10 kB gzip; 57.21 kB CSS / 11.33 kB gzip) |
 
 New suite — **6 pass** (`tests/cadence.test.ts`): the calendar gives every world one window with
@@ -38,7 +38,7 @@ still works and the reset lets the world in; an operator can open a world now an
 the schedule; a bad world and a bad hold are refused and write nothing. The schema suite expects
 `0021`, the `world_windows` columns and `idx_world_windows_opens`; the Postgres suite rolls back
 `0021`, confirms the table is gone while the guestbook and the cross-boss column survive, then
-reapplies it; the API suite gained a subtest for `GET /api/cadence`.
+reapplies it; the API suite gained a subtest for `GET /api/cadence`. A second suite, `tests/quests.test.ts`, adds **1 pass**: a claimed quest leaves the active list, and The Wreckmaster's Hoard unlocks only after Lights for the Ledger is claimed.
 
 Balance probe for The Wreckmaster: 200 fights per case through the real combat engine, attacking
 only, on a character with the standard creation attributes and the tier-2 Aegis kit. At level 15
@@ -107,7 +107,7 @@ wait.` and no Travel button, while the calendar put it first with **14 days**. S
 ## 5. Files
 
 New: `server/content/cadence.ts`, `server/game/cadence.ts`, `web/public/art/world-glass.jpg`, `migrations/0021_world_cadence.sql`,
-`migrations/postgres/0021_world_cadence.sql`, `tests/cadence.test.ts`, `docs/MILESTONE-21-PLAN.md`,
+`migrations/postgres/0021_world_cadence.sql`, `tests/cadence.test.ts`, `tests/quests.test.ts`, `docs/MILESTONE-21-PLAN.md`,
 `docs/MILESTONE-21-REPORT.md`, `docs/assets/m35-world-calendar.png`,
 `docs/assets/m35-glass-coast-closed.png`.
 
