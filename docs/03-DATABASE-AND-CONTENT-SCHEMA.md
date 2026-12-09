@@ -216,6 +216,24 @@ bounded by the writer and by a CHECK constraint. There is no name, e-mail, IP or
 older than `TELEMETRY_RETENTION_DAYS` are deleted by a six-hour sweep. `server/game/beta.ts` reads the
 rows into a funnel and a balance sweep; nothing else writes to the table.
 
+### Cosmetics store (0015)
+
+```
+cosmetic_owned(user_id → users CASCADE, cosmetic_id 1–48 chars,
+               acquired_at, price_paid >= 0)
+               PK(user_id, cosmetic_id)  -- account-wide ownership
+
+cosmetic_equipped(character_id → characters CASCADE, slot outfit|mount|vfx|frame,
+                  cosmetic_id 1–48 chars, equipped_at)
+                  PK(character_id, slot)  -- one cosmetic per slot, per character
+```
+
+The catalog is code (`server/content/cosmetics.ts`), not a table: boot validation rejects a
+duplicate id, an unknown slot, a non-positive price or a non-hex colour. `price_paid` is a
+snapshot of what a player actually spent, so a later price change does not rewrite history.
+There is no stat column; `server/game/cosmetics.ts` is the only writer and every buy, equip
+and unequip writes an `audit_log` row.
+
 ### Milestone 20 additions (guilds)
 
 ```

@@ -243,6 +243,14 @@ out of this pass.
 | `GET /status`              | Public HTML status page, no script, refreshes every 60 seconds                                    |
 | `GET /api/admin/alerts`    | Admin: audit-log anomaly rules and current firing alerts (`?window=` 5–1440 minutes)              |
 
+## Cosmetics store
+
+`GET /api/cosmetics` returns the catalog with `owned` and `equipped` flags, the gold balance and the
+four slots. `POST /api/cosmetics/buy` spends the catalog price, `POST /api/cosmetics/equip` and
+`POST /api/cosmetics/unequip` change one character's look. Ownership is per account; equipping is
+per character, one item per slot. A cosmetic never changes a stat, and real-money purchase is not
+included: no payment provider is configured.
+
 Logs are one JSON object per line (`event`, `level`, `time` plus contextual fields) on stdout, or
 stderr for warnings and errors. Values under keys such as `password`, `token`, `cookie`, `secret`
 and `*_hash` are redacted before writing.
@@ -300,6 +308,10 @@ npm test
   with doubled XP and gold, a quest turn-in that ignores a live combat-gold event and doubles only
   under a quest event, early end, audit feed, restart persistence and the deterministic
   drop-chance multiplier
+- `tests/cosmetics.test.ts` — the store on a throwaway database: catalog validity, a purchase that
+  deducts the catalog price and writes ownership and audit, a second purchase and an unaffordable one
+  refused, an equip refused without ownership, one cosmetic per slot, account-wide ownership with a
+  per-character look, and derived stats unchanged by a full set
 - `tests/items.test.ts` — items over HTTP on a throwaway database: equipping and unequipping change
   the derived attack and power, a draught at full health is refused instead of consumed, a hurt
   character heals for the real amount, an experience tonic grants its experience, three granted

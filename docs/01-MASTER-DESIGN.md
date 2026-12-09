@@ -186,8 +186,10 @@ impact flashes, floating damage numbers). No sprite sheets, no downloads, mobile
 ## 14. Monetization (post-launch, architecture only)
 
 Cosmetics (outfits, mounts, VFX, profile frames, cosmetic slots) and a seasonal cosmetic
-pass. No stat items, no loot boxes, no XP boosts sold. The schema has a `cosmetics`
-table reserved; nothing in MVP depends on payment.
+pass. No stat items, no loot boxes, no XP boosts sold. M31 ships the store: a validated
+catalog, account-wide ownership and a per-character look, bought with gold. Real-money
+purchase is still not implemented — no payment provider is configured — and the purchase
+row keeps the price paid so a future ledger can reuse it.
 
 ## 15. Non-goals for MVP
 

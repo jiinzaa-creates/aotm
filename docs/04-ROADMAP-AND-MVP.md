@@ -59,8 +59,14 @@ MVP is not done.
 | 29 | Closed beta | ✅ append-only telemetry over eight player milestones with a bounded property bag and no personal data, a seven-step onboarding funnel with per-step conversion, a balance sweep over levels, fights and the economy, an admin-only report at `GET /api/admin/beta` with a Control room tab and `npm run beta:report`, and a configurable retention window. See [MILESTONE-14-REPORT.md](MILESTONE-14-REPORT.md) |
 | 30 | Production release | ✅ release identity and a deploy check (`GET /api/version`, `npm run release -- --verify`), CI workflow and container/compose files, verified SQLite backup plus a restore command, Prometheus scrape behind `METRICS_TOKEN`, an uptime probe, and a public status page at `/status` and `/api/status`. The container and pipeline are unverified here (no Docker daemon); the M28 external pentest is still outstanding. See [MILESTONE-15-REPORT.md](MILESTONE-15-REPORT.md) and [PRODUCTION-RUNBOOK.md](PRODUCTION-RUNBOOK.md) |
 
-**Post-launch:** cosmetics store (M31), seasonal cosmetic pass (M32), player housing (M33),
-cross-server bosses (M34), new worlds every 6 weeks (content cadence M35).
+**Post-launch**
+
+| # | Milestone | Notes |
+|---|-----------|-------|
+| 31 | Cosmetics store | ✅ account-wide ownership, per-character equip in four slots (outfit, mount, aura, frame), gold prices from a validated catalog, no stat effects. Real-money purchase is not included: no payment provider is configured. See [MILESTONE-16-REPORT.md](MILESTONE-16-REPORT.md) |
+
+Planned: seasonal cosmetic pass (M32), player housing (M33), cross-server bosses (M34), new
+worlds every 6 weeks (content cadence M35).
 
 ---
 

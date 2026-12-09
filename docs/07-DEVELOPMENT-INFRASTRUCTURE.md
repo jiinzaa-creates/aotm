@@ -229,6 +229,18 @@ count or average in `server/game/beta.ts`; there is no scoring or prediction.
 
 ---
 
+### 5.5 Cosmetics store
+
+`server/content/cosmetics.ts` is the catalog: four slots (outfit, mount, aura, frame), twelve
+items, a gold price and a two-colour palette each. `server/content/index.ts` validates it at
+boot. `server/game/cosmetics.ts` is the only writer: `cosmetic_owned` is keyed by
+`(user_id, cosmetic_id)` so ownership is account-wide, and `cosmetic_equipped` is keyed by
+`(character_id, slot)` so a character wears one item per slot. The price always comes from the
+catalog, gold leaves in the same transaction that records the purchase, and every buy, equip
+and unequip writes an audit row. There is no stat column: a cosmetic changes the view and
+nothing else. Real-money purchase is not implemented; `price_paid` is kept so a future
+purchase ledger can reuse it.
+
 ## 6. Input validation
 
 `server/validate.ts` is a small schema DSL with no runtime dependency:
@@ -262,7 +274,8 @@ SQLite: `server/migrate.ts` + `migrations/*.sql`. Postgres: `server/migrate-post
 `migrations/postgres/*.sql`. Both use the same version, checksum, transactional and rollback rules;
 the Postgres baseline `0010` is the final shape of SQLite `0001`–`0010`, and later numbered files
 (`0011_live_events_and_player_ops.sql`, `0012_war_event_channel.sql`,
-`0013_quest_gold_event_channel.sql`, `0014_beta_telemetry.sql`) exist in both trees.
+`0013_quest_gold_event_channel.sql`, `0014_beta_telemetry.sql`, `0015_cosmetics.sql`) exist in
+both trees.
 
 - File naming: `<version>_<name>.sql`, applied in ascending version order.
 - Sections: `-- +migrate up` and `-- +migrate down`. A file with no markers is up-only and therefore
@@ -366,6 +379,7 @@ exit; a 3-second watchdog forces exit if a connection refuses to drain. `unhandl
 | Content | `tests/content.test.ts` | Every reference resolves, gates are monotonic, no duplicate ids |
 | Infrastructure | `tests/infra.test.ts` | Config validation, schema validation, error mapping, log redaction, migration up/down/adoption/checksum |
 | Integration | `tests/api.test.ts` | Real HTTP + WebSocket: auth, creation, forged input rejection, combat, merchants, two live clients, restart persistence |
+| Store | `tests/cosmetics.test.ts` | Catalog validity, server-priced purchase, ownership and audit, account-wide ownership, one per slot, no stat change |
 
 Principles: negative paths are mandatory for mutating endpoints; the API suite never mocks the
 server; a bug fix lands with the test that would have caught it; no test is skipped to make a
