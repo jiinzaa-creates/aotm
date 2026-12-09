@@ -264,9 +264,12 @@ points per UTC day. A pass reward cannot be bought: the store answers `not_for_s
 `GET /api/house` returns the house types, the character's house, its placed furniture, the
 furniture shop and the chest. `POST /api/house/buy` buys one house; `/furniture/buy`,
 `/furniture/place` and `/furniture/remove` decorate it; `/storage/deposit` and
-`/storage/withdraw` move whole item instances in and out of the chest. `GET /api/house/visit/:name`
-shows another character's room and chest size, never the contents. A house costs gold once, changes
-no stat and pays no rent.
+`/storage/withdraw` move whole item instances in and out of the chest. `POST /api/house/name` lets
+the owner name the house (1–40 characters). `GET /api/house/visit/:name` shows another character's
+room, its name and chest size, never the contents, plus the guestbook. `POST
+/api/house/visit/:name/guestbook` leaves one 1–160 character note per visitor; a new note replaces
+the old one, and the owner sees the newest 25 with a total. A house costs gold once, changes no stat
+and pays no rent.
 
 ## Cross-server bosses
 
@@ -343,7 +346,9 @@ npm test
   account-wide progress
 - `tests/housing.test.ts` — housing on a throwaway database: one purchase at the catalog price,
   type-sized slots and chest, furniture bought, placed and removed, the chest returning the same
-  instance up to its limit, a stranger refused, a read-only visit and no stat change
+  instance up to its limit, a stranger refused, a read-only visit and no stat change, an owner
+  rename with a cleaned and bounded name, and a guestbook with one note per visitor, a replacement,
+  the owner's own book refused and an audit row
 - `tests/crossboss.test.ts` — cross-server bosses on a throwaway database: a valid catalog with
   unique doors, one instance at every rendezvous, damage from two worlds on one pool, first-world
   attribution after a trip, a join from each world, a global payout and the shared respawn

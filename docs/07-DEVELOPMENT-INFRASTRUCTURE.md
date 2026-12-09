@@ -262,7 +262,10 @@ writer. `houses` is keyed by `char_id`, the type sets the size and the schema ca
 `house_furniture_owned` counts pieces, `house_furniture_placed` puts one piece in one numbered
 slot, and `house_storage` keeps an inventory row by its own id and JSON so a withdrawn item is the
 same instance. Visits are read-only and never expose the chest contents. No housing code touches a
-character stat, and every action writes an audit row.
+character stat, and every action writes an audit row. `houses.name` is optional and capped at 40
+characters; `renameHouse()` cleans it and only the owner can call it. `house_guestbook` keeps one
+row per visitor per house with a 1–160 character note; `signGuestbook()` refuses the owner's own
+book, and both the owner view and the visit view return the newest 25 notes plus the total.
 
 ### 5.8 Cross-server bosses
 

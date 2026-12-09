@@ -259,7 +259,8 @@ retention pruning. The season id (`s13`, …) and its 28-day window are derived 
 
 ```
 houses(char_id → characters CASCADE, house_type 1–32 chars,
-       price_paid >= 0, purchased_at, updated_at)  PK(char_id)
+       name <= 40 chars default '', price_paid >= 0, purchased_at,
+       updated_at)  PK(char_id)
 
 house_furniture_owned(char_id → characters CASCADE, furniture_id 1–48 chars,
                       qty >= 1)  PK(char_id, furniture_id)
@@ -269,12 +270,22 @@ house_furniture_placed(char_id → characters CASCADE, slot 1–12,
 
 house_storage(char_id → characters CASCADE, inventory_id, item_json,
               template_id, qty >= 1, stored_at)  PK(char_id, inventory_id)
+
+house_guestbook(id PK, house_char_id → characters CASCADE,
+                visitor_char_id → characters CASCADE, visitor_name,
+                note 1–160 chars, visited_at)
+                UNIQUE(house_char_id, visitor_char_id)
+
+idx_house_guestbook_house ON house_guestbook(house_char_id, visited_at)
 ```
 
 One house per character. The type lives in content (`server/content/housing.ts`) and sets the
 slot count and the chest size; the schema caps slots at 12 and the service at the type. Slots are
 generic, so any piece fits any free slot. `house_storage` keeps an inventory row by its own id and
 its full item JSON, so a withdrawn item is the same instance. Nothing here has a stat column.
+`houses.name` is optional: an empty string means the house shows its type name. The guestbook keeps
+one row per visitor per house, so a second note replaces the first; both foreign keys cascade, so a
+deleted visitor or owner takes their rows with them.
 
 ### Cross-server bosses (0019)
 
