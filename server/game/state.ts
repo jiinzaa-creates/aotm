@@ -19,6 +19,7 @@ import { partyForChar } from './party.ts';
 import { raidViewsFor, type RaidView } from './raids.ts';
 import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, type PresenceSummary } from '../hub.ts';
+import { equippedCosmetics } from './cosmetics.ts';
 
 export interface CharacterView {
   id: string;
@@ -143,6 +144,8 @@ export interface GameState {
   onlineCount: number;
   /** Operator events currently running in this character's world. */
   events: EventView[];
+  /** Appearance only: what this character wears, one cosmetic per slot. */
+  cosmetics: { equipped: ReturnType<typeof equippedCosmetics> };
 }
 
 export function buildCharacterView(char: Character): CharacterView {
@@ -369,6 +372,7 @@ export function buildState(charId: string): GameState {
     chat: chatRows.map((r) => ({ id: r.id, channel: r.channel, author: r.author_name, text: r.text, at: r.at })),
     onlineCount: nearby.length,
     events: activeEventViews(char.worldId),
+    cosmetics: { equipped: equippedCosmetics(charId) },
   };
 }
 

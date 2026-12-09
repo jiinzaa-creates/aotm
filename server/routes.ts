@@ -49,6 +49,8 @@ import {
   type CombatActionKind,
 } from './game/combat.ts';
 import { RAID_BY_ID } from './content/raids.ts';
+import { COSMETIC_SLOTS, type CosmeticSlot } from './content/cosmetics.ts';
+import { buyCosmetic, cosmeticsFor, equipCosmetic, unequipCosmetic } from './game/cosmetics.ts';
 import {
   CONTENT_KINDS,
   contentEntries,
@@ -306,6 +308,13 @@ const adminEventSchema = schema.object({
 const lootRollSchema = schema.object({
   rollId: schema.string({ min: 1, max: 64 }),
   choice: schema.enum(LOOT_CHOICES),
+});
+
+const cosmeticBuySchema = schema.object<{ cosmeticId: string }>({
+  cosmeticId: schema.string({ min: 1, max: 48 }),
+});
+const cosmeticSlotSchema = schema.object<{ slot: CosmeticSlot }>({
+  slot: schema.enum(COSMETIC_SLOTS.map((slot) => slot.id)),
 });
 
 const guildCreateSchema = schema.object({
@@ -1467,6 +1476,45 @@ export const routes: RouteDef[] = [
         str(body.templateId, 'Item', 64),
         Number(body.qty ?? 1),
       );
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  /* ------------------------------------------------------------- cosmetics --- */
+  {
+    method: 'GET',
+    path: '/api/cosmetics',
+    handler: (ctx) => cosmeticsFor(activeChar(ctx)),
+  },
+  {
+    method: 'POST',
+    path: '/api/cosmetics/buy',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`cosmetics:${char.id}`, 20, 60_000);
+      const body = validateBody(cosmeticBuySchema, ctx.body);
+      const result = buyCosmetic(char.id, body.cosmeticId);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/cosmetics/equip',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`cosmetics:${char.id}`, 40, 60_000);
+      const body = validateBody(cosmeticBuySchema, ctx.body);
+      const result = equipCosmetic(char.id, body.cosmeticId);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/cosmetics/unequip',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`cosmetics:${char.id}`, 40, 60_000);
+      const body = validateBody(cosmeticSlotSchema, ctx.body);
+      const result = unequipCosmetic(char.id, body.slot);
       return { state: buildState(char.id), message: result.message };
     },
   },
