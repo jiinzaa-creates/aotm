@@ -130,6 +130,8 @@ Both are comma- or space-separated. Keep them to the exact hostnames in use; `AL
 
 32. **The Glass Coast boss and quest chain (M35)** — with the world open, travel to The Glass Flats and use the route to **The Wrecker’s Trench**; the location offers **Challenge The Wreckmaster**. Win it: the header shows **Counting the Hoard**, **Lights Out** and **The Last Light**, and the victory screen lists the Wrecker Hook, the Ledger Lantern and Aether Dust. Take **Lights for the Ledger** from Keeper Wick, finish both steps and claim it. **The Wreckmaster’s Hoard** is then offered unlocked; entering the trench ticks its first step, the boss kill ticks the second, and after the claim the Quests panel shows the chain under **2 completed** with nothing claimed left in **In progress**.
 
+33. **Release rehearsal (M36)** — stop any dev server, then run `npm run rehearse`. It builds the client and `dist/release.json`, starts a production server on port 8899 with a temporary database, and prints fifteen **PASS** lines ending in `15/15 checks passed`; the exit code is 0. Run it again with `REHEARSE_PORT=8898 npm run rehearse` to confirm the port override. A failing check prints **FAIL** with its detail, the run exits 1, and the temporary directory is removed either way. No file outside that directory is written, and no provider is called.
+
 
 ## 5. Known gaps to state honestly
 

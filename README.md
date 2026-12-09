@@ -293,6 +293,15 @@ Logs are one JSON object per line (`event`, `level`, `time` plus contextual fiel
 stderr for warnings and errors. Values under keys such as `password`, `token`, `cookie`, `secret`
 and `*_hash` are redacted before writing.
 
+## Release rehearsal
+
+`npm run rehearse` runs the production path on one machine: it builds the client and
+`dist/release.json`, starts the server in production mode on a temporary database and port, checks
+`/healthz`, `/status`, `/api/status` and `/metrics`, runs `scripts/smoke.mjs`, then backs the database
+up, restores it and confirms the migration set. It prints one line per check, removes its temporary
+files and exits non-zero on a failure. It is a rehearsal, not a deploy: a public deploy still needs a
+host, a domain, TLS and the provider secrets. See `docs/PRODUCTION-RUNBOOK.md`.
+
 ## Testing
 
 ```bash

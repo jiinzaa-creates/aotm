@@ -25,6 +25,10 @@ npm run release -- --verify https://game.example.com
 It compares version, content version and commit with the local manifest and exits 1 on any
 difference. A stale container, a rolled-back bundle or a half-deployed pair fails here.
 
+Before a deploy, `npm run rehearse` runs the same path locally against a temporary database: build,
+manifest, production boot, the gate, the status endpoints, the metrics token, the smoke suite, a
+backup and restore, and the migration set. It prints fifteen checks and exits 1 on any failure.
+
 ## 2. Deploy
 
 **Container (reference):**
