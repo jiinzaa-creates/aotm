@@ -5,6 +5,7 @@ import { Glyph } from '../glyphs.tsx';
 export default function WorldMapPanel({ game, boot }: PanelProps) {
   const state = game.state!;
   const { location, world, character } = state;
+  const returnDoor = location.portals.find((portal) => portal.to === 'nexus-plaza' && !portal.locked);
 
   return (
     <div className="map-panel">
@@ -96,11 +97,27 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
         </Panel>
       </div>
 
-      <Panel title="The multiverse" kicker="every gate checks your power rating server-side">
+      <Panel
+        title="The multiverse"
+        kicker="every gate checks your power rating server-side"
+        actions={
+          returnDoor ? (
+            <button
+              className="btn tiny"
+              disabled={game.busy}
+              onClick={() => game.act('/api/travel', { locationId: returnDoor.to })}
+            >
+              Go to Nexus Plaza
+            </button>
+          ) : undefined
+        }
+      >
         <div className="world-grid">
           {boot.worlds.map((meta) => {
             const locked = meta.minPower > character.power;
             const here = state.world.id === meta.id;
+            const door = location.portals.find((portal) => portal.to === meta.hubLocation);
+            const canTravel = Boolean(door && !door.locked && !locked && !here);
             const style = meta.image
               ? { backgroundImage: `url(${meta.image})` }
               : { background: `linear-gradient(140deg, ${meta.palette[0]}44, ${meta.palette[1]})` };
@@ -117,6 +134,20 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
                     </Chip>
                     {here && <Chip color="var(--accent)">you are here</Chip>}
                   </div>
+                  {canTravel && door ? (
+                    <button
+                      className="btn tiny primary"
+                      style={{ marginTop: 10 }}
+                      disabled={game.busy}
+                      onClick={() => game.act('/api/travel', { locationId: door.to })}
+                    >
+                      Travel
+                    </button>
+                  ) : !here && !locked ? (
+                    <p className="fineprint" style={{ marginTop: 10 }}>
+                      Take a door from Nexus Plaza to enter this world.
+                    </p>
+                  ) : null}
                 </div>
               </article>
             );
