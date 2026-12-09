@@ -15,6 +15,7 @@ import WorldMapPanel from '../panels/WorldMap.tsx';
 import MarketPanel from '../panels/Market.tsx';
 import CosmeticsPanel from '../panels/Cosmetics.tsx';
 import PassPanel from '../panels/Pass.tsx';
+import HousingPanel from '../panels/Housing.tsx';
 import FactionsPanel from '../panels/Factions.tsx';
 import SocialPanel from '../panels/Social.tsx';
 import PartyPanel from '../panels/Party.tsx';
@@ -36,6 +37,7 @@ const NAV: { id: TabId; label: string; icon: string }[] = [
   { id: 'market', label: 'Market', icon: 'tag' },
   { id: 'cosmetics', label: 'Cosmetics', icon: 'orb' },
   { id: 'pass', label: 'Pass', icon: 'light' },
+  { id: 'housing', label: 'Housing', icon: 'chest' },
   { id: 'factions', label: 'Factions', icon: 'ward' },
   { id: 'social', label: 'People', icon: 'mask' },
   { id: 'party', label: 'Party', icon: 'thread' },
@@ -107,6 +109,8 @@ export default function GameShell({
         return <CosmeticsPanel {...panelProps} />;
       case 'pass':
         return <PassPanel {...panelProps} />;
+      case 'housing':
+        return <HousingPanel {...panelProps} />;
       case 'factions':
         return <FactionsPanel {...panelProps} />;
       case 'social':

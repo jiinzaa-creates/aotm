@@ -11,6 +11,7 @@ export type TabId =
   | 'market'
   | 'cosmetics'
   | 'pass'
+  | 'housing'
   | 'factions'
   | 'social'
   | 'party'
