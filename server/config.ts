@@ -26,6 +26,13 @@ export interface Config {
   databasePoolMax: number;
   databaseStatementTimeoutMs: number;
   slowQueryMs: number;
+  hubMode: HubMode;
+  redisUrl: string | null;
+  internalToken: string | null;
+  gatewayPort: number;
+  gatewayShard: number;
+  gatewayShards: number;
+  gameHttpUrl: string;
   distDir: string;
   allowedOrigins: string[];
   logLevel: LogLevel;
@@ -157,6 +164,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const databasePoolMax = readInt(env, 'DATABASE_POOL_MAX', 10, 1, 50, problems);
   const databaseStatementTimeoutMs = readInt(env, 'DATABASE_STATEMENT_TIMEOUT_MS', 10_000, 1000, 60_000, problems);
   const slowQueryMs = readInt(env, 'SLOW_QUERY_MS', 100, 1, 60_000, problems);
+  const hubMode = readEnum<HubMode>(env, 'HUB_MODE', ['embedded', 'remote'], 'embedded', problems);
+  const redisUrl = readRedisUrl(env, 'REDIS_URL', problems);
+  if (hubMode === 'remote' && !redisUrl) {
+    problems.push('HUB_MODE=remote requires REDIS_URL; the game process and its gateways need a fan-out bus.');
+  }
+  const internalToken = raw(env, 'INTERNAL_TOKEN') ?? null;
+  if (hubMode === 'remote' && (!internalToken || internalToken.length < 16)) {
+    problems.push('HUB_MODE=remote requires INTERNAL_TOKEN of at least 16 characters.');
+  }
+  const gatewayPort = readInt(env, 'GATEWAY_PORT', 8788, 1, 65535, problems);
+  const gatewayShards = readInt(env, 'GATEWAY_SHARDS', 1, 1, 64, problems);
+  const gatewayShard = readInt(env, 'GATEWAY_SHARD', 0, 0, 63, problems);
+  if (gatewayShard >= gatewayShards) {
+    problems.push(`GATEWAY_SHARD must be below GATEWAY_SHARDS (received ${gatewayShard} of ${gatewayShards}).`);
+  }
+  const gameHttpUrl = raw(env, 'GAME_HTTP_URL') ?? `http://127.0.0.1:${port}`;
+  try {
+    new URL(gameHttpUrl);
+  } catch {
+    problems.push('GAME_HTTP_URL is not a valid URL.');
+  }
   const distDir = raw(env, 'MULTIVERSE_DIST') ?? resolve(process.cwd(), 'dist');
   const logLevel = readEnum<LogLevel>(
     env,
@@ -199,6 +227,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databasePoolMax,
     databaseStatementTimeoutMs,
     slowQueryMs,
+    hubMode,
+    redisUrl,
+    internalToken,
+    gatewayPort,
+    gatewayShard,
+    gatewayShards,
+    gameHttpUrl,
     distDir,
     allowedOrigins,
     logLevel,
@@ -230,6 +265,11 @@ export function configWarnings(config: Config): string[] {
   }
   if (config.databaseUrl && !config.databaseReplicaUrl) {
     warnings.push('DATABASE_REPLICA_URL is unset; replica-safe reads will use the primary.');
+  }
+  if (config.isProduction && config.hubMode === 'embedded') {
+    warnings.push(
+      'HUB_MODE is embedded; /ws is served by this process. Set HUB_MODE=remote, REDIS_URL and INTERNAL_TOKEN to run the gateway.',
+    );
   }
   if (config.host === '0.0.0.0' && config.isProduction) {
     warnings.push('HOST is 0.0.0.0; keep the database port closed at the firewall and expose only the proxy.');

@@ -1,11 +1,25 @@
-/** WebSocket hub: presence, chat, private messages, live world events. */
+/**
+ * WebSocket hub: presence, chat, private messages, live world events.
+ *
+ * Two modes, chosen by `HUB_MODE`:
+ *
+ * - `embedded` (default) — this process owns the sockets, exactly as before.
+ * - `remote` — a separate gateway process (`server/gateway.ts`) owns every
+ *   socket. Push frames are published to Redis channels (`aotm:world:<id>`,
+ *   `aotm:char:<id>`, `aotm:all`, `aotm:kick:<id>`) and the gateway relays
+ *   them. The gateway reports presence over the internal API, so `nearby`
+ *   lists and online flags stay correct without sharing memory.
+ */
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { IncomingMessage, Server } from 'node:http';
 import { readSession } from './auth.ts';
 import { all, run } from './db.ts';
+import { config } from './config.ts';
+import { HttpError } from './http.ts';
+import { busChannel, publishBus } from './bus.ts';
 import { loadCharacterByUser } from './game/character.ts';
 import { LOCATION_BY_ID } from './content/worlds.ts';
-import { recordSocket } from './logger.ts';
+import { logger, recordSocket } from './logger.ts';
 
 export interface PresenceSummary {
   name: string;
@@ -26,10 +40,15 @@ interface Presence {
   sockets: Set<WebSocket>;
   messageCount: number;
   windowStart: number;
+  /** Last presence report from a gateway; embedded entries never expire. */
+  lastSeen: number;
 }
 
 const presence = new Map<string, Presence>();
 const socketIndex = new Map<WebSocket, string>();
+
+/** True when the sockets live in the gateway process, not this one. */
+export const hubRemote = (): boolean => config.hubMode === 'remote';
 
 function parseCookies(header: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -47,6 +66,10 @@ function send(ws: WebSocket, payload: unknown): void {
 }
 
 export function broadcastToWorld(worldId: string, payload: unknown): void {
+  if (hubRemote()) {
+    publishBus(busChannel.world(worldId), payload);
+    return;
+  }
   const raw = JSON.stringify(payload);
   for (const p of presence.values()) {
     if (p.worldId !== worldId) continue;
@@ -55,6 +78,10 @@ export function broadcastToWorld(worldId: string, payload: unknown): void {
 }
 
 export function broadcastAll(payload: unknown): void {
+  if (hubRemote()) {
+    publishBus(busChannel.all, payload);
+    return;
+  }
   const raw = JSON.stringify(payload);
   for (const p of presence.values()) {
     for (const socket of p.sockets) if (socket.readyState === socket.OPEN) socket.send(raw);
@@ -64,10 +91,15 @@ export function broadcastAll(payload: unknown): void {
 /**
  * Deliver one event to every live socket of a single character. Domain modules
  * call this after they have committed, so a tab hears about the change it caused
- * and the changes others caused. Returns whether any socket was open; an absent
- * character is not an error, because being offline is a normal state.
+ * and the changes others caused. Returns whether the character was online; an
+ * absent character is not an error, because being offline is a normal state.
  */
 export function sendToChar(charId: string, payload: unknown): boolean {
+  if (hubRemote()) {
+    if (!presence.has(charId)) return false;
+    publishBus(busChannel.char(charId), payload);
+    return true;
+  }
   const entry = presence.get(charId);
   if (!entry) return false;
   const raw = JSON.stringify(payload);
@@ -101,6 +133,11 @@ export function onlineCount(): number {
   return presence.size;
 }
 
+/** Character ids with at least one live socket, for the admin player list. */
+export function onlineCharacterIds(): Set<string> {
+  return new Set(presence.keys());
+}
+
 function sanitizeChat(text: unknown): string {
   if (typeof text !== 'string') return '';
   return (
@@ -116,8 +153,156 @@ function sanitizeChat(text: unknown): string {
 function broadcastPresence(): void {
   const worlds = new Set([...presence.values()].map((p) => p.worldId));
   for (const worldId of worlds) {
-    broadcastToWorld(worldId, { type: 'presence', players: presenceInWorld(worldId), online: presence.size });
+    const frame = { type: 'presence', players: presenceInWorld(worldId), online: presence.size };
+    if (hubRemote()) publishBus(busChannel.world(worldId), frame);
+    else broadcastToWorld(worldId, frame);
   }
+}
+
+export interface RemotePresenceUpdate {
+  charId: string;
+  online: boolean;
+  name?: string;
+  level?: number;
+  power?: number;
+  worldId?: string;
+  locationId?: string;
+}
+
+/**
+ * Presence report from a gateway. The gateway owns the sockets; this process
+ * owns the cache every `nearby` read, admin online flag and chat delivery uses.
+ * A move refreshes both the old and the new world through `broadcastPresence`.
+ */
+export function applyPresenceUpdate(update: RemotePresenceUpdate): {
+  players: PresenceSummary[];
+  online: number;
+} {
+  const entry = presence.get(update.charId);
+  if (!update.online) {
+    presence.delete(update.charId);
+    broadcastPresence();
+    const worldId = update.worldId ?? entry?.worldId;
+    return { players: worldId ? presenceInWorld(worldId) : [], online: presence.size };
+  }
+  if (!update.worldId || !update.locationId) {
+    throw new HttpError(400, 'Presence needs a world and a location.', 'invalid_presence');
+  }
+  if (entry) {
+    if (update.name) entry.name = update.name;
+    if (typeof update.level === 'number') entry.level = update.level;
+    if (typeof update.power === 'number') entry.power = update.power;
+    entry.worldId = update.worldId;
+    entry.locationId = update.locationId;
+    entry.lastSeen = Date.now();
+  } else {
+    presence.set(update.charId, {
+      charId: update.charId,
+      name: update.name ?? 'Wanderer',
+      level: typeof update.level === 'number' ? update.level : 1,
+      power: typeof update.power === 'number' ? update.power : 0,
+      worldId: update.worldId,
+      locationId: update.locationId,
+      sockets: new Set(),
+      messageCount: 0,
+      windowStart: Date.now(),
+      lastSeen: Date.now(),
+    });
+  }
+  broadcastPresence();
+  return { players: presenceInWorld(update.worldId), online: presence.size };
+}
+
+/**
+ * Drop gateway presence that stopped reporting. A gateway posts a heartbeat
+ * every 30s while it is alive, so silence for longer than `maxAgeMs` means the
+ * process died with sockets still open. Embedded sockets are never expired:
+ * their map entry is removed by the socket close handler.
+ */
+export function sweepStalePresence(maxAgeMs = 90_000): number {
+  if (!hubRemote()) return 0;
+  const cutoff = Date.now() - maxAgeMs;
+  let removed = 0;
+  for (const [charId, entry] of presence) {
+    if (entry.lastSeen < cutoff) {
+      presence.delete(charId);
+      removed++;
+    }
+  }
+  if (removed > 0) {
+    logger.warn('presence_expired', { count: removed });
+    broadcastPresence();
+  }
+  return removed;
+}
+
+/**
+ * Handle one client frame and return the direct replies for that socket.
+ * Broadcasts (chat, presence) go out through the world/all channels, so the
+ * same code serves the embedded socket and a gateway-forwarded message.
+ */
+export function handleClientMessage(charId: string, sessionUserId: string, msg: Record<string, unknown>): unknown[] {
+  const entry = presence.get(charId);
+  if (!entry) return [];
+
+  if (msg.type === 'ping') return [{ type: 'pong', at: Date.now() }];
+
+  if (msg.type === 'refresh') {
+    const fresh = loadCharacterByUser(sessionUserId);
+    if (fresh) {
+      entry.worldId = fresh.worldId;
+      entry.locationId = fresh.locationId;
+      entry.level = fresh.level;
+      entry.power = fresh.power;
+      broadcastPresence();
+    }
+    return [];
+  }
+
+  if (msg.type === 'chat' || msg.type === 'pm') {
+    const now = Date.now();
+    if (now - entry.windowStart > 60_000) {
+      entry.windowStart = now;
+      entry.messageCount = 0;
+    }
+    entry.messageCount++;
+    if (entry.messageCount > 30) {
+      return [{ type: 'error', message: 'Slow down — chat limit is 30 messages per minute.' }];
+    }
+  }
+
+  if (msg.type === 'chat') {
+    const channel = msg.channel === 'local' ? 'local' : 'global';
+    const text = sanitizeChat(msg.text);
+    if (!text) return [];
+    run(
+      'INSERT INTO chat (channel, world_id, author_char_id, author_name, text, at) VALUES (?, ?, ?, ?, ?, ?)',
+      channel,
+      entry.worldId,
+      entry.charId,
+      entry.name,
+      text,
+      Date.now(),
+    );
+    const payload = { type: 'chat', channel, author: entry.name, text, at: Date.now() };
+    if (channel === 'local') broadcastToWorld(entry.worldId, payload);
+    else broadcastAll(payload);
+    return [];
+  }
+
+  if (msg.type === 'pm') {
+    const to = sanitizeChat(msg.to).toLowerCase();
+    const text = sanitizeChat(msg.text);
+    if (!to || !text) return [];
+    const targetChar = all<{ id: string; name: string }>('SELECT id, name FROM characters WHERE name_lower = ?', to)[0];
+    if (!targetChar) return [{ type: 'error', message: 'No such character.' }];
+    if (!sendToChar(targetChar.id, { type: 'pm', from: entry.name, text, at: Date.now() })) {
+      return [{ type: 'error', message: `${targetChar.name} is not online right now.` }];
+    }
+    return [{ type: 'pm', from: entry.name, to: targetChar.name, text, at: Date.now(), self: true }];
+  }
+
+  return [];
 }
 
 function attach(ws: WebSocket, sessionUserId: string): void {
@@ -145,6 +330,7 @@ function attach(ws: WebSocket, sessionUserId: string): void {
       sockets: new Set([ws]),
       messageCount: 0,
       windowStart: Date.now(),
+      lastSeen: Date.now(),
     });
   }
   socketIndex.set(ws, char.id);
@@ -167,84 +353,13 @@ function attach(ws: WebSocket, sessionUserId: string): void {
     } catch {
       return;
     }
-    const entry = presence.get(char.id);
-    if (!entry) return;
-
-    if (msg.type === 'ping') {
-      send(ws, { type: 'pong', at: Date.now() });
-      return;
-    }
-
-    if (msg.type === 'refresh') {
-      const fresh = loadCharacterByUser(sessionUserId);
-      if (fresh) {
-        entry.worldId = fresh.worldId;
-        entry.locationId = fresh.locationId;
-        entry.level = fresh.level;
-        entry.power = fresh.power;
-        broadcastPresence();
-      }
-      return;
-    }
-
-    if (msg.type === 'chat' || msg.type === 'pm') {
-      const now = Date.now();
-      if (now - entry.windowStart > 60_000) {
-        entry.windowStart = now;
-        entry.messageCount = 0;
-      }
-      entry.messageCount++;
-      if (entry.messageCount > 30) {
-        send(ws, { type: 'error', message: 'Slow down — chat limit is 30 messages per minute.' });
-        return;
-      }
-    }
-
-    if (msg.type === 'chat') {
-      const channel = msg.channel === 'local' ? 'local' : 'global';
-      const text = sanitizeChat(msg.text);
-      if (!text) return;
-      run(
-        'INSERT INTO chat (channel, world_id, author_char_id, author_name, text, at) VALUES (?, ?, ?, ?, ?, ?)',
-        channel,
-        entry.worldId,
-        entry.charId,
-        entry.name,
-        text,
-        Date.now(),
-      );
-      const payload = { type: 'chat', channel, author: entry.name, text, at: Date.now() };
-      if (channel === 'local') broadcastToWorld(entry.worldId, payload);
-      else broadcastAll(payload);
-      return;
-    }
-
-    if (msg.type === 'pm') {
-      const to = sanitizeChat(msg.to).toLowerCase();
-      const text = sanitizeChat(msg.text);
-      if (!to || !text) return;
-      const targetChar = all<{ id: string; name: string }>(
-        'SELECT id, name FROM characters WHERE name_lower = ?',
-        to,
-      )[0];
-      if (!targetChar) {
-        send(ws, { type: 'error', message: 'No such character.' });
-        return;
-      }
-      const target = presence.get(targetChar.id);
-      if (!target) {
-        send(ws, { type: 'error', message: `${targetChar.name} is not online right now.` });
-        return;
-      }
-      for (const socket of target.sockets) send(socket, { type: 'pm', from: entry.name, text, at: Date.now() });
-      send(ws, { type: 'pm', from: entry.name, to: targetChar.name, text, at: Date.now(), self: true });
-    }
+    for (const reply of handleClientMessage(char.id, sessionUserId, msg)) send(ws, reply);
   });
 
   const cleanup = () => {
-    const entry = presence.get(char.id);
     // Only count a close once, even if both 'close' and 'error' fire.
     if (socketIndex.delete(ws)) recordSocket('close');
+    const entry = presence.get(char.id);
     if (!entry) return;
     entry.sockets.delete(ws);
     if (entry.sockets.size === 0) presence.delete(char.id);
@@ -255,6 +370,10 @@ function attach(ws: WebSocket, sessionUserId: string): void {
 }
 
 export function attachHub(server: Server): void {
+  if (hubRemote()) {
+    logger.info('hub_embedded_disabled', { reason: 'HUB_MODE=remote; the gateway process owns /ws' });
+    return;
+  }
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
@@ -282,6 +401,12 @@ export function attachHub(server: Server): void {
 
 export function forceDisconnect(charId: string): void {
   const entry = presence.get(charId);
+  if (hubRemote()) {
+    publishBus(busChannel.kick(charId), { type: 'kick', reason: 'session ended' });
+    if (entry) presence.delete(charId);
+    broadcastPresence();
+    return;
+  }
   if (!entry) return;
   for (const socket of entry.sockets) socket.close(4002, 'session ended');
   presence.delete(charId);
