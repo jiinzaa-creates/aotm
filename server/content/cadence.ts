@@ -15,7 +15,7 @@ export const CADENCE_DAYS = 42;
 export const CADENCE_DAY_MS = 24 * 60 * 60 * 1000;
 export const CADENCE_MS = CADENCE_DAYS * CADENCE_DAY_MS;
 
-/** The window of the newest world. Older worlds count backwards from here. */
+/** Window 0, the anchor of the grid. Older worlds count backwards, newer ones forwards. */
 export const CADENCE_EPOCH = '2026-11-11T00:00:00.000Z';
 export const CADENCE_EPOCH_MS = Date.parse(CADENCE_EPOCH);
 
@@ -40,6 +40,7 @@ export const WORLD_WINDOWS: WorldWindowDef[] = [
   { worldId: 'null-expanse', window: -1, headline: 'A map with nothing drawn on it.' },
   { worldId: 'throne-eternity', window: 0, headline: 'The last door, and the first king.' },
   { worldId: 'glass-coast', window: 1, headline: 'A shore that remembers the light.' },
+  { worldId: 'bell-orchard', window: 2, headline: 'An orchard that rings when it is hungry.' },
 ];
 
 export const WINDOW_BY_WORLD = new Map(WORLD_WINDOWS.map((entry) => [entry.worldId, entry]));

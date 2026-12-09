@@ -25,7 +25,7 @@ MVP is not done.
 | 6 | Ability system | ✅ | data-driven abilities, trainers, mastery from use, cooldowns, cost/requirement checks, combo hooks |
 | 7 | Combat engine | ✅ | turn-based server-authoritative rounds, statuses, elements, crits, enemy archetypes, boss phases + telegraphs, persisted encounter, defeat penalty |
 | 8 | Exploration | ✅ | location graph, travel costs/gates, scout/hidden discovery, gather, random encounters, dungeons |
-| 9 | World architecture | ✅ | 12 worlds with portals, unlock requirements, hazards; adding a world = adding a data record |
+| 9 | World architecture | ✅ | 13 worlds with portals, unlock requirements, hazards; adding a world = adding a data record |
 | 10 | Quests | ✅ | kill/gather/visit/boss objectives, acceptance, progress, turn-in rewards, reputation, repeatables |
 | 11 | Inventory & equipment | ✅ | slots, equip/unequip, rarity affixes, upgrades, tooltips, sell, capacity |
 | 12 | Loot | ✅ | weighted rarity roll, archetype/boss tables, guaranteed boss drops, no client-side rolls |
@@ -80,7 +80,7 @@ Planned: the M28 external pentest and the first real deploy (host, domain, TLS, 
 
 1. Register, pick a name, choose species/origin/background, allocate 10 points, roll a
    hidden talent, and enter the Crossroads.
-2. Read the world, travel between 12 worlds and 35+ locations, with locks explained.
+2. Read the world, travel between 13 worlds and 58 locations, with locks explained.
 3. Fight 30+ enemy types in six AI styles; every action is server-resolved and logged like
    `[YOU] activates Void Compression → [COMBAT] 2,450 damage → [COMBAT] spatial resistance reduced`.
 4. Loot 9 rarity tiers with random affixes; equip, compare, upgrade, salvage, sell.

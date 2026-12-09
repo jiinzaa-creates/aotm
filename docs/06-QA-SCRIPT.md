@@ -38,7 +38,7 @@ Expected:
 | Check | Why it matters |
 | --- | --- |
 | `validateContent()` returns zero errors | boot-time content gate is green |
-| 12 worlds, ≥35 locations, ≥14 species, ≥30 enemies, ≥30 arts, ≥45 items, ≥15 quests, 8 factions, ≥15 portals | content volume matches the brief |
+| 13 worlds, ≥58 locations, ≥14 species, ≥30 enemies, ≥30 arts, ≥45 items, ≥15 quests, 8 factions, ≥15 portals | content volume matches the brief |
 | every world hub belongs to its world; every exit resolves | no unreachable or cross-linked locations |
 | power gates never decrease with tier | world progression is ordered |
 | ids unique across every content kind | no shadowing in registries |
@@ -73,7 +73,7 @@ The same file restarts the server process mid-test (`SIGTERM`, spawn again on th
 
 Run `npm run dev`, open the client, then:
 
-1. **Auth** — register, sign out, sign in again. The hero art fills the left panel; the world dot list shows 12 worlds.
+1. **Auth** — register, sign out, sign in again. The hero art fills the left panel; the world dot list shows 13 worlds.
 2. **Character gate** — create a character: spend all 10 points (the enter button stays disabled until 0 remain), pick a species and origin, confirm the summary line updates.
 3. **World** — location hero shows art, hazard chips, power rating and three vitals. Scout, gather, rest all produce a toast and change numbers.
 4. **Combat** — engage an enemy: attack, heavy, guard, evade, an art and a potion each respond; floating damage numbers appear; telegraph shows when the enemy winds up; the fight ends with a victory/defeat modal listing XP, gold and loot. Try keys 1–4. While in combat the nav rail is disabled with a "Finish the fight first" tooltip.
@@ -131,6 +131,8 @@ Both are comma- or space-separated. Keep them to the exact hostnames in use; `AL
 32. **The Glass Coast boss and quest chain (M35)** — with the world open, travel to The Glass Flats and use the route to **The Wrecker’s Trench**; the location offers **Challenge The Wreckmaster**. Win it: the header shows **Counting the Hoard**, **Lights Out** and **The Last Light**, and the victory screen lists the Wrecker Hook, the Ledger Lantern and Aether Dust. Take **Lights for the Ledger** from Keeper Wick, finish both steps and claim it. **The Wreckmaster’s Hoard** is then offered unlocked; entering the trench ticks its first step, the boss kill ticks the second, and after the claim the Quests panel shows the chain under **2 completed** with nothing claimed left in **In progress**.
 
 33. **Release rehearsal (M36)** — stop any dev server, then run `npm run rehearse`. It builds the client and `dist/release.json`, starts a production server on port 8899 with a temporary database, and prints fifteen **PASS** lines ending in `15/15 checks passed`; the exit code is 0. Run it again with `REHEARSE_PORT=8898 npm run rehearse` to confirm the port override. A failing check prints **FAIL** with its detail, the run exits 1, and the temporary directory is removed either way. No file outside that directory is written, and no provider is called.
+
+34. **The Bell Orchard (M37)** — sign in and open the calendar. **The Glass Coast** shows its window (23 Dec 2026) and **The Bell Orchard** shows 3 Feb 2027, six weeks later; the calendar names the next release. Travel from the plaza by the **Door of Bells** before its window and the server refuses with `world_closed`, not a missing exit. As an admin, open **The Bell Orchard** now, walk the **Rows** and the **Bell Vault** (two new enemies appear), then enter the **Graft Heart**. The Graft-Mother runs three phases — **Tying the Rows**, **The Grafting**, **One More Bell** — and the kill grants spirit ember and star metal. Reset the window afterwards so the schedule is back.
 
 
 ## 5. Known gaps to state honestly

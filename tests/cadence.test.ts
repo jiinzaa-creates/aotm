@@ -99,31 +99,41 @@ test('the calendar gives every world one window, six weeks apart', () => {
   assert.equal(windowOpensAt(0), CADENCE_EPOCH_MS, 'the newest world owns the epoch');
 });
 
-test('every shipped world is open, but the newest waits for its window', () => {
+test('every shipped world opens on its own window, and the calendar names the next one', () => {
   resetAll();
   const now = Date.now();
-  const newest = windowOpensAt(1);
-  const waiting = now < newest;
-  for (const world of WORLDS) {
-    // The newest world has window 1, a six-week step after the epoch.
-    const expected = world.id === 'glass-coast' ? !waiting : true;
-    assert.equal(worldIsOpen(world.id, now), expected, `${world.id} open: ${expected}`);
+  const glassAt = windowOpensAt(1);
+  const bellsAt = windowOpensAt(2);
+  assert.equal(bellsAt - glassAt, CADENCE_MS, 'The Bell Orchard is one six-week step after The Glass Coast');
+  const waiting = now < glassAt;
+  for (const entry of WORLD_WINDOWS) {
+    assert.equal(
+      worldIsOpen(entry.worldId, now),
+      windowOpensAt(entry.window) <= now,
+      `${entry.worldId} opens on its window`,
+    );
   }
   const view = cadenceView(now);
   assert.equal(view.total, WORLDS.length);
-  assert.equal(view.open, WORLDS.length - (waiting ? 1 : 0));
+  const closed = WORLD_WINDOWS.filter((entry) => windowOpensAt(entry.window) > now).sort((a, b) => a.window - b.window);
+  assert.equal(view.open, WORLD_WINDOWS.length - closed.length);
+  assert.equal(view.nextRelease?.worldId ?? null, closed[0]?.worldId ?? null, 'the calendar names the next release');
   const glass = view.windows.find((entry) => entry.worldId === 'glass-coast')!;
-  assert.equal(glass.opensAt, newest, 'the new world owns window 1');
-  assert.equal(glass.scheduledAt, newest);
+  const bells = view.windows.find((entry) => entry.worldId === 'bell-orchard')!;
+  assert.equal(glass.opensAt, glassAt, 'The Glass Coast owns window 1');
+  assert.equal(bells.opensAt, bellsAt, 'The Bell Orchard owns window 2');
+  assert.equal(glass.scheduledAt, glassAt);
+  assert.equal(bells.scheduledAt, bellsAt);
   if (waiting) {
     assert.equal(glass.open, false);
+    assert.equal(bells.open, false);
     assert.equal(view.nextRelease?.worldId, 'glass-coast', 'the calendar names the waiting world');
     assert.ok(glass.daysLeft >= 1, 'the wait is at least a day');
   } else {
     assert.equal(glass.open, true);
-    assert.equal(view.nextRelease, null);
+    assert.equal(view.nextRelease?.worldId ?? null, now < bellsAt ? 'bell-orchard' : null);
   }
-  const oneWeekBack = cadenceView(newest - 7 * 24 * 60 * 60 * 1000);
+  const oneWeekBack = cadenceView(glassAt - 7 * 24 * 60 * 60 * 1000);
   assert.equal(oneWeekBack.nextRelease?.worldId, 'glass-coast', 'a week before its window the world waits');
   assert.equal(oneWeekBack.nextRelease?.daysLeft, 7);
   assert.equal(view.days, CADENCE_DAYS);

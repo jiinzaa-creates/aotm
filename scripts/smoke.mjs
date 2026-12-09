@@ -50,8 +50,8 @@ check('health responds ok', health.status === 200 && health.body.ok === true, JS
 const bootstrap = await api('/api/bootstrap');
 check('bootstrap exposes 14 species', bootstrap.body?.species?.length === 14, String(bootstrap.body?.species?.length));
 check(
-  'bootstrap exposes 12 worlds (hub + 11)',
-  bootstrap.body?.worlds?.length === 12,
+  'bootstrap exposes 13 worlds (hub + 12)',
+  bootstrap.body?.worlds?.length === 13,
   String(bootstrap.body?.worlds?.length),
 );
 

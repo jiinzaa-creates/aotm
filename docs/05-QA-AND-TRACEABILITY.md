@@ -34,7 +34,7 @@ T-* = `tests/` suite names.
 | R3 | Server-authoritative state | ✅ | `server/game/*`, `routes/*` | T-authority |
 | R4 | Persistent characters across reload/restart | ✅ | `characters` table, `loadCharacter` | T-persistence |
 | R5 | Modular world architecture | ✅ | `content/worlds.ts` + validator | T-content |
-| R6 | 12 worlds, tiered power expectations | ✅ | `content/worlds.ts` | T-content |
+| R6 | 13 worlds, tiered power expectations | ✅ | `content/worlds.ts` | T-content |
 | R7 | Dimensional travel with unlock requirements | ✅ | `game/travel.ts`, `routes/travel.ts` | T-travel |
 | R8 | Character customization (species/origin/background/attributes) | ✅ | `content/species.ts`, `routes/characters.ts` | T-create |
 | R9 | Server-only rare rolls (talent/physique/bloodline) | ✅ | `game/creation.ts` | T-create |
@@ -377,6 +377,14 @@ Gate: `npm test` (`tests/items.test.ts` plus the full suite), `npm run typecheck
 | R198 | One command runs the production path | ✅ | `scripts/rehearse.mjs`: build and manifest, production boot on a temporary database, deploy gate, public endpoints, metrics token, smoke suite, backup and restore, migration status; fifteen checks, non-zero exit on failure | `npm run rehearse` 15/15; smoke 38 checks |
 | R199 | The rehearsal proves the artifact and leaves no trace | ✅ | the server reports the manifest commit through `/api/version` and `release -- --verify` accepts it; the database, backup directory and build output live in a temporary directory removed at the end; no provider is called | R198 run: `release --verify` passed, the backup restored two users and two characters, no file outside the temporary directory was written |
 | R200 | Config gates hold in production mode | ✅ | a short `METRICS_TOKEN` refuses to boot, `/metrics` answers 401 without the token and 200 with it, and `/api/status` reports the migration set and is not down | R198 run; T-infra and T-monitoring for the config and scrape rules |
+
+### 6.19 The Bell Orchard, the release after The Glass Coast (M37)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R201 | One small world with a hub, a field, a dungeon and a boss room | ✅ | `content/worlds.ts`: `bell-orchard`, tier 2, gate 340, four locations (`orchard-yard`, `the-rows`, `bell-vault`, `graft-heart`), a Door of Bells from the plaza and a return door | T-content counts 13 worlds; every location offers something to do |
+| R202 | The world has its own window and the calendar names a next release again | ✅ | `content/cadence.ts`: window `2`, one six-week step after The Glass Coast; the world refuses entry until 3 Feb 2027 and the calendar names it once The Glass Coast opens | T-cadence: consecutive windows, the next release named, 42 days between the two; T-api: `/api/cadence` lists both closed worlds and the named release |
+| R203 | A boss with phases, telegraphs and guaranteed loot, plus two enemies | ✅ | `content/enemies.ts`: `graft-mother` (level 17, three phases, guaranteed spirit ember and star metal) and `orchard-wight` and `bell-borer` in the rows | T-content content validation; combat covers boss phases |
 
 ## 7. Known limitations recorded at MVP
 

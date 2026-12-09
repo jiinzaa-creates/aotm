@@ -378,16 +378,21 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     assert.equal(cadence.status, 200, JSON.stringify(cadence.body));
     assert.equal(cadence.body.days, 42);
     assert.equal(cadence.body.total, cadence.body.windows.length);
-    assert.ok(cadence.body.windows.length >= 12, 'every world has a window');
+    assert.ok(cadence.body.windows.length >= 13, 'every world has a window');
     const glass = cadence.body.windows.find((entry: { worldId: string }) => entry.worldId === 'glass-coast');
+    const bells = cadence.body.windows.find((entry: { worldId: string }) => entry.worldId === 'bell-orchard');
     assert.ok(glass, 'the new world has a window');
+    assert.ok(bells, 'the next release has a window');
     assert.equal(glass.onSchedule, true, 'the new world is on its schedule');
+    assert.equal(bells.onSchedule, true, 'the next release is on its schedule');
     for (const entry of cadence.body.windows) {
-      if (entry.worldId === 'glass-coast') continue;
+      if (entry.worldId === 'glass-coast' || entry.worldId === 'bell-orchard') continue;
       assert.equal(entry.open, true, `${entry.worldId} opened on ${entry.opensOn}`);
       assert.equal(entry.onSchedule, true, `${entry.worldId} is on its schedule`);
     }
+    assert.equal(bells.opensAt - glass.opensAt, 42 * 24 * 60 * 60 * 1000, 'six weeks between releases');
     assert.equal(glass.open, false, 'the new world opens on its window');
+    assert.equal(bells.open, false, 'the next release waits for its window');
     assert.equal(cadence.body.nextRelease.worldId, 'glass-coast', 'the calendar names the next release');
     assert.ok(cadence.body.cadence.nextWindowAt > Date.now(), 'the next window is ahead');
 
