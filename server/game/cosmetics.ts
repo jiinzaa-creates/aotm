@@ -97,6 +97,9 @@ export function buyCosmetic(
     const char = loadCharacterOrThrow(charId);
     const def = COSMETIC_BY_ID.get(cosmeticId);
     if (!def) throw new HttpError(404, 'No such cosmetic.', 'no_cosmetic');
+    if (def.source !== 'store') {
+      throw new HttpError(400, 'That reward comes from the season pass, not the store.', 'not_for_sale');
+    }
     if (owns(char.userId, def.id)) throw new HttpError(400, 'You already own that cosmetic.', 'already_owned');
     if (char.gold < def.price) throw new HttpError(400, `That costs ${def.price} gold.`, 'insufficient_gold');
 

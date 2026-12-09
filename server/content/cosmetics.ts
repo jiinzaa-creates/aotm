@@ -13,12 +13,17 @@
  */
 
 export type CosmeticSlot = 'outfit' | 'mount' | 'vfx' | 'frame';
+export type CosmeticSource = 'store' | 'pass';
 export type CosmeticRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
 export interface CosmeticDef {
   id: string;
   name: string;
   slot: CosmeticSlot;
+  /** `store` items are sold for gold; `pass` items are season rewards only. */
+  source: CosmeticSource;
+  /** Set on pass rewards: the season that first offered them. */
+  season?: string;
   rarity: CosmeticRarity;
   /** Gold price. Always a positive whole number. */
   price: number;
@@ -39,6 +44,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'ashen-duelist',
     name: 'Ashen Duelist Coat',
     slot: 'outfit',
+    source: 'store',
     rarity: 'common',
     price: 400,
     desc: 'Grey wool, one shoulder cape, a belt of dull brass. The coat of someone who has already lost once.',
@@ -48,6 +54,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'tidecaller-robes',
     name: 'Tidecaller Robes',
     slot: 'outfit',
+    source: 'store',
     rarity: 'rare',
     price: 1400,
     desc: 'Deep blue cloth that moves a half-second after you do, as if it remembers the sea.',
@@ -57,6 +64,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'gilded-archivist',
     name: 'Gilded Archivist',
     slot: 'outfit',
+    source: 'store',
     rarity: 'epic',
     price: 3200,
     desc: 'Gold thread over black linen, cut for long nights among shelves that should not exist.',
@@ -66,6 +74,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'void-hermit',
     name: 'Void Hermit Wraps',
     slot: 'outfit',
+    source: 'store',
     rarity: 'legendary',
     price: 6000,
     desc: 'Bandages of a colour the eye refuses to name. They were someone else before you.',
@@ -75,6 +84,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'star-moth',
     name: 'Star Moth',
     slot: 'mount',
+    source: 'store',
     rarity: 'rare',
     price: 1600,
     desc: 'A moth the size of a horse, wings dusted with cold light. It hums when it flies.',
@@ -84,6 +94,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'obsidian-stag',
     name: 'Obsidian Stag',
     slot: 'mount',
+    source: 'store',
     rarity: 'epic',
     price: 3400,
     desc: 'Black glass antlers, hooves that ring like struck bells. It never tires and never waits.',
@@ -93,6 +104,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'paper-crane',
     name: 'Paper Crane',
     slot: 'mount',
+    source: 'store',
     rarity: 'common',
     price: 500,
     desc: 'Folded from a page of a book nobody can read. Somehow it holds your weight.',
@@ -102,6 +114,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'ember-aura',
     name: 'Ember Aura',
     slot: 'vfx',
+    source: 'store',
     rarity: 'common',
     price: 350,
     desc: 'Sparks drift up from your shoulders and die before they reach your face.',
@@ -111,6 +124,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'frost-bloom',
     name: 'Frost Bloom',
     slot: 'vfx',
+    source: 'store',
     rarity: 'rare',
     price: 1500,
     desc: 'Thin ice flowers open and close around your steps, then melt into nothing.',
@@ -120,6 +134,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'eclipse-ring',
     name: 'Eclipse Ring',
     slot: 'vfx',
+    source: 'store',
     rarity: 'legendary',
     price: 6000,
     desc: 'A dark disc with a burning rim circles you once every minute. The light bends away.',
@@ -129,6 +144,7 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'bronze-laurel',
     name: 'Bronze Laurel',
     slot: 'frame',
+    source: 'store',
     rarity: 'common',
     price: 300,
     desc: 'A simple laurel in worn bronze. It says you finished something.',
@@ -138,10 +154,77 @@ export const COSMETICS: CosmeticDef[] = [
     id: 'astral-seal',
     name: 'Astral Seal',
     slot: 'frame',
+    source: 'store',
     rarity: 'epic',
     price: 3000,
     desc: 'A ring of small constellations that turns slowly around your name.',
     colors: ['#9ec5ff', '#141a33'],
+  },
+  {
+    id: 'ember-initiate',
+    name: 'Ember Initiate Garb',
+    slot: 'outfit',
+    source: 'pass',
+    season: 's1',
+    rarity: 'rare',
+    price: 0,
+    desc: 'Charcoal cloth with a living ember stitched at the collar. The first mark of the season.',
+    colors: ['#ff8a4c', '#241009'],
+  },
+  {
+    id: 'archive-sparks',
+    name: 'Archive Sparks',
+    slot: 'vfx',
+    source: 'pass',
+    season: 's1',
+    rarity: 'rare',
+    price: 0,
+    desc: 'Pages of light peel off your shoulders and burn out before they land.',
+    colors: ['#ffd36b', '#3a1a08'],
+  },
+  {
+    id: 'cinder-fox',
+    name: 'Cinder Fox',
+    slot: 'mount',
+    source: 'pass',
+    season: 's1',
+    rarity: 'epic',
+    price: 0,
+    desc: 'A fox of warm ash. It leaves small burning paw prints that fade in a breath.',
+    colors: ['#ff9a5a', '#2a1208'],
+  },
+  {
+    id: 'ember-seal',
+    name: 'Ember Seal',
+    slot: 'frame',
+    source: 'pass',
+    season: 's1',
+    rarity: 'epic',
+    price: 0,
+    desc: 'A ring of slow coals frames your name. It brightens when you are looked at.',
+    colors: ['#ff8a4c', '#1a0d08'],
+  },
+  {
+    id: 'archivist-regalia',
+    name: 'Archivist Regalia',
+    slot: 'outfit',
+    source: 'pass',
+    season: 's1',
+    rarity: 'legendary',
+    price: 0,
+    desc: 'Robes of burnt umber and gold leaf, cut for the keeper of a library that keeps burning.',
+    colors: ['#e8c15a', '#2b1a0a'],
+  },
+  {
+    id: 'solar-eclipse-aura',
+    name: 'Solar Eclipse Aura',
+    slot: 'vfx',
+    source: 'pass',
+    season: 's1',
+    rarity: 'legendary',
+    price: 0,
+    desc: 'A dark sun with a burning rim follows you. The light around it leans away.',
+    colors: ['#ffd36b', '#1a0f2e'],
   },
 ];
 

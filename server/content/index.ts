@@ -6,7 +6,8 @@ import { NPCS, PORTALS, LOCATION_BY_ID, LOCATIONS, WORLD_BY_ID, WORLDS } from '.
 import { QUESTS } from './quests.ts';
 import { FACTIONS } from './factions.ts';
 import { RAIDS } from './raids.ts';
-import { COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
+import { COSMETIC_BY_ID, COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
+import { PASS_TIERS } from './pass.ts';
 import { BACKGROUNDS } from './species.ts';
 
 export const CONTENT_VERSION = '1.0.0';
@@ -47,8 +48,18 @@ export function validateContent(): string[] {
   const slots = new Set(COSMETIC_SLOTS.map((slot) => slot.id));
   for (const cosmetic of COSMETICS) {
     if (!slots.has(cosmetic.slot)) errors.push(`Cosmetic ${cosmetic.id} has unknown slot ${cosmetic.slot}`);
-    if (!Number.isInteger(cosmetic.price) || cosmetic.price <= 0) {
-      errors.push(`Cosmetic ${cosmetic.id} needs a positive whole-number price`);
+    if (cosmetic.source === 'store') {
+      if (!Number.isInteger(cosmetic.price) || cosmetic.price <= 0) {
+        errors.push(`Cosmetic ${cosmetic.id} needs a positive whole-number price`);
+      }
+      if (cosmetic.season) errors.push(`Store cosmetic ${cosmetic.id} must not carry a season`);
+    } else if (cosmetic.source === 'pass') {
+      if (cosmetic.price !== 0) errors.push(`Pass cosmetic ${cosmetic.id} must cost 0, not ${cosmetic.price}`);
+      if (!cosmetic.season || !/^s\d+$/.test(cosmetic.season)) {
+        errors.push(`Pass cosmetic ${cosmetic.id} needs a season tag like s1`);
+      }
+    } else {
+      errors.push(`Cosmetic ${cosmetic.id} has unknown source ${String(cosmetic.source)}`);
     }
     for (const color of cosmetic.colors) {
       if (!/^#[0-9a-f]{6}$/i.test(color)) errors.push(`Cosmetic ${cosmetic.id} has a non-hex colour ${color}`);
@@ -57,6 +68,25 @@ export function validateContent(): string[] {
   for (const slot of COSMETIC_SLOTS) {
     if (!COSMETICS.some((cosmetic) => cosmetic.slot === slot.id)) {
       errors.push(`Cosmetic slot ${slot.id} has no items`);
+    }
+  }
+
+  const tiers = new Set<number>();
+  let lastPoints = -1;
+  for (const tier of PASS_TIERS) {
+    if (tiers.has(tier.tier)) errors.push(`Pass tier ${tier.tier} is defined twice`);
+    tiers.add(tier.tier);
+    if (!Number.isInteger(tier.points) || tier.points <= lastPoints) {
+      errors.push(`Pass tier ${tier.tier} needs points above the previous tier`);
+    }
+    lastPoints = tier.points;
+    const reward = COSMETIC_BY_ID.get(tier.cosmeticId);
+    if (!reward) errors.push(`Pass tier ${tier.tier} grants unknown cosmetic ${tier.cosmeticId}`);
+    else if (reward.source !== 'pass') errors.push(`Pass tier ${tier.tier} grants a store item ${tier.cosmeticId}`);
+  }
+  for (const cosmetic of COSMETICS) {
+    if (cosmetic.source === 'pass' && !PASS_TIERS.some((tier) => tier.cosmeticId === cosmetic.id)) {
+      errors.push(`Pass cosmetic ${cosmetic.id} is not granted by any tier`);
     }
   }
 

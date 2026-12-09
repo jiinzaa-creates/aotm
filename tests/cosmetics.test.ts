@@ -70,7 +70,12 @@ test('the catalog is valid and every slot has items', () => {
   assert.deepEqual(validateContent(), []);
   assert.equal(new Set(COSMETICS.map((c) => c.id)).size, COSMETICS.length);
   for (const cosmetic of COSMETICS) {
-    assert.ok(Number.isInteger(cosmetic.price) && cosmetic.price > 0, `${cosmetic.id} price`);
+    if (cosmetic.source === 'store') {
+      assert.ok(Number.isInteger(cosmetic.price) && cosmetic.price > 0, `${cosmetic.id} price`);
+    } else {
+      assert.equal(cosmetic.price, 0, `${cosmetic.id} pass reward costs nothing`);
+      assert.match(cosmetic.season ?? '', /^s\d+$/, `${cosmetic.id} season tag`);
+    }
     assert.ok(
       COSMETIC_SLOTS.some((slot) => slot.id === cosmetic.slot),
       `${cosmetic.id} slot`,
@@ -136,6 +141,17 @@ test('a purchase without enough gold is refused', () => {
   );
   assert.equal(loadCharacterOrThrow(charId).gold, 10);
   assert.equal(one('SELECT 1 AS ok FROM cosmetic_owned WHERE cosmetic_id = ?', def.id), undefined);
+});
+
+test('a pass reward cannot be bought for gold', () => {
+  const { charId } = seedCharacter(10_000);
+  const gold = loadCharacterOrThrow(charId).gold;
+  assert.equal(
+    codeOf(() => buyCosmetic(charId, 'ember-initiate')),
+    'not_for_sale',
+  );
+  assert.equal(loadCharacterOrThrow(charId).gold, gold);
+  assert.equal(one('SELECT 1 AS ok FROM cosmetic_owned WHERE cosmetic_id = ?', 'ember-initiate'), undefined);
 });
 
 test('an unknown cosmetic is refused', () => {
