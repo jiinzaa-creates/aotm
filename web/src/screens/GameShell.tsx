@@ -16,6 +16,7 @@ import MarketPanel from '../panels/Market.tsx';
 import CosmeticsPanel from '../panels/Cosmetics.tsx';
 import PassPanel from '../panels/Pass.tsx';
 import HousingPanel from '../panels/Housing.tsx';
+import CrossBossPanel from '../panels/CrossBoss.tsx';
 import FactionsPanel from '../panels/Factions.tsx';
 import SocialPanel from '../panels/Social.tsx';
 import PartyPanel from '../panels/Party.tsx';
@@ -38,6 +39,7 @@ const NAV: { id: TabId; label: string; icon: string }[] = [
   { id: 'cosmetics', label: 'Cosmetics', icon: 'orb' },
   { id: 'pass', label: 'Pass', icon: 'light' },
   { id: 'housing', label: 'Housing', icon: 'chest' },
+  { id: 'crossboss', label: 'Rifts', icon: 'orbit' },
   { id: 'factions', label: 'Factions', icon: 'ward' },
   { id: 'social', label: 'People', icon: 'mask' },
   { id: 'party', label: 'Party', icon: 'thread' },
@@ -111,6 +113,8 @@ export default function GameShell({
         return <PassPanel {...panelProps} />;
       case 'housing':
         return <HousingPanel {...panelProps} />;
+      case 'crossboss':
+        return <CrossBossPanel {...panelProps} />;
       case 'factions':
         return <FactionsPanel {...panelProps} />;
       case 'social':
@@ -275,11 +279,16 @@ export default function GameShell({
 
           {state.worldBoss && !inCombat && (
             <section className="side-card worldboss-card">
-              <p className="kicker">world boss active</p>
+              <p className="kicker">
+                {state.worldBoss.kind === 'cross' ? 'cross-server boss active' : 'world boss active'}
+              </p>
               <strong>{state.worldBoss.name}</strong>
               <Bar value={state.worldBoss.hp} max={state.worldBoss.maxHp} color="var(--danger)" thin />
               <div className="row-between">
-                <span className="fineprint">{state.worldBoss.contributors} fighters</span>
+                <span className="fineprint">
+                  {state.worldBoss.contributors} fighters
+                  {state.worldBoss.kind === 'cross' ? ` · ${state.worldBoss.worlds.length} worlds` : ''}
+                </span>
                 <button
                   className="btn tiny danger"
                   disabled={game.busy}

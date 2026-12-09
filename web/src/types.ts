@@ -243,6 +243,8 @@ export interface BossState {
   status: string;
   respawnAt: number;
   contributors: number;
+  kind: 'world' | 'cross';
+  worlds: { worldId: string; worldName: string; damage: number; share: number; contributors: number }[];
   top: { name: string; damage: number }[];
 }
 
