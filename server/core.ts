@@ -324,6 +324,8 @@ export interface LocationDef {
   npcs: string[];
   hidden?: { reveals: string; dc: number; text: string };
   boss?: string;
+  /** Set when this location is the entrance to a four-player raid. */
+  raid?: string;
   encounterRate: number;
   resting?: boolean;
 }

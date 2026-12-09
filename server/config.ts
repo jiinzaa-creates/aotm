@@ -26,6 +26,7 @@ export interface Config {
   databasePoolMax: number;
   databaseStatementTimeoutMs: number;
   slowQueryMs: number;
+  telemetryRetentionDays: number;
   hubMode: HubMode;
   redisUrl: string | null;
   internalToken: string | null;
@@ -164,6 +165,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const databasePoolMax = readInt(env, 'DATABASE_POOL_MAX', 10, 1, 50, problems);
   const databaseStatementTimeoutMs = readInt(env, 'DATABASE_STATEMENT_TIMEOUT_MS', 10_000, 1000, 60_000, problems);
   const slowQueryMs = readInt(env, 'SLOW_QUERY_MS', 100, 1, 60_000, problems);
+  const telemetryRetentionDays = readInt(env, 'TELEMETRY_RETENTION_DAYS', 90, 1, 3650, problems);
   const hubMode = readEnum<HubMode>(env, 'HUB_MODE', ['embedded', 'remote'], 'embedded', problems);
   const redisUrl = readRedisUrl(env, 'REDIS_URL', problems);
   if (hubMode === 'remote' && !redisUrl) {
@@ -227,6 +229,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databasePoolMax,
     databaseStatementTimeoutMs,
     slowQueryMs,
+    telemetryRetentionDays,
     hubMode,
     redisUrl,
     internalToken,

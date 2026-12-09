@@ -70,7 +70,16 @@ export interface MetricsResponse {
   lastErrorAt: number | null;
   sockets: { opened: number; closed: number; online: number };
   memory: { rssBytes: number; heapUsedBytes: number };
-  database: { bytes: number; characters: number; users: number };
+  queries: QueryStatsView;
+  database: {
+    bytes: number;
+    characters: number;
+    users: number;
+    kind: 'sqlite' | 'postgres';
+    pool: { max: number | null; total: number; idle: number; waiting: number } | null;
+    replica: { max: number | null; total: number; idle: number; waiting: number } | null;
+    reads: { primary: number; replica: number; fallbacks: number };
+  };
   migrations: MigrationSummary;
   contentVersion: string;
 }

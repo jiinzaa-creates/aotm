@@ -35,13 +35,29 @@ export function verifyPassword(password: string, stored: string): boolean {
   }
 }
 
+export type UserRole = 'player' | 'admin';
+
 export interface UserRow {
   id: string;
   username: string;
   username_lower: string;
   pass_hash: string;
   active_char: string | null;
+  role: UserRole;
   created_at: number;
+  banned_at: number | null;
+  banned_until: number | null;
+  ban_reason: string | null;
+  banned_by: string | null;
+}
+
+/**
+ * A ban is live while it has no expiry, or until its expiry passes. Expiry is a
+ * timestamp rather than a job: no sweeper has to run for a temporary ban to end.
+ */
+export function banIsActive(row: { banned_at: number | null; banned_until: number | null }, at = now()): boolean {
+  if (!row.banned_at) return false;
+  return row.banned_until === null || row.banned_until > at;
 }
 
 export function findUserByName(username: string): UserRow | undefined {
@@ -77,11 +93,20 @@ export interface SessionInfo {
   userId: string;
   username: string;
   activeChar: string | null;
+  role: UserRole;
 }
 
 export function readSession(token: string): SessionInfo | null {
-  const row = one<{ user_id: string; expires_at: number; username: string; active_char: string | null }>(
-    `SELECT s.user_id, s.expires_at, u.username, u.active_char
+  const row = one<{
+    user_id: string;
+    expires_at: number;
+    username: string;
+    active_char: string | null;
+    role: UserRole;
+    banned_at: number | null;
+    banned_until: number | null;
+  }>(
+    `SELECT s.user_id, s.expires_at, u.username, u.active_char, u.role, u.banned_at, u.banned_until
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ?`,
     sha256(token),
@@ -91,11 +116,17 @@ export function readSession(token: string): SessionInfo | null {
     run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
     return null;
   }
+  // A ban ends every session the account had, including the request carrying
+  // this cookie: the session row is removed the moment it is presented.
+  if (banIsActive(row)) {
+    run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
+    return null;
+  }
   // sliding expiry, refreshed at most once per hour to keep the write path cheap
   if (row.expires_at - now() < SESSION_TTL_MS - 60 * 60 * 1000) {
     run('UPDATE sessions SET expires_at = ? WHERE token_hash = ?', now() + SESSION_TTL_MS, sha256(token));
   }
-  return { userId: row.user_id, username: row.username, activeChar: row.active_char };
+  return { userId: row.user_id, username: row.username, activeChar: row.active_char, role: row.role };
 }
 
 export function destroySession(token: string): void {

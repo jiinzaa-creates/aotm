@@ -1,6 +1,6 @@
 /** Equipment, enhancement, salvage, crafting, market. All transactional. */
 import { all, one, run, tx, audit } from '../db.ts';
-import { ITEM_BY_ID, RECIPES } from '../content/items.ts';
+import { EQUIPMENT_KINDS, ITEM_BY_ID, RECIPES } from '../content/items.ts';
 import { RARITY_BY_ID } from '../content/items.ts';
 import type { Character, InventoryRow, ItemInstance, Slot } from '../core.ts';
 import { chance, uid } from '../core.ts';
@@ -18,6 +18,7 @@ import {
 } from './character.ts';
 import { generateItem } from './loot.ts';
 import { sellValue } from './formulas.ts';
+import { grantXp } from './progression.ts';
 
 export const EQUIP_SLOTS: Slot[] = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
 const SLOT_LABELS: Record<string, string> = {
@@ -258,7 +259,12 @@ export function craft(charId: string, recipeId: string): { character: Character;
     for (const material of recipe.materials) consumeMaterial(charId, material.id, material.qty);
     const item = generateItem(recipe.output, 'common');
     addItem(charId, item, recipe.qty);
-    char.professions.alchemy = (char.professions.alchemy ?? 0) + 1;
+    // Smithing is the equipment trade: forging a piece of gear advances it,
+    // while brewing a draught or tonic still advances alchemy.
+    const outputKind = ITEM_BY_ID.get(recipe.output)?.kind;
+    const profession =
+      outputKind && (EQUIPMENT_KINDS as readonly string[]).includes(outputKind) ? 'smithing' : 'alchemy';
+    char.professions[profession] = (char.professions[profession] ?? 0) + 1;
     saveCharacter(char);
     audit(charId, 'craft', { recipe: recipe.id, output: recipe.output, qty: recipe.qty });
     return { character: char, message: `Crafted ${recipe.qty} × ${item.name}.`, output: item.name };
@@ -475,11 +481,36 @@ export function useConsumableOutOfCombat(
     if (item.kind !== 'consumable') throw new HttpError(400, 'That item cannot be used.', 'bad_item');
     const stats = derivedFor(char);
     const effect = item.effect ?? {};
-    if (effect.heal) char.hp = Math.min(stats.maxHp, char.hp + effect.heal);
-    if (effect.energy) char.energy = Math.min(stats.maxEnergy, char.energy + effect.energy);
+    const healed = effect.heal ? Math.min(effect.heal, Math.max(0, stats.maxHp - char.hp)) : 0;
+    const gainedEnergy = effect.energy ? Math.min(effect.energy, Math.max(0, stats.maxEnergy - char.energy)) : 0;
+    const gainedStamina = effect.stamina ? Math.min(effect.stamina, Math.max(0, stats.maxStamina - char.stamina)) : 0;
+
+    // Never consume a draught that would do nothing. The old path removed the
+    // item and reported success, which looked exactly like a broken item.
+    if (healed === 0 && gainedEnergy === 0 && gainedStamina === 0 && !effect.xp) {
+      const reason = effect.heal
+        ? 'You are already at full health.'
+        : effect.energy
+          ? 'Your energy is already full.'
+          : effect.cure
+            ? 'There is nothing afflicting you outside a fight.'
+            : 'Nothing would change.';
+      throw new HttpError(400, `${reason} The item was not used.`, 'no_effect');
+    }
+
+    char.hp += healed;
+    char.energy += gainedEnergy;
+    char.stamina += gainedStamina;
+    const level = effect.xp ? grantXp(char, effect.xp) : null;
     removeItem(charId, row.id, 1);
     saveCharacter(char);
-    return { character: char, message: `You use ${item.name}.` };
+
+    const parts: string[] = [];
+    if (healed > 0) parts.push(`${Math.round(healed)} health`);
+    if (gainedEnergy > 0) parts.push(`${Math.round(gainedEnergy)} energy`);
+    if (gainedStamina > 0) parts.push(`${Math.round(gainedStamina)} stamina`);
+    if (level) parts.push(`${level.xpGained} experience`);
+    return { character: char, message: `You use ${item.name} — ${parts.join(', ')}.` };
   });
 }
 

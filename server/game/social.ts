@@ -1,5 +1,5 @@
 /** Leaderboards, profiles and factions. */
-import { all, one, run, tx } from '../db.ts';
+import { one, readAll, run, tx } from '../db.ts';
 import { FACTION_BY_ID, FACTIONS, rankForReputation } from '../content/factions.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
 import type { Character } from '../core.ts';
@@ -20,13 +20,15 @@ export function leaderboards(): {
   level: LeaderboardEntry[];
   bossDamage: { rank: number; name: string; damage: number }[];
 } {
-  const powerRows = all<{ name: string; level: number; power: number; species: string }>(
+  // Public snapshots may lag a write by one replica interval; they never include
+  // the caller's private state, so they are safe to serve from a read replica.
+  const powerRows = readAll<{ name: string; level: number; power: number; species: string }>(
     'SELECT name, level, power, species FROM characters ORDER BY power DESC, level DESC LIMIT 20',
   );
-  const levelRows = all<{ name: string; level: number; power: number; species: string }>(
+  const levelRows = readAll<{ name: string; level: number; power: number; species: string }>(
     'SELECT name, level, power, species FROM characters ORDER BY level DESC, xp DESC LIMIT 20',
   );
-  const damageRows = all<{ char_id: string; damage: number }>(
+  const damageRows = readAll<{ char_id: string; damage: number }>(
     'SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id ORDER BY damage DESC LIMIT 20',
   );
   return {

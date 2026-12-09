@@ -12,7 +12,7 @@
  * resolve them together, so neither player can see the other's choice first.
  */
 import { randomUUID } from 'node:crypto';
-import { all, one, run, tx } from '../db.ts';
+import { all, one, readAll, run, tx } from '../db.ts';
 import { HttpError } from '../http.ts';
 import { clamp, type AbilityDef, type Character, type StatusInstance } from '../core.ts';
 import { ABILITY_BY_ID } from '../content/abilities.ts';
@@ -1586,7 +1586,8 @@ export function arenaView(char: Character): ArenaView {
 }
 
 export function arenaLadder(limit = ARENA_LADDER_LIMIT): ArenaView['ladder'] {
-  return all<{ name: string; rating: number; wins: number; losses: number }>(
+  // Public ladder only; personal arena state stays on the primary.
+  return readAll<{ name: string; rating: number; wins: number; losses: number }>(
     `SELECT c.name, r.rating, r.wins, r.losses
      FROM pvp_ratings r JOIN characters c ON c.id = r.char_id
      WHERE r.season = ? AND r.rated_matches > 0

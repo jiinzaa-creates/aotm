@@ -8,12 +8,15 @@ import { LOCATION_BY_ID, NPC_BY_ID, PORTALS_FROM, WORLD_BY_ID } from '../content
 import type { Character, Element, StatusInstance } from '../core.ts';
 import { derivedFor, knownAbilityIds, loadCharacterOrThrow } from './character.ts';
 import { xpToNext } from './formulas.ts';
+import { activeEventViews, type EventView } from './events.ts';
 import { activeQuestViews, availableQuests, questCounts } from './quests.ts';
 import { discoveriesFor, npcsHere, trainerOffers } from './world.ts';
 import { combatView, encounterForChar, inventoryConsumables } from './combat.ts';
 import { inventoryView, marketListings, myListings, type ItemView, type MarketListing } from './inventory.ts';
 import { factionViews, type FactionView } from './social.ts';
 import { factionWarState, type FactionWarView } from './factionwar.ts';
+import { partyForChar } from './party.ts';
+import { raidViewsFor, type RaidView } from './raids.ts';
 import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, type PresenceSummary } from '../hub.ts';
 
@@ -133,10 +136,13 @@ export interface GameState {
   nearby: PresenceSummary[];
   factions: FactionView[];
   factionWar: FactionWarView;
+  raids: RaidView[];
   market: { listings: MarketListing[]; mine: MarketListing[] };
   consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
   chat: { id: number; channel: string; author: string; text: string; at: number }[];
   onlineCount: number;
+  /** Operator events currently running in this character's world. */
+  events: EventView[];
 }
 
 export function buildCharacterView(char: Character): CharacterView {
@@ -194,10 +200,9 @@ export function buildCharacterView(char: Character): CharacterView {
   };
 }
 
-function buildLocationView(char: Character): LocationView {
+function buildLocationView(char: Character, discovered: Set<string>): LocationView {
   const location = LOCATION_BY_ID.get(char.locationId);
   if (!location) throw new Error(`Character ${char.id} is at unknown location ${char.locationId}`);
-  const discovered = discoveriesFor(char.id);
   const world = WORLD_BY_ID.get(location.worldId);
 
   const portals = (PORTALS_FROM.get(location.id) ?? []).map((p) => {
@@ -285,8 +290,11 @@ export function buildState(charId: string): GameState {
   const mastery = new Map(masteryRows.map((r) => [r.ability_id, r.mastery]));
   const encounter = encounterForChar(charId);
   const world = WORLD_BY_ID.get(char.worldId);
-  const location = buildLocationView(char);
+  // One discovery read and one presence read serve both the state and its
+  // counters; the response carries only what the client renders.
   const discovered = discoveriesFor(charId);
+  const location = buildLocationView(char, discovered);
+  const nearby = presenceInWorld(char.worldId);
 
   const abilities: AbilityView[] = [];
   for (const id of known) {
@@ -350,15 +358,17 @@ export function buildState(charId: string): GameState {
       const wb = worldBossAtLocation(char.locationId);
       return wb ? bossStateFor(wb.row) : null;
     })(),
-    nearby: presenceInWorld(char.worldId),
+    nearby,
     factions: factionViews(char),
     factionWar: factionWarState(char),
+    raids: raidViewsFor(char, partyForChar(charId)),
     market: { listings: marketListings(), mine: myListings(charId) },
     consumables: inventoryConsumables(charId)
       .filter((c) => !c.effect?.xp)
       .map((c) => ({ id: c.id, name: c.name, qty: c.qty, effect: { heal: c.effect?.heal, energy: c.effect?.energy } })),
     chat: chatRows.map((r) => ({ id: r.id, channel: r.channel, author: r.author_name, text: r.text, at: r.at })),
-    onlineCount: presenceInWorld(char.worldId).length,
+    onlineCount: nearby.length,
+    events: activeEventViews(char.worldId),
   };
 }
 

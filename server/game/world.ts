@@ -21,6 +21,7 @@ import {
 import { generateItem } from './loot.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { startWildEncounter } from './combat.ts';
+import { track } from './telemetry.ts';
 import { QUEST_BY_ID } from '../content/quests.ts';
 
 export function discoveriesFor(charId: string): Set<string> {
@@ -116,6 +117,9 @@ export function travel(charId: string, toId: string): TravelResult {
     }
 
     run('UPDATE characters SET location_id = ?, world_id = ? WHERE id = ?', char.locationId, char.worldId, char.id);
+    if (to.worldId !== from.worldId) {
+      track('world_entered', { charId: char.id, userId: char.userId, props: { worldId: char.worldId } });
+    }
     refreshDerived(char);
     run(
       'UPDATE characters SET stamina = ?, power = ?, hp = ?, energy = ? WHERE id = ?',

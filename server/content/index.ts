@@ -1,10 +1,11 @@
 /** Content registry + boot-time integrity validation. Broken content refuses to boot. */
 import { ABILITIES, ABILITY_BY_ID } from './abilities.ts';
 import { BOSSES, ENEMIES, WORLD_BOSSES } from './enemies.ts';
-import { ITEM_BY_ID, ITEM_TEMPLATES, RECIPES } from './items.ts';
+import { ITEM_BY_ID, ITEM_SET_BY_ID, ITEM_SETS, ITEM_TEMPLATES, RECIPES } from './items.ts';
 import { NPCS, PORTALS, LOCATION_BY_ID, LOCATIONS, WORLD_BY_ID, WORLDS } from './worlds.ts';
 import { QUESTS } from './quests.ts';
 import { FACTIONS } from './factions.ts';
+import { RAIDS } from './raids.ts';
 import { BACKGROUNDS } from './species.ts';
 
 export const CONTENT_VERSION = '1.0.0';
@@ -23,10 +24,23 @@ export function validateContent(): string[] {
   for (const e of [...ENEMIES, ...BOSSES]) unique('enemy', e.id);
   for (const a of ABILITIES) unique('ability', a.id);
   for (const i of ITEM_TEMPLATES) unique('item', i.id);
+  for (const s of ITEM_SETS) unique('item set', s.id);
   for (const n of NPCS) unique('npc', n.id);
   for (const q of QUESTS) unique('quest', q.id);
   for (const f of FACTIONS) unique('faction', f.id);
   for (const p of PORTALS) unique('portal', p.id);
+  for (const r of RAIDS) unique('raid', r.id);
+
+  for (const i of ITEM_TEMPLATES) {
+    if (i.setId && !ITEM_SET_BY_ID.has(i.setId)) errors.push(`Item ${i.id} belongs to unknown set ${i.setId}`);
+    if (i.element && i.kind !== 'weapon') errors.push(`Item ${i.id} is a ${i.kind} with a weapon element`);
+  }
+  for (const set of ITEM_SETS) {
+    const members = ITEM_TEMPLATES.filter((i) => i.setId === set.id).length;
+    if (members < set.pieceCount) {
+      errors.push(`Item set ${set.id} needs ${set.pieceCount} pieces but only ${members} exist`);
+    }
+  }
 
   for (const w of WORLDS) {
     const hub = LOCATION_BY_ID.get(w.hubLocation);
@@ -44,6 +58,22 @@ export function validateContent(): string[] {
     if (l.boss && !BOSSES.some((b) => b.id === l.boss)) errors.push(`Location ${l.id} boss missing: ${l.boss}`);
     if (l.hidden && !LOCATION_BY_ID.has(l.hidden.reveals))
       errors.push(`Location ${l.id} hidden target missing: ${l.hidden.reveals}`);
+    if (l.raid && !RAIDS.some((r) => r.id === l.raid)) errors.push(`Location ${l.id} raid missing: ${l.raid}`);
+  }
+
+  for (const r of RAIDS) {
+    if (!WORLD_BY_ID.has(r.worldId)) errors.push(`Raid ${r.id} world missing: ${r.worldId}`);
+    const location = LOCATION_BY_ID.get(r.locationId);
+    if (!location) errors.push(`Raid ${r.id} location missing: ${r.locationId}`);
+    else if (location.raid !== r.id) errors.push(`Raid ${r.id} is not declared at ${r.locationId}`);
+    if (!BOSSES.some((b) => b.id === r.bossId)) errors.push(`Raid ${r.id} boss missing: ${r.bossId}`);
+    if (r.partySize !== 4) errors.push(`Raid ${r.id} must be a four-player encounter`);
+    if (r.mechanics.length === 0) errors.push(`Raid ${r.id} has no mechanics`);
+    for (const mechanic of r.mechanics) {
+      if (mechanic.atHp <= 0 || mechanic.atHp > 1)
+        errors.push(`Raid ${r.id} mechanic ${mechanic.id} has an invalid health threshold`);
+      if (mechanic.value <= 0) errors.push(`Raid ${r.id} mechanic ${mechanic.id} has no value`);
+    }
   }
 
   for (const n of NPCS) {
@@ -122,3 +152,4 @@ export * from './items.ts';
 export * from './species.ts';
 export * from './quests.ts';
 export * from './factions.ts';
+export * from './raids.ts';

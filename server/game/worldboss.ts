@@ -2,6 +2,7 @@
 import { all, one, run } from '../db.ts';
 import { BOSS_BY_ID, WORLD_BOSSES, WORLD_BOSS_BY_BOSS_ID, type WorldBossDef } from '../content/enemies.ts';
 import { addItem, loadCharacter, parseItem } from './character.ts';
+import { dropLuckBonus, eventModifiers } from './events.ts';
 import { generateItem, rollRarity } from './loot.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
 import type { BossDef, ItemInstance } from '../core.ts';
@@ -120,15 +121,16 @@ export function settleWorldBoss(row: WorldBossRow): {
     row.id,
   );
   const payouts: { charId: string; name: string; payout: BossPayout }[] = [];
+  const modifiers = eventModifiers(row.world_id);
   for (const c of contributors) {
     const char = loadCharacter(c.char_id);
     if (!char) continue;
     const tier = [...def.rewardTiers].reverse().find((t) => c.damage >= t.minDamage) ?? def.rewardTiers[0]!;
     const share = Math.min(1, c.damage / Math.max(1, row.max_hp * 0.35));
     const xp = Math.round(tier.xp * (0.5 + share * 0.5));
-    const gold = Math.round(tier.gold * (0.5 + share * 0.5));
+    const gold = Math.round(tier.gold * (0.5 + share * 0.5) * modifiers.gold);
     const items: ItemInstance[] = [];
-    const luck = 0.15 + (char ? 0.1 : 0);
+    const luck = 0.15 + (char ? 0.1 : 0) + dropLuckBonus(modifiers);
     if (tier.item && ITEM_BY_ID.has(tier.item)) {
       items.push(generateItem(tier.item, rollRarity(luck, tier.rarityBonus)));
     } else {

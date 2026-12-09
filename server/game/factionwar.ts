@@ -25,6 +25,7 @@ import {
 } from '../content/war.ts';
 import type { Character, ItemInstance } from '../core.ts';
 import { addItem, loadCharacterOrThrow, saveCharacter, spendGold } from './character.ts';
+import { eventModifiers } from './events.ts';
 import { generateItem } from './loot.ts';
 import { priceFor } from './shop.ts';
 import { announce, broadcastAll, sendToChar } from '../hub.ts';
@@ -276,6 +277,11 @@ function addPoints(char: Character, war: WarRow, points: number, source: 'kill' 
  * A PvE victory counts for the war in the world where it happened. This is
  * called inside the combat transaction; a closed window simply contributes
  * nothing.
+ *
+ * A live `war` event multiplies the points here — the one place every kill path
+ * (solo, party and world-boss) passes through — so an operator boost cannot be
+ * missed by one of them. Supplied gold is not a kill and is not multiplied, and
+ * the per-window cap still clamps the boosted award in `addPoints`.
  */
 export function recordFactionKill(char: Character, enemyLevel: number, worldId = char.worldId): number {
   if (!char.faction) return 0;
@@ -284,7 +290,9 @@ export function recordFactionKill(char: Character, enemyLevel: number, worldId =
   const window = warWindow(now);
   const war = currentWar(worldId, window);
   if (!war || war.status !== 'active' || now >= war.ends_at) return 0;
-  const points = FACTION_WAR.killBasePoints + Math.floor(Math.max(0, enemyLevel) / FACTION_WAR.killLevelDivisor);
+  const base = FACTION_WAR.killBasePoints + Math.floor(Math.max(0, enemyLevel) / FACTION_WAR.killLevelDivisor);
+  const boost = eventModifiers(worldId, now).war;
+  const points = boost > 1 ? Math.max(1, Math.round(base * boost)) : base;
   return tx(() => addPoints(char, war, points, 'kill'));
 }
 

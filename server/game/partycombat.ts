@@ -15,9 +15,10 @@
 import { randomUUID } from 'node:crypto';
 import { all, one, run, tx } from '../db.ts';
 import { BOSS_BY_ID, ENEMY_BY_ID } from '../content/enemies.ts';
+import { RAID_BY_ID, mendBossHealth } from '../content/raids.ts';
 import { WORLD_BY_ID } from '../content/worlds.ts';
 import { BLOODLINES } from '../content/species.ts';
-import type { Character, CombatRewards, EnemyDef, ItemInstance, StatusInstance } from '../core.ts';
+import type { Character, CombatRewards, EncounterState, EnemyDef, ItemInstance, StatusInstance } from '../core.ts';
 import { sendToChar } from '../hub.ts';
 import { derivedFor, grantGold, loadCharacterOrThrow, saveCharacter } from './character.ts';
 import { partyEnemyHp, partyShares } from './formulas.ts';
@@ -26,6 +27,8 @@ import { enqueueRolls } from './lootroll.ts';
 import { grantXp } from './progression.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { recordFactionKill } from './factionwar.ts';
+import { recordRaidClear } from './raids.ts';
+import { dropLuckBonus, eventModifiers } from './events.ts';
 import type { PartyView } from './party.ts';
 
 export interface SharedEnemyRow {
@@ -44,6 +47,10 @@ export interface SharedEnemyRow {
   ability_cooldowns_json: string;
   round: number;
   log_json: string;
+  /** Set when this shared fight is a four-player raid. */
+  raid_id?: string | null;
+  /** Health-threshold mechanics already fired for this fight. */
+  mechanics_json?: string;
   created_at: number;
   updated_at: number;
 }
@@ -168,6 +175,18 @@ export function enterSharedFight(
   // Outside the transaction, so the group only re-reads a fight that exists.
   if (handle?.joined) notifySharedFight(handle.id, char.id);
   return handle;
+}
+
+/** Add a participant to an already-created shared fight (used by raid entry). */
+export function addSharedParticipant(encounterId: string, charId: string, name: string): void {
+  const inserted = run(
+    `INSERT INTO party_encounter_participants (encounter_id, char_id, damage, joined_at)
+     VALUES (?, ?, 0, ?) ON CONFLICT(char_id) DO NOTHING`,
+    encounterId,
+    charId,
+    Date.now(),
+  );
+  if (inserted.changes > 0) appendSharedLog(encounterId, `${name} joins the raid.`);
 }
 
 /** Append to the fight's own log — the one every participant reads. */
@@ -303,6 +322,71 @@ export function participantsOf(encounterId: string): string[] {
   ).map((row) => row.char_id);
 }
 
+/**
+ * Fire every raid mechanic whose health threshold has been reached and that has
+ * not fired yet. Quake damages every participant; fortify and mend change the
+ * shared boss. The returned lines belong in the acting member's combat log and
+ * are also written into the shared log on the next persist.
+ */
+export function applyRaidMechanics(actor: Character, state: EncounterState, fight: SharedEnemyRow): string[] {
+  if (!fight.raid_id || state.enemy.hp <= 0) return [];
+  const raid = RAID_BY_ID.get(fight.raid_id);
+  if (!raid) return [];
+  const triggered = new Set<string>(JSON.parse(fight.mechanics_json ?? '[]') as string[]);
+  const ratio = state.enemy.maxHp > 0 ? state.enemy.hp / state.enemy.maxHp : 0;
+  const lines: string[] = [];
+
+  for (const mechanic of raid.mechanics) {
+    if (ratio > mechanic.atHp || triggered.has(mechanic.id)) continue;
+    triggered.add(mechanic.id);
+    lines.push(`[RAID] ${mechanic.name} — ${mechanic.line}`);
+
+    if (mechanic.effect === 'quake') {
+      for (const charId of participantsOf(fight.id)) {
+        const member = charId === actor.id ? actor : loadCharacterOrThrow(charId);
+        const maxHp = derivedFor(member).maxHp;
+        const damage = Math.max(1, Math.round(maxHp * mechanic.value));
+        member.hp = Math.max(1, member.hp - damage);
+        if (member.id !== actor.id) saveCharacter(member);
+        lines.push(`${member.name} takes ${damage} raid damage.`);
+      }
+    } else if (mechanic.effect === 'mend') {
+      const before = state.enemy.hp;
+      state.enemy.hp = mendBossHealth(before, state.enemy.maxHp, mechanic.value);
+      lines.push(`${state.enemy.name} recovers ${state.enemy.hp - before} health.`);
+    } else if (mechanic.effect === 'fortify') {
+      const existing = state.enemy.statuses.find((status) => status.id === 'fortify') as
+        (StatusInstance & { remaining?: number }) | undefined;
+      if (existing) {
+        existing.remaining = 4;
+        existing.power = Math.max(existing.power ?? 0, mechanic.value);
+      } else {
+        state.enemy.statuses.push({
+          id: 'fortify',
+          name: 'Raid Fortified',
+          kind: 'buff',
+          rounds: 4,
+          remaining: 4,
+          power: mechanic.value,
+          description: 'The boss braces against the next wave.',
+          stacks: 1,
+        } as StatusInstance & { remaining: number });
+      }
+      lines.push(`${state.enemy.name} gains ${Math.round(mechanic.value * 100)}% defense.`);
+    }
+  }
+
+  if (lines.length > 0) {
+    run(
+      'UPDATE party_encounters SET mechanics_json = ?, updated_at = ? WHERE id = ?',
+      JSON.stringify([...triggered]),
+      Date.now(),
+      fight.id,
+    );
+  }
+  return lines;
+}
+
 /** Tell the rest of the group the shared enemy moved, so their fight stays live. */
 export function notifySharedFight(encounterId: string, actorCharId: string): void {
   for (const charId of participantsOf(encounterId)) {
@@ -372,13 +456,17 @@ export function settleSharedVictory(
   const xp = partyShares(xpBase, size);
   const gold = partyShares(goldBase, size);
   const luck = BLOODLINES.find((b) => b.id === actor.bloodline)?.luck ?? 0;
+  const modifiers = eventModifiers(fight.world_id);
+  const lootLuck = luck + dropLuckBonus(modifiers);
+  const eachGold = Math.round(gold.each * modifiers.gold);
+  const totalGold = eachGold * size;
 
   const items: ItemInstance[] = [];
   if (def) {
-    items.push(...rollLootTable(def.loot, luck));
+    items.push(...rollLootTable(def.loot, lootLuck, modifiers.drops));
     const boss = BOSS_BY_ID.get(def.id);
     if (boss)
-      for (const guaranteed of boss.guaranteedLoot) items.push(generateItem(guaranteed, rollRarity(luck, 0.35)));
+      for (const guaranteed of boss.guaranteedLoot) items.push(generateItem(guaranteed, rollRarity(lootLuck, 0.35)));
   }
 
   let actorRewards: CombatRewards = { xp: 0, gold: 0, items: [], levelUps: 0, titles: [] };
@@ -389,7 +477,7 @@ export function settleSharedVictory(
     // keeps the rewards from being overwritten by that transaction's own save.
     const member = participant.charId === actor.id ? actor : loadCharacterOrThrow(participant.charId);
     const result = grantXp(member, xp.each);
-    grantGold(member, gold.each);
+    grantGold(member, eachGold);
     if (result.levelUps > 0) {
       const stats = derivedFor(member);
       member.hp = Math.min(stats.maxHp, member.hp + Math.round(stats.maxHp * 0.3));
@@ -407,7 +495,7 @@ export function settleSharedVictory(
     if (member.id === actor.id) {
       actorRewards = {
         xp: result.xpGained,
-        gold: gold.each,
+        gold: eachGold,
         items: [],
         levelUps: result.levelUps,
         titles: result.titles,
@@ -427,10 +515,20 @@ export function settleSharedVictory(
   // claim loot that is still waiting in the tray.
   actorRewards = { ...actorRewards, partyRolls: rolls.length };
 
+  const participantsIds = participants.map((participant) => participant.charId);
   const enemyName = def?.name ?? ENEMY_BY_ID.get(fight.enemy_id)?.name ?? 'the enemy';
   const logs = [
-    `${enemyName} falls. The party splits ${xp.total} experience and ${gold.total} gold, ${xp.each} and ${gold.each} each.`,
+    `${enemyName} falls. The party splits ${xp.total} experience and ${totalGold} gold, ${xp.each} and ${eachGold} each.`,
   ];
+  if (fight.raid_id) {
+    const raid = RAID_BY_ID.get(fight.raid_id);
+    if (raid) {
+      const clear = recordRaidClear(participantsIds, raid.id, fight.enemy_id);
+      logs.push(
+        `[RAID] ${raid.name} cleared. Every participant is locked until ${new Date(clear.resetAt).toISOString()}.`,
+      );
+    }
+  }
   for (const item of items) {
     const roll = rolls.find((entry) => entry.item.name === item.name);
     logs.push(
@@ -444,7 +542,6 @@ export function settleSharedVictory(
     logs.push(`[WAR] ${worldName} contribution: ${warLines.join(', ')}.`);
   }
 
-  const participantsIds = participants.map((participant) => participant.charId);
   deleteEncountersFor(participantsIds);
   run('DELETE FROM party_encounter_participants WHERE encounter_id = ?', fight.id);
   run('DELETE FROM party_encounters WHERE id = ?', fight.id);

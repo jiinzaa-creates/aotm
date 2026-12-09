@@ -7,8 +7,10 @@ import { ABILITY_BY_ID } from '../content/abilities.ts';
 import type { Character, QuestDef } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { addItem, grantGold, safeJson, saveCharacter, teachAbility } from './character.ts';
+import { eventModifiers } from './events.ts';
 import { generateItem } from './loot.ts';
 import { grantXp } from './progression.ts';
+import { track } from './telemetry.ts';
 import { tx } from '../db.ts';
 
 interface QuestRow {
@@ -237,9 +239,14 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
   tx(() => {
     const levelResult = grantXp(char, def.rewards.xp);
     result.xp = levelResult.xpGained;
-    if (def.rewards.gold) {
-      grantGold(char, def.rewards.gold);
-      result.gold = def.rewards.gold;
+    const rewardGold = def.rewards.gold ?? 0;
+    if (rewardGold > 0) {
+      // Quest gold has its own channel: a combat-gold event must not pay out at
+      // a turn-in. The boost is applied here, where the reward is granted.
+      const boost = eventModifiers(char.worldId).quest;
+      const gold = boost > 1 ? Math.max(rewardGold, Math.round(rewardGold * boost)) : rewardGold;
+      grantGold(char, gold);
+      result.gold = gold;
     }
     if (def.rewards.item) {
       const item = generateItem(def.rewards.item, 'rare');
@@ -270,6 +277,7 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
     if (def.repeatable) run('DELETE FROM quests WHERE id = ?', row.id);
     else run('UPDATE quests SET status = ?, completed_at = ? WHERE id = ?', 'claimed', Date.now(), row.id);
   });
+  track('quest_claimed', { charId: char.id, userId: char.userId, props: { questId: def.id } });
 
   return result;
 }

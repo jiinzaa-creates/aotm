@@ -1,11 +1,13 @@
 /** HTTP API. Controllers validate shape, call domain services, return state. */
-import { all, dbHealth, dbSizeBytes, one, run, schemaStatus } from './db.ts';
+import { audit, dbHealth, dbKind, dbSizeBytes, dbStats, one, run, schemaStatus, tableCount } from './db.ts';
 import { HttpError, rateLimit, type Ctx, type RouteDef } from './http.ts';
 import { config } from './config.ts';
 import { metrics, metricsSnapshot } from './logger.ts';
+import { queryStats } from './profiling.ts';
 import { schema, validateBody } from './validate.ts';
 import type { HealthResponse, MetricsResponse, ReadinessResponse } from '../shared/api.ts';
 import {
+  banIsActive,
   createSession,
   destroySession,
   findUserByName,
@@ -17,7 +19,7 @@ import {
   verifyPassword,
 } from './auth.ts';
 import { SESSION_COOKIE } from './http.ts';
-import { assertContentValid, CONTENT_VERSION, validateContent } from './content/index.ts';
+import { CONTENT_VERSION, validateContent } from './content/index.ts';
 import { SPECIES, BACKGROUNDS, ORIGINS, TALENTS, PHYSIQUES, BLOODLINES } from './content/species.ts';
 import { ABILITIES } from './content/abilities.ts';
 import { ITEM_TEMPLATES, RARITIES, RECIPES } from './content/items.ts';
@@ -26,17 +28,60 @@ import { ENEMIES, BOSSES, WORLD_BOSSES } from './content/enemies.ts';
 import { QUESTS } from './content/quests.ts';
 import { FACTIONS } from './content/factions.ts';
 import { ATTR_KEYS, type Character } from './core.ts';
-import { charactersForUser, loadCharacterByUser, refreshDerived, saveCharacter } from './game/character.ts';
+import {
+  charactersForUser,
+  loadCharacter,
+  loadCharacterByUser,
+  refreshDerived,
+  saveCharacter,
+} from './game/character.ts';
 import { createCharacter } from './game/creation.ts';
 import { buildState } from './game/state.ts';
 import { learnAbility, gather, rest, scout, travel } from './game/world.ts';
 import {
   performAction,
   startLocationBoss,
+  startRaid,
   startWildEncounter,
   startWorldBossFight,
   type CombatActionKind,
 } from './game/combat.ts';
+import { RAID_BY_ID } from './content/raids.ts';
+import {
+  CONTENT_KINDS,
+  contentEntries,
+  contentEntry,
+  contentRevision,
+  isContentKind,
+  recentContentAudit,
+  resetContent,
+  updateContent,
+} from './game/contentadmin.ts';
+import { raidViewsFor } from './game/raids.ts';
+import {
+  EVENT_KINDS,
+  activeEventViews,
+  createEvent,
+  endEvent,
+  eventAnnouncement,
+  eventsOverview,
+  isEventKind,
+} from './game/events.ts';
+import {
+  adjustGold,
+  banPlayer,
+  grantAdminItem,
+  grantAdminXp,
+  customizationFor,
+  listPlayers,
+  playerDetail,
+  recentAdminActivity,
+  setAbilityKnowledge,
+  setPlayerRole,
+  signOutPlayer,
+  unbanPlayer,
+  updateCharacterProfile,
+} from './game/playermanagement.ts';
 import { acceptQuest, claimQuest } from './game/quests.ts';
 import {
   buyFromMarket,
@@ -105,10 +150,13 @@ import { ARENA_TACTICS_IDS } from './content/arena.ts';
 import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
-import { announce, forceDisconnect, onlineCount, broadcastAll } from './hub.ts';
+import { announce, forceDisconnect, onlineCount, broadcastAll, sendToChar } from './hub.ts';
+import { applyPresenceUpdate, handleClientMessage } from './hub.ts';
+import { requireInternal } from './internal.ts';
+import { ALERT_RULES, clampWindow, securityAlerts } from './game/alerts.ts';
+import { betaOverview, clampBetaDays } from './game/beta.ts';
+import { track } from './game/telemetry.ts';
 import { xpToNext } from './game/formulas.ts';
-
-assertContentValid();
 
 /* ------------------------------------------------------------ validation --- */
 
@@ -162,6 +210,95 @@ const partyInviteSchema = schema.object({
 const partyInviteResponseSchema = schema.object({
   inviteId: schema.string({ min: 1, max: 64 }),
   accept: schema.boolean(),
+});
+
+const raidEnterSchema = schema.object({
+  raidId: schema.string({ min: 1, max: 64 }),
+});
+
+const contentPatchSchema = schema.object({
+  patch: schema.record(schema.number()),
+});
+
+const adminGoldSchema = schema.object({
+  amount: schema.int({ min: -1_000_000, max: 1_000_000 }),
+});
+
+const adminXpSchema = schema.object({
+  amount: schema.int({ min: 1, max: 1_000_000 }),
+});
+
+const adminItemSchema = schema.object({
+  templateId: schema.string({ min: 1, max: 64 }),
+  qty: schema.int({ min: 1, max: 99 }).default(1),
+  rarity: schema.string({ min: 1, max: 32 }).default('uncommon'),
+});
+
+const adminAttrsSchema = schema.object({
+  str: schema.int({ min: 1, max: 99 }).optional(),
+  dex: schema.int({ min: 1, max: 99 }).optional(),
+  agi: schema.int({ min: 1, max: 99 }).optional(),
+  vit: schema.int({ min: 1, max: 99 }).optional(),
+  int: schema.int({ min: 1, max: 99 }).optional(),
+  wis: schema.int({ min: 1, max: 99 }).optional(),
+  per: schema.int({ min: 1, max: 99 }).optional(),
+  cha: schema.int({ min: 1, max: 99 }).optional(),
+  wil: schema.int({ min: 1, max: 99 }).optional(),
+  end: schema.int({ min: 1, max: 99 }).optional(),
+});
+
+const adminProfileSchema = schema.object({
+  name: schema.string({ min: 3, max: 16 }).optional(),
+  species: schema.string({ min: 1, max: 64 }).optional(),
+  origin: schema.string({ min: 1, max: 64 }).optional(),
+  background: schema.string({ min: 1, max: 64 }).optional(),
+  alignment: schema.enum(['order', 'balance', 'chaos'] as const).optional(),
+  talent: schema.string({ min: 1, max: 64 }).optional(),
+  physique: schema.string({ min: 1, max: 64 }).optional(),
+  bloodline: schema.string({ min: 1, max: 64 }).optional(),
+  potential: schema.number({ min: 0.5, max: 3 }).optional(),
+  level: schema.int({ min: 1, max: 100 }).optional(),
+  xp: schema.int({ min: 0, max: 10_000_000 }).optional(),
+  attrs: adminAttrsSchema.optional(),
+  skillPoints: schema.int({ min: 0, max: 9999 }).optional(),
+  attributePoints: schema.int({ min: 0, max: 9999 }).optional(),
+  prestige: schema.int({ min: 0, max: 1_000_000_000 }).optional(),
+  professions: schema
+    .object({
+      gathering: schema.int({ min: 0, max: 999 }).optional(),
+      smithing: schema.int({ min: 0, max: 999 }).optional(),
+      alchemy: schema.int({ min: 0, max: 999 }).optional(),
+    })
+    .optional(),
+  titles: schema.array(schema.string({ max: 80 }), { max: 40 }).optional(),
+  faction: schema.string({ max: 64 }).optional(),
+  factionRank: schema.int({ min: 0, max: 4 }).optional(),
+  factionRep: schema.int({ min: 0, max: 100_000 }).optional(),
+});
+
+const adminAbilitySchema = schema.object({
+  abilityId: schema.string({ min: 1, max: 64 }),
+  action: schema.enum(['learn', 'forget'] as const).default('learn'),
+  mastery: schema.int({ min: 0, max: 10 }).optional(),
+});
+
+const adminRoleSchema = schema.object({
+  role: schema.enum(['player', 'admin'] as const),
+});
+
+const adminBanSchema = schema.object({
+  reason: schema.string({ min: 3, max: 160 }),
+  hours: schema.int({ min: 1, max: 87_600 }).optional(),
+});
+
+const adminEventSchema = schema.object({
+  kind: schema.string({ min: 1, max: 16 }),
+  label: schema.string({ min: 3, max: 60 }),
+  note: schema.string({ max: 200 }).optional(),
+  multiplier: schema.number({ min: 1.1, max: 10 }),
+  worldId: schema.string({ min: 1, max: 64 }).optional(),
+  durationMinutes: schema.int({ min: 5, max: 10_080 }),
+  startsInMinutes: schema.int({ min: 0, max: 10_080 }).optional(),
 });
 
 const lootRollSchema = schema.object({
@@ -284,6 +421,13 @@ function activeChar(ctx: Ctx): Character {
   return char;
 }
 
+/** Admin routes are a separate authority boundary: role first, then character. */
+function adminChar(ctx: Ctx): Character {
+  if (!ctx.session) throw new HttpError(401, 'Not signed in.', 'unauthenticated');
+  if (ctx.session.role !== 'admin') throw new HttpError(403, 'Admin access required.', 'admin_required');
+  return activeChar(ctx);
+}
+
 function stateFor(char: Character): ReturnType<typeof buildState> {
   return buildState(char.id);
 }
@@ -323,6 +467,47 @@ export const routes: RouteDef[] = [
     },
   },
   {
+    method: 'POST',
+    path: '/api/internal/presence',
+    public: true,
+    handler: (ctx) => {
+      requireInternal(ctx);
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      const charId = str(body.charId, 'Character', 64);
+      if (typeof body.online !== 'boolean') {
+        throw new HttpError(400, 'Presence online must be a boolean.', 'invalid_input');
+      }
+      const number = (value: unknown): number | undefined =>
+        typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+      return applyPresenceUpdate({
+        charId,
+        online: body.online,
+        name: typeof body.name === 'string' ? body.name.slice(0, 40) : undefined,
+        level: number(body.level),
+        power: number(body.power),
+        worldId: typeof body.worldId === 'string' ? body.worldId : undefined,
+        locationId: typeof body.locationId === 'string' ? body.locationId : undefined,
+      });
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/internal/ws-message',
+    public: true,
+    handler: (ctx) => {
+      requireInternal(ctx);
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      const charId = str(body.charId, 'Character', 64);
+      const char = loadCharacter(charId);
+      if (!char) throw new HttpError(404, 'Unknown character.', 'no_character');
+      const message = body.message;
+      if (!message || typeof message !== 'object' || Array.isArray(message)) {
+        throw new HttpError(400, 'Message must be an object.', 'invalid_input');
+      }
+      return { replies: handleClientMessage(charId, char.userId, message as Record<string, unknown>) };
+    },
+  },
+  {
     method: 'GET',
     path: '/api/health/ready',
     public: true,
@@ -338,6 +523,7 @@ export const routes: RouteDef[] = [
     handler: (): MetricsResponse => {
       const snapshot = metricsSnapshot();
       const memory = process.memoryUsage();
+      const database = dbStats();
       return {
         service: 'age-of-the-multiverse',
         node: process.version,
@@ -350,10 +536,19 @@ export const routes: RouteDef[] = [
         lastErrorAt: snapshot.lastErrorAt,
         sockets: { opened: snapshot.wsOpened, closed: snapshot.wsClosed, online: onlineCount() },
         memory: { rssBytes: memory.rss, heapUsedBytes: memory.heapUsed },
+        queries: queryStats(10),
         database: {
           bytes: dbSizeBytes(),
           characters: one<{ n: number }>('SELECT COUNT(*) AS n FROM characters')?.n ?? 0,
           users: one<{ n: number }>('SELECT COUNT(*) AS n FROM users')?.n ?? 0,
+          kind: dbKind,
+          pool: database.primary,
+          replica: database.replica,
+          reads: {
+            primary: database.primaryQueries,
+            replica: database.replicaQueries,
+            fallbacks: database.replicaFallbacks,
+          },
         },
         migrations: migrationSummary(),
         contentVersion: CONTENT_VERSION,
@@ -370,13 +565,23 @@ export const routes: RouteDef[] = [
       online: onlineCount(),
       fights: one<{ n: number }>('SELECT COUNT(*) AS n FROM encounters')?.n ?? 0,
       listings: one<{ n: number }>('SELECT COUNT(*) AS n FROM market WHERE status = ?', 'open')?.n ?? 0,
-      chunks: all<{ name: string }>("SELECT id AS name FROM sqlite_master WHERE type='table' ORDER BY name").length,
+      chunks: tableCount(),
     }),
+  },
+  {
+    method: 'GET',
+    path: '/api/events',
+    public: true,
+    handler: () => ({ events: activeEventViews() }),
   },
   {
     method: 'GET',
     path: '/api/bootstrap',
     public: true,
+    // Content only changes with a deploy, so it is cheap to reuse for five
+    // minutes and every repeat read revalidates with a 304.
+    cacheControl: 'public, max-age=300',
+    etag: () => `"bootstrap-${CONTENT_VERSION}"`,
     handler: () => ({
       contentVersion: CONTENT_VERSION,
       species: SPECIES,
@@ -513,9 +718,10 @@ export const routes: RouteDef[] = [
       if (passError) throw new HttpError(400, passError, 'bad_password');
       if (findUserByName(body.username)) throw new HttpError(409, 'That username is taken.', 'username_taken');
       const user = createUser(body.username, body.password);
+      track('account_created', { userId: user.id });
       const token = createSession(user.id);
       ctx.cookie(SESSION_COOKIE, token, 14 * 24 * 3600);
-      return { user: { id: user.id, username: user.username }, characters: [] };
+      return { user: { id: user.id, username: user.username, role: user.role }, characters: [] };
     },
   },
   {
@@ -528,13 +734,17 @@ export const routes: RouteDef[] = [
       const user = findUserByName(body.username);
       const password = body.password;
       if (!user || !verifyPassword(password, user.pass_hash)) {
+        // Bounded by the auth rate limit and useful to the anomaly rules; the
+        // attempted name is kept for the operator, never the password.
+        audit(null, 'auth_failed', { username: body.username.slice(0, 64), ip: ctx.ip });
         throw new HttpError(401, 'Wrong username or password.', 'bad_credentials');
       }
+      if (banIsActive(user)) throw new HttpError(403, 'This account is banned.', 'account_banned');
       const token = createSession(user.id);
       ctx.cookie(SESSION_COOKIE, token, 14 * 24 * 3600);
       const chars = charactersForUser(user.id).map(summariseCharacter);
       return {
-        user: { id: user.id, username: user.username },
+        user: { id: user.id, username: user.username, role: user.role },
         characters: chars,
         active: user.active_char,
       };
@@ -555,14 +765,14 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/me',
     handler: (ctx) => {
-      const user = one<{ id: string; username: string; active_char: string | null }>(
-        'SELECT id, username, active_char FROM users WHERE id = ?',
+      const user = one<{ id: string; username: string; active_char: string | null; role: 'player' | 'admin' }>(
+        'SELECT id, username, active_char, role FROM users WHERE id = ?',
         ctx.session!.userId,
       );
       const characters = charactersForUser(ctx.session!.userId);
       const active = user?.active_char && characters.some((c) => c.id === user.active_char) ? user.active_char : null;
       return {
-        user: { id: user!.id, username: user!.username },
+        user: { id: user!.id, username: user!.username, role: user!.role },
         characters: characters.map(summariseCharacter),
         active,
         state: active ? buildState(active) : null,
@@ -573,6 +783,348 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/state',
     handler: (ctx) => buildState(activeChar(ctx).id),
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/content',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const entries = contentEntries();
+      const overrides = entries.reduce(
+        (total, entry) => total + entry.fields.filter((field) => field.overridden).length,
+        0,
+      );
+      return {
+        revision: contentRevision(),
+        kinds: CONTENT_KINDS,
+        entries,
+        overrides,
+        audit: recentContentAudit(25),
+      };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/audit',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const raw = Number(ctx.query.get('limit') ?? 25);
+      return { audit: recentContentAudit(Number.isFinite(raw) ? raw : 25) };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/alerts',
+    handler: (ctx) => {
+      adminChar(ctx);
+      // The response reports the window the rules actually used.
+      const windowMinutes = clampWindow(Number(ctx.query.get('window') ?? 60));
+      return {
+        generatedAt: Date.now(),
+        windowMinutes,
+        alerts: securityAlerts(windowMinutes),
+        rules: ALERT_RULES,
+      };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/beta',
+    handler: (ctx) => {
+      adminChar(ctx);
+      return betaOverview(clampBetaDays(Number(ctx.query.get('days') ?? 14)));
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/content/:kind/:id',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const kind = String(ctx.params.kind ?? '');
+      if (!isContentKind(kind)) throw new HttpError(404, 'Content entry not found.', 'content_not_found');
+      const entry = contentEntry(kind, String(ctx.params.id ?? ''));
+      if (!entry) throw new HttpError(404, 'Content entry not found.', 'content_not_found');
+      return { revision: contentRevision(), entry };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/content/:kind/:id',
+    handler: (ctx) => {
+      const char = adminChar(ctx);
+      rateLimit(`admin-content:${char.id}`, 30, 60_000);
+      const kind = String(ctx.params.kind ?? '');
+      if (!isContentKind(kind)) throw new HttpError(404, 'Content entry not found.', 'content_not_found');
+      const body = validateBody(contentPatchSchema, ctx.body ?? {});
+      const result = updateContent(kind, String(ctx.params.id ?? ''), body.patch, char.id, ctx.session!.userId);
+      broadcastAll({
+        type: 'content',
+        revision: result.revision,
+        kind,
+        contentId: result.entry.id,
+        reason: 'updated',
+      });
+      return result;
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/content/:kind/:id/reset',
+    handler: (ctx) => {
+      const char = adminChar(ctx);
+      rateLimit(`admin-content:${char.id}`, 30, 60_000);
+      const kind = String(ctx.params.kind ?? '');
+      if (!isContentKind(kind)) throw new HttpError(404, 'Content entry not found.', 'content_not_found');
+      const result = resetContent(kind, String(ctx.params.id ?? ''), char.id);
+      broadcastAll({
+        type: 'content',
+        revision: result.revision,
+        kind,
+        contentId: result.entry.id,
+        reason: 'reset',
+      });
+      return result;
+    },
+  },
+  /* -------------------------------------------------- operator: players ----- */
+  {
+    method: 'GET',
+    path: '/api/admin/players',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const query = (ctx.query.get('query') ?? '').slice(0, 64);
+      const rawLimit = Number(ctx.query.get('limit') ?? 25);
+      return {
+        players: listPlayers(query, Number.isFinite(rawLimit) ? rawLimit : 25),
+        activity: recentAdminActivity(25),
+      };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/players/:id',
+    handler: (ctx) => {
+      adminChar(ctx);
+      return { player: playerDetail(String(ctx.params.id ?? '')) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/players/:id/role',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-players:${admin.id}`, 60, 60_000);
+      const userId = String(ctx.params.id ?? '');
+      const body = validateBody(adminRoleSchema, ctx.body);
+      const player = setPlayerRole(admin.id, userId, body.role);
+      return {
+        player,
+        message: `${player.user.username} is now ${body.role === 'admin' ? 'an admin' : 'a player'}.`,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/players/:id/ban',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-players:${admin.id}`, 60, 60_000);
+      const userId = String(ctx.params.id ?? '');
+      const body = validateBody(adminBanSchema, ctx.body);
+      const result = banPlayer(admin.id, ctx.session!.userId, userId, body.reason, body.hours ?? null);
+      return {
+        player: playerDetail(userId),
+        result,
+        message: `${result.username} is banned ${result.permanent ? 'until unbanned' : `until ${new Date(result.bannedUntil!).toLocaleString()}`}.`,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/players/:id/unban',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-players:${admin.id}`, 60, 60_000);
+      const userId = String(ctx.params.id ?? '');
+      const player = unbanPlayer(admin.id, userId);
+      return { player, message: `${player.user.username} can sign in again.` };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/players/:id/signout',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-players:${admin.id}`, 60, 60_000);
+      const userId = String(ctx.params.id ?? '');
+      const result = signOutPlayer(admin.id, userId);
+      return {
+        player: playerDetail(userId),
+        result,
+        message: `${result.username} signed out (${result.sessionsEnded} session${result.sessionsEnded === 1 ? '' : 's'} ended).`,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/characters/:id/gold',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-players:${admin.id}`, 60, 60_000);
+      const body = validateBody(adminGoldSchema, ctx.body);
+      const result = adjustGold(admin.id, String(ctx.params.id ?? ''), body.amount);
+      sendToChar(result.characterId, { type: 'player', reason: 'admin_gold', at: Date.now() });
+      return {
+        result,
+        message: `${result.name}: ${result.delta >= 0 ? '+' : ''}${result.delta} gold (now ${result.after.toLocaleString()}).`,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/characters/:id/xp',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-players:${admin.id}`, 60, 60_000);
+      const body = validateBody(adminXpSchema, ctx.body);
+      const result = grantAdminXp(admin.id, String(ctx.params.id ?? ''), body.amount);
+      sendToChar(result.characterId, { type: 'player', reason: 'admin_xp', at: Date.now() });
+      return {
+        result,
+        message: `${result.name} gained ${result.amount.toLocaleString()} experience${
+          result.levelUps > 0 ? ` and ${result.levelUps} level${result.levelUps === 1 ? '' : 's'}` : ''
+        }.`,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/characters/:id/items',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-players:${admin.id}`, 60, 60_000);
+      const body = validateBody(adminItemSchema, ctx.body);
+      const result = grantAdminItem(admin.id, String(ctx.params.id ?? ''), body.templateId, body.rarity, body.qty);
+      sendToChar(result.characterId, { type: 'player', reason: 'admin_item', at: Date.now() });
+      return {
+        result,
+        message: `Delivered ${result.qty} × ${result.itemName} (${result.rarity}) to ${result.name}.`,
+      };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/characters/:id/customization',
+    handler: (ctx) => {
+      adminChar(ctx);
+      return { customization: customizationFor(String(ctx.params.id ?? '')) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/characters/:id/customization',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-players:${admin.id}`, 60, 60_000);
+      const body = validateBody(adminProfileSchema, ctx.body);
+      const result = updateCharacterProfile(admin.id, String(ctx.params.id ?? ''), body);
+      if (result.changes.length > 0) {
+        sendToChar(result.customization.id, { type: 'player', reason: 'admin_profile', at: Date.now() });
+      }
+      return {
+        customization: result.customization,
+        changes: result.changes,
+        message:
+          result.changes.length > 0
+            ? `${result.customization.name} updated: ${result.changes.join(', ')}.`
+            : 'No changes to save.',
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/characters/:id/abilities',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-players:${admin.id}`, 60, 60_000);
+      const body = validateBody(adminAbilitySchema, ctx.body);
+      const result = setAbilityKnowledge(
+        admin.id,
+        String(ctx.params.id ?? ''),
+        body.abilityId,
+        body.action,
+        body.mastery,
+      );
+      if (result.changed) {
+        sendToChar(result.customization.id, { type: 'player', reason: 'admin_ability', at: Date.now() });
+      }
+      const entry = result.customization.abilities.find((ability) => ability.id === result.abilityId);
+      const label = entry?.name ?? result.abilityId;
+      return {
+        customization: result.customization,
+        result,
+        message: result.learned
+          ? result.changed
+            ? `${label} granted at mastery ${result.mastery}.`
+            : `${label} was already known at mastery ${result.mastery}.`
+          : result.changed
+            ? `${label} removed.`
+            : `${label} was not known.`,
+      };
+    },
+  },
+  /* --------------------------------------------------- operator: events ----- */
+  {
+    method: 'GET',
+    path: '/api/admin/events',
+    handler: (ctx) => {
+      adminChar(ctx);
+      return { events: eventsOverview(50), active: activeEventViews(), kinds: EVENT_KINDS };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/events',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-events:${admin.id}`, 30, 60_000);
+      const body = validateBody(adminEventSchema, ctx.body);
+      if (!isEventKind(body.kind)) throw new HttpError(400, 'Unknown event kind.', 'bad_event_kind');
+      const view = createEvent(
+        {
+          kind: body.kind,
+          label: body.label,
+          note: body.note,
+          multiplier: body.multiplier,
+          worldId: body.worldId ?? null,
+          durationMinutes: body.durationMinutes,
+          startsInMinutes: body.startsInMinutes,
+        },
+        admin.id,
+        ctx.session!.userId,
+      );
+      broadcastAll({ type: 'event', reason: 'created', events: activeEventViews() });
+      announce(eventAnnouncement(view, view.status === 'scheduled' ? 'scheduled' : 'started'));
+      return {
+        event: view,
+        message:
+          view.status === 'scheduled'
+            ? `“${view.label}” is scheduled for ${new Date(view.startsAt).toLocaleString()}.`
+            : `“${view.label}” is live: ×${view.multiplier} until ${new Date(view.endsAt).toLocaleString()}.`,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/events/:id/end',
+    handler: (ctx) => {
+      const admin = adminChar(ctx);
+      rateLimit(`admin-events:${admin.id}`, 30, 60_000);
+      const view = endEvent(String(ctx.params.id ?? ''), admin.id, ctx.session!.userId);
+      broadcastAll({ type: 'event', reason: 'ended', events: activeEventViews() });
+      announce(`[EVENT] ${view.label} has ended.`);
+      return { event: view, message: `“${view.label}” has ended.` };
+    },
   },
   {
     method: 'POST',
@@ -591,6 +1143,7 @@ export const routes: RouteDef[] = [
         alignment: body.alignment ?? 'balance',
         attributes: body.attributes ?? {},
       });
+      track('character_created', { charId: created.id, userId: created.userId, props: { species: created.species } });
       setActiveCharacter(ctx.session!.userId, created.id);
       return { state: buildState(created.id), message: `Welcome to the multiverse, ${created.name}.` };
     },
@@ -685,6 +1238,26 @@ export const routes: RouteDef[] = [
     },
   },
   /* -------------------------------------------------------------- combat --- */
+  {
+    method: 'GET',
+    path: '/api/raids',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return { raids: raidViewsFor(char, partyForChar(char.id)) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/raids/enter',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`raid:${char.id}`, 12, 60_000);
+      const body = validateBody(raidEnterSchema, ctx.body);
+      startRaid(char.id, body.raidId);
+      const raid = RAID_BY_ID.get(body.raidId);
+      return { state: buildState(char.id), message: `${raid?.name ?? 'The raid'} opens. Hold the line.` };
+    },
+  },
   {
     method: 'POST',
     path: '/api/combat/start',

@@ -3,19 +3,34 @@ import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
 import { makeRouter, serveStatic } from './http.ts';
 import { routes } from './routes.ts';
-import { attachHub, onlineCount } from './hub.ts';
+import { announce, attachHub, broadcastAll, onlineCount, sweepStalePresence } from './hub.ts';
+import { startBus, stopBus } from './bus.ts';
 import { ensureWorldBoss } from './game/worldboss.ts';
 import { sweepArenas } from './game/arena.ts';
+import { sweepSecurityAlerts } from './game/alerts.ts';
+import { pruneTelemetry } from './game/telemetry.ts';
 import { ensureFactionWars, sweepFactionWars } from './game/factionwar.ts';
 import { WORLD_BOSSES } from './content/enemies.ts';
-import { CONTENT_VERSION } from './content/index.ts';
+import { assertContentValid, CONTENT_VERSION } from './content/index.ts';
+import { applyContentTuning } from './game/contentadmin.ts';
+import { activeEventViews, eventAnnouncement, loadEventCache, sweepEvents } from './game/events.ts';
 import { purgeExpiredSessions } from './auth.ts';
-import { closeDb, dbHealth, metaSet } from './db.ts';
+import { closeDb, dbHealth, dbKind, dbPath, metaSet } from './db.ts';
 import { config, configWarnings } from './config.ts';
 import { logger, metrics, setLogLevel } from './logger.ts';
 
 setLogLevel(config.logLevel);
 metaSet('content_version', CONTENT_VERSION);
+// Balance overrides must be live before boot validation and before world bosses
+// are materialised, so a restart never validates or spawns the authored numbers
+// while the database says something else.
+const tunedFields = applyContentTuning();
+if (tunedFields > 0) logger.info('content_tuning_applied', { fields: tunedFields });
+// Reward paths read the live-event cache synchronously; seed it before serving
+// so the first kill after a restart sees the events that outlived the process.
+const openEvents = loadEventCache();
+if (openEvents > 0) logger.info('live_events_loaded', { count: openEvents });
+assertContentValid();
 for (const wb of WORLD_BOSSES) ensureWorldBoss(wb);
 ensureFactionWars();
 
@@ -25,6 +40,8 @@ const server = createServer(async (req, res) => {
   try {
     const handled = await handleApi(req, res);
     if (handled) return;
+
+    const path = (req.url ?? '/').split('?')[0];
 
     if (config.isProduction && (await serveStatic(req, res, config.distDir))) return;
 
@@ -45,7 +62,16 @@ const server = createServer(async (req, res) => {
   }
 });
 
-attachHub(server);
+if (config.hubMode === 'remote') {
+  const bus = startBus(config.redisUrl!);
+  bus.connect().catch((err: Error) => logger.error('bus_connect_failed', { message: err.message }));
+  logger.info('hub_remote', { redis: Boolean(config.redisUrl), gatewayPort: config.gatewayPort });
+  // A gateway that dies cannot report its clients offline; expire the ghosts.
+  const presenceSweeper = setInterval(() => sweepStalePresence(90_000), 30_000);
+  presenceSweeper.unref?.();
+} else {
+  attachHub(server);
+}
 
 const sessionSweeper = setInterval(
   () => {
@@ -67,6 +93,22 @@ const arenaSweeper = setInterval(() => {
 }, 5000);
 arenaSweeper.unref?.();
 
+// A scheduled operator event goes live on the clock. The sweep announces the
+// transition once, so a scheduled event is not silently active until someone
+// happens to reload state.
+const eventSweeper = setInterval(() => {
+  try {
+    const started = sweepEvents();
+    for (const view of started) {
+      broadcastAll({ type: 'event', reason: 'started', events: activeEventViews() });
+      announce(eventAnnouncement(view, 'started'));
+    }
+  } catch (err) {
+    logger.error('event_sweep_failed', { message: err instanceof Error ? err.message : String(err) });
+  }
+}, 15_000);
+eventSweeper.unref?.();
+
 // War windows open and close on the clock. A short sweep settles a closed
 // window even when nobody is looking at the faction panel.
 const warSweeper = setInterval(() => {
@@ -78,6 +120,28 @@ const warSweeper = setInterval(() => {
 }, 30_000);
 warSweeper.unref?.();
 
+// A burst in the audit trail is worth one log line per rule per 15 minutes; the
+// Admin alerts endpoint reads the same rules on demand.
+const alertSweeper = setInterval(() => {
+  sweepSecurityAlerts();
+}, 60_000);
+alertSweeper.unref?.();
+
+// Beta telemetry is a bounded window, not an archive. Old rows leave the table
+// on a slow sweep so the report stays cheap and the retention rule is real.
+const telemetrySweeper = setInterval(
+  () => {
+    try {
+      const removed = pruneTelemetry(config.telemetryRetentionDays);
+      if (removed > 0) logger.info('telemetry_pruned', { rows: removed, days: config.telemetryRetentionDays });
+    } catch (err) {
+      logger.error('telemetry_sweep_failed', { message: err instanceof Error ? err.message : String(err) });
+    }
+  },
+  6 * 60 * 60 * 1000,
+);
+telemetrySweeper.unref?.();
+
 server.listen(config.port, config.host, () => {
   for (const warning of configWarnings(config)) logger.warn('config_warning', { message: warning });
   logger.info('server_ready', {
@@ -87,7 +151,8 @@ server.listen(config.port, config.host, () => {
     contentVersion: CONTENT_VERSION,
     distPresent: existsSync(config.distDir),
     db: dbHealth() ? 'ok' : 'error',
-    dbPath: config.dbPath,
+    dbKind,
+    dbPath: dbPath(),
     online: onlineCount(),
     allowedOrigins: config.allowedOrigins,
     node: process.version,
@@ -103,8 +168,10 @@ function shutdown(signal: string): void {
   shuttingDown = true;
   logger.info('shutdown', { signal, uptimeMs: Date.now() - metrics.startedAt });
   server.close(() => {
-    closeDb();
-    process.exit(0);
+    void stopBus().finally(() => {
+      closeDb();
+      process.exit(0);
+    });
   });
   setTimeout(() => process.exit(0), 3000).unref?.();
 }

@@ -2,6 +2,7 @@
 import { all, one, run, tx } from '../db.ts';
 import { ABILITY_BY_ID } from '../content/abilities.ts';
 import { BOSS_BY_ID, ENEMY_BY_ID } from '../content/enemies.ts';
+import { RAID_BY_ID } from '../content/raids.ts';
 import type {
   BossDef,
   Character,
@@ -18,6 +19,7 @@ import type {
 } from '../core.ts';
 import { chance, clamp, pick, rollFloat, uid } from '../core.ts';
 import { HttpError } from '../http.ts';
+import { track } from './telemetry.ts';
 import {
   addItem,
   countMaterials,
@@ -38,7 +40,10 @@ import { BLOODLINES } from '../content/species.ts';
 import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
 import { partyForChar } from './party.ts';
 import { recordFactionKill, territoryXpMultiplier } from './factionwar.ts';
+import { dropLuckBonus, eventModifiers } from './events.ts';
 import {
+  addSharedParticipant,
+  applyRaidMechanics,
   damageSharedFight,
   enterSharedFight,
   leaveSharedFight,
@@ -50,6 +55,7 @@ import {
   sharedLogFor,
 } from './partycombat.ts';
 import { recordGuildKill } from './guild.ts';
+import { entryIssueFor } from './raids.ts';
 import {
   bossStateFor,
   finishWorldBoss,
@@ -150,6 +156,7 @@ function beginEncounter(
     Date.now(),
     Date.now(),
   );
+  track('encounter_started', { charId: char.id, userId: char.userId, props: { kind } });
   return state;
 }
 
@@ -166,6 +173,35 @@ export function startWildEncounter(charId: string, enemyId: string): EncounterSt
     if (shared) return beginEncounter(char, def, 'wild', null, shared);
   }
   return beginEncounter(char, def, 'wild', null);
+}
+
+export function startRaid(charId: string, raidId: string): EncounterState {
+  const char = loadCharacterOrThrow(charId);
+  const raid = RAID_BY_ID.get(raidId);
+  if (!raid) throw new HttpError(404, 'Unknown raid.', 'no_raid');
+  const party = partyForChar(charId);
+  const issue = entryIssueFor(char, raid, party);
+  if (issue) throw new HttpError(409, issue, 'raid_unavailable');
+  const boss = BOSS_BY_ID.get(raid.bossId);
+  if (!boss) throw new HttpError(404, 'Raid boss not found.', 'no_boss');
+
+  const state = tx(() => {
+    const shared = enterSharedFight(char, boss, 'boss', party!);
+    if (!shared) throw new HttpError(409, 'Your party is already in a fight.', 'raid_unavailable');
+    run('UPDATE party_encounters SET raid_id = ?, mechanics_json = ? WHERE id = ?', raid.id, '[]', shared.id);
+
+    let leaderState: EncounterState | null = null;
+    for (const member of party!.members) {
+      const character = member.charId === char.id ? char : loadCharacterOrThrow(member.charId);
+      addSharedParticipant(shared.id, character.id, character.name);
+      const memberState = beginEncounter(character, boss, 'boss', null, shared);
+      if (character.id === char.id) leaderState = memberState;
+    }
+    if (!leaderState) throw new HttpError(409, 'The raid could not be formed.', 'raid_unavailable');
+    return leaderState;
+  });
+  if (state.partyEncounterId) notifySharedFight(state.partyEncounterId, char.id);
+  return state;
 }
 
 export function startLocationBoss(charId: string): EncounterState {
@@ -220,6 +256,17 @@ function rollDamage(input: DamageInput): { amount: number; crit: boolean } {
   const critMult = crit ? 1.75 : 1;
   const variance = rollFloat(0.9, 1.1) * (input.variance ?? 1);
   return { amount: Math.max(1, Math.round(afterElement * critMult * variance * input.damageTakenMult)), crit };
+}
+
+/** Names the weapon's element when the enemy is weak to it or resistant. */
+function noteElement(
+  logs: LogEntry[],
+  enemy: { name: string; weak: Element[]; resist: Element[] },
+  element: Element,
+): void {
+  const mult = elementMultiplier(element, enemy.weak, enemy.resist);
+  if (mult > 1) logs.push({ text: `${enemy.name} is weak to ${element}.`, kind: 'system' });
+  else if (mult < 1) logs.push({ text: `${enemy.name} resists ${element}.`, kind: 'system' });
 }
 
 /** The player reads their own log as "You", so their verbs do not take -s. */
@@ -324,6 +371,8 @@ export interface CombatView {
   worldBoss: { hp: number; maxHp: number } | null;
   /** The rest of the group in this fight, or null for a solo encounter. */
   shared: { name: string; level: number; damage: number }[] | null;
+  /** Present only for a four-player raid encounter. */
+  raid: { id: string; name: string; partySize: number; mechanics: string[] } | null;
   log: string[];
 }
 
@@ -341,6 +390,7 @@ export function combatView(state: EncounterState, stats: DerivedStats, char: Cha
   const enemyStatuses = sharedEnemy
     ? (JSON.parse(sharedEnemy.statuses_json) as StatusInstance[])
     : state.enemy.statuses;
+  const raid = sharedEnemy?.raid_id ? RAID_BY_ID.get(sharedEnemy.raid_id) : undefined;
   return {
     id: state.id,
     kind: state.kind,
@@ -375,6 +425,14 @@ export function combatView(state: EncounterState, stats: DerivedStats, char: Cha
     },
     worldBoss,
     shared: state.partyEncounterId ? (sharedFightForChar(char.id)?.fighters ?? []) : null,
+    raid: raid
+      ? {
+          id: raid.id,
+          name: raid.name,
+          partySize: raid.partySize,
+          mechanics: raid.mechanics.map((mechanic) => mechanic.name),
+        }
+      : null,
     // A party fight has one log: seeing your ally's blows is the point of it.
     // Their exchanges are written as they made them, so they are read back as
     // theirs rather than as your own.
@@ -429,6 +487,9 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     }
 
     const bonuses = loadItemBonuses(charId);
+    // The equipped weapon decides what a plain strike is made of; an unarmed
+    // or physical weapon stays physical, and abilities keep their own element.
+    const weaponElement: Element = bonuses.equipped.weapon?.element ?? 'physical';
     const stats = deriveStats(char, bonuses, masteryBonus(charId));
     char.hp = Math.min(char.hp, stats.maxHp);
     char.energy = Math.min(char.energy, stats.maxEnergy);
@@ -455,9 +516,9 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           coeff: 1,
           scaling: stats.attrs.str,
           base: stats.attack,
-          element: 'physical',
+          element: weaponElement,
           critChance: stats.crit,
-          defense: enemyStats.defense,
+          defense: enemyStats.defense * enemyMods.defenseMult,
           weak: enemyStats.weak,
           resist: enemyStats.resist,
           attackMult: playerMods.attackMult,
@@ -468,7 +529,8 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           text: `You strike ${enemyStats.name} for ${res.amount}${res.crit ? ' — critical' : ''}.`,
           kind: 'damage',
         });
-        numbers.push({ target: 'enemy', amount: res.amount, kind: res.crit ? 'crit' : 'physical' });
+        noteElement(logs, enemyStats, weaponElement);
+        numbers.push({ target: 'enemy', amount: res.amount, kind: res.crit ? 'crit' : weaponElement });
         state.comboSetup = null;
         break;
       }
@@ -484,9 +546,9 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           coeff: 1.55,
           scaling: stats.attrs.str,
           base: stats.attack,
-          element: 'physical',
+          element: weaponElement,
           critChance: stats.crit,
-          defense: enemyStats.defense,
+          defense: enemyStats.defense * enemyMods.defenseMult,
           weak: enemyStats.weak,
           resist: enemyStats.resist,
           attackMult: playerMods.attackMult,
@@ -497,6 +559,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           text: `You bring down a heavy blow for ${res.amount}${res.crit ? ' — critical' : ''}.`,
           kind: 'damage',
         });
+        noteElement(logs, enemyStats, weaponElement);
         numbers.push({ target: 'enemy', amount: res.amount, kind: res.crit ? 'crit' : 'heavy' });
         break;
       }
@@ -539,6 +602,13 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         const item = parseItem(itemRow.item_json);
         if (item.kind !== 'consumable') throw new HttpError(400, 'That is not a consumable.', 'bad_item');
         const effect = item.effect ?? {};
+        const canHeal = Boolean(effect.heal) && char.hp < stats.maxHp;
+        const canEnergy = Boolean(effect.energy) && char.energy < stats.maxEnergy;
+        const canStamina = Boolean(effect.stamina) && char.stamina < stats.maxStamina;
+        const hasAffliction = Boolean(effect.cure) && state.playerStatuses.some((s) => s.kind !== 'buff');
+        if (!canHeal && !canEnergy && !canStamina && !hasAffliction && !effect.xp) {
+          throw new HttpError(400, 'That item would have no effect right now.', 'no_effect');
+        }
         if (effect.heal) {
           const healed = Math.min(effect.heal, stats.maxHp - char.hp);
           char.hp += healed;
@@ -549,6 +619,11 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           const gained = Math.min(effect.energy, stats.maxEnergy - char.energy);
           char.energy += gained;
           logs.push({ text: `${item.name} restores ${Math.round(gained)} energy.`, kind: 'action' });
+        }
+        if (effect.stamina) {
+          const gained = Math.min(effect.stamina, stats.maxStamina - char.stamina);
+          char.stamina += gained;
+          logs.push({ text: `${item.name} restores ${Math.round(gained)} stamina.`, kind: 'action' });
         }
         if (effect.cure) {
           state.playerStatuses = state.playerStatuses.filter((s) => s.kind === 'buff');
@@ -617,7 +692,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
               base: ability.physical ? stats.attack : stats.spellPower,
               element: ability.element,
               critChance: stats.crit,
-              defense: enemyStats.defense,
+              defense: enemyStats.defense * enemyMods.defenseMult,
               weak: enemyStats.weak,
               resist: enemyStats.resist,
               attackMult: playerMods.attackMult * masteryMult,
@@ -652,6 +727,18 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
       }
       default:
         throw new HttpError(400, 'Unknown action.', 'bad_action');
+    }
+
+    // Raid mechanics fire after the player's blow and before the enemy turn. A
+    // guard or a missed attack can still cross a threshold, so this is not tied
+    // to damage being dealt.
+    if (state.partyEncounterId && state.enemy.hp > 0) {
+      const shared = loadSharedFight(state.partyEncounterId);
+      if (shared?.raid_id) {
+        for (const line of applyRaidMechanics(char, state, shared)) {
+          logs.push({ text: line, kind: 'phase' });
+        }
+      }
     }
 
     /* ---- player-side victory ---- */
@@ -751,6 +838,13 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     }
 
     saveCharacter(char);
+    if (outcome === 'victory' || outcome === 'defeat') {
+      track(outcome === 'victory' ? 'combat_victory' : 'combat_defeat', {
+        charId,
+        userId: char.userId,
+        props: { kind: state.kind, enemyLevel: def?.level ?? 0 },
+      });
+    }
     // The rest of the group sees the shared health they are actually fighting.
     if (state.partyEncounterId && outcome === 'ongoing') notifySharedFight(state.partyEncounterId, charId);
     const refreshed = loadCharacterOrThrow(charId);
@@ -822,7 +916,7 @@ function enemyTurn(
     base: enemy.attack * 0.7,
     element,
     critChance: 0.06,
-    defense: stats.defense * (state.guarding ? 2.2 : 1),
+    defense: stats.defense * playerMods.defenseMult * (state.guarding ? 2.2 : 1),
     weak: [],
     resist: [],
     attackMult: enemyMods.attackMult,
@@ -885,20 +979,22 @@ function settleVictory(
   logs: LogEntry[],
 ): CombatRewards {
   const luck = BLOODLINES.find((b) => b.id === char.bloodline)?.luck ?? 0;
+  const modifiers = eventModifiers(char.worldId);
+  const lootLuck = luck + dropLuckBonus(modifiers);
   const territoryBonus = territoryXpMultiplier(char);
   const baseXp = Math.round((def?.xp ?? Math.round(state.enemy.level * 20)) * (1 + territoryBonus));
-  const baseGold = def?.gold ?? Math.round(state.enemy.level * 5);
+  const baseGold = Math.round((def?.gold ?? Math.round(state.enemy.level * 5)) * modifiers.gold);
   const items: ItemInstance[] = [];
 
   if (def) {
-    for (const item of rollLootTable(def.loot, luck)) {
+    for (const item of rollLootTable(def.loot, lootLuck, modifiers.drops)) {
       addItem(char.id, item, 1);
       items.push(item);
     }
     const boss = BOSS_BY_ID.get(def.id);
     if (boss) {
       for (const guaranteed of boss.guaranteedLoot) {
-        const item = generateItem(guaranteed, rollRarity(luck, 0.35));
+        const item = generateItem(guaranteed, rollRarity(lootLuck, 0.35));
         addItem(char.id, item, 1);
         items.push(item);
       }
