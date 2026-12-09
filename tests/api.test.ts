@@ -322,6 +322,17 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     assert.equal(forged.status, 400, 'the tier number is validated');
   });
 
+  await t.test('a character starts with no house and a visit to nobody is refused', async () => {
+    const house = await api('/api/house');
+    assert.equal(house.status, 200, JSON.stringify(house.body));
+    assert.equal(house.body.owned, false);
+    assert.equal(house.body.types.length, 3);
+    assert.equal(house.body.placed.length, 0);
+
+    const visit = await api('/api/house/visit/nobody_at_all');
+    assert.equal(visit.status, 404, 'an unknown name answers 404');
+  });
+
   await t.test('combat resolves server-side and ignores forged damage fields', async () => {
     const travel = await api('/api/travel', { locationId: 'whispering-hedge' });
     assert.equal(travel.status, 200, JSON.stringify(travel.body));

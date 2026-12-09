@@ -52,6 +52,17 @@ import { RAID_BY_ID } from './content/raids.ts';
 import { COSMETIC_SLOTS, type CosmeticSlot } from './content/cosmetics.ts';
 import { buyCosmetic, cosmeticsFor, equipCosmetic, unequipCosmetic } from './game/cosmetics.ts';
 import { claimPassTier, passFor } from './game/pass.ts';
+import {
+  buyFurniture,
+  buyHouse,
+  houseFor,
+  placeFurniture,
+  removeFurniture,
+  storeItem,
+  takeItem,
+  visitHouse,
+} from './game/housing.ts';
+import { MAX_HOUSE_SLOTS } from './content/housing.ts';
 import { PASS_TIERS } from './content/pass.ts';
 import {
   CONTENT_KINDS,
@@ -320,6 +331,22 @@ const cosmeticSlotSchema = schema.object<{ slot: CosmeticSlot }>({
 });
 const passClaimSchema = schema.object<{ tier: number }>({
   tier: schema.int({ min: 1, max: PASS_TIERS.length }),
+});
+const houseBuySchema = schema.object<{ houseType: string }>({
+  houseType: schema.string({ min: 1, max: 32 }),
+});
+const furnitureBuySchema = schema.object<{ furnitureId: string }>({
+  furnitureId: schema.string({ min: 1, max: 48 }),
+});
+const furniturePlaceSchema = schema.object<{ furnitureId: string; slot: number }>({
+  furnitureId: schema.string({ min: 1, max: 48 }),
+  slot: schema.int({ min: 1, max: MAX_HOUSE_SLOTS }),
+});
+const houseSlotSchema = schema.object<{ slot: number }>({
+  slot: schema.int({ min: 1, max: MAX_HOUSE_SLOTS }),
+});
+const houseItemSchema = schema.object<{ inventoryId: string }>({
+  inventoryId: schema.string({ min: 1, max: 64 }),
 });
 
 const guildCreateSchema = schema.object({
@@ -1522,6 +1549,83 @@ export const routes: RouteDef[] = [
       const result = unequipCosmetic(char.id, body.slot);
       return { state: buildState(char.id), message: result.message };
     },
+  },
+  /* --------------------------------------------------------------- housing --- */
+  {
+    method: 'GET',
+    path: '/api/house',
+    handler: (ctx) => houseFor(activeChar(ctx)),
+  },
+  {
+    method: 'POST',
+    path: '/api/house/buy',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`house:${char.id}`, 20, 60_000);
+      const body = validateBody(houseBuySchema, ctx.body);
+      const result = buyHouse(char.id, body.houseType);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/house/furniture/buy',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`house:${char.id}`, 40, 60_000);
+      const body = validateBody(furnitureBuySchema, ctx.body);
+      const result = buyFurniture(char.id, body.furnitureId);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/house/furniture/place',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`house:${char.id}`, 60, 60_000);
+      const body = validateBody(furniturePlaceSchema, ctx.body);
+      const result = placeFurniture(char.id, body.furnitureId, body.slot);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/house/furniture/remove',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`house:${char.id}`, 60, 60_000);
+      const body = validateBody(houseSlotSchema, ctx.body);
+      const result = removeFurniture(char.id, body.slot);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/house/storage/deposit',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`house:${char.id}`, 40, 60_000);
+      const body = validateBody(houseItemSchema, ctx.body);
+      const result = storeItem(char.id, body.inventoryId);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/house/storage/withdraw',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`house:${char.id}`, 40, 60_000);
+      const body = validateBody(houseItemSchema, ctx.body);
+      const result = takeItem(char.id, body.inventoryId);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/house/visit/:name',
+    handler: (ctx) => visitHouse(ctx.params.name!),
   },
   /* ----------------------------------------------------------- season pass --- */
   {
