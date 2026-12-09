@@ -325,7 +325,7 @@ export const QUESTS: QuestDef[] = [
     repeatable: true,
     prereq: [],
     objectives: [
-      kill('o1', 'scrap-scavenger', 2, 'Recover 2 stolen lights from the wreckers (2 Scrap Scavengers)'),
+      kill('o1', 'scrap-scavenger', 2, 'Take lights back from the wreckers (Scrap Scavengers)'),
       visit('o2', 'glass-flats', 'Walk the Glass Flats at low tide'),
     ],
     rewards: { xp: 260, gold: 110 },
