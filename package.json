@@ -31,6 +31,7 @@
     "backup": "node --no-warnings scripts/backup.mjs",
     "smoke": "node scripts/smoke.mjs",
     "rehearse": "node --no-warnings scripts/rehearse.mjs",
+    "balance": "node --no-warnings scripts/balance.mjs",
     "load:gateway": "node --no-warnings scripts/load-gateway.mjs",
     "beta:report": "node --no-warnings scripts/beta-report.mjs",
     "release": "node --no-warnings scripts/release.mjs",

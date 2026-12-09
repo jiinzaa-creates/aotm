@@ -384,7 +384,7 @@ Gate: `npm test` (`tests/items.test.ts` plus the full suite), `npm run typecheck
 |---|---|---|---|---|
 | R201 | One small world with a hub, a field, a dungeon and a boss room | ✅ | `content/worlds.ts`: `bell-orchard`, tier 2, gate 340, four locations (`orchard-yard`, `the-rows`, `bell-vault`, `graft-heart`), a Door of Bells from the plaza and a return door | T-content counts 13 worlds; every location offers something to do |
 | R202 | The world has its own window and the calendar names a next release again | ✅ | `content/cadence.ts`: window `2`, one six-week step after The Glass Coast; the world refuses entry until 3 Feb 2027 and the calendar names it once The Glass Coast opens | T-cadence: consecutive windows, the next release named, 42 days between the two; T-api: `/api/cadence` lists both closed worlds and the named release |
-| R203 | A boss with phases, telegraphs and guaranteed loot, plus two enemies | ✅ | `content/enemies.ts`: `graft-mother` (level 17, three phases, guaranteed spirit ember and star metal) and `orchard-wight` and `bell-borer` in the rows | T-content content validation; combat covers boss phases |
+| R203 | A boss with phases, telegraphs and guaranteed loot, plus two enemies | ✅ | `content/enemies.ts`: `graft-mother` (level 17, three phases, guaranteed spirit ember and star metal) and `orchard-wight` and `bell-borer` in the rows. Numbers checked with `npm run balance -- graft-mother`: 75% wins at level 15 in common gear and 99–100% in rare gear, 13–19 rounds, last phase in 99–100% of fights | T-content content validation; combat covers boss phases |
 
 ## 7. Known limitations recorded at MVP
 
