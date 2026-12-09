@@ -17,6 +17,79 @@ export interface ItemTemplate {
   setId?: string;
 }
 
+/** Everything a character can wear, as opposed to a consumable or a material. */
+export const EQUIPMENT_KINDS = ['weapon', 'armor', 'accessory', 'relic'] as const;
+
+export interface ItemSetBonus {
+  /** Pieces of the set that must be equipped for this tier to apply. */
+  pieces: number;
+  label: string;
+  attack?: number;
+  power?: number;
+  defense?: number;
+  hp?: number;
+  energy?: number;
+  crit?: number;
+  evasion?: number;
+}
+
+export interface ItemSetDef {
+  id: string;
+  name: string;
+  pieceCount: number;
+  bonuses: ItemSetBonus[];
+}
+
+/**
+ * Gear sets: wearing enough pieces of one family unlocks flat bonuses on top of
+ * the pieces themselves. Tiers stack (two pieces also counts toward four), and
+ * only equipped pieces count, so a set is a reason to give up a better single
+ * item rather than a free upgrade.
+ */
+export const ITEM_SETS: ItemSetDef[] = [
+  {
+    id: 'frontier',
+    name: 'Frontier Kit',
+    pieceCount: 5,
+    bonuses: [
+      { pieces: 2, label: '+6 defense', defense: 6 },
+      { pieces: 4, label: '+40 health', hp: 40 },
+      { pieces: 5, label: '+8 attack, +2% crit', attack: 8, crit: 0.02 },
+    ],
+  },
+  {
+    id: 'aegis',
+    name: 'Aegis Riot Gear',
+    pieceCount: 5,
+    bonuses: [
+      { pieces: 2, label: '+10 defense', defense: 10 },
+      { pieces: 4, label: '+80 health', hp: 80 },
+      { pieces: 5, label: '+3% evasion', evasion: 0.03 },
+    ],
+  },
+  {
+    id: 'spiritweave',
+    name: 'Spirit Weave',
+    pieceCount: 5,
+    bonuses: [
+      { pieces: 2, label: '+8 power', power: 8 },
+      { pieces: 4, label: '+30 energy', energy: 30 },
+      { pieces: 5, label: '+3% crit', crit: 0.03 },
+    ],
+  },
+  {
+    id: 'voidmantle',
+    name: 'Void Mantle',
+    pieceCount: 3,
+    bonuses: [
+      { pieces: 2, label: '+12 attack, +12 power', attack: 12, power: 12 },
+      { pieces: 3, label: '+5% crit, +2% evasion', crit: 0.05, evasion: 0.02 },
+    ],
+  },
+];
+
+export const ITEM_SET_BY_ID = new Map(ITEM_SETS.map((set) => [set.id, set]));
+
 export interface RarityDef {
   id: RarityId;
   name: string;
