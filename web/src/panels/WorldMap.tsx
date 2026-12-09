@@ -6,6 +6,16 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
   const state = game.state!;
   const { location, world, character } = state;
   const returnDoor = location.portals.find((portal) => portal.to === 'nexus-plaza' && !portal.locked);
+  const hubId = boot.worlds.find((meta) => meta.id === world.id)?.hubLocation ?? world.id;
+  const hub = world.locations.find((place) => place.id === hubId);
+  const atHub = location.id === hubId;
+  // A door, an exit or a charted place is a route the server will accept, so only offer
+  // the hub when one of those exists.
+  const hubRoute =
+    location.portals.some((portal) => portal.to === hubId) ||
+    location.exits.some((exit) => exit.id === hubId) ||
+    Boolean(hub?.reached);
+  const canReturnToHub = !atHub && hubRoute;
 
   return (
     <div className="map-panel">
@@ -101,14 +111,27 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
         title="The multiverse"
         kicker="every gate checks your power rating server-side"
         actions={
-          returnDoor ? (
-            <button
-              className="btn tiny"
-              disabled={game.busy}
-              onClick={() => game.act('/api/travel', { locationId: returnDoor.to })}
-            >
-              Go to Nexus Plaza
-            </button>
+          canReturnToHub || returnDoor ? (
+            <>
+              {canReturnToHub && (
+                <button
+                  className="btn tiny"
+                  disabled={game.busy}
+                  onClick={() => game.act('/api/travel', { locationId: hubId })}
+                >
+                  Back to {hub?.name ?? world.name}
+                </button>
+              )}
+              {returnDoor && (
+                <button
+                  className="btn tiny"
+                  disabled={game.busy}
+                  onClick={() => game.act('/api/travel', { locationId: returnDoor.to })}
+                >
+                  Go to Nexus Plaza
+                </button>
+              )}
+            </>
           ) : undefined
         }
       >
@@ -116,7 +139,8 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
           {boot.worlds.map((meta) => {
             const locked = meta.minPower > character.power;
             const here = state.world.id === meta.id;
-            const door = location.portals.find((portal) => portal.to === meta.hubLocation);
+            const gateId = meta.gateLocation ?? meta.hubLocation;
+            const door = location.portals.find((portal) => portal.to === gateId);
             const canTravel = Boolean(door && !door.locked && !locked && !here);
             const style = meta.image
               ? { backgroundImage: `url(${meta.image})` }
@@ -145,7 +169,7 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
                     </button>
                   ) : !here && !locked ? (
                     <p className="fineprint" style={{ marginTop: 10 }}>
-                      Take a door from Nexus Plaza to enter this world.
+                      No door stands here. The doors into this world open in Nexus Plaza.
                     </p>
                   ) : null}
                 </div>

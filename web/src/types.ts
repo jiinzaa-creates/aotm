@@ -410,6 +410,8 @@ export interface Bootstrap {
     minPower: number;
     image: string;
     hubLocation: string;
+    /** Where the Nexus Plaza door into this world lands. */
+    gateLocation: string;
   }[];
   attributeKeys: AttrKey[];
   rarities: { id: string; name: string; color: string; affixes: number; multiplier: number }[];

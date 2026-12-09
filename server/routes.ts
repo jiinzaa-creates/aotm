@@ -25,7 +25,7 @@ import { CONTENT_VERSION } from './content/index.ts';
 import { SPECIES, BACKGROUNDS, ORIGINS, TALENTS, PHYSIQUES, BLOODLINES } from './content/species.ts';
 import { ABILITIES } from './content/abilities.ts';
 import { ITEM_TEMPLATES, RARITIES, RECIPES } from './content/items.ts';
-import { WORLDS, LOCATIONS, NPCS, PORTALS } from './content/worlds.ts';
+import { WORLDS, LOCATIONS, LOCATION_BY_ID, NPCS, PORTALS } from './content/worlds.ts';
 import { ENEMIES, BOSSES, WORLD_BOSSES } from './content/enemies.ts';
 import { QUESTS } from './content/quests.ts';
 import { FACTIONS } from './content/factions.ts';
@@ -642,6 +642,11 @@ export const routes: RouteDef[] = [
         minPower: w.minPower,
         image: w.image,
         hubLocation: w.hubLocation,
+        // Where the door from the Crossroads lands, which is the hub for every world but Ninefold.
+        gateLocation:
+          PORTALS.find(
+            (p) => LOCATION_BY_ID.get(p.to)?.worldId === w.id && LOCATION_BY_ID.get(p.from)?.worldId !== w.id,
+          )?.to ?? w.hubLocation,
       })),
       attributeKeys: ATTR_KEYS,
       rarities: RARITIES,
