@@ -18,7 +18,7 @@ traceability rows and QA step were in place and the gate was green. This report 
 | API | `GET /api/cadence` (signed in) returns every window, the open count, the next window on the grid and the soonest waiting world. Admin: `POST /api/admin/worlds/:worldId/open`, `/hold` and `/reset`, each rate-limited and audited as `world.open_early`, `world.hold` or `world.window_reset` |
 | Client | The **Map** panel reads the calendar: a closed world card shows a **closed** chip, its opening date and the wait, and offers no Travel button; the **World calendar** panel lists every window with its date, headline and state, the next window and the admin **Open now** / **Reset** buttons |
 | New world | `server/content/worlds.ts`: **The Glass Coast**, tier 2, power gate 300, hub **Mirror Harbour**, and five locations (Mirror Harbour, The Landing, The Glass Flats, The Lamp of Hours, The Wrecker’s Trench) with existing enemies and resources, a **Door of Glass** from Nexus Plaza (toll 70) and a free return door. Its window is `1` — 23 Dec 2026, two weeks after the epoch — so the closed state appears in normal play and the calendar has a real next release. It has one quest giver, **Keeper Wick** at The Lamp of Hours, and two quests in a chain: **Lights for the Ledger** (two Scrap Scavengers and a walk on the Glass Flats, 260 experience and 110 gold) and its follow-up **The Wreckmaster’s Hoard** (level 12), which points at the world’s boss. The starter quest is not repeatable because a repeatable quest deletes its row on claim, so it cannot satisfy the follow-up’s prerequisite. Art: `web/public/art/world-glass.jpg` |
-| Boss | **The Wreckmaster** in `server/content/enemies.ts`: a level-15 brute with 3400 health, three abilities (Glass Hook, Lantern Drag, Low Tide) and three phases. It stands in **The Wrecker’s Trench**, a boss location off The Glass Flats with no exit of its own. Loot: the new **Wrecker Hook** (tier-3 weapon, 38 power, holy) and **Ledger Lantern** (tier-3 relic, 14/14), plus Star Metal and Aether Dust; the relic and dust are guaranteed |
+| Boss | **The Wreckmaster** in `server/content/enemies.ts`: a level-15 brute with 4400 health, 118 attack and three abilities (Glass Hook, 120; Lantern Drag, 90 holy, weakens; Low Tide, 186 ice, telegraphed) across three phases. It stands in **The Wrecker’s Trench**, a boss location off The Glass Flats with no exit of its own. Loot: the new **Wrecker Hook** (tier-3 weapon, 38 power, holy) and **Ledger Lantern** (tier-3 relic, 14/14), plus Star Metal and Aether Dust; the relic and dust are guaranteed |
 | Docs | This report, `MILESTONE-21-PLAN.md`, the roadmap row 35, traceability `R191`–`R194`, the schema doc 0021 section, the infrastructure §5.9 and test table, the QA script step 31, the README section and suite list |
 
 ## 2. Verification
@@ -39,6 +39,15 @@ the schedule; a bad world and a bad hold are refused and write nothing. The sche
 `0021`, the `world_windows` columns and `idx_world_windows_opens`; the Postgres suite rolls back
 `0021`, confirms the table is gone while the guestbook and the cross-boss column survive, then
 reapplies it; the API suite gained a subtest for `GET /api/cadence`.
+
+Balance probe for The Wreckmaster: 200 fights per case through the real combat engine, attacking
+only, on a character with the standard creation attributes and the tier-2 Aegis kit. At level 15
+the fight took 17 rounds, cost 47% of health and reached the third phase in 97% of runs, and every
+fight was won. The same character at level 12 (the quest's gate) took 20 rounds and 58% of health;
+without gear at level 15 it won only 22% of fights, so gear is what makes the fight safe. For
+comparison on the same character, Orochi Echo (level 13) cost 39% of health and the Skyline
+Harbinger (level 16) cost 79%. The probe was a throwaway script and is not in the suite; the fight
+was also played in the browser before this tuning.
 
 ## 3. Live drill
 

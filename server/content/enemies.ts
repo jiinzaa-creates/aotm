@@ -785,17 +785,17 @@ export const BOSSES: BossDef[] = [
     name: 'The Wreckmaster',
     archetype: 'brute',
     level: 15,
-    hp: 3400,
-    attack: 74,
-    defense: 26,
+    hp: 4400,
+    attack: 118,
+    defense: 32,
     agility: 20,
     xp: 1150,
     gold: 420,
     weak: ['lightning'],
     resist: ['ice'],
     abilities: [
-      hit('Glass Hook', 76),
-      hit('Lantern Drag', 58, 'holy', {
+      hit('Glass Hook', 120),
+      hit('Lantern Drag', 90, 'holy', {
         status: {
           id: 'weaken',
           name: 'Weakened',
@@ -805,7 +805,7 @@ export const BOSSES: BossDef[] = [
           description: 'The light pulls the strength out of you.',
         },
       }),
-      hit('Low Tide', 128, 'ice', { telegraph: true, cooldown: 3 }),
+      hit('Low Tide', 186, 'ice', { telegraph: true, cooldown: 3 }),
     ],
     loot: [
       bossLoot('wrecker-hook', 0.4),
