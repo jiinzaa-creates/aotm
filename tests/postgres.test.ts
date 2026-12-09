@@ -152,12 +152,12 @@ test(
 
     let charId = '';
 
-    await t.test('health reports Postgres, migration 0019 and a bounded pool', async () => {
+    await t.test('health reports Postgres, migration 0020 and a bounded pool', async () => {
       const health = await api('/api/health');
       assert.equal(health.status, 200, JSON.stringify(health.body));
       assert.equal(health.body.db, 'ok');
       assert.equal(health.body.ready, true);
-      assert.equal(health.body.migrations.current, '0019');
+      assert.equal(health.body.migrations.current, '0020');
       assert.equal(health.body.migrations.pending, 0);
       const metrics = await api('/api/metrics');
       assert.equal(metrics.body.database.kind, 'postgres');
@@ -202,7 +202,7 @@ test(
         );
         assert.match(role.rows[0]!.column_default, /'player'/);
         const version = await db.query<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-        assert.equal(version.rows[0]!.value, '19');
+        assert.equal(version.rows[0]!.value, '20');
         await assert.rejects(
           () =>
             db.query(
@@ -332,7 +332,7 @@ test(
         encoding: 'utf8',
       });
       assert.equal(status.status, 0, status.stderr);
-      assert.match(status.stdout, /"current": "0019"/);
+      assert.match(status.stdout, /"current": "0020"/);
       assert.match(status.stdout, /"engine": "postgres"/);
 
       const rollback = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'rollback'], {
@@ -341,22 +341,30 @@ test(
         encoding: 'utf8',
       });
       assert.equal(rollback.status, 0, rollback.stderr);
-      assert.match(rollback.stdout, /rolled back 0019/);
+      assert.match(rollback.stdout, /rolled back 0020/);
 
-      // Rolling back 0019 removes the contribution world column and keeps the
-      // housing tables from 0018, the season cap from 0017 and the cosmetics from
-      // 0015.
+      // Rolling back 0020 removes the guestbook and the house-name column and
+      // keeps the contribution world column, the housing tables, the season cap
+      // and the cosmetics.
       const afterQuestRollback = client();
       await afterQuestRollback.connect();
       try {
+        const guestbook = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'house_guestbook'",
+        );
+        assert.equal(Number(guestbook.rows[0]!.n), 0, '0020 is rolled back');
+        const houseName = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'houses' AND column_name = 'name'",
+        );
+        assert.equal(Number(houseName.rows[0]!.n), 0, 'the house-name column is rolled back');
         const crossWorld = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'boss_damage' AND column_name = 'world_id'",
         );
-        assert.equal(Number(crossWorld.rows[0]!.n), 0, '0019 is rolled back');
+        assert.equal(Number(crossWorld.rows[0]!.n), 1, '0019 survives a 0020 rollback');
         const housing = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('houses', 'house_furniture_owned', 'house_furniture_placed', 'house_storage')",
         );
-        assert.equal(Number(housing.rows[0]!.n), 4, '0018 survives a 0019 rollback');
+        assert.equal(Number(housing.rows[0]!.n), 4, '0018 survives a 0020 rollback');
         const cap = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'season_progress' AND column_name IN ('day_start', 'day_points')",
         );
@@ -408,7 +416,7 @@ test(
         const result = await reapplied.query<{ version: string }>('SELECT version FROM schema_migrations');
         assert.deepEqual(
           result.rows.map((row) => row.version),
-          ['0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019'],
+          ['0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019', '0020'],
         );
         const cosmetics = await reapplied.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('cosmetic_owned', 'cosmetic_equipped')",
@@ -430,6 +438,14 @@ test(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'boss_damage' AND column_name = 'world_id'",
         );
         assert.equal(Number(crossWorld.rows[0]!.n), 1, 'the world column is back after migrate');
+        const guestbook = await reapplied.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'house_guestbook'",
+        );
+        assert.equal(Number(guestbook.rows[0]!.n), 1, 'the guestbook is back after migrate');
+        const houseName = await reapplied.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'houses' AND column_name = 'name'",
+        );
+        assert.equal(Number(houseName.rows[0]!.n), 1, 'the house-name column is back after migrate');
         const telemetry = await reapplied.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'telemetry_event'",
         );

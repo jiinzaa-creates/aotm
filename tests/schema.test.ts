@@ -125,9 +125,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0017',
       '0018',
       '0019',
+      '0020',
     ],
   );
-  assert.equal(status.current, '0019');
+  assert.equal(status.current, '0020');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -140,6 +141,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'house_furniture_owned',
     'house_furniture_placed',
     'house_storage',
+    'house_guestbook',
     'guilds',
     'guild_members',
     'parties',
@@ -228,6 +230,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_live_events_window',
     'idx_live_events_open',
     'idx_boss_damage_world',
+    'idx_house_guestbook_house',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -241,7 +244,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '19');
+  assert.equal(version.value, '20');
   const bossWorld = db.prepare("SELECT name FROM pragma_table_info('boss_damage') WHERE name = 'world_id'").get() as
     { name: string } | undefined;
   assert.equal(bossWorld?.name, 'world_id', 'a contribution records the world that struck');
@@ -283,7 +286,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0019');
+  assert.equal(migrationStatus(db).current, '0020');
   db.close();
 });
 
@@ -1108,8 +1111,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0020',
       '0019',
       '0018',
       '0017',
@@ -1138,6 +1143,58 @@ test('every migration rolls back cleanly even with data in the new tables', () =
   );
   assert.deepEqual(db.prepare('SELECT * FROM schema_migrations').all(), []);
   assert.equal(rollbackMigration(db), null);
+  db.close();
+});
+
+test('a house name and guestbook rows are bounded and cascade', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  db.prepare(
+    'INSERT INTO houses (char_id, house_type, name, price_paid, purchased_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run('c1', 'lodging', '', 1200, NOW, NOW);
+  assert.throws(
+    () => db.prepare("UPDATE houses SET name = ? WHERE char_id = 'c1'").run('x'.repeat(41)),
+    /CHECK constraint failed/,
+    'a house name is capped at 40 characters',
+  );
+
+  const guestbook = db.prepare(
+    `INSERT INTO house_guestbook (id, house_char_id, visitor_char_id, visitor_name, note, visited_at)
+     VALUES (?, 'c1', 'c2', 'Bram', ?, ?)`,
+  );
+  guestbook.run('g1', 'A fine room.', NOW);
+  assert.throws(() => guestbook.run('g2', '', NOW), /CHECK constraint failed/, 'a note cannot be empty');
+  assert.throws(
+    () => guestbook.run('g3', 'x'.repeat(161), NOW),
+    /CHECK constraint failed/,
+    'a note is capped at 160 characters',
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          `INSERT INTO house_guestbook (id, house_char_id, visitor_char_id, visitor_name, note, visited_at)
+           VALUES ('g4', 'c1', 'c2', 'Bram', 'A second row.', ?)`,
+        )
+        .run(NOW),
+    /UNIQUE constraint failed/,
+    'one row per visitor per house',
+  );
+
+  db.prepare("DELETE FROM characters WHERE id = 'c2'").run();
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM house_guestbook').get() as { n: number }).n,
+    0,
+    'a deleted visitor takes their note',
+  );
+  db.prepare(
+    "INSERT INTO house_guestbook (id, house_char_id, visitor_char_id, visitor_name, note, visited_at) VALUES ('g5', 'c1', 'c1', 'Aria', 'My own note.', ?)",
+  ).run(NOW);
+  db.prepare("DELETE FROM characters WHERE id = 'c1'").run();
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM house_guestbook').get() as { n: number }).n, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM houses').get() as { n: number }).n, 0);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   db.close();
 });
 

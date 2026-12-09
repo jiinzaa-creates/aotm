@@ -17,6 +17,8 @@ import {
   houseFor,
   placeFurniture,
   removeFurniture,
+  renameHouse,
+  signGuestbook,
   storeItem,
   takeItem,
   visitHouse,
@@ -343,6 +345,105 @@ test('a visitor sees the room and the chest size, never its contents', () => {
     codeOf(() => visitHouse('Nobody At All')),
     'no_character',
   );
+});
+
+test('a house can be named by its owner and visitors see the name', () => {
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'lodging');
+  const before = houseFor(loadCharacterOrThrow(charId));
+  assert.equal(before.house?.name, 'Lodging Room', 'a new house shows its type name');
+  assert.equal(before.house?.typeName, 'Lodging Room');
+
+  const renamed = renameHouse(charId, '  The Quiet Nook  ');
+  assert.equal(renamed.message, 'Your house is now called The Quiet Nook.');
+  assert.equal(renamed.view.house?.name, 'The Quiet Nook');
+  assert.equal(renamed.view.house?.typeName, 'Lodging Room');
+
+  const visitor = seedCharacter(0);
+  assert.equal(visitHouse(loadCharacterOrThrow(charId).name).house.name, 'The Quiet Nook');
+  assert.equal(
+    codeOf(() => renameHouse(visitor.charId, 'Squatter House')),
+    'no_house',
+    'only the owner can rename',
+  );
+  assert.equal(
+    codeOf(() => renameHouse(charId, '   ')),
+    'bad_house_name',
+  );
+  assert.equal(
+    codeOf(() => renameHouse(charId, 'x'.repeat(41))),
+    'bad_house_name',
+  );
+
+  const cleaned = renameHouse(charId, '  Nook\t\tTwo  ');
+  assert.equal(cleaned.view.house?.name, 'Nook Two', 'spaces collapse and ends are trimmed');
+
+  const audited = one<{ detail_json: string }>(
+    "SELECT detail_json FROM audit_log WHERE actor_char_id = ? AND event = 'house.rename'",
+    charId,
+  );
+  assert.ok(audited);
+});
+
+test('the guestbook records one note per visitor and the owner sees who visited', () => {
+  const owner = seedCharacter(20_000);
+  buyHouse(owner.charId, 'townhouse');
+  renameHouse(owner.charId, 'The Lantern House');
+  const first = seedCharacter(0);
+  const second = seedCharacter(0);
+
+  const signed = signGuestbook(owner.name, first.charId, '  A warm room.  ');
+  assert.equal(signed.message, 'Your note is in the guestbook.');
+  assert.equal(signed.view.house.name, 'The Lantern House');
+  assert.equal(signed.view.guestbook.length, 1);
+  assert.equal(signed.view.guestbook[0]?.visitorName, first.name);
+  assert.equal(signed.view.guestbook[0]?.note, 'A warm room.');
+  assert.ok((signed.view.guestbook[0]?.at ?? 0) > 0);
+
+  const ownerView = houseFor(loadCharacterOrThrow(owner.charId));
+  assert.equal(ownerView.guestbookCount, 1);
+  assert.equal(ownerView.guestbook[0]?.visitorName, first.name);
+  assert.equal(visitHouse(owner.name).guestbookCount, 1, 'a visitor reads the same book');
+
+  // A second note replaces the first instead of stacking.
+  const replaced = signGuestbook(owner.name, first.charId, 'I came back for the lamp.');
+  assert.equal(replaced.view.guestbookCount, 1);
+  assert.equal(replaced.view.guestbook[0]?.note, 'I came back for the lamp.');
+
+  signGuestbook(owner.name, second.charId, 'Good tea, bad stairs.');
+  const two = houseFor(loadCharacterOrThrow(owner.charId));
+  assert.equal(two.guestbookCount, 2);
+  assert.deepEqual(two.guestbook.map((entry) => entry.visitorName).sort(), [first.name, second.name].sort());
+
+  assert.equal(
+    codeOf(() => signGuestbook(owner.name, owner.charId, 'Hello me.')),
+    'own_guestbook',
+    'the owner cannot sign their own book',
+  );
+  assert.equal(
+    codeOf(() => signGuestbook('Nobody At All', first.charId, 'Hello.')),
+    'no_character',
+  );
+  const homeless = seedCharacter(0);
+  assert.equal(
+    codeOf(() => signGuestbook(homeless.name, first.charId, 'Hello.')),
+    'no_house',
+  );
+  assert.equal(
+    codeOf(() => signGuestbook(owner.name, first.charId, '   ')),
+    'bad_note',
+  );
+  assert.equal(
+    codeOf(() => signGuestbook(owner.name, first.charId, 'x'.repeat(161))),
+    'bad_note',
+  );
+
+  const audited = one<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM audit_log WHERE actor_char_id IN (?, ?) AND event = 'house.guestbook.sign'",
+    first.charId,
+    second.charId,
+  );
+  assert.equal(audited?.n, 3, 'first note, replacement and second visitor');
 });
 
 test('a house and its furniture change no stat', () => {

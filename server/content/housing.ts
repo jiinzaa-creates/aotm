@@ -153,3 +153,9 @@ export const FURNITURE_BY_ID = new Map(FURNITURE.map((item) => [item.id, item]))
 /** Slot ceiling across all house types; the schema check uses the same bound. */
 export const MAX_HOUSE_SLOTS = 6;
 export const MAX_HOUSE_STORAGE = 30;
+
+/** A chosen house name and a guestbook note have a hard upper bound. */
+export const MAX_HOUSE_NAME = 40;
+export const MAX_GUESTBOOK_NOTE = 160;
+/** Only the newest entries are returned; the view also reports the total. */
+export const GUESTBOOK_VIEW_LIMIT = 25;

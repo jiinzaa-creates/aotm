@@ -10,8 +10,16 @@
  * Nothing here touches a character stat. Every action writes an audit row.
  */
 import { all, audit, one, run, tx } from '../db.ts';
-import { FURNITURE, FURNITURE_BY_ID, HOUSE_BY_ID, HOUSE_TYPES } from '../content/housing.ts';
-import type { Character, InventoryRow } from '../core.ts';
+import {
+  FURNITURE,
+  FURNITURE_BY_ID,
+  GUESTBOOK_VIEW_LIMIT,
+  HOUSE_BY_ID,
+  HOUSE_TYPES,
+  MAX_GUESTBOOK_NOTE,
+  MAX_HOUSE_NAME,
+} from '../content/housing.ts';
+import { uid, type Character, type InventoryRow } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { loadCharacterOrThrow, parseItem, saveCharacter, spendGold } from './character.ts';
 
@@ -41,6 +49,12 @@ export interface StorageItemView {
   qty: number;
 }
 
+export interface GuestbookEntryView {
+  visitorName: string;
+  note: string;
+  at: number;
+}
+
 export interface HouseView {
   owned: boolean;
   gold: number;
@@ -53,25 +67,37 @@ export interface HouseView {
     desc: string;
     colors: [string, string];
   }[];
-  house: { typeId: string; name: string; slots: number; storageCapacity: number; purchasedAt: number } | null;
+  house: {
+    typeId: string;
+    typeName: string;
+    name: string;
+    slots: number;
+    storageCapacity: number;
+    purchasedAt: number;
+  } | null;
   placed: PlacedView[];
   ownedFurniture: OwnedFurnitureView[];
   catalog: { id: string; name: string; price: number; category: string; desc: string; colors: [string, string] }[];
   storage: StorageItemView[];
   storageUsed: number;
+  guestbook: GuestbookEntryView[];
+  guestbookCount: number;
 }
 
 export interface HouseVisitView {
   owner: { name: string; level: number };
-  house: { typeId: string; name: string; slots: number };
+  house: { typeId: string; typeName: string; name: string; slots: number };
   placed: PlacedView[];
   storageUsed: number;
   storageCapacity: number;
+  guestbook: GuestbookEntryView[];
+  guestbookCount: number;
 }
 
 interface HouseRow {
   char_id: string;
   house_type: string;
+  name: string;
   price_paid: number;
   purchased_at: number;
   updated_at: number;
@@ -99,6 +125,49 @@ function storageRows(charId: string): { inventory_id: string; item_json: string;
     'SELECT inventory_id, item_json, template_id, qty FROM house_storage WHERE char_id = ? ORDER BY stored_at ASC',
     charId,
   );
+}
+
+function guestbookRows(charId: string): { visitor_name: string; note: string; visited_at: number }[] {
+  return all<{ visitor_name: string; note: string; visited_at: number }>(
+    `SELECT visitor_name, note, visited_at FROM house_guestbook
+      WHERE house_char_id = ? ORDER BY visited_at DESC, id DESC LIMIT ?`,
+    charId,
+    GUESTBOOK_VIEW_LIMIT,
+  );
+}
+
+function guestbookCount(charId: string): number {
+  return one<{ n: number }>('SELECT COUNT(*) AS n FROM house_guestbook WHERE house_char_id = ?', charId)?.n ?? 0;
+}
+
+function guestbookView(rows: { visitor_name: string; note: string; visited_at: number }[]): GuestbookEntryView[] {
+  return rows.map((row) => ({ visitorName: row.visitor_name, note: row.note, at: row.visited_at }));
+}
+
+/** One line, no control characters, 1–40 characters. */
+function cleanHouseName(value: string): string {
+  const name = value
+    // eslint-disable-next-line no-control-regex -- deliberate: strip control characters from a display name
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!name || name.length > MAX_HOUSE_NAME) {
+    throw new HttpError(400, `A house name must be 1 to ${MAX_HOUSE_NAME} characters.`, 'bad_house_name');
+  }
+  return name;
+}
+
+/** One line, no control characters, 1–160 characters. */
+function cleanNote(value: string): string {
+  const note = value
+    // eslint-disable-next-line no-control-regex -- deliberate: strip control characters from a public note
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!note || note.length > MAX_GUESTBOOK_NOTE) {
+    throw new HttpError(400, `A note must be 1 to ${MAX_GUESTBOOK_NOTE} characters.`, 'bad_note');
+  }
+  return note;
 }
 
 function placedView(rows: { slot: number; furniture_id: string }[]): PlacedView[] {
@@ -131,6 +200,7 @@ export function houseFor(char: Character): HouseView {
   const type = row ? HOUSE_BY_ID.get(row.house_type) : undefined;
   const placed = row ? placedRows(char.id) : [];
   const stored = row ? storageRows(char.id) : [];
+  const book = row ? guestbookRows(char.id) : [];
   const ownedRows = row
     ? all<{ furniture_id: string; qty: number }>(
         'SELECT furniture_id, qty FROM house_furniture_owned WHERE char_id = ? ORDER BY furniture_id',
@@ -163,7 +233,8 @@ export function houseFor(char: Character): HouseView {
       row && type
         ? {
             typeId: type.id,
-            name: type.name,
+            typeName: type.name,
+            name: row.name.trim() || type.name,
             slots: type.slots,
             storageCapacity: type.storage,
             purchasedAt: row.purchased_at,
@@ -174,6 +245,8 @@ export function houseFor(char: Character): HouseView {
     catalog: FURNITURE.map((item) => ({ ...item })),
     storage: storageView(stored),
     storageUsed: stored.length,
+    guestbook: guestbookView(book),
+    guestbookCount: row ? guestbookCount(char.id) : 0,
   };
 }
 
@@ -370,9 +443,62 @@ export function visitHouse(name: string): HouseVisitView {
 
   return {
     owner: { name: owner.name, level: owner.level },
-    house: { typeId: type.id, name: type.name, slots: type.slots },
+    house: {
+      typeId: type.id,
+      typeName: type.name,
+      name: house.name.trim() || type.name,
+      slots: type.slots,
+    },
     placed: placedView(placedRows(owner.id)),
     storageUsed: storageRows(owner.id).length,
     storageCapacity: type.storage,
+    guestbook: guestbookView(guestbookRows(owner.id)),
+    guestbookCount: guestbookCount(owner.id),
   };
+}
+
+export function renameHouse(charId: string, name: string): { view: HouseView; message: string } {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    requireHouse(char);
+    const clean = cleanHouseName(name);
+    run('UPDATE houses SET name = ?, updated_at = ? WHERE char_id = ?', clean, Date.now(), char.id);
+    audit(char.id, 'house.rename', { name: clean });
+    return { view: houseFor(char), message: `Your house is now called ${clean}.` };
+  });
+}
+
+/** One note per visitor per house; a second note replaces the first. */
+export function signGuestbook(
+  ownerName: string,
+  visitorId: string,
+  note: string,
+): { view: HouseVisitView; message: string } {
+  return tx(() => {
+    const visitor = loadCharacterOrThrow(visitorId);
+    const owner = one<{ id: string; name: string; level: number }>(
+      'SELECT id, name, level FROM characters WHERE name_lower = ?',
+      ownerName.trim().toLowerCase(),
+    );
+    if (!owner) throw new HttpError(404, 'No such character.', 'no_character');
+    if (owner.id === visitor.id) throw new HttpError(400, 'You cannot sign your own guestbook.', 'own_guestbook');
+    const house = houseRow(owner.id);
+    if (!house) throw new HttpError(404, 'That character has no house yet.', 'no_house');
+    const clean = cleanNote(note);
+
+    run(
+      `INSERT INTO house_guestbook (id, house_char_id, visitor_char_id, visitor_name, note, visited_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(house_char_id, visitor_char_id) DO UPDATE SET
+         visitor_name = excluded.visitor_name, note = excluded.note, visited_at = excluded.visited_at`,
+      uid(),
+      owner.id,
+      visitor.id,
+      visitor.name,
+      clean,
+      Date.now(),
+    );
+    audit(visitor.id, 'house.guestbook.sign', { ownerCharId: owner.id, noteLength: clean.length });
+    return { view: visitHouse(owner.name), message: 'Your note is in the guestbook.' };
+  });
 }
