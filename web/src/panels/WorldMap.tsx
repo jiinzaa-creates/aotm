@@ -5,17 +5,7 @@ import { Glyph } from '../glyphs.tsx';
 export default function WorldMapPanel({ game, boot }: PanelProps) {
   const state = game.state!;
   const { location, world, character } = state;
-  const returnDoor = location.portals.find((portal) => portal.to === 'nexus-plaza' && !portal.locked);
-  const hubId = boot.worlds.find((meta) => meta.id === world.id)?.hubLocation ?? world.id;
-  const hub = world.locations.find((place) => place.id === hubId);
-  const atHub = location.id === hubId;
-  // A door, an exit or a charted place is a route the server will accept, so only offer
-  // the hub when one of those exists.
-  const hubRoute =
-    location.portals.some((portal) => portal.to === hubId) ||
-    location.exits.some((exit) => exit.id === hubId) ||
-    Boolean(hub?.reached);
-  const canReturnToHub = !atHub && hubRoute;
+  const hubId = boot.worlds.find((meta) => meta.id === world.id)?.hubLocation;
 
   return (
     <div className="map-panel">
@@ -89,6 +79,7 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
                   <strong>{place.name}</strong>
                   <small>
                     danger {place.danger}
+                    {place.id === hubId ? ' · hub' : ''}
                     {here ? ' · you are here' : place.reached ? ' · charted' : ' · uncharted'}
                   </small>
                   {place.reached && !here && (
@@ -107,41 +98,13 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
         </Panel>
       </div>
 
-      <Panel
-        title="The multiverse"
-        kicker="every gate checks your power rating server-side"
-        actions={
-          canReturnToHub || returnDoor ? (
-            <>
-              {canReturnToHub && (
-                <button
-                  className="btn tiny"
-                  disabled={game.busy}
-                  onClick={() => game.act('/api/travel', { locationId: hubId })}
-                >
-                  Back to {hub?.name ?? world.name}
-                </button>
-              )}
-              {returnDoor && (
-                <button
-                  className="btn tiny"
-                  disabled={game.busy}
-                  onClick={() => game.act('/api/travel', { locationId: returnDoor.to })}
-                >
-                  Go to Nexus Plaza
-                </button>
-              )}
-            </>
-          ) : undefined
-        }
-      >
+      <Panel title="The multiverse" kicker="every gate checks your power rating server-side">
         <div className="world-grid">
           {boot.worlds.map((meta) => {
             const locked = meta.minPower > character.power;
             const here = state.world.id === meta.id;
-            const gateId = meta.gateLocation ?? meta.hubLocation;
-            const door = location.portals.find((portal) => portal.to === gateId);
-            const canTravel = Boolean(door && !door.locked && !locked && !here);
+            const door = location.portals.find((portal) => portal.to === meta.gateLocation);
+            const canTravel = Boolean(door && !door.locked && !locked && !here && character.gold >= door.toll);
             const style = meta.image
               ? { backgroundImage: `url(${meta.image})` }
               : { background: `linear-gradient(140deg, ${meta.palette[0]}44, ${meta.palette[1]})` };
@@ -165,11 +128,13 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
                       disabled={game.busy}
                       onClick={() => game.act('/api/travel', { locationId: door.to })}
                     >
-                      Travel
+                      Travel to {door.toName}
                     </button>
                   ) : !here && !locked ? (
                     <p className="fineprint" style={{ marginTop: 10 }}>
-                      No door stands here. The doors into this world open in Nexus Plaza.
+                      {door
+                        ? (door.locked ?? `The toll is ${door.toll} gold. You have ${character.gold}.`)
+                        : 'No door stands here. The doors into this world open in Nexus Plaza.'}
                     </p>
                   ) : null}
                 </div>
@@ -178,8 +143,8 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
           })}
         </div>
         <p className="fineprint mt">
-          <Glyph name="orb" size={12} /> Doors stand in Nexus Plaza. Returning to the Crossroads is always free — look
-          for the return doors in any hub.
+          <Glyph name="orb" size={12} /> Returning to the Crossroads is always free — look for the return doors in any
+          hub. The hub tile under This world leads back from anywhere in it.
         </p>
       </Panel>
     </div>
