@@ -43,6 +43,15 @@ export interface RouteDef {
   cacheControl?: string;
 }
 
+/** Headers every response carries. HSTS is added only in production. */
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  ...(config.isProduction ? { 'Strict-Transport-Security': 'max-age=15552000; includeSubDomains' } : {}),
+};
+
 /** gzip is worth its CPU only above this size. */
 const COMPRESS_MIN_BYTES = 1024;
 
@@ -192,8 +201,10 @@ export function makeRouter(routes: RouteDef[]) {
 
     const found = compiled.find((r) => r.method === method && match(r.path, url.pathname) !== null);
     const headers: Record<string, string> = {
+      ...SECURITY_HEADERS,
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
       'X-Request-Id': requestId,
       Vary: 'Accept-Encoding',
     };
@@ -349,9 +360,11 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, dis
     const immutable = ext !== '.html' && filePath.includes('assets');
     const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
     const headers: Record<string, string> = {
+      ...SECURITY_HEADERS,
       'Content-Type': mime,
       'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
       ETag: etag,
+      'Content-Security-Policy': CSP,
       Vary: 'Accept-Encoding',
     };
 
