@@ -12,10 +12,12 @@ export type TabId =
   | 'factions'
   | 'social'
   | 'party'
+  | 'raids'
   | 'guild'
   | 'arena'
   | 'rankings'
   | 'codex'
+  | 'admin'
   | 'settings';
 
 export interface PanelProps {

@@ -16,10 +16,12 @@ import MarketPanel from '../panels/Market.tsx';
 import FactionsPanel from '../panels/Factions.tsx';
 import SocialPanel from '../panels/Social.tsx';
 import PartyPanel from '../panels/Party.tsx';
+import RaidsPanel from '../panels/Raids.tsx';
 import GuildPanel from '../panels/Guild.tsx';
 import ArenaPanel from '../panels/Arena.tsx';
 import RankingsPanel from '../panels/Rankings.tsx';
 import CodexPanel from '../panels/Codex.tsx';
+import AdminPanel from '../panels/Admin.tsx';
 import SettingsPanel from '../panels/Settings.tsx';
 
 const NAV: { id: TabId; label: string; icon: string }[] = [
@@ -33,10 +35,12 @@ const NAV: { id: TabId; label: string; icon: string }[] = [
   { id: 'factions', label: 'Factions', icon: 'ward' },
   { id: 'social', label: 'People', icon: 'mask' },
   { id: 'party', label: 'Party', icon: 'thread' },
+  { id: 'raids', label: 'Raids', icon: 'ward' },
   { id: 'guild', label: 'Guild', icon: 'ward' },
   { id: 'arena', label: 'Arena', icon: 'blade' },
   { id: 'rankings', label: 'Rankings', icon: 'light' },
   { id: 'codex', label: 'Codex', icon: 'orb' },
+  { id: 'admin', label: 'Admin', icon: 'gear' },
   { id: 'settings', label: 'Settings', icon: 'gear' },
 ];
 
@@ -59,6 +63,7 @@ export default function GameShell({
 
   const state = game.state!;
   const inCombat = Boolean(state.encounter);
+  const navItems = NAV.filter((item) => item.id !== 'admin' || me.user.role === 'admin');
 
   useEffect(() => {
     document.documentElement.dataset.world = state.world.id;
@@ -100,6 +105,8 @@ export default function GameShell({
         return <SocialPanel {...panelProps} />;
       case 'party':
         return <PartyPanel {...panelProps} />;
+      case 'raids':
+        return <RaidsPanel {...panelProps} />;
       case 'guild':
         return <GuildPanel {...panelProps} />;
       case 'arena':
@@ -108,6 +115,8 @@ export default function GameShell({
         return <RankingsPanel {...panelProps} />;
       case 'codex':
         return <CodexPanel {...panelProps} />;
+      case 'admin':
+        return <AdminPanel {...panelProps} />;
       case 'settings':
         return <SettingsPanel {...panelProps} />;
       default:
@@ -168,9 +177,27 @@ export default function GameShell({
         </div>
       </header>
 
+      {state.events.length > 0 && (
+        <div className="event-strip" role="status" aria-label="Live events">
+          <span className="kicker">live now</span>
+          {state.events.map((event) => (
+            <span key={event.id} className={`event-pill ${event.kind}`} title={event.note || event.kindLabel}>
+              <strong>{event.label}</strong>
+              <span className="mono">×{event.multiplier}</span>
+              <small>
+                {event.worldName ?? 'all worlds'} ·{' '}
+                {event.remainingMs >= 3_600_000
+                  ? `${Math.floor(event.remainingMs / 3_600_000)}h left`
+                  : `${Math.max(1, Math.round(event.remainingMs / 60_000))}m left`}
+              </small>
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="game-body">
         <nav className="rail" aria-label="Sections">
-          {NAV.map((item) => {
+          {navItems.map((item) => {
             const disabled = inCombat && item.id !== 'world';
             return (
               <button

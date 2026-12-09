@@ -223,6 +223,7 @@ export interface CombatView {
   };
   worldBoss: { hp: number; maxHp: number } | null;
   shared: { name: string; level: number; damage: number }[] | null;
+  raid: { id: string; name: string; partySize: number; mechanics: string[] } | null;
   log: string[];
 }
 
@@ -315,6 +316,28 @@ export interface FactionWarView {
   vendor: FactionVendorView | null;
 }
 
+export interface RaidView {
+  id: string;
+  name: string;
+  worldId: string;
+  worldName: string;
+  locationId: string;
+  locationName: string;
+  description: string;
+  lore: string;
+  minLevel: number;
+  minPower: number;
+  partySize: number;
+  boss: { id: string; name: string; level: number; hp: number; icon: string };
+  mechanics: { id: string; name: string; atHp: number; description: string }[];
+  resetAt: number;
+  locked: boolean;
+  clearedAt: number | null;
+  canEnter: boolean;
+  issue: string | null;
+  party: { id: string; size: number; maxSize: number; ready: number; leader: string; atLocation: number } | null;
+}
+
 export interface GameState {
   character: CharacterView;
   location: LocationView;
@@ -342,10 +365,12 @@ export interface GameState {
   nearby: { name: string; level: number; power: number; worldId: string; locationId: string; locationName: string }[];
   factions: FactionView[];
   factionWar: FactionWarView;
+  raids: RaidView[];
   market: { listings: MarketListing[]; mine: MarketListing[] };
   consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
   chat: { id: number; channel: string; author: string; text: string; at: number }[];
   onlineCount: number;
+  events: LiveEventView[];
 }
 
 export interface Bootstrap {
@@ -469,10 +494,209 @@ export interface SessionCharacter {
 }
 
 export interface MeResponse {
-  user: { id: string; username: string };
+  user: { id: string; username: string; role: 'player' | 'admin' };
   characters: SessionCharacter[];
   active: string | null;
   state: GameState | null;
+}
+
+export type AdminContentKind = 'enemy' | 'item' | 'ability' | 'raid';
+
+export interface AdminContentField {
+  key: string;
+  label: string;
+  type: 'int' | 'number';
+  min: number;
+  max: number;
+  step: number;
+  base: number;
+  value: number;
+  overridden: boolean;
+}
+
+export interface AdminContentEntry {
+  kind: AdminContentKind;
+  id: string;
+  name: string;
+  subtitle: string;
+  fields: AdminContentField[];
+}
+
+export interface AdminAuditEntry {
+  id: number;
+  at: number;
+  actor: string | null;
+  event: 'content_update' | 'content_reset';
+  detail: Record<string, unknown>;
+}
+
+export interface AdminContentOverview {
+  revision: number;
+  kinds: { kind: AdminContentKind; label: string }[];
+  entries: AdminContentEntry[];
+  overrides: number;
+  audit: AdminAuditEntry[];
+}
+
+/* ------------------------------------------------------------- live events --- */
+
+export type LiveEventKind = 'xp' | 'gold' | 'drops' | 'war' | 'quest';
+
+export interface LiveEventView {
+  id: string;
+  kind: LiveEventKind;
+  kindLabel: string;
+  label: string;
+  note: string;
+  multiplier: number;
+  worldId: string | null;
+  worldName: string | null;
+  startsAt: number;
+  endsAt: number;
+  endedAt: number | null;
+  status: 'scheduled' | 'active' | 'ended';
+  remainingMs: number;
+  createdBy: string | null;
+  createdAt: number;
+}
+
+export interface AdminEventsOverview {
+  events: LiveEventView[];
+  active: LiveEventView[];
+  kinds: { kind: LiveEventKind; label: string; short: string; unit: string }[];
+}
+
+export interface AdminBetaOverview {
+  generatedAt: number;
+  windowDays: number;
+  since: number;
+  funnel: { step: string; label: string; users: number; conversion: number | null; dropOff: number }[];
+  balance: {
+    levels: { band: string; count: number }[];
+    combat: { started: number; victories: number; defeats: number; winRate: number | null };
+    economy: { characters: number; gold: number; avgGold: number; openListings: number };
+  };
+  activity: { day: string; users: number }[];
+  telemetry: { events: number; lastAt: number | null };
+}
+
+export interface AdminPlayerSummary {
+  userId: string;
+  username: string;
+  role: 'player' | 'admin';
+  createdAt: number;
+  banned: boolean;
+  banReason: string | null;
+  bannedUntil: number | null;
+  characterCount: number;
+  topLevel: number | null;
+  activeName: string | null;
+  lastSeen: number | null;
+  online: boolean;
+}
+
+export interface AdminPlayerCharacter {
+  id: string;
+  name: string;
+  level: number;
+  xp: number;
+  xpNeeded: number;
+  gold: number;
+  power: number;
+  species: string;
+  worldId: string;
+  worldName: string;
+  locationId: string;
+  lastSeen: number;
+  online: boolean;
+}
+
+export interface AdminPlayerDetail {
+  user: {
+    id: string;
+    username: string;
+    role: 'player' | 'admin';
+    createdAt: number;
+    banned: boolean;
+    banReason: string | null;
+    bannedUntil: number | null;
+    sessions: number;
+  };
+  characters: AdminPlayerCharacter[];
+  online: boolean;
+}
+
+export interface AdminActivityEntry {
+  id: number;
+  at: number;
+  actor: string | null;
+  event: string;
+  detail: Record<string, unknown>;
+}
+
+export interface AdminPlayersOverview {
+  players: AdminPlayerSummary[];
+  activity: AdminActivityEntry[];
+}
+
+export interface AdminAbilityEntry {
+  id: string;
+  name: string;
+  tree: string;
+  category: string;
+  rarity: string;
+  minLevel: number;
+  description: string;
+  learned: boolean;
+  mastery: number;
+  uses: number;
+}
+
+export interface AdminChoice {
+  id: string;
+  name: string;
+  description: string;
+  note: string;
+}
+
+export interface AdminCustomization {
+  id: string;
+  userId: string;
+  name: string;
+  level: number;
+  xp: number;
+  xpNeeded: number;
+  gold: number;
+  skillPoints: number;
+  attributePoints: number;
+  prestige: number;
+  species: string;
+  origin: string;
+  background: string;
+  alignment: string;
+  talent: string;
+  physique: string;
+  bloodline: string;
+  potential: number;
+  attrs: Record<string, number>;
+  professions: Record<string, number>;
+  titles: string[];
+  faction: string | null;
+  factionRank: number;
+  factionRep: number;
+  abilities: AdminAbilityEntry[];
+  catalog: {
+    species: AdminChoice[];
+    origins: AdminChoice[];
+    backgrounds: AdminChoice[];
+    talents: AdminChoice[];
+    physiques: AdminChoice[];
+    bloodlines: AdminChoice[];
+    attributes: { key: string; label: string }[];
+    alignments: string[];
+    factions: { id: string; name: string; ranks: { name: string; rep: number }[] }[];
+    professions: string[];
+  };
 }
 
 export interface PartyMemberView {

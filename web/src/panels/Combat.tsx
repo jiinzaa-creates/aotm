@@ -95,6 +95,13 @@ export default function CombatStage({
               {enemy.phaseName ? `· ${enemy.phaseName}` : ''}
             </p>
             <h2>{enemy.name}</h2>
+            {encounter.raid && (
+              <div className="chips">
+                <Chip color="var(--gold)">{encounter.raid.name}</Chip>
+                <Chip color="#ff9ec4">{encounter.raid.partySize}-player raid</Chip>
+                <Chip color="var(--ink-3)">{encounter.raid.mechanics.length} scripted mechanics</Chip>
+              </div>
+            )}
             <Bar value={enemy.hp} max={enemy.maxHp} color="var(--danger)" label="Enemy health" />
             <div className="chips">
               {enemy.weak.map((element) => (
@@ -292,7 +299,7 @@ export default function CombatStage({
           <p
             key={`${index}-${line.slice(0, 12)}`}
             className={`log-line ${
-              /\[PHASE|\[ENRAGE|\[TELEGRAPH|\[WARNING/.test(line)
+              /\[PHASE|\[ENRAGE|\[TELEGRAPH|\[WARNING|\[RAID/.test(line)
                 ? 'phase'
                 : /damage|strikes|lands|blow|suffers/i.test(line)
                   ? 'damage'

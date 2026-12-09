@@ -183,6 +183,20 @@ export function useGame(initial: GameState | null): GameApi {
           // Someone else in the party hit the enemy: re-read the shared pool.
           void refresh();
           for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'content') {
+          // A tuning change is already server-side; re-read state so damage,
+          // health and item values shown in this tab are not stale.
+          void refresh();
+          for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'event') {
+          // An operator started or ended an event: refresh so its banner appears
+          // or disappears on the next frame, not on the next action.
+          void refresh();
+          for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'player') {
+          // An operator changed this character's gold, experience or inventory.
+          void refresh();
+          for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'chat') {
           setChat((prev) => [
             ...prev.slice(-120),

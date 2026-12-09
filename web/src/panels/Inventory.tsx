@@ -162,6 +162,7 @@ export default function InventoryPanel({ game }: PanelProps) {
               )}
               {selected.effect?.heal && <p className="fineprint">Restores {selected.effect.heal} health.</p>}
               {selected.effect?.energy && <p className="fineprint">Restores {selected.effect.energy} energy.</p>}
+              {selected.effect?.xp && <p className="fineprint">Grants {selected.effect.xp} experience.</p>}
               {selected.effect?.teaches && <p className="fineprint">Teaches a technique when studied.</p>}
             </div>
 
