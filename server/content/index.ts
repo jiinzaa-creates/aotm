@@ -204,8 +204,12 @@ export function validateContent(): string[] {
   }
 
   for (const q of QUESTS) {
-    if (!NPCS.some((n) => n.id === q.giver)) errors.push(`Quest ${q.id} giver missing: ${q.giver}`);
+    const giver = NPCS.find((n) => n.id === q.giver);
+    if (!giver) errors.push(`Quest ${q.id} giver missing: ${q.giver}`);
     if (!WORLD_BY_ID.has(q.world)) errors.push(`Quest ${q.id} world missing: ${q.world}`);
+    if (giver && LOCATION_BY_ID.get(giver.locationId)?.worldId !== q.world) {
+      errors.push(`Quest ${q.id} giver ${q.giver} does not stand in ${q.world}`);
+    }
     if (q.rewards.item && !ITEM_BY_ID.has(q.rewards.item))
       errors.push(`Quest ${q.id} reward item missing: ${q.rewards.item}`);
     if (q.rewards.ability && !ABILITY_BY_ID.has(q.rewards.ability))

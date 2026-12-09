@@ -158,7 +158,8 @@ function toView(row: WorldWindowRow, now: number): WorldWindowView {
 /** The calendar: every window, the open worlds and the next one. */
 export function cadenceView(now = Date.now()): CadenceView {
   ensureWorldWindows();
-  const rows = all<WorldWindowRow>('SELECT * FROM world_windows ORDER BY opens_at ASC');
+  // Newest window first, so the next release is the first row a player reads.
+  const rows = all<WorldWindowRow>('SELECT * FROM world_windows ORDER BY opens_at DESC');
   const windows = rows.map((row) => toView(row, now));
   const upcoming = windows.filter((entry) => !entry.open).sort((a, b) => a.opensAt - b.opensAt)[0] ?? null;
   const next = nextWindowAt(now);

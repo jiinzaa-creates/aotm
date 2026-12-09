@@ -284,8 +284,9 @@ process: this is cross-world and cross-shard play, not a second game database.
 `GET /api/cadence` returns one window per world, six weeks apart from a content epoch, with each
 window's date, state and the next window on the grid. A world whose window has not arrived refuses
 travel from another world (`403 world_closed`) and says the date; travel inside that world keeps
-working. The map shows a closed card's opening date and a **World calendar** panel. An admin can
-open a world now, hold it for 1–720 hours or reset it to the schedule with `POST
+working. The map shows a closed card's opening date and a **World calendar** panel. The newest
+world, **The Glass Coast**, opens on 23 Dec 2026 and refuses entry until then. An admin can open a
+world now, hold it for 1–720 hours or reset it to the schedule with `POST
 /api/admin/worlds/:worldId/open`, `/hold` and `/reset`, each audited.
 
 Logs are one JSON object per line (`event`, `level`, `time` plus contextual fields) on stdout, or

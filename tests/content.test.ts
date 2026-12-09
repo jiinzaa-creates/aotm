@@ -30,7 +30,7 @@ test('content version is present and semver-ish', () => {
 });
 
 test('the world graph reaches the agreed minimum size', () => {
-  assert.equal(WORLDS.length, 11, 'hub plus ten worlds');
+  assert.equal(WORLDS.length, 12, 'hub plus eleven worlds');
   assert.ok(LOCATIONS.length >= 35, `expected at least 35 locations, saw ${LOCATIONS.length}`);
   assert.ok(SPECIES.length >= 14, `expected at least 14 species, saw ${SPECIES.length}`);
   assert.ok(ENEMIES.length >= 22, `expected at least 22 enemies, saw ${ENEMIES.length}`);

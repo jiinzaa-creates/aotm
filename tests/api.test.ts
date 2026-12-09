@@ -373,18 +373,32 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     await api('/api/travel', { locationId: 'hedgegate' });
   });
 
-  await t.test('the world calendar reports every window and every world is open', async () => {
+  await t.test('the world calendar reports every window, and the new world waits', async () => {
     const cadence = await api('/api/cadence');
     assert.equal(cadence.status, 200, JSON.stringify(cadence.body));
     assert.equal(cadence.body.days, 42);
     assert.equal(cadence.body.total, cadence.body.windows.length);
-    assert.ok(cadence.body.windows.length >= 11, 'every world has a window');
+    assert.ok(cadence.body.windows.length >= 12, 'every world has a window');
+    const glass = cadence.body.windows.find((entry: { worldId: string }) => entry.worldId === 'glass-coast');
+    assert.ok(glass, 'the new world has a window');
+    assert.equal(glass.onSchedule, true, 'the new world is on its schedule');
     for (const entry of cadence.body.windows) {
+      if (entry.worldId === 'glass-coast') continue;
       assert.equal(entry.open, true, `${entry.worldId} opened on ${entry.opensOn}`);
       assert.equal(entry.onSchedule, true, `${entry.worldId} is on its schedule`);
     }
-    assert.equal(cadence.body.nextRelease, null, 'no world waits for a window');
+    assert.equal(glass.open, false, 'the new world opens on its window');
+    assert.equal(cadence.body.nextRelease.worldId, 'glass-coast', 'the calendar names the next release');
     assert.ok(cadence.body.cadence.nextWindowAt > Date.now(), 'the next window is ahead');
+
+    // The door stands in the plaza, so the refusal is the window and not the route.
+    const plaza = await api('/api/travel', { locationId: 'nexus-plaza' });
+    assert.equal(plaza.status, 200, JSON.stringify(plaza.body));
+    const refused = await api('/api/travel', { locationId: 'mirror-harbour' });
+    assert.equal(refused.status, 403, 'a world before its window refuses entry');
+    assert.equal(refused.body.error.code, 'world_closed');
+    const back = await api('/api/travel', { locationId: 'hedgegate' });
+    assert.equal(back.status, 200, JSON.stringify(back.body));
   });
 
   await t.test('combat resolves server-side and ignores forged damage fields', async () => {

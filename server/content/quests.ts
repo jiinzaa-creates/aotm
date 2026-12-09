@@ -315,6 +315,24 @@ export const QUESTS: QuestDef[] = [
     text: 'It is not hunting you. It is reading you. The difference matters to the Expanse and to nobody else. Go and be read.',
     completion: 'The Correspondent wrote nothing down. "I have no report," it said. "For the first time."',
   },
+  {
+    id: 'glass-lights',
+    name: 'Lights for the Ledger',
+    world: 'glass-coast',
+    giver: 'keeper-wick',
+    giverName: 'Keeper Wick',
+    minLevel: 1,
+    repeatable: true,
+    prereq: [],
+    objectives: [
+      kill('o1', 'scrap-scavenger', 2, 'Recover 2 stolen lights from the wreckers (2 Scrap Scavengers)'),
+      visit('o2', 'glass-flats', 'Walk the Glass Flats at low tide'),
+    ],
+    rewards: { xp: 260, gold: 110 },
+    text: 'The wreckers on the flats cut lights out of the glass and sell them to ships that never dock. Wick keeps a ledger of every light that has gone missing. He wants two of them back, and he wants the wreckers to stop.',
+    completion:
+      'Wick enters the lights in the ledger, one line each, and closes the book. The lamp turns. For one hour the beam lands on a year nobody remembers, and he says that is the closest thing to thanks he has.',
+  },
 ];
 
 export const QUEST_BY_ID = new Map(QUESTS.map((q) => [q.id, q]));

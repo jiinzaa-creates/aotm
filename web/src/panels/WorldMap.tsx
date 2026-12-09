@@ -196,8 +196,7 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
             <p className="lede">
               A world opens on its window and stays open. The next window is{' '}
               <strong>{cadence.cadence.nextWindowOn}</strong> — {cadence.cadence.daysToNextWindow} day
-              {cadence.cadence.daysToNextWindow === 1 ? '' : 's'} away.
-              {cadence.nextRelease && ` ${cadence.nextRelease.worldName} opens on ${cadence.nextRelease.opensOn}.`}
+              {cadence.cadence.daysToNextWindow === 1 ? '' : 's'} away. The newest window is at the top.
             </p>
             <div className="route-list">
               {cadence.windows.map((entry) => (

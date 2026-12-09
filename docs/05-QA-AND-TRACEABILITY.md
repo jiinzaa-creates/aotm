@@ -34,7 +34,7 @@ T-* = `tests/` suite names.
 | R3 | Server-authoritative state | ✅ | `server/game/*`, `routes/*` | T-authority |
 | R4 | Persistent characters across reload/restart | ✅ | `characters` table, `loadCharacter` | T-persistence |
 | R5 | Modular world architecture | ✅ | `content/worlds.ts` + validator | T-content |
-| R6 | 10 worlds, tiered power expectations | ✅ | `content/worlds.ts` | T-content |
+| R6 | 11 worlds, tiered power expectations | ✅ | `content/worlds.ts` | T-content |
 | R7 | Dimensional travel with unlock requirements | ✅ | `game/travel.ts`, `routes/travel.ts` | T-travel |
 | R8 | Character customization (species/origin/background/attributes) | ✅ | `content/species.ts`, `routes/characters.ts` | T-create |
 | R9 | Server-only rare rolls (talent/physique/bloodline) | ✅ | `game/creation.ts` | T-create |

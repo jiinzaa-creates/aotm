@@ -25,7 +25,7 @@ MVP is not done.
 | 6 | Ability system | ✅ | data-driven abilities, trainers, mastery from use, cooldowns, cost/requirement checks, combo hooks |
 | 7 | Combat engine | ✅ | turn-based server-authoritative rounds, statuses, elements, crits, enemy archetypes, boss phases + telegraphs, persisted encounter, defeat penalty |
 | 8 | Exploration | ✅ | location graph, travel costs/gates, scout/hidden discovery, gather, random encounters, dungeons |
-| 9 | World architecture | ✅ | 10 worlds with portals, unlock requirements, hazards; adding a world = adding a data record |
+| 9 | World architecture | ✅ | 11 worlds with portals, unlock requirements, hazards; adding a world = adding a data record |
 | 10 | Quests | ✅ | kill/gather/visit/boss objectives, acceptance, progress, turn-in rewards, reputation, repeatables |
 | 11 | Inventory & equipment | ✅ | slots, equip/unequip, rarity affixes, upgrades, tooltips, sell, capacity |
 | 12 | Loot | ✅ | weighted rarity roll, archetype/boss tables, guaranteed boss drops, no client-side rolls |
@@ -68,7 +68,7 @@ MVP is not done.
 | 33 | Player housing | ✅ one house per character bought once for gold, three types that set 3–6 decoration slots and a 10–30 stack chest, ten furniture pieces placed in numbered slots, read-only visits, no stat and no rent. The owner can name the house (1–40 characters) and keep a public guestbook: one 1–160 character note per visitor, newest 25 shown with a total. See [MILESTONE-18-REPORT.md](MILESTONE-18-REPORT.md) and [MILESTONE-20-REPORT.md](MILESTONE-20-REPORT.md) |
 | 34 | Cross-server bosses | ✅ three bosses with doors in several worlds, one shared health pool, damage attributed to the first world that struck it, a cross-world board, a global payout and one respawn timer. Cross-world and cross-shard, not a second game database. See [MILESTONE-19-REPORT.md](MILESTONE-19-REPORT.md) |
 
-| 35 | World cadence | ✅ one window per world, six weeks apart from a content epoch; a world whose window has not arrived refuses entry from another world while travel inside it keeps working; the map shows the calendar, the next window and a closed card's opening date; an operator can open a world now, hold it or reset it to the schedule, each audited. See [MILESTONE-21-REPORT.md](MILESTONE-21-REPORT.md) |
+| 35 | World cadence | ✅ one window per world, six weeks apart from a content epoch, plus a new tier-2 world (**The Glass Coast**, four locations, a door from Nexus Plaza) whose window is 23 Dec 2026, so a closed world and a next release appear in normal play; a world whose window has not arrived refuses entry from another world while travel inside it keeps working; the map shows the calendar, the next window and a closed card's opening date; an operator can open a world now, hold it or reset it to the schedule, each audited. See [MILESTONE-21-REPORT.md](MILESTONE-21-REPORT.md) |
 
 Planned: the M28 external pentest and the first real deploy.
 
@@ -78,7 +78,7 @@ Planned: the M28 external pentest and the first real deploy.
 
 1. Register, pick a name, choose species/origin/background, allocate 10 points, roll a
    hidden talent, and enter the Crossroads.
-2. Read the world, travel between 10 worlds and 30+ locations, with locks explained.
+2. Read the world, travel between 11 worlds and 30+ locations, with locks explained.
 3. Fight 30+ enemy types in six AI styles; every action is server-resolved and logged like
    `[YOU] activates Void Compression → [COMBAT] 2,450 damage → [COMBAT] spatial resistance reduced`.
 4. Loot 9 rarity tiers with random affixes; equip, compare, upgrade, salvage, sell.

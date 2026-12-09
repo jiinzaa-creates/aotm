@@ -59,7 +59,9 @@ put it back on the schedule. Each action writes an audit row and returns the new
 
 ## Out of scope
 
-- A new world in this milestone: the cadence ships the schedule, not the content.
+- A large new world. The plan shipped the schedule; one small world (**The Glass Coast**: a hub,
+  three more locations, a door from Nexus Plaza) followed so the closed state and the next release
+  appear in normal play.
 - Automatic content delivery, a deploy hook or a scheduled job that publishes a world.
 - A countdown banner in the header, push notifications or e-mail.
 - Closing a world to the characters already inside it.

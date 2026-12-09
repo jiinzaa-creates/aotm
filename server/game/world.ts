@@ -66,6 +66,11 @@ export function travel(charId: string, toId: string): TravelResult {
       throw new HttpError(403, 'There is no route from here to there.', 'no_route');
     }
 
+    // A world whose cadence window has not arrived refuses entry from another
+    // world, and says so before any other gate. Players already inside keep
+    // playing and travelling locally.
+    if (to.worldId !== from.worldId) assertWorldOpen(to.worldId);
+
     const targetWorld = WORLD_BY_ID.get(to.worldId);
     if (!targetWorld) throw new HttpError(404, 'Unknown world.', 'bad_world');
     if (targetWorld.minPower > char.power) {
@@ -75,10 +80,6 @@ export function travel(charId: string, toId: string): TravelResult {
         'power_gate',
       );
     }
-
-    // A world whose cadence window has not arrived refuses entry from another
-    // world. Players already inside keep playing and travelling locally.
-    if (to.worldId !== from.worldId) assertWorldOpen(to.worldId);
 
     let toll = 0;
     if (portal) {

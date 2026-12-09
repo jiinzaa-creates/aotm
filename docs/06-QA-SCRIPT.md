@@ -38,7 +38,7 @@ Expected:
 | Check | Why it matters |
 | --- | --- |
 | `validateContent()` returns zero errors | boot-time content gate is green |
-| 11 worlds, ≥35 locations, ≥14 species, ≥30 enemies, ≥30 arts, ≥45 items, ≥15 quests, 8 factions, ≥15 portals | content volume matches the brief |
+| 12 worlds, ≥35 locations, ≥14 species, ≥30 enemies, ≥30 arts, ≥45 items, ≥15 quests, 8 factions, ≥15 portals | content volume matches the brief |
 | every world hub belongs to its world; every exit resolves | no unreachable or cross-linked locations |
 | power gates never decrease with tier | world progression is ordered |
 | ids unique across every content kind | no shadowing in registries |
@@ -73,7 +73,7 @@ The same file restarts the server process mid-test (`SIGTERM`, spawn again on th
 
 Run `npm run dev`, open the client, then:
 
-1. **Auth** — register, sign out, sign in again. The hero art fills the left panel; the world dot list shows 11 worlds.
+1. **Auth** — register, sign out, sign in again. The hero art fills the left panel; the world dot list shows 12 worlds.
 2. **Character gate** — create a character: spend all 10 points (the enter button stays disabled until 0 remain), pick a species and origin, confirm the summary line updates.
 3. **World** — location hero shows art, hazard chips, power rating and three vitals. Scout, gather, rest all produce a toast and change numbers.
 4. **Combat** — engage an enemy: attack, heavy, guard, evade, an art and a potion each respond; floating damage numbers appear; telegraph shows when the enemy winds up; the fight ends with a victory/defeat modal listing XP, gold and loot. Try keys 1–4. While in combat the nav rail is disabled with a "Finish the fight first" tooltip.
@@ -126,7 +126,7 @@ VITE_ALLOWED_HOSTS="my-preview.example.com" npx vite --config web/vite.config.ts
 
 Both are comma- or space-separated. Keep them to the exact hostnames in use; `ALLOWED_ORIGINS` is not a wildcard and `allowedHosts: true` is never used.
 
-31. **World cadence (M35)** — open **Map** and scroll to **World calendar**: every world has a window date, all are **open**, and the next window is six weeks after the newest. Hold a world with `POST /api/admin/worlds/verdant-frontier/hold {"hours": 48}` as an admin: the calendar shows the world with **held 48h**, the map card shows **opens <date>** and no Travel button, and `POST /api/travel {"locationId":"hedgegate"}` answers `403 world_closed` with the date. Move a character inside that world and confirm local travel still works. Press **Open now** (or `POST /api/admin/worlds/verdant-frontier/open`) and confirm the card offers Travel again and the audit log has `world.open_early`. Press **Reset** and confirm the window returns to its scheduled date with `world.window_reset`. Confirm a non-admin call to the admin routes answers `403 admin_required`, a hold of 0 or 721 hours answers `400`, and `SELECT * FROM world_windows` has one row per world.
+31. **World cadence (M35)** — open **Map** and scroll to **World calendar**: every world has a window date, all are **open** except **The Glass Coast**, which shows **14 days** and the next release line names it, and the next window is six weeks after the newest. The Glass Coast card in the grid shows **closed** and **opens 23 Dec 2026** with no Travel button, and `POST /api/travel {"locationId":"mirror-harbour"}` answers `403 world_closed`. Hold a world with `POST /api/admin/worlds/verdant-frontier/hold {"hours": 48}` as an admin: the calendar shows the world with **held 48h**, the map card shows **opens <date>** and no Travel button, and `POST /api/travel {"locationId":"hedgegate"}` answers `403 world_closed` with the date. Move a character inside that world and confirm local travel still works. Press **Open now** (or `POST /api/admin/worlds/verdant-frontier/open`) and confirm the card offers Travel again and the audit log has `world.open_early`. Press **Reset** and confirm the window returns to its scheduled date with `world.window_reset`. Confirm a non-admin call to the admin routes answers `403 admin_required`, a hold of 0 or 721 hours answers `400`, and `SELECT * FROM world_windows` has one row per world.
 
 ## 5. Known gaps to state honestly
 

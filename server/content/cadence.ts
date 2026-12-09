@@ -39,6 +39,7 @@ export const WORLD_WINDOWS: WorldWindowDef[] = [
   { worldId: 'hollow-moon', window: -2, headline: 'A tide that runs the wrong way.' },
   { worldId: 'null-expanse', window: -1, headline: 'A map with nothing drawn on it.' },
   { worldId: 'throne-eternity', window: 0, headline: 'The last door, and the first king.' },
+  { worldId: 'glass-coast', window: 1, headline: 'A shore that remembers the light.' },
 ];
 
 export const WINDOW_BY_WORLD = new Map(WORLD_WINDOWS.map((entry) => [entry.worldId, entry]));

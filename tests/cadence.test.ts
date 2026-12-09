@@ -99,22 +99,39 @@ test('the calendar gives every world one window, six weeks apart', () => {
   assert.equal(windowOpensAt(0), CADENCE_EPOCH_MS, 'the newest world owns the epoch');
 });
 
-test('every shipped world is open, and the next window is in the future', () => {
+test('every shipped world is open, but the newest waits for its window', () => {
   resetAll();
   const now = Date.now();
+  const newest = windowOpensAt(1);
+  const waiting = now < newest;
   for (const world of WORLDS) {
-    assert.equal(worldIsOpen(world.id, now), true, `${world.id} is open`);
+    // The newest world has window 1, a six-week step after the epoch.
+    const expected = world.id === 'glass-coast' ? !waiting : true;
+    assert.equal(worldIsOpen(world.id, now), expected, `${world.id} open: ${expected}`);
   }
   const view = cadenceView(now);
   assert.equal(view.total, WORLDS.length);
-  assert.equal(view.open, WORLDS.length);
-  assert.equal(view.nextRelease, null, 'no world waits for a window');
+  assert.equal(view.open, WORLDS.length - (waiting ? 1 : 0));
+  const glass = view.windows.find((entry) => entry.worldId === 'glass-coast')!;
+  assert.equal(glass.opensAt, newest, 'the new world owns window 1');
+  assert.equal(glass.scheduledAt, newest);
+  if (waiting) {
+    assert.equal(glass.open, false);
+    assert.equal(view.nextRelease?.worldId, 'glass-coast', 'the calendar names the waiting world');
+    assert.ok(glass.daysLeft >= 1, 'the wait is at least a day');
+  } else {
+    assert.equal(glass.open, true);
+    assert.equal(view.nextRelease, null);
+  }
+  const oneWeekBack = cadenceView(newest - 7 * 24 * 60 * 60 * 1000);
+  assert.equal(oneWeekBack.nextRelease?.worldId, 'glass-coast', 'a week before its window the world waits');
+  assert.equal(oneWeekBack.nextRelease?.daysLeft, 7);
   assert.equal(view.days, CADENCE_DAYS);
   assert.ok(view.cadence.nextWindowAt > now, 'the next window is ahead');
   assert.equal((view.cadence.nextWindowAt - CADENCE_EPOCH_MS) % CADENCE_MS, 0, 'the window sits on the grid');
   assert.equal(nextWindowAt(now), view.cadence.nextWindowAt);
   for (let i = 1; i < view.windows.length; i += 1) {
-    assert.ok(view.windows[i]!.opensAt >= view.windows[i - 1]!.opensAt, 'the calendar is in date order');
+    assert.ok(view.windows[i]!.opensAt <= view.windows[i - 1]!.opensAt, 'the calendar is newest first');
   }
 });
 
