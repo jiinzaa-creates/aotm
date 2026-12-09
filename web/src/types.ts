@@ -377,6 +377,32 @@ export interface GameState {
   cosmetics: { equipped: { slot: string; id: string; name: string; colors: [string, string] }[] };
 }
 
+export interface WorldWindow {
+  worldId: string;
+  worldName: string;
+  tier: number;
+  headline: string;
+  opensAt: number;
+  opensOn: string;
+  scheduledAt: number;
+  scheduledOn: string;
+  open: boolean;
+  daysLeft: number;
+  onSchedule: boolean;
+  reason: string;
+}
+
+export interface CadenceView {
+  days: number;
+  epoch: string;
+  now: number;
+  cadence: { nextWindowAt: number; nextWindowOn: string; daysToNextWindow: number };
+  open: number;
+  total: number;
+  nextRelease: { worldId: string; worldName: string; opensAt: number; opensOn: string; daysLeft: number } | null;
+  windows: WorldWindow[];
+}
+
 export interface Bootstrap {
   contentVersion: string;
   species: {

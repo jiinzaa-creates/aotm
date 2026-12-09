@@ -23,6 +23,7 @@ import { progressQuestObjectives } from './quests.ts';
 import { startWildEncounter } from './combat.ts';
 import { track } from './telemetry.ts';
 import { QUEST_BY_ID } from '../content/quests.ts';
+import { assertWorldOpen } from './cadence.ts';
 
 export function discoveriesFor(charId: string): Set<string> {
   return new Set(
@@ -74,6 +75,10 @@ export function travel(charId: string, toId: string): TravelResult {
         'power_gate',
       );
     }
+
+    // A world whose cadence window has not arrived refuses entry from another
+    // world. Players already inside keep playing and travelling locally.
+    if (to.worldId !== from.worldId) assertWorldOpen(to.worldId);
 
     let toll = 0;
     if (portal) {

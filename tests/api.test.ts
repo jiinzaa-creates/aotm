@@ -373,6 +373,20 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     await api('/api/travel', { locationId: 'hedgegate' });
   });
 
+  await t.test('the world calendar reports every window and every world is open', async () => {
+    const cadence = await api('/api/cadence');
+    assert.equal(cadence.status, 200, JSON.stringify(cadence.body));
+    assert.equal(cadence.body.days, 42);
+    assert.equal(cadence.body.total, cadence.body.windows.length);
+    assert.ok(cadence.body.windows.length >= 11, 'every world has a window');
+    for (const entry of cadence.body.windows) {
+      assert.equal(entry.open, true, `${entry.worldId} opened on ${entry.opensOn}`);
+      assert.equal(entry.onSchedule, true, `${entry.worldId} is on its schedule`);
+    }
+    assert.equal(cadence.body.nextRelease, null, 'no world waits for a window');
+    assert.ok(cadence.body.cadence.nextWindowAt > Date.now(), 'the next window is ahead');
+  });
+
   await t.test('combat resolves server-side and ignores forged damage fields', async () => {
     const travel = await api('/api/travel', { locationId: 'whispering-hedge' });
     assert.equal(travel.status, 200, JSON.stringify(travel.body));

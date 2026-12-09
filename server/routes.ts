@@ -25,7 +25,7 @@ import { CONTENT_VERSION } from './content/index.ts';
 import { SPECIES, BACKGROUNDS, ORIGINS, TALENTS, PHYSIQUES, BLOODLINES } from './content/species.ts';
 import { ABILITIES } from './content/abilities.ts';
 import { ITEM_TEMPLATES, RARITIES, RECIPES } from './content/items.ts';
-import { WORLDS, LOCATIONS, LOCATION_BY_ID, NPCS, PORTALS } from './content/worlds.ts';
+import { WORLDS, LOCATIONS, LOCATION_BY_ID, NPCS, PORTALS, WORLD_BY_ID } from './content/worlds.ts';
 import { ENEMIES, BOSSES, WORLD_BOSSES } from './content/enemies.ts';
 import { QUESTS } from './content/quests.ts';
 import { FACTIONS } from './content/factions.ts';
@@ -170,6 +170,7 @@ import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } 
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
 import { crossBossAtLocation, crossBossViews, crossBossWorldNames } from './game/crossboss.ts';
+import { MAX_HOLD_HOURS, cadenceView, holdWorld, openWorldNow, resetWorldWindow } from './game/cadence.ts';
 import { announce, forceDisconnect, onlineCount, broadcastAll, sendToChar } from './hub.ts';
 import { applyPresenceUpdate, handleClientMessage } from './hub.ts';
 import { requireInternal } from './internal.ts';
@@ -356,6 +357,9 @@ const houseNameSchema = schema.object<{ name: string }>({
 });
 const guestbookNoteSchema = schema.object<{ note: string }>({
   note: schema.string({ min: 1, max: MAX_GUESTBOOK_NOTE }),
+});
+const worldHoldSchema = schema.object<{ hours: number }>({
+  hours: schema.int({ min: 1, max: MAX_HOLD_HOURS }),
 });
 
 const guildCreateSchema = schema.object({
@@ -881,6 +885,41 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       adminChar(ctx);
       return betaOverview(clampBetaDays(Number(ctx.query.get('days') ?? 14)));
+    },
+  },
+  /* ------------------------------------------------- operator: world windows --- */
+  {
+    method: 'POST',
+    path: '/api/admin/worlds/:worldId/open',
+    handler: (ctx) => {
+      const char = adminChar(ctx);
+      rateLimit(`admin-worlds:${char.id}`, 30, 60_000);
+      const worldId = String(ctx.params.worldId ?? '');
+      const cadence = openWorldNow(worldId, char.id);
+      return { cadence, message: `${WORLD_BY_ID.get(worldId)?.name ?? 'The world'} opens now.` };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/worlds/:worldId/hold',
+    handler: (ctx) => {
+      const char = adminChar(ctx);
+      rateLimit(`admin-worlds:${char.id}`, 30, 60_000);
+      const worldId = String(ctx.params.worldId ?? '');
+      const body = validateBody(worldHoldSchema, ctx.body ?? {});
+      const cadence = holdWorld(worldId, body.hours, char.id);
+      return { cadence, message: `Held ${WORLD_BY_ID.get(worldId)?.name ?? 'the world'} for ${body.hours} hours.` };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/worlds/:worldId/reset',
+    handler: (ctx) => {
+      const char = adminChar(ctx);
+      rateLimit(`admin-worlds:${char.id}`, 30, 60_000);
+      const worldId = String(ctx.params.worldId ?? '');
+      const cadence = resetWorldWindow(worldId, char.id);
+      return { cadence, message: 'Back on the scheduled window.' };
     },
   },
   {
@@ -1675,6 +1714,15 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/crossboss',
     handler: (ctx) => crossBossViews(activeChar(ctx)),
+  },
+  /* ---------------------------------------------------------- world cadence --- */
+  {
+    method: 'GET',
+    path: '/api/cadence',
+    handler: (ctx) => {
+      activeChar(ctx);
+      return cadenceView();
+    },
   },
   /* ----------------------------------------------------------- season pass --- */
   {

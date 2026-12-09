@@ -1,11 +1,35 @@
+import { useCallback, useEffect, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
+import type { CadenceView } from '../types.ts';
 import { Chip, Empty, Panel } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
+import { http } from '../api.ts';
 
-export default function WorldMapPanel({ game, boot }: PanelProps) {
+export default function WorldMapPanel({ game, boot, me }: PanelProps) {
   const state = game.state!;
   const { location, world, character } = state;
   const hubId = boot.worlds.find((meta) => meta.id === world.id)?.hubLocation;
+  const [cadence, setCadence] = useState<CadenceView | null>(null);
+  const [cadenceError, setCadenceError] = useState('');
+  const admin = me.user.role === 'admin';
+
+  const loadCadence = useCallback(async () => {
+    try {
+      setCadence(await http<CadenceView>('/api/cadence'));
+      setCadenceError('');
+    } catch (err) {
+      setCadenceError(err instanceof Error ? err.message : 'The calendar is closed.');
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCadence();
+  }, [loadCadence]);
+
+  async function operator(path: string, body: Record<string, unknown> = {}) {
+    const result = await game.act(path, body);
+    if (result) await loadCadence();
+  }
 
   return (
     <div className="map-panel">
@@ -104,7 +128,16 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
             const locked = meta.minPower > character.power;
             const here = state.world.id === meta.id;
             const door = location.portals.find((portal) => portal.to === meta.gateLocation);
-            const canTravel = Boolean(door && !door.locked && !locked && !here && character.gold >= door.toll);
+            const window = cadence?.windows.find((entry) => entry.worldId === meta.id);
+            const closed = Boolean(window && !window.open);
+            const canTravel = Boolean(
+              door && !door.locked && !locked && !here && !closed && character.gold >= door.toll,
+            );
+            const hint = closed
+              ? `${meta.name} opens on ${window?.opensOn} — ${window?.daysLeft} day${window?.daysLeft === 1 ? '' : 's'} to wait.`
+              : door
+                ? (door.locked ?? `The toll is ${door.toll} gold. You have ${character.gold}.`)
+                : 'No door stands here. The doors into this world open in Nexus Plaza.';
             const style = meta.image
               ? { backgroundImage: `url(${meta.image})` }
               : { background: `linear-gradient(140deg, ${meta.palette[0]}44, ${meta.palette[1]})` };
@@ -116,10 +149,11 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
                   <h3>{meta.name}</h3>
                   <p className="fineprint">{meta.tagline}</p>
                   <div className="chips">
-                    <Chip color={locked ? '#ff8a5c' : '#7ff5b0'}>
-                      {locked ? `needs power ${meta.minPower}` : 'open to you'}
+                    <Chip color={locked ? '#ff8a5c' : closed ? '#ffb27a' : '#7ff5b0'}>
+                      {locked ? `needs power ${meta.minPower}` : closed ? 'closed' : 'open to you'}
                     </Chip>
                     {here && <Chip color="var(--accent)">you are here</Chip>}
+                    {closed && <Chip color="#ffb27a">opens {window?.opensOn}</Chip>}
                   </div>
                   {canTravel && door ? (
                     <button
@@ -132,9 +166,7 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
                     </button>
                   ) : !here && !locked ? (
                     <p className="fineprint" style={{ marginTop: 10 }}>
-                      {door
-                        ? (door.locked ?? `The toll is ${door.toll} gold. You have ${character.gold}.`)
-                        : 'No door stands here. The doors into this world open in Nexus Plaza.'}
+                      {hint}
                     </p>
                   ) : null}
                 </div>
@@ -146,6 +178,73 @@ export default function WorldMapPanel({ game, boot }: PanelProps) {
           <Glyph name="orb" size={12} /> Returning to the Crossroads is always free — look for the return doors in any
           hub. The hub tile under This world leads back from anywhere in it.
         </p>
+      </Panel>
+
+      <Panel
+        title="World calendar"
+        kicker={cadence ? `one world every ${cadence.days} days` : 'reading the calendar'}
+        actions={
+          <button className="btn tiny" disabled={game.busy} onClick={() => void loadCadence()}>
+            Refresh
+          </button>
+        }
+      >
+        {cadenceError && <Empty>{cadenceError}</Empty>}
+        {!cadence && !cadenceError && <Empty>Reading the windows…</Empty>}
+        {cadence && (
+          <>
+            <p className="lede">
+              A world opens on its window and stays open. The next window is{' '}
+              <strong>{cadence.cadence.nextWindowOn}</strong> — {cadence.cadence.daysToNextWindow} day
+              {cadence.cadence.daysToNextWindow === 1 ? '' : 's'} away.
+              {cadence.nextRelease && ` ${cadence.nextRelease.worldName} opens on ${cadence.nextRelease.opensOn}.`}
+            </p>
+            <div className="route-list">
+              {cadence.windows.map((entry) => (
+                <div
+                  key={entry.worldId}
+                  className="row-between"
+                  style={{ padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}
+                >
+                  <span>
+                    <strong>{entry.worldName}</strong>
+                    <small className="fineprint" style={{ display: 'block' }}>
+                      {entry.opensOn} · {entry.headline}
+                    </small>
+                  </span>
+                  <span className="row-between" style={{ gap: 8, alignItems: 'center' }}>
+                    <Chip color={entry.open ? '#7ff5b0' : '#ffb27a'}>
+                      {entry.open ? 'open' : `${entry.daysLeft} day${entry.daysLeft === 1 ? '' : 's'}`}
+                    </Chip>
+                    {!entry.onSchedule && <Chip color="#ffb27a">{entry.reason}</Chip>}
+                    {admin && (
+                      <>
+                        <button
+                          className="btn tiny ghost"
+                          disabled={game.busy}
+                          onClick={() => void operator(`/api/admin/worlds/${entry.worldId}/open`)}
+                        >
+                          Open now
+                        </button>
+                        <button
+                          className="btn tiny ghost"
+                          disabled={game.busy || entry.onSchedule}
+                          onClick={() => void operator(`/api/admin/worlds/${entry.worldId}/reset`)}
+                        >
+                          Reset
+                        </button>
+                      </>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="fineprint mt">
+              A closed world refuses entry from another world. A character already inside keeps playing and travelling
+              inside it.
+            </p>
+          </>
+        )}
       </Panel>
     </div>
   );

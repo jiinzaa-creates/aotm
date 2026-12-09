@@ -11,6 +11,7 @@ import { PASS_TIERS } from './pass.ts';
 import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUSE_STORAGE } from './housing.ts';
 import { BACKGROUNDS } from './species.ts';
 import { CROSS_BOSSES } from './crossboss.ts';
+import { CADENCE_DAYS, CADENCE_EPOCH_MS, WORLD_WINDOWS } from './cadence.ts';
 
 export const CONTENT_VERSION = '1.0.0';
 
@@ -130,6 +131,37 @@ export function validateContent(): string[] {
     const hub = LOCATION_BY_ID.get(w.hubLocation);
     if (!hub) errors.push(`World ${w.id} hub location missing: ${w.hubLocation}`);
     else if (hub.worldId !== w.id) errors.push(`World ${w.id} hub ${hub.id} belongs to ${hub.worldId}`);
+  }
+
+  if (!Number.isInteger(CADENCE_DAYS) || CADENCE_DAYS < 7 || CADENCE_DAYS > 365) {
+    errors.push(`The cadence needs 7 to 365 days, not ${CADENCE_DAYS}`);
+  }
+  if (!Number.isFinite(CADENCE_EPOCH_MS)) errors.push('The cadence epoch is not a date');
+  const windows = new Map<number, string>();
+  const scheduled = new Set<string>();
+  for (const entry of WORLD_WINDOWS) {
+    if (!WORLD_BY_ID.has(entry.worldId)) {
+      errors.push(`Window names unknown world ${entry.worldId}`);
+      continue;
+    }
+    if (scheduled.has(entry.worldId)) errors.push(`World ${entry.worldId} has two windows`);
+    scheduled.add(entry.worldId);
+    if (!Number.isInteger(entry.window)) errors.push(`World ${entry.worldId} has a non-integer window`);
+    const owner = windows.get(entry.window);
+    if (owner) errors.push(`Window ${entry.window} is shared by ${owner} and ${entry.worldId}`);
+    windows.set(entry.window, entry.worldId);
+    if (entry.headline.trim().length < 1 || entry.headline.length > 80) {
+      errors.push(`World ${entry.worldId} needs a headline of 1 to 80 characters`);
+    }
+  }
+  for (const w of WORLDS) {
+    if (!scheduled.has(w.id)) errors.push(`World ${w.id} has no window`);
+  }
+  const numbers = [...windows.keys()].sort((a, b) => a - b);
+  for (let i = 1; i < numbers.length; i += 1) {
+    if (numbers[i]! !== numbers[i - 1]! + 1) {
+      errors.push(`Windows ${numbers[i - 1]} and ${numbers[i]} skip a six-week step`);
+    }
   }
 
   for (const l of LOCATIONS) {
@@ -285,3 +317,4 @@ export * from './quests.ts';
 export * from './factions.ts';
 export * from './raids.ts';
 export * from './crossboss.ts';
+export * from './cadence.ts';

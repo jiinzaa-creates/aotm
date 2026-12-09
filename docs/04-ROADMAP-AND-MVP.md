@@ -68,7 +68,9 @@ MVP is not done.
 | 33 | Player housing | ✅ one house per character bought once for gold, three types that set 3–6 decoration slots and a 10–30 stack chest, ten furniture pieces placed in numbered slots, read-only visits, no stat and no rent. The owner can name the house (1–40 characters) and keep a public guestbook: one 1–160 character note per visitor, newest 25 shown with a total. See [MILESTONE-18-REPORT.md](MILESTONE-18-REPORT.md) and [MILESTONE-20-REPORT.md](MILESTONE-20-REPORT.md) |
 | 34 | Cross-server bosses | ✅ three bosses with doors in several worlds, one shared health pool, damage attributed to the first world that struck it, a cross-world board, a global payout and one respawn timer. Cross-world and cross-shard, not a second game database. See [MILESTONE-19-REPORT.md](MILESTONE-19-REPORT.md) |
 
-Planned: new worlds every 6 weeks (content cadence M35).
+| 35 | World cadence | ✅ one window per world, six weeks apart from a content epoch; a world whose window has not arrived refuses entry from another world while travel inside it keeps working; the map shows the calendar, the next window and a closed card's opening date; an operator can open a world now, hold it or reset it to the schedule, each audited. See [MILESTONE-21-REPORT.md](MILESTONE-21-REPORT.md) |
+
+Planned: the M28 external pentest and the first real deploy.
 
 ---
 

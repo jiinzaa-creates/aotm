@@ -126,9 +126,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0018',
       '0019',
       '0020',
+      '0021',
     ],
   );
-  assert.equal(status.current, '0020');
+  assert.equal(status.current, '0021');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -142,6 +143,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'house_furniture_placed',
     'house_storage',
     'house_guestbook',
+    'world_windows',
     'guilds',
     'guild_members',
     'parties',
@@ -231,6 +233,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_live_events_open',
     'idx_boss_damage_world',
     'idx_house_guestbook_house',
+    'idx_world_windows_opens',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -244,7 +247,11 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '20');
+  assert.equal(version.value, '21');
+  const windowColumns = (db.prepare("SELECT name FROM pragma_table_info('world_windows')").all() as { name: string }[])
+    .map((column) => column.name)
+    .sort();
+  assert.deepEqual(windowColumns, ['changed_at', 'changed_by', 'opens_at', 'reason', 'scheduled_at', 'world_id']);
   const bossWorld = db.prepare("SELECT name FROM pragma_table_info('boss_damage') WHERE name = 'world_id'").get() as
     { name: string } | undefined;
   assert.equal(bossWorld?.name, 'world_id', 'a contribution records the world that struck');
@@ -286,7 +293,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0020');
+  assert.equal(migrationStatus(db).current, '0021');
   db.close();
 });
 
@@ -1112,8 +1119,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0021',
       '0020',
       '0019',
       '0018',

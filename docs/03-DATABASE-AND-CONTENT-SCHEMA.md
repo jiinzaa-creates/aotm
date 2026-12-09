@@ -303,6 +303,21 @@ world share. The column defaults to an empty string for rows written before this
 single-world bosses. Content validation keeps each rendezvous off a world-boss or location-boss
 door.
 
+### World cadence (0021)
+
+```
+world_windows(world_id PK, opens_at, scheduled_at, changed_at default 0,
+              changed_by, reason default '' CHECK length <= 80)
+
+idx_world_windows_opens ON world_windows(opens_at)
+```
+
+One row per world. `scheduled_at` is the window from content and `opens_at` is when the world
+really opens; they are equal until an operator opens the world early or holds it, and `changed_at`
+records that an operator change is in force. A row is seeded on first read, and a deploy that moves
+a content window moves `scheduled_at` and moves `opens_at` only while the world is still on its
+schedule. The table holds no character data and no stat.
+
 ### Milestone 20 additions (guilds)
 
 ```

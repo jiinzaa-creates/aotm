@@ -278,6 +278,16 @@ records the first world that struck a character's row, so the reachable instance
 The game state is still one authoritative process: the feature is cross-world and cross-shard, not
 a second game database.
 
+### 5.9 World cadence
+
+`server/content/cadence.ts` holds the schedule: six-week windows, an epoch and one window per
+world. `server/game/cadence.ts` seeds `world_windows` on first read, follows a changed content
+window and answers the calendar. `travel()` calls `assertWorldOpen()` for a move into another
+world, so a world before its window answers `403 world_closed` with its date; travel inside the
+current world is untouched. `GET /api/cadence` serves the calendar, and three admin routes open a
+world now, hold it for 1–720 hours or reset it to the schedule, each with an audit row. The map
+shows a closed card's opening date and the **World calendar** panel.
+
 ## 6. Input validation
 
 `server/validate.ts` is a small schema DSL with no runtime dependency:
@@ -421,6 +431,7 @@ exit; a 3-second watchdog forces exit if a connection refuses to drain. `unhandl
 | Pass | `tests/pass.test.ts` | Season windows, weighted ledger counted once, retention safety, tier thresholds, one claim per tier, free reward, account-wide progress, daily cap |
 | Housing | `tests/housing.test.ts` | One purchase per character, type-sized slots and chest, owned and placed furniture, chest instance identity and limit, private visits, no stat change |
 | Cross-server | `tests/crossboss.test.ts` | Catalog validity and unique doors, one instance at every rendezvous, damage from two worlds on one pool, first-world attribution, a join from each world, global payout and the shared respawn |
+| World cadence | `tests/cadence.test.ts` | One window per world with consecutive six-week steps, every world open, a held world refusing entry while local travel works, the calendar and the next window, open now, hold and reset with their audit rows, and no stat change |
 
 Principles: negative paths are mandatory for mutating endpoints; the API suite never mocks the
 server; a bug fix lands with the test that would have caught it; no test is skipped to make a

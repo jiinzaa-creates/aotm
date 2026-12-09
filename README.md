@@ -279,6 +279,15 @@ damage. `POST /api/combat/worldboss` at a door joins the same instance as every 
 pays every contributor and restarts one shared respawn timer. The game state is one authoritative
 process: this is cross-world and cross-shard play, not a second game database.
 
+## World cadence
+
+`GET /api/cadence` returns one window per world, six weeks apart from a content epoch, with each
+window's date, state and the next window on the grid. A world whose window has not arrived refuses
+travel from another world (`403 world_closed`) and says the date; travel inside that world keeps
+working. The map shows a closed card's opening date and a **World calendar** panel. An admin can
+open a world now, hold it for 1–720 hours or reset it to the schedule with `POST
+/api/admin/worlds/:worldId/open`, `/hold` and `/reset`, each audited.
+
 Logs are one JSON object per line (`event`, `level`, `time` plus contextual fields) on stdout, or
 stderr for warnings and errors. Values under keys such as `password`, `token`, `cookie`, `secret`
 and `*_hash` are redacted before writing.
@@ -352,6 +361,10 @@ npm test
 - `tests/crossboss.test.ts` — cross-server bosses on a throwaway database: a valid catalog with
   unique doors, one instance at every rendezvous, damage from two worlds on one pool, first-world
   attribution after a trip, a join from each world, a global payout and the shared respawn
+- `tests/cadence.test.ts` — the world cadence on a throwaway database: one window per world with
+  consecutive six-week steps, every shipped world open, a held world refusing entry while local
+  travel works, the calendar and the next window, open now, hold and reset with their audit rows,
+  and no stat change
 - `tests/items.test.ts` — items over HTTP on a throwaway database: equipping and unequipping change
   the derived attack and power, a draught at full health is refused instead of consumed, a hurt
   character heals for the real amount, an experience tonic grants its experience, three granted

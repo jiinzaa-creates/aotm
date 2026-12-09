@@ -353,6 +353,15 @@ Gate: `npm test` (`tests/items.test.ts` plus the full suite), `npm run typecheck
 | R189 | A visitor leaves one short note and the owner sees who visited | ✅ | `signGuestbook()` needs a real owner, refuses the owner's own book (`own_guestbook`), cleans control characters and whitespace, caps the note at 160 and upserts one row per visitor; `houseFor()` and `visitHouse()` return the newest 25 notes and the total | T-housing: a note appears for the owner, a second note replaces the first, own book, unknown owner, homeless visitor and a bad note refused, audit row written; T-schema: note bounds, one row per visitor, cascade |
 | R190 | The guestbook is public and read-only for everyone else | ✅ | The visit view returns the notes and the count with the room; no route edits or deletes another character's note, and the owner cannot sign their own book | T-housing: visitor reads the book, owner sees the visitor name and note; T-api: a note to an unknown owner answers `404 no_character` |
 
+### 6.16 World cadence (M35)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R191 | Every world has one window, six weeks apart | ✅ | `server/content/cadence.ts`: `CADENCE_DAYS = 42`, an epoch and one window number per world; a window's date is `epoch + window × 42 days`. `validateContent()` rejects a missing or doubled window, a shared or skipped window number, an unknown world, a bad epoch and a headline outside 1–80 characters | T-cadence: catalog validity, one window per world, consecutive steps, the epoch owning the newest world; T-content: the same validation |
+| R192 | A world before its window refuses entry and keeps local travel | ✅ | `travel()` calls `assertWorldOpen()` for a move into another world and answers `403 world_closed` with the date and the wait; a move inside the current world is untouched | T-cadence: a held world refuses the door with the date, a character inside still travels locally, the reset lets the world in; T-api: the calendar reports every world open |
+| R193 | The calendar reports every window and the next one | ✅ | `cadenceView()` returns each window with its date, state, reason, the open count and the next window on the grid; `GET /api/cadence` serves it and the map's **World calendar** panel reads it | T-cadence: the view, the date order, the next window on the grid and the next release; T-api: `GET /api/cadence` shape |
+| R194 | Operator actions are admin-only, audited and change no stat | ✅ | `openWorldNow()`, `holdWorld()` and `resetWorldWindow()` are admin routes with rate limits; a hold is 1–720 hours and a refused action writes nothing; each action writes `world.open_early`, `world.hold` or `world.window_reset` | T-cadence: open now, hold and reset, the audit rows, a bad world and a bad hold refused, derived stats identical |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica
