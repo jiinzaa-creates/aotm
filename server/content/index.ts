@@ -6,6 +6,7 @@ import { NPCS, PORTALS, LOCATION_BY_ID, LOCATIONS, WORLD_BY_ID, WORLDS } from '.
 import { QUESTS } from './quests.ts';
 import { FACTIONS } from './factions.ts';
 import { RAIDS } from './raids.ts';
+import { COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
 import { BACKGROUNDS } from './species.ts';
 
 export const CONTENT_VERSION = '1.0.0';
@@ -30,6 +31,7 @@ export function validateContent(): string[] {
   for (const f of FACTIONS) unique('faction', f.id);
   for (const p of PORTALS) unique('portal', p.id);
   for (const r of RAIDS) unique('raid', r.id);
+  for (const c of COSMETICS) unique('cosmetic', c.id);
 
   for (const i of ITEM_TEMPLATES) {
     if (i.setId && !ITEM_SET_BY_ID.has(i.setId)) errors.push(`Item ${i.id} belongs to unknown set ${i.setId}`);
@@ -39,6 +41,22 @@ export function validateContent(): string[] {
     const members = ITEM_TEMPLATES.filter((i) => i.setId === set.id).length;
     if (members < set.pieceCount) {
       errors.push(`Item set ${set.id} needs ${set.pieceCount} pieces but only ${members} exist`);
+    }
+  }
+
+  const slots = new Set(COSMETIC_SLOTS.map((slot) => slot.id));
+  for (const cosmetic of COSMETICS) {
+    if (!slots.has(cosmetic.slot)) errors.push(`Cosmetic ${cosmetic.id} has unknown slot ${cosmetic.slot}`);
+    if (!Number.isInteger(cosmetic.price) || cosmetic.price <= 0) {
+      errors.push(`Cosmetic ${cosmetic.id} needs a positive whole-number price`);
+    }
+    for (const color of cosmetic.colors) {
+      if (!/^#[0-9a-f]{6}$/i.test(color)) errors.push(`Cosmetic ${cosmetic.id} has a non-hex colour ${color}`);
+    }
+  }
+  for (const slot of COSMETIC_SLOTS) {
+    if (!COSMETICS.some((cosmetic) => cosmetic.slot === slot.id)) {
+      errors.push(`Cosmetic slot ${slot.id} has no items`);
     }
   }
 
