@@ -17,7 +17,8 @@ traceability rows and QA step were in place and the gate was green. This report 
 | Rules | A window in the future refuses a move into that world with `403 world_closed` and the date; a move inside the current world is untouched, so nobody is trapped. A world without a row is not blocked. A refused action writes nothing. No window touches a stat or gold |
 | API | `GET /api/cadence` (signed in) returns every window, the open count, the next window on the grid and the soonest waiting world. Admin: `POST /api/admin/worlds/:worldId/open`, `/hold` and `/reset`, each rate-limited and audited as `world.open_early`, `world.hold` or `world.window_reset` |
 | Client | The **Map** panel reads the calendar: a closed world card shows a **closed** chip, its opening date and the wait, and offers no Travel button; the **World calendar** panel lists every window with its date, headline and state, the next window and the admin **Open now** / **Reset** buttons |
-| New world | `server/content/worlds.ts`: **The Glass Coast**, tier 2, power gate 300, hub **Mirror Harbour**, and four locations (Mirror Harbour, The Landing, The Glass Flats, The Lamp of Hours) with existing enemies and resources, a **Door of Glass** from Nexus Plaza (toll 70) and a free return door. Its window is `1` — 23 Dec 2026, two weeks after the epoch — so the closed state appears in normal play and the calendar has a real next release. It has one quest giver, **Keeper Wick** at The Lamp of Hours, and one repeatable quest, **Lights for the Ledger** (two Scrap Scavengers and a walk on the Glass Flats, 260 experience and 110 gold). Art: `web/public/art/world-glass.jpg` |
+| New world | `server/content/worlds.ts`: **The Glass Coast**, tier 2, power gate 300, hub **Mirror Harbour**, and five locations (Mirror Harbour, The Landing, The Glass Flats, The Lamp of Hours, The Wrecker’s Trench) with existing enemies and resources, a **Door of Glass** from Nexus Plaza (toll 70) and a free return door. Its window is `1` — 23 Dec 2026, two weeks after the epoch — so the closed state appears in normal play and the calendar has a real next release. It has one quest giver, **Keeper Wick** at The Lamp of Hours, and two quests: the repeatable **Lights for the Ledger** (two Scrap Scavengers and a walk on the Glass Flats, 260 experience and 110 gold) and its follow-up **The Wreckmaster’s Hoard** (level 12, from 12), which points at the world’s boss. Art: `web/public/art/world-glass.jpg` |
+| Boss | **The Wreckmaster** in `server/content/enemies.ts`: a level-15 brute with 3400 health, three abilities (Glass Hook, Lantern Drag, Low Tide) and three phases. It stands in **The Wrecker’s Trench**, a boss location off The Glass Flats with no exit of its own. Loot: the new **Wrecker Hook** (tier-3 weapon, 38 power, holy) and **Ledger Lantern** (tier-3 relic, 14/14), plus Star Metal and Aether Dust; the relic and dust are guaranteed |
 | Docs | This report, `MILESTONE-21-PLAN.md`, the roadmap row 35, traceability `R191`–`R194`, the schema doc 0021 section, the infrastructure §5.9 and test table, the QA script step 31, the README section and suite list |
 
 ## 2. Verification
@@ -76,11 +77,11 @@ wait.` and no Travel button, while the calendar put it first with **14 days**. S
 
 ## 4. Deviations and limits (stated, not hidden)
 
-1. **One new world, not a full one.** The Glass Coast is a small world: a hub, three more
-   locations, one quest giver, one repeatable quest and no boss, using existing enemies and
-   resources. It is enough to show the closed state and the next release in normal play; from
-   23 Dec 2026 it opens like any other world and the calendar's next release becomes empty until
-   another window is added.
+1. **One new world, not a full one.** The Glass Coast is a small world: a hub, four more
+   locations, one quest giver, one repeatable quest, one follow-up quest and one small boss, using
+   existing enemies and resources apart from the boss and its two loot items. It is enough to show
+   the closed state and the next release in normal play; from 23 Dec 2026 it opens like any other
+   world and the calendar's next release becomes empty until another window is added.
 2. **No scheduler.** Nothing opens a world by itself; the window is a date that `travel()` reads on
    every move. A deploy that adds a world with a future window needs no job.
 3. **A hold is API-only in the panel.** The map offers **Open now** and **Reset**; holding a world
@@ -102,8 +103,10 @@ New: `server/content/cadence.ts`, `server/game/cadence.ts`, `web/public/art/worl
 `docs/assets/m35-glass-coast-closed.png`.
 
 Changed: `server/content/index.ts` (window validation, the quest-giver world rule and the export),
-`server/content/worlds.ts` (The Glass Coast, its two doors and Keeper Wick),
-`server/content/quests.ts` (Lights for the Ledger), `server/game/world.ts` (the travel gate), `server/routes.ts` (the
+`server/content/worlds.ts` (The Glass Coast, its two doors, the Wrecker’s Trench and Keeper Wick),
+`server/content/quests.ts` (Lights for the Ledger, The Wreckmaster’s Hoard),
+`server/content/enemies.ts` (The Wreckmaster), `server/content/items.ts` (Wrecker Hook, Ledger Lantern),
+`server/game/world.ts` (the travel gate), `server/routes.ts` (the
 calendar route, three admin routes and the hold schema), `web/src/types.ts`,
 `web/src/panels/WorldMap.tsx`, `tests/content.test.ts`, `tests/api.test.ts`, `tests/cadence.test.ts`,
 `tests/schema.test.ts`, `tests/postgres.test.ts`, `package.json`, `README.md`, `docs/03`, `docs/04`,

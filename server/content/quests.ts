@@ -333,6 +333,24 @@ export const QUESTS: QuestDef[] = [
     completion:
       'Wick enters the lights in the ledger, one line each, and closes the book. The lamp turns. For one hour the beam lands on a year nobody remembers, and he says that is the closest thing to thanks he has.',
   },
+  {
+    id: 'wrecker-hoard',
+    name: 'The Wreckmaster’s Hoard',
+    world: 'glass-coast',
+    giver: 'keeper-wick',
+    giverName: 'Keeper Wick',
+    minLevel: 12,
+    repeatable: false,
+    prereq: ['glass-lights'],
+    objectives: [
+      visit('o1', 'wrecker-trench', 'Enter the Wrecker’s Trench'),
+      boss('o2', 'wreckmaster', 'Face the Wreckmaster and take the hoard back'),
+    ],
+    rewards: { xp: 1600, gold: 620, item: 'wrecker-hook', title: 'Lampkeeper' },
+    text: 'Two lights were a start. The rest are in the trench, on hooks, still burning. The Wreckmaster cut them and he will cut more, unless somebody walks down there and closes his ledger.',
+    completion:
+      'Wick reads the recovered lights into the book until the book runs out of pages. He starts a second book. "The coast is quieter," he says. "That is not the same as fixed, but it is quieter."',
+  },
 ];
 
 export const QUEST_BY_ID = new Map(QUESTS.map((q) => [q.id, q]));

@@ -884,10 +884,23 @@ export const WORLDS: WorldDef[] = [
         'wild',
         'An hour of walking in any direction and the horizon shows your own back. Wreckers work here at low tide, cutting lights out of the surface with tools that hum.',
         8,
-        ['mirror-harbour', 'the-landing', 'lamp-of-hours'],
+        ['mirror-harbour', 'the-landing', 'lamp-of-hours', 'wrecker-trench'],
         ['scrap-scavenger', 'razor-drone'],
         ['aether-dust'],
         [],
+      ),
+      loc(
+        'glass-coast',
+        'wrecker-trench',
+        'The Wrecker’s Trench',
+        'boss',
+        'A wind-cut trench where the wreckers keep what they cut from the flats. Lights hang from hooks along both walls, and every one is still burning.',
+        14,
+        ['glass-flats'],
+        [],
+        [],
+        [],
+        { boss: 'wreckmaster', encounterRate: 0 },
       ),
       loc(
         'glass-coast',
@@ -1174,7 +1187,7 @@ export const NPCS: NpcDef[] = [
     title: 'Keeper of the Lamp of Hours',
     greeting:
       'Every hour the lamp finds a different year. Most of them are worse than this one. You are here, so you are one of the better ones.',
-    quests: ['glass-lights'],
+    quests: ['glass-lights', 'wrecker-hoard'],
   },
 ];
 
