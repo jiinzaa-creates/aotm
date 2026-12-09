@@ -6,7 +6,8 @@
  * import. Without this wrapper they would open (and migrate) the developer's
  * real `data/multiverse.db`. Here they get a throwaway file that is removed
  * afterwards, and every suite still runs in the same process tree so exit codes
- * propagate unchanged.
+ * propagate unchanged. Test files run one at a time: they share this database,
+ * and concurrent world-boss and faction-war writes made the suite flaky.
  */
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -22,10 +23,16 @@ if (files.length === 0) {
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'aotm-tests-'));
-const child = spawn(process.execPath, ['--no-warnings', '--test', ...files], {
+const env = { ...process.env, NODE_ENV: 'test', MULTIVERSE_DB: join(dir, 'suite.db') };
+// A developer shell may have DATABASE_URL set for a real database. The SQLite
+// suites must never inherit it; the Postgres suite supplies its own URLs to the
+// child server it starts.
+delete env.DATABASE_URL;
+delete env.DATABASE_REPLICA_URL;
+const child = spawn(process.execPath, ['--no-warnings', '--test', '--test-concurrency=1', ...files], {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, NODE_ENV: 'test', MULTIVERSE_DB: join(dir, 'suite.db') },
+  env,
 });
 
 const cleanup = () => rmSync(dir, { recursive: true, force: true });

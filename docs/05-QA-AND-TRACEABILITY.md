@@ -53,22 +53,22 @@ T-* = `tests/` suite names.
 | R22 | Random encounters, gathering, dungeons | ✅ | `game/exploration.ts`, `content/worlds.ts` | T-explore |
 | R23 | Quest system (objectives, rewards, branches) | ✅ | `game/quests.ts`, `content/quests.ts` | T-quests |
 | R24 | Loot: 9 rarities, affixes, guaranteed drops | ✅ | `game/loot.ts`, `content/items.ts` | T-loot |
-| R25 | Equipment slots, comparison, upgrades, salvage | ✅ | `game/inventory.ts` | T-items |
+| R25 | Equipment slots, comparison, upgrades, salvage | ✅ | `game/inventory.ts` | T-items (`tests/items.test.ts`) |
 | R26 | Economy: gold sinks, market, tax, audit log | ✅ | `game/market.ts`, `audit_log` | T-economy |
-| R27 | Professions / crafting | 🟡 | gathering + salvage + enhancement; crafting recipes MVP-lite | T-items |
+| R27 | Professions / crafting | 🟡 | gathering + salvage + enhancement; crafting recipes MVP-lite | T-items (`tests/items.test.ts`) |
 | R28 | Factions, reputation, ranks | ✅ | `content/factions.ts`, `game/factions.ts` | T-factions |
 | R29 | Multiplayer presence | ✅ | `server/hub.ts` | T-ws |
 | R30 | Chat (global/local) + private messages | ✅ | `hub.ts`, `routes/social.ts` | T-ws |
 | R31 | Player profiles & leaderboards | ✅ | `routes/social.ts` | T-social |
 | R32 | Shared world boss with contributions | ✅ | `game/worldboss.ts`, `hub.ts` | T-boss |
-| R33 | Parties / guilds / PvP / raids | 🟡 | parties, group play, friend requests, guilds and the PvP arena shipped (§6–§6.1); raids remain in roadmap M23 | T-social, T-party, T-loot, T-guild, T-arena, T-schema, build |
+| R33 | Parties / guilds / PvP / raids | ✅ | parties, group play, friend requests, guilds, the PvP arena, faction wars and four-player raids shipped (§6–§6.2) | T-social, T-party, T-loot, T-guild, T-arena, T-factionwar, T-raid, T-schema, build |
 | R34 | Graphical presentation (art, FX, icons) | ✅ | `web/assets/`, CSS FX, SVG glyphs | manual |
 | R35 | Responsive UI (desktop/tablet/mobile) | ✅ | `web/src/styles.css` | manual |
 | R36 | All nav panels functional (no dead buttons) | ✅ | `web/src/App.tsx` gate | manual |
 | R37 | Rate limiting, session security, CSRF guard | ✅ | `server/http.ts`, `auth.ts` | T-security |
 | R38 | Anti-dupe / anti-exploit integrity | ✅ | transactions + CHECKs + audit | T-economy |
 | R39 | Data-driven content + boot validation | ✅ | `content/index.ts` | T-content |
-| R40 | Admin/content tooling | ⬜ | roadmap M24 | — |
+| R40 | Admin/content tooling | ✅ | `server/game/contentadmin.ts`, admin routes, Admin panel, `scripts/admin.mjs`; numeric overlay only — read/list/update/reset, not entity create/retire | T-admin, T-admin-cli, T-schema, manual |
 | R41 | Monitoring/health | ✅ | `/api/health`, `/api/metrics/summary` | T-health |
 | R42 | Backups | 🟡 | `scripts/backup.mjs` (manual run) | manual |
 | R43 | Monetization layer | ⬜ | post-launch by design | — |
@@ -90,7 +90,7 @@ Added at Milestone 2. Gate for every row: `npm run verify` (typecheck + lint + t
 | R52 | Input validation | ✅ | `server/validate.ts`; register/login/character routes | T-infra + T-api (forged bodies) |
 | R53 | Development scripts | ✅ | `scripts/dev.mjs`, `db.mjs`, `test.mjs`, `seed.mjs`, `backup.mjs` | exercised in this milestone |
 | R54 | Production build and start scripts | ✅ | `npm run build`, `npm start` (`dist/` + API, one port) | `npm run build` exit 0 |
-| R55 | Automated test infrastructure | ✅ | `node:test` suites + isolated test runner | 123 tests passing |
+| R55 | Automated test infrastructure | ✅ | `node:test` suites + isolated test runner | 131 tests passing |
 | R56 | Code formatting and linting | ✅ | `eslint.config.js`, `.prettierrc.json`, `.editorconfig` | `npm run lint`, `format:check` |
 | R57 | Dependency management | ✅ | `package-lock.json`, `engines`, `.nvmrc` | `npm ci` |
 | R58 | Git configuration and repository documentation | ✅ | `.gitignore`, `.gitattributes`, `README.md`, `CONTRIBUTING.md` | inspection |
@@ -188,10 +188,134 @@ for the six new tables. Two live accounts are required for the queue cases.
 | R114 | Quartermaster stock is faction, rank, level, location and gold gated; prices are server-side | ✅ | `FACTION_VENDORS`, `vendorView`, `buyFactionItem`; `priceFor` markup/discount; item generation uses the declared rarity | T-factionwar: a rival is refused, an unsworn character has no vendor, a 0-rep character cannot buy the 300-rep relic, a moved member can buy at Cinderfall, a potion purchase moves gold and bag, invented stock is 404; T-schema: war and ledger constraints |
 | R115 | War and vendor routes validate bodies and are authenticated and rate-limited | ✅ | `warSupplySchema`, `factionVendorSchema`, `server/routes.ts` faction block | T-factionwar: unauthenticated war read 401, unknown world 404, supply below minimum 400, unknown stock 404 |
 
+### 6.2 Milestone 23 — four-player raids
+
+Gate: `npm test` (`tests/raid.test.ts`, two tests) against a real server, plus
+`tests/schema.test.ts` for `0009_raids.sql`. Four real accounts are required for entry and lockout.
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R117 | A raid needs exactly four present, ready characters and its leader opens it | ✅ | `entryIssueFor` in `server/game/raids.ts`; `startRaid` in `server/game/combat.ts`; `/api/raids/enter` | T-raid: a three-member party, a non-leader and an unready party are refused; a member away from the entrance, below level or below power is refused with its reason; four ready characters create the shared encounter |
+| R118 | Four-player raid health is one authoritative shared pool | ✅ | `party_encounters` reused with `raid_id`; `partyEnemyHp(base, 4)`; every participant gets an encounter row | T-raid: the Spire has 52,500 hp, all four clients see four fighters and the same boss, and one member's action moves the shared pool |
+| R119 | Scripted mechanics fire at health thresholds, once each, and affect the group | ✅ | `RaidDef.mechanics` in `server/content/raids.ts`; `applyRaidMechanics` in `server/game/partycombat.ts`; `mechanics_json` on the shared row | T-raid: the 80% quake damages every participant and appears in the log, the 50% script applies `fortify` and it expires after its four-round window, and a second action does not fire the same mechanic again; the Drowned Cathedral's Perfect Pitch heals 12% of the shared pool, is visible to every raider, stays at or below maximum health and does not fire twice |
+| R120 | A clear locks every participant for the weekly period, once | ✅ | `raid_lockouts` primary key `(char_id, raid_id, period_start)`; `recordRaidClear` called from `settleSharedVictory` | T-raid: all four raiders receive a lockout, re-entry is refused, the lockout survives a restart; T-schema: one row per character/raid/week, period and cascade checks |
+| R121 | Raid content and routes are validated and discoverable | ✅ | `RAIDS` content; boot validation for location/boss/mechanics; `/api/raids`, raid view in `GameState`, Raids panel | T-raid: the view exposes two raids, three mechanics, boss stats and lockout; T-content: raid references resolve; `npm run build` |
+
+### 6.3 Milestone 24 — content management tools
+
+Gate: `npm test` (`tests/admin.test.ts`, one end-to-end test) against a real server, plus
+`tests/schema.test.ts` for `0010_content_management.sql` and `npm run build` for the admin panel.
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R122 | Admin authority is explicit and cannot be self-granted | ✅ | `users.role` with a CHECK; `readSession` reads the current role; `adminChar` refuses players before any content work; `scripts/admin.mjs` grants/revokes and refuses to remove the last admin | T-admin: a player receives `403 admin_required` on list, update and reset; a CLI-granted account succeeds, and `/api/me` reports the role; T-admin-cli: the real CLI lists, grants idempotently, refuses the last-admin revoke and revokes once another admin exists; T-schema: role default and constraint |
+| R123 | Numeric content can be tuned live and reset to authored values | ✅ | `CONTENT_KINDS`, per-field ranges and `applyContentTuning` in `server/game/contentadmin.ts`; overrides applied before boot validation in `server/index.ts`; `POST /api/admin/content/:kind/:id` and `/reset` | T-admin: enemy level/hp, item tier, ability power/cooldown and a raid threshold change the public codex/state immediately; the tuned enemy health is used by a real `/api/combat/start` encounter; a mixed valid/invalid patch writes neither field or revision; invalid field, range and integer values are refused; reset restores the authored numbers; T-schema: one override row per field, JSON and kind checks |
+| R124 | Every tuning change has a durable before/after audit trail and survives restart | ✅ | `content_tuning`, `audit_log` events `content_update`/`content_reset`, `GET /api/admin/audit`; boot overlay reapplication | T-admin: four updates produce four audit rows naming the actor and old/new values; the revision and tuned values survive a restart; reset writes a fifth audit row and a second reset is a no-op; T-schema: cascade of the actor link |
+
+### 6.4 Milestone 25 — Postgres migration
+
+Gate: `npm test` (the SQLite suites unchanged plus `tests/postgres.test.ts` against a real embedded
+PostgreSQL 19 cluster and `tests/sql.test.ts`), `npm run typecheck`, `npm run lint`,
+`npm run format:check` and `npm run build`.
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R125 | Postgres replaces SQLite for every service when configured, with no game-rule fork | ✅ | `server/config.ts` `DATABASE_URL`; `server/db.ts` facade selects `SqliteBackend` or `PostgresBackend`; unset keeps SQLite | T-postgres: registration, character creation, state read and restart all use the Postgres server; T-api and the other SQLite suites still pass unchanged |
+| R126 | The primary is a bounded pool with a statement timeout and visible metrics | ✅ | `server/pg-worker.mjs` `new Pool({ max, statement_timeout })`; `DATABASE_POOL_MAX`, `DATABASE_STATEMENT_TIMEOUT_MS`; `/api/metrics` exposes pool max/total/idle/waiting and query counts | T-postgres: the suite configures and observes a max of 6 on both pools, health reports Postgres and 0014; T-infra: the default 10 and 1–50 bounds validate |
+| R127 | An optional read replica serves only public snapshot reads and falls back safely | ✅ | `DATABASE_REPLICA_URL`; `readAll`/`readOne` route to the replica; `leaderboards()` and `arenaLadder()` use them; writes, transactions, personal state and admin reads stay primary; a replica error records a fallback and retries primary | T-postgres: leaderboard reads increment the replica counter while the following write stays on the primary; T-infra: a replica without a primary is refused |
+| R128 | The Postgres schema matches the SQLite contract and is reversible | ✅ | `migrations/postgres/0010_baseline.sql` plus numbered follow-ups: all domain tables, indexes, generated friendship columns, partial indexes, BIGINT timestamps, JSON checks, capacity and append-only triggers; `0011_live_events_and_player_ops.sql` mirrors the SQLite operator migration, `0012`/`0013` widen the channel check for `war` and `quest`, and `0014` adds beta telemetry; every file has a down section | T-postgres: information_schema checks the tables, constraints, triggers and version `14`; the migration CLI rolls back `0014` and confirms the telemetry table is gone while the baseline, the operator tables and the quest channel survive, then reapplies every follow-up and confirms the table and a `quest` event are back |
+| R129 | The Postgres runner has the same ledger, checksum and rollback discipline as SQLite | ✅ | `server/migrate-postgres.ts`: `schema_migrations`, sha256 checksums, `baseline_populated` adoption, transactional up/down, status; `scripts/db.mjs` selects the backend | T-postgres: status reports 0014, rollback removes the newest migration while the baseline survives, migrate reapplies `0010` through `0014` in order |
+| R130 | Existing parameterised SQL binds safely on Postgres | ✅ | `server/sql.ts`: quote/comment-aware `?` → `$n`, `INSERT OR IGNORE` → `ON CONFLICT DO NOTHING`, scalar `MAX`/`MIN` → `GREATEST`/`LEAST`; `server/pg.ts` validates placeholder counts and normalises unique/foreign-key errors | T-sql: numbering, quoted and commented `?`, conflict idempotency, scalar rewrite; T-postgres: the real gameplay SQL path runs end to end |
+| R131 | A real Postgres integration suite covers the risky paths | ✅ | `tests/postgres.test.ts` starts `embedded-postgres`, migrates, boots the real server and drives HTTP | T-postgres: baseline schema, registration and creation, player/admin tuning, a tuned encounter, mixed-patch rollback, replica counters, restart persistence, CLI rollback/reapply |
+| R132 | Operators can configure, inspect and back up both engines honestly | ✅ | `.env.example`, README config/scripts/docs; `npm run db:status/migrate/rollback/reset` work on both; `scripts/backup.mjs` refuses Postgres and points to provider snapshots/`pg_dump` | Manual: `db:status`, `db:reset` and the embedded suite exercise the Postgres CLI; backup refusal is documented and checked |
+
+### 6.5 Post-M25 operator tools — player management and live events
+
+Gate: `npm test` (`tests/admin-ops.test.ts` plus the updated `tests/schema.test.ts` and
+`tests/postgres.test.ts`), `npm run typecheck`, `npm run lint`, `npm run format:check` and
+`npm run build`. Last full run: **164 tests, 164 pass, 0 fail** (146 before the operator pass, plus
+its two tests, plus one item suite that closes the previously empty T-items reference, plus the war
+channel test and the three item-trait tests; the quest channel is covered inside the operator
+suite, and the M26 gateway adds eleven tests); typecheck, lint and format clean; production bundle
+411.22 kB JS / 56.00 kB CSS.
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R133 | Operators can find and inspect any account without seeing secrets | ✅ | `GET /api/admin/players` (username or character-name search, online/last-seen/level/character count) and `GET /api/admin/players/:id` (role, ban state, session count, every character's level, XP, gold, power and location); `adminChar` gates both | T-admin-ops: a player receives `403 admin_required`; an admin finds the account by username and by character name and reads its detail; no password or token field is exposed |
+| R134 | Value grants are exact, bounded and recorded twice | ✅ | `adjustGold` (integer, ±1,000,000, clamped at zero), `grantAdminXp` (exact: talent and event multipliers off), `grantAdminItem` (server-generated at a validated rarity, quantity 1–99, inventory-capacity check); each writes `audit_log` and an append-only `player_transactions` row with kind `admin` | T-admin-ops: +500 and a clamp to zero, zero/negative amounts refused, XP `+10` lands as exactly 10, an epic item appears in the bag with its rarity, unknown templates and rarities are refused; T-schema: the ledger's admin kind and checks already exist |
+| R135 | Account role and access changes are immediate, guarded and audited | ✅ | `setPlayerRole` (last-admin refusal), `banPlayer` (self-ban and admin-target refusals, permanent or timed, deletes sessions, closes sockets), `unbanPlayer`, `signOutPlayer`; `readSession` joins ban state and the login route refuses a banned account | T-admin-ops: sole admin cannot self-demote; promotion is visible on the player's next `/api/me`; sign-out invalidates a fresh cookie; a ban returns `403 account_banned`, the old cookie returns `401`, a banned admin target is refused, and unban restores login; everything appears in the activity feed |
+| R136 | Events are valid, schedulable, scoped and endable | ✅ | `server/game/events.ts`: kind, label, note, multiplier 1.1–10, world existence, duration 5–10,080 minutes, 20-open cap; `POST /api/admin/events`, `POST /api/admin/events/:id/end`, `GET /api/admin/events`, public `GET /api/events` | T-admin-ops: out-of-range multiplier and duration are refused, a scheduled event is not live, a world-scoped event is not live for a character elsewhere, early end works once and a second end is `400 event_already_ended`; restart keeps the schedule |
+| R137 | Live multipliers reach real rewards and are visible to players | ✅ | `eventModifiers` read by `grantXp`, solo and party kill gold/drop rolls, world-boss payouts and `claimQuest`; `rollLootTable` drop multiplier; `GameState.events` banner and `{type:'event'}` socket refresh | T-admin-ops: a real construct kill pays exactly double gold and (within rounding) double experience while both events run, both appear in state with time left, ending XP removes it from the banner; a quest turn-in under combat gold still pays its authored gold and the balance rises by exactly that, while a quest event doubles the payout; a doubled 50% loot entry always drops in the deterministic loot test |
+| R138 | Operators can fully customise a character without bypassing validation | ✅ | `customizationFor`, `updateCharacterProfile` and `setAbilityKnowledge` in `server/game/playermanagement.ts`; `GET`/`POST /api/admin/characters/:id/customization` and `POST /api/admin/characters/:id/abilities`; every id re-checked against `server/content/species.ts`, `factions.ts` and `abilities.ts`; `deriveStats` recomputed after every change; `admin_player_profile` / `admin_player_ability` audit rows; socket `{type:'player'}` refresh | T-admin-ops: a player is refused `403`; the admin reads the sheet and catalogs, then changes name, race, origin, background, alignment, talent, physique, bloodline, potential, level, XP, all ten attributes, points, prestige, professions, titles and faction in one call and sees each field on the player's own `/api/state`; unknown race/talent/faction, XP above the curve, an attribute of 500 and mastery 11 are refused; an art learned at mastery 7 is visible to the player, re-set to 2, forgotten, and an unknown art is `404`; the sheet and audit rows survive a restart |
+| R139 | Items behave as individual instances and consumables apply or refuse honestly | ✅ | `addItem` stacks only materials and consumables; `grantAdminItem` generates one instance per unit; both the bag path and the combat item action apply heal/energy/stamina/XP, refuse a no-op with `400 no_effect` without consuming, and report the real amounts; the item card names the experience effect | T-items: equip raises attack and power and unequip restores both; a draught at full health is refused and kept in and out of combat; 5 hp + a minor draught lands on 95; an Insight Tonic grants experience and is consumed; three granted swords are three rows with distinct ids, each quantity 1, and only one equips; crafting spends materials and yields two draughts; salvage removes one row and yields dust; the market moves the exact row at price minus 5% tax |
+| R140 | Faction war contribution honours a live `war` event | ✅ | `EVENT_KINDS` and `eventModifiers().war` in `server/game/events.ts`; `recordFactionKill` multiplies the level-derived base before `addPoints`, so solo, party and world-boss kills share one boost; `migrations/0012_war_event_channel.sql` widens the kind CHECK in both trees | T-factionwar: the admin event form lists `war`, a doubled world-scoped event makes a level-5 kill pay 6 instead of 3 and writes 6 to the ledger; T-schema: `live_events` accepts `war` and still refuses an unknown kind |
+| R144 | Quest payouts have their own `quest` channel, separate from combat gold | ✅ | `EVENT_KINDS` and `eventModifiers().quest` in `server/game/events.ts`; `claimQuest` reads the multiplier for the character's world and grants the rounded boost, so `gold` events cannot touch a turn-in; `migrations/0013_quest_gold_event_channel.sql` widens the kind CHECK in both trees; the Admin form offers a Double quest gold preset | T-admin-ops: with Double gold live, claiming Hedge Patrol pays exactly 70 and the balance rises by 70; after starting a doubled quest event, claiming The Hollow Ledger pays 280 and the balance rises by 280, and the ended event leaves the player's banner; T-schema: `live_events` accepts `quest`; T-postgres: rollback of `0013` refuses `quest` while `war` still inserts, and reapply accepts it |
+
+### 6.6 Item traits wired into play
+
+Gate: `npm test` (`tests/items.test.ts` plus the full suite), `npm run typecheck`, `npm run lint`,
+`npm run format:check` and `npm run build`.
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R141 | An equipped weapon's element decides what a plain or heavy strike is made of | ✅ | `weaponElement` from `loadItemBonuses().equipped.weapon` in `server/game/combat.ts`; both strike paths pass it to `rollDamage`, colour the damage number with it and log weakness or resistance | T-items: a tech pistol on a level-1 character against the tech-weak Training Construct logs "weak to tech", so the 1.5× multiplier was actually rolled |
+| R142 | Gear sets pay tiered bonuses for equipped pieces | ✅ | `ITEM_SETS` / `ITEM_SET_BY_ID` in `server/content/items.ts`; `loadItemBonuses` counts equipped `setId`s and folds every reached tier into attack, power, defense, health, energy, crit and evasion; boot validation refuses unknown sets, non-weapon elements and sets with too few pieces | T-items: two Frontier pieces add the 2-piece +6 defense on top of the cap's own 4, the third piece adds only its 5 defense, and the fourth adds +40 max health; T-content: boot validation passes |
+| R143 | Crafting advances the profession that matches its output | ✅ | `craft` in `server/game/inventory.ts` increments smithing for weapon/armor/accessory/relic output and alchemy for consumables via `EQUIPMENT_KINDS` | T-items: brewing two draughts advances alchemy and not smithing; forging the Aether Pendant advances smithing and not alchemy |
+
+### 6.7 Hub scale-out (M26)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R145 | Live sockets can run in a separate process without the game process accepting `/ws` | ✅ | `server/gateway.ts` owns `WebSocketServer`, authenticates with the shared session read and sends `hello`; `server/index.ts` skips `attachHub` when `HUB_MODE=remote` | T-gateway: a client gets `hello` from the gateway port; a socket to the game port fails to upgrade |
+| R146 | Push frames fan out over Redis to the right clients | ✅ | `server/redis.ts` (RESP2 publish/subscribe with reconnect and `unsubscribe`) and `server/bus.ts` channels `aotm:world:<id>`, `aotm:char:<id>`, `aotm:all`, `aotm:kick:<id>`; `hub.ts` publishes in remote mode, the gateway subscribes and filters by world/character, subscribes a character on its first socket and unsubscribes both channels on its last close | T-gateway: global chat reaches both gateway clients and is written once; PMs deliver plus a self copy; an operator event `broadcastAll` reaches a gateway client; one character with two sockets holds one subscription and the last close removes both channels while another character keeps its own, and a reconnect subscribes again |
+| R147 | Worlds are sharded across gateways and a wrong gateway refuses the client | ✅ | `server/shard.ts` stable `fnv1a` world hash; `GATEWAY_SHARDS`/`GATEWAY_SHARD`; the gateway closes with 4003 and a `wrong shard for world …` reason, and re-checks on `refresh` | T-gateway: a character moved to a world on the other shard is closed with code 4003 |
+| R148 | Presence survives the process split and stale entries expire | ✅ | gateway `POST /api/internal/presence` (bearer `INTERNAL_TOKEN`); `applyPresenceUpdate` feeds `nearby`, `/api/health.online` and admin online flags; a 30s heartbeat plus a 90s `sweepStalePresence` removes a crashed gateway's ghosts | T-gateway: `/api/state.nearby` and health.online see both gateway clients; an operator sign-out closes the socket with 4002 |
+| R149 | Remote mode is configured safely and refuses half a configuration | ✅ | `server/config.ts`: `HUB_MODE`, `REDIS_URL`, `INTERNAL_TOKEN` (≥16), `GATEWAY_PORT`, `GATEWAY_SHARDS`, `GATEWAY_SHARD`, `GAME_HTTP_URL`; remote without Redis or a token fails boot; internal routes return 503 when no token is set | T-gateway: defaults and remote boot succeed; typecheck/lint cover the invalid branches |
+
+### 6.8 Performance pass (M27)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R150 | Every database statement is timed and grouped without unbounded growth | ✅ | `server/profiling.ts`: `recordQuery` from the `server/db.ts` facade (`all`, `one`, `run`, `readAll`, `readOne`), whitespace-normalised key, 160-character cap, 200-statement map with a `truncated` overflow counter | T-infra: formatting variants group into one statement; totals, average, maximum and slow count are right; 260 distinct statements keep 200 and report 60 dropped |
+| R151 | Operators can see the most expensive statements and slow queries are logged | ✅ | `GET /api/metrics.queries` (totals, average, maximum, slow count, top ten by total time); a statement at or above `SLOW_QUERY_MS` (default 100 ms) logs one `slow_query` warning per statement per five seconds through the redacting logger | T-api: `/api/metrics.queries` has real totals and a top list after traffic; T-infra: the slow statement is counted and logged once |
+| R152 | Responses are trimmed on the wire without changing the DTO | ✅ | `server/http.ts` gzips API JSON and text/JS/CSS/JSON/SVG assets over 1 kB when accepted, always sends `Vary: Accept-Encoding`, and caches compressed assets by path and validator | T-api: `/api/state` is gzipped on request and plain on `identity`, and still parses to the same character; T-infra: an asset gzips to its exact source bytes |
+| R153 | Static files and public content revalidate instead of resending | ✅ | Weak `ETag` from size and mtime, `304` on a matching `If-None-Match`, immutable one-year cache for hashed `assets/*`, `no-cache` shell, `HEAD` without a body; `/api/bootstrap` has a content-version ETag and `public, max-age=300`; personal state stays `no-store` | T-infra: ETag, `304`, immutable asset, `no-cache` shell and `HEAD`; T-api: a real bootstrap `304` with an empty body |
+| R154 | The state payload cannot grow back unnoticed | ✅ | `buildState` reads discoveries and presence once and reuses them; `/api/state` has a 24 kB uncompressed budget in the API suite (measured 16.7 kB, 5.5 kB gzipped) | T-api: payload under budget and the same character after a gzip round trip |
+| R155 | The 200-socket path is measured after the performance changes | ✅ | `scripts/load-gateway.mjs` (`npm run load:gateway`): 200 accounts, three connect/close waves, gateway counters, heap band, RSS report and Redis subscription counts against baseline | Load run after M27: clients 200→0, characters 200→0, subscriptions 412→12 and Redis 412→12 every cycle; heap 38.2 / 34.9 / 31.3 MiB; PASS |
+
+### 6.9 Security hardening (M28)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R156 | Every response carries baseline security headers | ✅ | `securityHeaders()` in `server/http.ts`: `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`; `Strict-Transport-Security` in production only; API responses add `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`; the shell CSP adds `object-src 'none'`, `base-uri 'self'` and `form-action 'self'` | T-api: a real API response has the API CSP, `nosniff`, `Permissions-Policy` and no HSTS outside production; T-infra: the static asset has `nosniff` and `object-src 'none'` |
+| R157 | A failed sign-in is auditable without storing a secret | ✅ | `POST /api/auth/login` writes `audit(null, 'auth_failed', { username, ip })` before the 401; the 10-per-10-minute auth limiter bounds the write rate; the password never enters the row | T-admin-ops/T-security: `auth_failed` rows fire the medium rule; no password field exists in the audit detail |
+| R158 | Operator anomalies are explainable and surface on demand and in the log | ✅ | `server/game/alerts.ts`: nine threshold rules over `audit_log` (role changes 3, bans 3, sign-outs 5, gold/XP/item grants 10, sheet edits 5, content edits 10, failed sign-ins 10), 5–1440 minute window, severity order; `GET /api/admin/alerts?window=` is admin-only; a 60-second sweeper logs each rule once per 15-minute bucket | T-security: exactly at threshold, below it, outside the window, unrelated events, severity ordering and sweeper safety; T-admin-ops: player `403`, admin rule list |
+| R159 | An external reviewer gets a complete, honest brief | 🟡 | `docs/PENTEST-SCOPE.md`: target, in-scope surfaces, deliberate choices, out-of-scope systems, local and production-like reproduction, reporting format. The review itself has not been run | Pending the external review; no pentest result is claimed |
+
+### 6.10 Closed beta (M29)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R160 | Beta telemetry records milestones without collecting personal data | ✅ | `server/game/telemetry.ts`: a closed eight-name event set, `char_ref`/`user_ref` opaque ids, no foreign keys; `boundProps` keeps at most 8 short keys with ≤80-character text and ≤512-byte JSON; table `telemetry_event` (`0014`) enforces name and property-bag length in both engines | T-beta: the row, the bounded bag, the dropped nested/long keys and long text; T-schema: an oversized name or bag is refused by the table; T-postgres: the table exists after `0014` |
+| R161 | Operators can see where new players stop | ✅ | `server/game/beta.ts` `onboardingFunnel`: seven ordered steps (account, character, first fight, first win, level 2, first quest, second world) counted as distinct accounts in the window with conversion and drop-off | T-beta: exact counts, distinct accounts, ordering, conversion and drop-off; rows outside the window are excluded |
+| R162 | A balance sweep is readable and reproducible | ✅ | `betaOverview().balance`: level bands (1–4 … 40+), fight starts, wins, losses and win rate from telemetry, character gold total and average, open market listings; every figure is one plain aggregate | T-beta: window clamping, combat totals and win rate, band coverage, activity days; T-admin-ops: a real admin report has seven steps and six bands |
+| R163 | The report is admin-only and the data has a retention limit | ✅ | `GET /api/admin/beta?days=` behind `adminChar` (a player gets `403 admin_required`), 1–90-day window; a six-hour sweeper runs `pruneTelemetry(TELEMETRY_RETENTION_DAYS)` (default 90, configurable 1–3650) | T-admin-ops: player `403`, admin report with a clamped window; T-beta: pruning removes only rows older than the window |
+
 ## 7. Known limitations recorded at MVP
 
-- Single server node (SQLite writer). Correctness over horizontal scale until M25/M26.
-- Combat is turn-based; no real-time raid mechanics.
+- One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica
+reads; M26 moves sockets to gateway shards and fans out over Redis, but game state and the
+synchronous repository bridge are not sharded. Two game processes would diverge.
+- Live events are cached in the game process and rebuilt on write. M26's gateway fan-out does not
+change that: editing events from a second game process is still unsupported until the cache
+publishes invalidations.
+- The gateway links to the game process over plain HTTP with a shared `INTERNAL_TOKEN`; deploy it on
+a private network or behind TLS, and treat the token as a secret.
+- Redis pub/sub is at-most-once: a reconnecting gateway can miss a frame and clients converge on
+their next state read. The test suite uses a fake RESP2 Redis, not a real Redis cluster.
+- Bans are account-level only (no IP ban, appeal or moderation queue), and no admin action can delete
+an account or a character; removal stays a deliberate database operation.
+- Combat is turn-based; raid mechanics are health-threshold scripts, not real-time action mechanics.
 - Mail, world events, achievements and leaderboard snapshots have storage only; nothing reads
   them. Parties, friends and guilds are the exception: they are served and displayed in their own
   panels.
@@ -199,6 +323,12 @@ for the six new tables. Two live accounts are required for the queue cases.
   and a guild is not tied to the world it was founded in. Ranks are the fixed leader/officer/member/
   recruit set; permissions are content, not configurable per guild. There is no guild chat channel,
   guild leaderboard scope or guild-versus-guild content yet (M22).
+- A raid has one boss encounter rather than a multi-room trash-and-boss dungeon. Mechanics are
+  threshold scripts (`quake`, `fortify`, `mend`), not interruptible casts or positional play; a
+  quake is clamped so it cannot reduce a participant below 1 hp. A raid requires exactly four
+  characters and every member ready; there is no flexible-size or cross-world raid group. The
+  lockout is per character per raid per Monday-to-Monday week, with no bonus loot for a first clear
+  and no separate raid difficulty tiers.
 - The arena has no spectator mode, rating decay for inactivity or cross-server ladder. Live queues
   need both fighters online; a 5-second sweep resolves turn deadlines, so a timeout can take up to
   five seconds longer than the 45-second timer. Season purses are credited lazily on the first

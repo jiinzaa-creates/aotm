@@ -9,6 +9,7 @@ import {
   partyEnemyHp,
   partyShares,
   sellValue,
+  statusMods,
   xpToNext,
 } from '../server/game/formulas.ts';
 import { generateItem, rollRarity } from '../server/game/loot.ts';
@@ -65,6 +66,24 @@ test('item bonuses add to attributes without mutating the base', () => {
   assert.equal(out.vit, 12);
   assert.equal(out.dex, 10);
   assert.equal(BASE.str, 10, 'base attributes must not be mutated');
+});
+
+test('fortify raises effective defence for incoming damage', () => {
+  const base = statusMods([]);
+  const fortified = statusMods([
+    {
+      id: 'fortify',
+      name: 'Raid Fortified',
+      kind: 'buff',
+      rounds: 4,
+      power: 0.5,
+      description: 'The boss braces.',
+      stacks: 1,
+    },
+  ]);
+  assert.equal(base.defenseMult, 1);
+  assert.equal(fortified.defenseMult, 1.5);
+  assert.ok(mitigation(100 * fortified.defenseMult) < mitigation(100), 'more defence means less damage taken');
 });
 
 test('mitigation falls as defence rises and never reaches zero damage', () => {

@@ -6,14 +6,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { ConfigError, loadConfig, parseList } from '../server/config.ts';
 import { ValidationError, HttpError, errorPayload, isAppError } from '../server/errors.ts';
 import { schema, validateBody } from '../server/validate.ts';
 import { redact } from '../server/logger.ts';
 import { applyMigrations, loadMigrations, migrationStatus, rollbackMigration } from '../server/migrate.ts';
+import { serveStatic } from '../server/http.ts';
+import { configureProfiling, normaliseSql, queryStats, recordQuery, resetProfiling } from '../server/profiling.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'aotm-infra-'));
 
@@ -31,6 +35,10 @@ test('config defaults are usable without any environment', () => {
   assert.equal(config.characterLimit, 4);
   assert.equal(config.sessionTtlHours, 336);
   assert.deepEqual(config.allowedOrigins, []);
+  assert.equal(config.databaseUrl, null);
+  assert.equal(config.databaseReplicaUrl, null);
+  assert.equal(config.databasePoolMax, 10);
+  assert.equal(config.databaseStatementTimeoutMs, 10_000);
 });
 
 test('config reads and normalises environment overrides', () => {
@@ -55,6 +63,34 @@ test('config reads and normalises environment overrides', () => {
   assert.equal(config.characterLimit, 2);
   assert.equal(config.limits.user.limit, 60);
   assert.equal(config.sessionTtlHours, 2);
+});
+
+test('postgres configuration validates the URL, replica pairing and pool bounds', () => {
+  const pg = loadConfig({
+    DATABASE_URL: 'postgres://app:secret@db.example:5432/multiverse',
+    DATABASE_REPLICA_URL: 'postgresql://app:secret@replica.example:5432/multiverse',
+    DATABASE_POOL_MAX: '7',
+    DATABASE_STATEMENT_TIMEOUT_MS: '2500',
+  });
+  assert.equal(pg.databaseUrl, 'postgres://app:secret@db.example:5432/multiverse');
+  assert.equal(pg.databaseReplicaUrl, 'postgresql://app:secret@replica.example:5432/multiverse');
+  assert.equal(pg.databasePoolMax, 7);
+  assert.equal(pg.databaseStatementTimeoutMs, 2500);
+
+  assert.throws(
+    () => loadConfig({ DATABASE_REPLICA_URL: 'postgres://replica.example/db' }),
+    /DATABASE_REPLICA_URL requires DATABASE_URL/,
+  );
+  assert.throws(() => loadConfig({ DATABASE_URL: 'mysql://db.example/db' }), /postgres:\/\/ or postgresql:\/\//);
+  assert.throws(() => loadConfig({ DATABASE_URL: 'not a url' }), /not a valid Postgres URL/);
+  assert.throws(
+    () => loadConfig({ DATABASE_URL: 'postgres://db.example/db', DATABASE_POOL_MAX: '0' }),
+    /DATABASE_POOL_MAX must be between 1 and 50/,
+  );
+  assert.throws(
+    () => loadConfig({ DATABASE_URL: 'postgres://db.example/db', DATABASE_STATEMENT_TIMEOUT_MS: '100' }),
+    /DATABASE_STATEMENT_TIMEOUT_MS must be between 1000 and 60000/,
+  );
 });
 
 test('invalid configuration fails fast and reports every problem', () => {
@@ -257,6 +293,103 @@ test('migrations are ordered, reversible only when declared, and tamper-evident'
   );
   assert.throws(() => applyMigrations(db, { dir }), /changed after it was applied/);
   db.close();
+});
+
+/* -------------------------------------------------------------- profiling --- */
+
+test('query profiling groups formatting variants and flags slow statements', () => {
+  resetProfiling();
+  configureProfiling(25);
+  recordQuery('SELECT  a\n  FROM characters WHERE id = ?', 1);
+  recordQuery('SELECT a FROM characters WHERE id = ?', 40);
+  recordQuery('UPDATE characters SET gold = ? WHERE id = ?', 30);
+
+  const stats = queryStats(5);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.slowQueries, 2);
+  assert.equal(stats.statements, 2, 'whitespace variants are one statement');
+  assert.equal(stats.avgMs, 23.67);
+  assert.equal(stats.maxMs, 40);
+  assert.equal(normaliseSql('SELECT   a\nFROM t'), 'SELECT a FROM t');
+
+  const select = stats.top.find((entry) => entry.sql.startsWith('SELECT'));
+  assert.ok(select);
+  assert.equal(select!.count, 2);
+  assert.equal(select!.slow, 1);
+  assert.equal(stats.top[0]!.sql.startsWith('SELECT'), true, 'sorted by total time');
+
+  resetProfiling();
+  configureProfiling(100);
+});
+
+test('query profiling is bounded and reports what it dropped', () => {
+  resetProfiling();
+  for (let index = 0; index < 260; index++) recordQuery(`SELECT ${index} FROM t`, 1);
+  const stats = queryStats(1);
+  assert.equal(stats.statements, 200);
+  assert.equal(stats.truncated, 60);
+  assert.equal(stats.total, 260, 'global counters still count every statement');
+  resetProfiling();
+});
+
+/* ---------------------------------------------------------- static assets --- */
+
+function fakeRequest(method: string, url: string, headers: Record<string, string> = {}): IncomingMessage {
+  return { method, url, headers } as unknown as IncomingMessage;
+}
+
+function fakeResponse(): ServerResponse & { statusCode: number; headers: Record<string, string>; body: Buffer } {
+  const res = {
+    statusCode: 0,
+    headers: {} as Record<string, string>,
+    body: Buffer.alloc(0),
+    writeHead(status: number, headers: Record<string, string>) {
+      this.statusCode = status;
+      this.headers = headers;
+      return this;
+    },
+    end(body?: Buffer | string) {
+      if (body) this.body = typeof body === 'string' ? Buffer.from(body) : Buffer.from(new Uint8Array(body));
+    },
+  };
+  return res as unknown as ServerResponse & { statusCode: number; headers: Record<string, string>; body: Buffer };
+}
+
+test('static files carry validators, gzip text and answer 304 without a body', async () => {
+  const dist = mkdtempSync(join(scratch, 'dist-'));
+  mkdirSync(join(dist, 'assets'), { recursive: true });
+  writeFileSync(join(dist, 'index.html'), '<!doctype html><title>Age of the Multiverse</title>');
+  const js = `console.log("${'x'.repeat(2000)}");`;
+  writeFileSync(join(dist, 'assets', 'app.js'), js);
+
+  const asset = fakeResponse();
+  assert.equal(
+    await serveStatic(fakeRequest('GET', '/assets/app.js', { 'accept-encoding': 'gzip' }), asset, dist),
+    true,
+  );
+  assert.equal(asset.statusCode, 200);
+  assert.match(asset.headers['Cache-Control']!, /immutable/);
+  assert.match(asset.headers.ETag!, /^W\//);
+  assert.equal(asset.headers['Content-Encoding'], 'gzip');
+  assert.equal(asset.headers['X-Content-Type-Options'], 'nosniff');
+  assert.match(asset.headers['Content-Security-Policy']!, /object-src 'none'/);
+  assert.equal(gunzipSync(asset.body).toString('utf8'), js);
+
+  const unchanged = fakeResponse();
+  await serveStatic(fakeRequest('GET', '/assets/app.js', { 'if-none-match': asset.headers.ETag! }), unchanged, dist);
+  assert.equal(unchanged.statusCode, 304);
+  assert.equal(unchanged.body.length, 0);
+
+  const html = fakeResponse();
+  await serveStatic(fakeRequest('GET', '/', { 'accept-encoding': 'gzip' }), html, dist);
+  assert.equal(html.statusCode, 200);
+  assert.equal(html.headers['Cache-Control'], 'no-cache');
+  assert.equal(html.headers['Content-Encoding'], undefined, 'the shell must revalidate every load');
+
+  const head = fakeResponse();
+  await serveStatic(fakeRequest('HEAD', '/assets/app.js'), head, dist);
+  assert.equal(head.statusCode, 200);
+  assert.equal(head.body.length, 0);
 });
 
 test('a database created before migrations existed is adopted, then upgraded in place', () => {

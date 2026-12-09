@@ -1,11 +1,13 @@
 # AGE OF THE MULTIVERSE — Data Model: Social, Mail, Ledger, World & Progression
 
-Milestone 3 adds the persistent structure behind guilds, parties, friends, mail, the player
-ledger, world events, achievements and leaderboards. **No gameplay system is built on top of it
-yet** — there are no routes, no UI and no services. This document is the contract those systems
-must satisfy, and `tests/schema.test.ts` is the proof that the database itself enforces it.
+Milestone 3 added the persistent structure behind guilds, parties, friends, mail, the player
+ledger, world events, achievements and leaderboards. Parties, friends, guilds, arenas, faction wars
+and raids now read and write these tables through their services. This document is the contract
+those systems satisfy; `tests/schema.test.ts` proves the SQLite database enforces it, and the
+Postgres baseline mirrors the same constraints, triggers and cascades.
 
-The tables live in three migrations, each with a complete `down` section:
+The tables live in SQLite migrations, each with a complete `down` section; the Postgres baseline is
+`migrations/postgres/0010_baseline.sql`:
 
 | Migration | Tables |
 |---|---|
@@ -195,7 +197,7 @@ Cascade direction is chosen so that nothing can point at a character that no lon
    precede the unlock.
 9. One entry per character per board and one character per rank.
 
-### Enforced by the owning service, in one transaction (not expressible in SQLite)
+### Enforced by the owning service, in one transaction (not expressible as a row constraint)
 
 * **The leader holds a roster row.** `guilds.leader_char_id` and `guild_members` are separate
   tables; creating a guild, transferring leadership, and removing a leader must write both.
@@ -214,10 +216,11 @@ npm run db:migrate     # upgrade an existing database in place
 npm run db:rollback    # newest migration down (repeat to go further back)
 ```
 
-All three migrations are reversible **with data present**: the `down` sections drop dependent
-tables (and triggers) in child-before-parent order, which is what SQLite requires when foreign
-keys are on. That path is covered by the "rolls back cleanly even with data in the new tables"
-test.
+All migrations are reversible **with data present**: the `down` sections drop dependent tables
+(and triggers) in child-before-parent order, which is what SQLite requires when foreign keys are
+on. That path is covered by the "rolls back cleanly even with data in the new tables" test. The
+Postgres baseline has one down section that drops the same objects; `tests/postgres.test.ts`
+rolls it back and reapplies it through `scripts/db.mjs`.
 
 Adding the next table follows the same shape: a new numbered file with `-- +migrate up` and
 `-- +migrate down`, a `CHECK` for every range, enumeration and shape, a unique or partial unique
@@ -342,6 +345,8 @@ the combat transaction.
   cross-location fight: a member in another location starts an ordinary solo encounter.
 * There is no invitation list for the inviter and no way to cancel an invitation. The invitee's own
   window is the only place an invitation appears, and it lapses after ten minutes.
-* No guild bank, PvP ladder, raid lockout, guild ranking or seasonal payout tables; those arrive
-  with their gameplay milestones, as new migrations.
+* This document records the Milestone 3 baseline. Later milestones added their own migrations and
+tables: guild bank and missions (`0006`), the PvP ladder (`0007`), faction wars (`0008`) and raid
+lockouts (`0009`). Those tables are documented with their gameplay milestones; the absence noted
+here is historical, not a current gap.
 * Achievement, world-event and leaderboard **definitions** remain content-pack data, not rows.

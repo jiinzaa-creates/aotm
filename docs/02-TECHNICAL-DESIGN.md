@@ -7,7 +7,7 @@
 | Runtime | Node.js 24.22 | native TS type-stripping, built-in SQLite, single binary |
 | HTTP | `node:http` + tiny router (`server/http.ts`) | no framework tax, full control of cookies/CORS/limits |
 | Realtime | `ws` (WebSocket) | the de-facto Node WS server, no vendor lock |
-| Persistence | `node:sqlite` (`DatabaseSync`) WAL mode | real ACID transactions, zero external services |
+| Persistence | SQLite (`node:sqlite`, WAL) by default; Postgres 14+ via `pg` pools | real ACID transactions locally, a pooled primary and optional read replicas in production |
 | Frontend | React 19 + Vite 7 + TypeScript | fast dev loop, tiny bundle, no SSR needed |
 | Styling | hand-written CSS with custom properties | art-directed control, no utility-framework drift |
 | Tests | `node:test` (built in) + HTTP/WS integration harness | runs anywhere, no extra deps |
@@ -31,7 +31,9 @@ Node server
   ├─ content/*.ts   validated data packs (worlds, abilities, items, enemies, quests)
   ├─ content/index  registry + integrity validation at boot (fails fast)
   ├─ hub.ts         WebSocket hub: presence, channels, broadcast, world-boss ticks
-  └─ db.ts          schema, migrations, transaction helper, repositories
+  ├─ db.ts          repository facade: SQLite or Postgres, transactions, audit
+  ├─ pg.ts          synchronous bridge over a worker-owned pg pool
+  └─ pg-worker.mjs  primary/replica pools, transaction pinning, query execution
 ```
 
 **Rule:** routes never compute game outcomes. They authenticate, validate shape, call a
@@ -46,7 +48,7 @@ other players' exact stats, or any session secret.
 
 Request flow for every mutating endpoint:
 1. Authenticate session cookie → user id.
-2. Load character **inside** `BEGIN IMMEDIATE`.
+2. Load character **inside** a write transaction (`BEGIN IMMEDIATE` on SQLite; `BEGIN` with row locks on Postgres).
 3. Validate the action is legal for the current stored state (no client-computed values).
 4. Roll anything random on the server.
 5. Persist, commit, then (outside the transaction) broadcast WS events.
@@ -75,9 +77,9 @@ migrations. Character HP/energy live in columns (hot path, consistent under conc
 maxHp      = 60 + level*10 + vit*12 + armorHp
 maxEnergy  = 24 + level*2  + wis*3
 maxStamina = 40 + level*2  + end*4
-attack     = weaponPower + str*1.6 + dex*0.6 + level*1.2
-spellPower = focusPower  + int*1.7 + wis*0.8 + level*1.2
-defense    = armorDef + vit*0.9 + level*0.8
+attack     = weaponPower + str*1.6 + dex*0.6 + level*1.2 + setAttack
+spellPower = focusPower  + int*1.7 + wis*0.8 + level*1.2 + setPower
+defense    = armorDef + vit*0.9 + level*0.8 + setDefense
 critChance = 0.04 + per*0.006 + gearCrit (cap 0.55)
 evasion    = 0.03 + agi*0.005 (cap 0.40)
 hitChance  = clamp(0.92 + (dex - enemyAgi)*0.004, 0.55, 0.99)
@@ -88,6 +90,12 @@ afterElem  = afterDef * (weak 1.5 | resist 0.55 | immune 0 | neutral 1)
 afterCrit  = afterElem * (crit ? 1.75 : 1)
 final      = round(afterCrit * rand(0.9, 1.1))
 ```
+
+A plain strike and a heavy blow use the equipped weapon's `element` (unarmed and
+physical weapons stay physical); abilities use their own element. Enemies weak to
+that element take 1.5×, resistant ones 0.55×. Gear sets add flat bonuses for
+wearing enough equipped pieces of one family (2/4/5 for the five-slot sets,
+2/3 for the Void Mantle); the tiers stack and fold into the fields above.
 
 Status effects: `burn` (fire dot), `bleed` (physical dot), `shock` (energy dot + stun
 chance), `poison`, `bound` (cannot evade, -25% evasion), `weaken` (-25% outgoing),
@@ -128,8 +136,8 @@ Level grants +3 attribute points, +1 skill point, full restore is *not* automati
 
 ## 8. Performance envelope
 
-- SQLite WAL + prepared statement cache; every hot query indexed (`characters.user_id`,
-  `inventory.char_id`, `sessions.user_id`, `chat.channel_at`).
+- SQLite WAL + prepared statement cache, or a bounded Postgres pool; every hot query indexed
+  (`characters.user_id`, `inventory.char_id`, `sessions.user_id`, `chat.channel_at`).
 - Combat round: ≤ 12 queries, all by primary key.
 - WebSocket hub keeps in-memory presence map (O(1) broadcast per channel); DB only on
   connect/disconnect and chat insert (batched).
@@ -153,7 +161,17 @@ no passwords or tokens ever logged.
 
 ## 11. Migration path to scale
 
-1. Postgres swap behind the repository layer (already isolated in `db.ts`).
-2. Split hub into its own process with a Redis/NATS fanout; per-world sharding.
+1. **Done in M25:** Postgres swap behind the repository facade, with a bounded primary pool and an
+   optional replica pool. `DATABASE_URL` selects Postgres; unset keeps SQLite.
+2. **Done in M26:** the hub runs in a separate gateway process, push frames fan out over Redis
+   pub/sub, and each gateway serves one world shard. The game process remains the single
+   authoritative writer; only sockets and their fan-out are sharded.
 3. Static assets to CDN; images already lazy-loaded and content-addressed by id.
-4. Read replicas for leaderboards/market browse; writes stay authoritative on one node.
+4. Read replicas currently serve the public leaderboard and arena ladder only. Market browse and
+   other personal reads stay on the primary until their staleness policy is specified.
+
+The synchronous service contract is preserved by running the real `pg` pools in a worker thread
+and blocking the caller until the query completes. That keeps hundreds of domain functions
+unchanged, but it also means one Node process still has one database-bound execution lane. The
+worker boundary is the seam to replace with an async repository if write throughput becomes the
+bottleneck.

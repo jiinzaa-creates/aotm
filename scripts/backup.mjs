@@ -18,6 +18,14 @@ import { config } from '../server/config.ts';
 const outDir = resolve(process.argv[2] ?? process.env.MULTIVERSE_BACKUP_DIR ?? join(process.cwd(), 'backups'));
 const keep = Math.max(1, Number(process.env.BACKUP_KEEP ?? 10));
 
+if (config.databaseUrl) {
+  console.error(
+    'DATABASE_URL is set, so this process uses Postgres. scripts/backup.mjs only snapshots SQLite; ' +
+      'use your provider snapshot or pg_dump/pg_basebackup for Postgres.',
+  );
+  process.exit(1);
+}
+
 if (!existsSync(config.dbPath)) {
   console.error(`No database at ${config.dbPath}; nothing to back up.`);
   process.exit(1);

@@ -468,7 +468,14 @@ test('party group play is server-authoritative', { timeout: 120_000 }, async (t)
     );
     assert.equal(observed.result.status, 200, JSON.stringify(observed.result.body));
     assert.ok(observed.event, 'the other fighter is told the shared enemy moved');
-    const wounded = (await api(brin, '/api/state')).body.encounter.enemy.hp;
+    let wounded = (await api(brin, '/api/state')).body.encounter.enemy.hp;
+    // A swing can miss; keep swinging until one lands so this tests the shared
+    // pool rather than the hit roll.
+    for (let tries = 0; tries < 8 && wounded === 180; tries++) {
+      const result = await api(alice, '/api/combat/action', { action: 'attack' });
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      wounded = (await api(brin, '/api/state')).body.encounter.enemy.hp;
+    }
     assert.ok(wounded < 180, "one member's damage lands on the other's health bar");
 
     const brinLog = (await api(brin, '/api/state')).body.encounter.log as string[];

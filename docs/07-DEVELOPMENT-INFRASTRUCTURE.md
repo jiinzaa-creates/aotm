@@ -11,7 +11,7 @@ says so.
 | Concern | Decision | Notes |
 |---|---|---|
 | Runtime | Node.js 24+ | Native TypeScript type-stripping: the server runs `.ts` directly, no build step |
-| Database | `node:sqlite` (`DatabaseSync`) | WAL, `foreign_keys=ON`, `synchronous=NORMAL`, `busy_timeout=5000` |
+| Database | SQLite (`node:sqlite`, `DatabaseSync`) by default; Postgres 14+ when `DATABASE_URL` is set | SQLite: WAL, `foreign_keys=ON`, `synchronous=NORMAL`, `busy_timeout=5000`. Postgres: `pg` primary/replica pools, `DATABASE_POOL_MAX`, statement timeout |
 | Server | `node:http` + hand-written router | No framework; routing, cookies, limits and static files in `server/http.ts` |
 | Realtime | `ws` | One hub, upgrade handled on `/ws` |
 | Client | React 19 + Vite 7, hand-written CSS | SPA, dev proxy for `/api` and `/ws` |
@@ -44,7 +44,16 @@ config.allowedOrigins;// string[] — hostnames accepted as a same-origin POST t
 | `NODE_ENV` | `development` | one of `development`,`test`,`production` | config, cookie `Secure` flag, static serving |
 | `PORT` | `8787` | integer 1–65535 | `server/index.ts` |
 | `HOST` | `0.0.0.0` | string | `server/index.ts` |
-| `MULTIVERSE_DB` | `./data/multiverse.db` | string | `server/db.ts`, CLI scripts |
+| `MULTIVERSE_DB` | `./data/multiverse.db` | string | SQLite path when `DATABASE_URL` is unset |
+| `DATABASE_URL` | *(none)* | `postgres://` or `postgresql://` URL | selects the Postgres backend |
+| `DATABASE_REPLICA_URL` | *(none)* | Postgres URL; requires `DATABASE_URL` | public leaderboard and arena-ladder reads |
+| `HUB_MODE` | `embedded` | `embedded` or `remote` | whether `/ws` is served here or by the gateway |
+| `REDIS_URL` | *(none)* | `redis://` or `rediss://` | hub fan-out; required when `HUB_MODE=remote` |
+| `INTERNAL_TOKEN` | *(none)* | ≥16 characters | bearer secret for gateway → game calls |
+| `GATEWAY_PORT` / `GATEWAY_SHARDS` / `GATEWAY_SHARD` | `8788` / `1` / `0` | port, total shards, this shard | gateway listen and world ownership |
+| `GAME_HTTP_URL` | `http://127.0.0.1:$PORT` | URL | where the gateway posts presence and client frames |
+| `DATABASE_POOL_MAX` | `10` | integer 1–50 | connections per primary/replica pool |
+| `DATABASE_STATEMENT_TIMEOUT_MS` | `10000` | integer 1000–60000 | Postgres statement timeout |
 | `MULTIVERSE_DIST` | `./dist` | string | static serving |
 | `ALLOWED_ORIGINS` | *(none)* | hostname[:port] list | CSRF origin check |
 | `LOG_LEVEL` | `debug` (`info` in production) | `debug`\|`info`\|`warn`\|`error` | logger |
@@ -54,7 +63,7 @@ config.allowedOrigins;// string[] — hostnames accepted as a same-origin POST t
 | `RATE_LIMIT_USER` | `240` | integer per 60 s | authenticated requests |
 | `RATE_LIMIT_IP` | `600` | integer per 60 s | all requests |
 | `RATE_LIMIT_AUTH` | `10` | integer per 10 min | register/login attempts |
-| `VITE_ALLOWED_HOSTS` | *(none)* | hostname list | Vite dev server only |
+| `VITE_ALLOWED_HOSTS` | *(none)* | hostname list | Vite dev server; `npm run dev` also uses it as `ALLOWED_ORIGINS` |
 | `MULTIVERSE_BACKUP_DIR` / `BACKUP_KEEP` | `./backups` / `10` | integer | backup script |
 
 Non-fatal advice (for example an empty `ALLOWED_ORIGINS` in production) is logged at boot as
@@ -73,8 +82,11 @@ server/
   logger.ts   structured logs, redaction, metrics
   errors.ts   AppError hierarchy + wire mapping
   validate.ts request-body schemas
-  migrate.ts  migration runner (checksums, rollback, adoption)
-  db.ts       connection, statement cache, transactions, health
+  migrate.ts  SQLite migration runner (checksums, rollback, adoption)
+  migrate-postgres.ts  Postgres migration runner
+  db.ts       repository facade: SQLite or Postgres, transactions, health
+  pg.ts       synchronous bridge over the worker-owned pg pool
+  pg-worker.mjs  primary/replica pools and transaction pinning
   http.ts     router, cookies, CSRF, rate limits, static files
   auth.ts     accounts, sessions
   hub.ts      WebSocket presence, chat, PMs
@@ -153,6 +165,68 @@ status, unexpected errors, last error time, sockets opened/closed, RSS and heap,
 row counts and migration state. The counters are per process; a multi-node deployment would need an
 external aggregator, which is out of scope until the scaling milestone.
 
+### 5.1 Query profiling
+
+`server/profiling.ts` times every `all`, `one`, `run`, `readAll` and `readOne` call at the
+`server/db.ts` facade, so both SQLite and the synchronous Postgres worker are covered. Statements
+group by a whitespace-normalised key (160 characters) in a map bounded at 200 entries; the overflow
+is reported as `truncated`, while global totals keep counting. `GET /api/metrics.queries` returns
+`total`, `avgMs`, `maxMs`, `slowQueries`, `slowMs` and the ten statements with the most total time.
+
+A statement at or above `SLOW_QUERY_MS` (default 100, 1–60000) emits one `slow_query` warning per
+statement per five seconds with its duration and normalised SQL. Queries are parameterised, so no
+player value enters the key or the log. Counters are since boot and live in the game process.
+
+### 5.2 Payloads and caching
+
+- API JSON over 1 kB is gzipped when the client accepts it; every JSON response sends `Vary:
+  Accept-Encoding` so a shared cache cannot mix forms.
+- Static text, JS, CSS, JSON and SVG over 1 kB are gzipped and cached by path and validator (64
+  entries). A rebuild changes the validator and therefore the key.
+- Static files carry a weak `ETag` (`W/"<size>-<mtime>"`) and answer `304`; hashed `assets/*` keep
+  `public, max-age=31536000, immutable`, while `index.html` stays `no-cache` so a deploy is seen.
+  `HEAD` returns headers only.
+- `/api/bootstrap` is content-versioned: `ETag: "bootstrap-<CONTENT_VERSION>"` and `public,
+  max-age=300`. `/api/codex` follows the live tuning overlay and stays uncached; personal state is
+  always `no-store`.
+
+### 5.3 Security headers and anomaly alerts
+
+Every API and static response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`,
+`Permissions-Policy: camera=(), microphone=(), geolocation=()` and `Cross-Origin-Opener-Policy:
+same-origin`. API responses add `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
+The shell policy allows only the app's own scripts and styles, with `object-src 'none'`,
+`base-uri 'self'` and `form-action 'self'`; `frame-ancestors *` is deliberate so preview panels can
+embed the game. `Strict-Transport-Security` is added only in production.
+
+`server/game/alerts.ts` maps `audit_log` rows onto nine threshold rules (role changes, bans,
+ sign-outs, gold/XP/item grants, sheet edits, content edits, failed sign-ins). `GET /api/admin/alerts`
+returns the firing rules and the rule table; a 60-second sweeper logs each rule once per 15-minute
+bucket. A failed login writes `auth_failed` with the attempted name and IP, never the password.
+Alerts are detection aids: they count allowed actions, they do not replace review, and the audit
+ table is not tamper-proof against a database administrator.
+
+### 5.4 Beta telemetry
+
+`telemetry_event` (`0014`) is an append-only milestone log: `at`, a closed event name, optional
+`char_ref` and `user_ref` opaque ids, and a bounded `props_json`. Eight events are recorded at single
+server-side points — `account_created` (register), `character_created` (POST /api/characters),
+`encounter_started` (`beginEncounter`), `combat_victory` / `combat_defeat` (`performAction`),
+`level_up` (`grantXp`), `quest_claimed` (`claimQuest`) and `world_entered` (`travel`, only when the
+world changes). `boundProps` keeps at most eight short snake_case keys with 80-character strings and
+a 512-byte bag; the table repeats the length limits as CHECK constraints.
+
+There is no name, e-mail, IP or chat text in a row, and no foreign keys, so a deleted account keeps
+the counts it contributed. A write failure is logged as `telemetry_write_failed` and never fails the
+game action. `pruneTelemetry(TELEMETRY_RETENTION_DAYS)` runs every six hours; the default retention is
+90 days and the range is 1–3650.
+
+`GET /api/admin/beta?days=7|14|30` (admin only, 1–90 days) returns the seven-step onboarding funnel
+(distinct accounts per step, conversion from the previous step and drop-off), a balance sweep (level
+bands, fight starts, wins, losses, win rate, gold total and average, open listings) and active
+accounts per day. `npm run beta:report` prints the same aggregates as text. Every figure is a plain
+count or average in `server/game/beta.ts`; there is no scoring or prediction.
+
 ---
 
 ## 6. Input validation
@@ -184,7 +258,11 @@ can fail.
 
 ## 7. Database migrations
 
-`server/migrate.ts` + `migrations/*.sql`.
+SQLite: `server/migrate.ts` + `migrations/*.sql`. Postgres: `server/migrate-postgres.ts` +
+`migrations/postgres/*.sql`. Both use the same version, checksum, transactional and rollback rules;
+the Postgres baseline `0010` is the final shape of SQLite `0001`–`0010`, and later numbered files
+(`0011_live_events_and_player_ops.sql`, `0012_war_event_channel.sql`,
+`0013_quest_gold_event_channel.sql`, `0014_beta_telemetry.sql`) exist in both trees.
 
 - File naming: `<version>_<name>.sql`, applied in ascending version order.
 - Sections: `-- +migrate up` and `-- +migrate down`. A file with no markers is up-only and therefore
@@ -197,10 +275,12 @@ can fail.
 - CLI: `npm run db:status | db:migrate | db:rollback | db:reset`. `db:reset` deletes the file and
   refuses unless `NODE_ENV` is not production or `--force` is passed.
 
-Backups: `scripts/backup.mjs` uses `VACUUM INTO` (consistent while the server is writing), verifies
-`PRAGMA integrity_check` on the copy before keeping it, reports row counts, and prunes to
-`BACKUP_KEEP` snapshots. Restore procedure: stop the server, replace `MULTIVERSE_DB` with a snapshot,
-start the server (migrations run forward).
+Backups: for SQLite, `scripts/backup.mjs` uses `VACUUM INTO` (consistent while the server is
+writing), verifies `PRAGMA integrity_check` on the copy before keeping it, reports row counts, and
+prunes to `BACKUP_KEEP` snapshots. Restore: stop the server, replace `MULTIVERSE_DB` with a
+snapshot, start the server (migrations run forward). For Postgres, use the provider snapshot/PITR
+or `pg_dump`/`pg_basebackup`; the backup script refuses when `DATABASE_URL` is set so it cannot
+silently snapshot the wrong store.
 
 ---
 
@@ -208,10 +288,10 @@ start the server (migrations run forward).
 
 | Environment | Database | Seed |
 |---|---|---|
-| Development | `data/multiverse.db` (gitignored) | `npm run seed:dev` — demo account via the public API |
-| Test | throwaway file created by `scripts/test.mjs`; `tests/api.test.ts` also creates its own temp DB | none; each suite builds what it needs |
-| Staging | separate `MULTIVERSE_DB`, `NODE_ENV=production` semantics | no seeding; content comes from data packs |
-| Production | separate `MULTIVERSE_DB` | never seeded |
+| Development | `data/multiverse.db` (gitignored), or a local Postgres via `DATABASE_URL` | `npm run seed:dev` — demo account via the public API |
+| Test | throwaway SQLite file created by `scripts/test.mjs`; `tests/postgres.test.ts` starts its own embedded PostgreSQL cluster; `tests/gateway.test.ts` starts the game, the gateway and a fake RESP2 Redis | none; each suite builds what it needs |
+| Staging | separate `MULTIVERSE_DB` or Postgres database, `NODE_ENV=production` semantics | no seeding; content comes from data packs |
+| Production | separate Postgres primary (and optional replica) | never seeded |
 
 `scripts/seed.mjs` refuses to run with `NODE_ENV=production` unless `--force`, is idempotent, and
 creates its demo character through the same endpoints a player uses — so the seed cannot produce a
@@ -232,10 +312,6 @@ Readiness deliberately fails while a migration is pending, so a deployment canno
 half-upgraded schema. Content validity is re-checked on the readiness probe because broken content is
 a service-level fault, not just a boot-time warning.
 
-Shutdown: `SIGINT`/`SIGTERM` stop accepting connections, checkpoint the WAL, close the database and
-exit; a 3-second watchdog forces exit if a connection refuses to drain. `unhandledRejection` and
-`uncaughtException` are logged before shutdown rather than killing the process silently.
-
 ---
 
 ## 10. Scripts
@@ -243,11 +319,15 @@ exit; a 3-second watchdog forces exit if a connection refuses to drain. `unhandl
 | Script | Purpose |
 |---|---|
 | `scripts/dev.mjs` | Runs API and Vite together, prefixes output, stops both if either dies |
+| `server/gateway.ts` (`npm run gateway`) | Owns `/ws` in `HUB_MODE=remote`; one world shard per process; drops a character's Redis channels on its last socket close |
 | `scripts/test.mjs` | Runs `node:test` with an isolated `MULTIVERSE_DB`, propagates exit status |
 | `scripts/db.mjs` | `status`, `migrate`, `rollback`, `reset` |
+| `scripts/admin.mjs` | Out-of-band `list` / `grant` / `revoke` for the admin role |
 | `scripts/seed.mjs` | Idempotent development demo account (production-guarded) |
 | `scripts/backup.mjs` | Verified online snapshot with retention |
 | `scripts/smoke.mjs` | Black-box end-to-end run against a live server |
+| `scripts/load-gateway.mjs` (`npm run load:gateway`) | Gateway load test: seeds 200 accounts, opens and closes 200 sockets three times, then compares the gateway health counters, its heap and RSS and the Redis subscription counts with the baseline |
+| `scripts/beta-report.mjs` (`npm run beta:report`) | Closed-beta report as text: onboarding funnel, balance sweep and daily active accounts (default 14 days, override with an argument) |
 | `scripts/persist-probe.mjs` | Fingerprint of persisted rows, compared across a restart |
 
 `npm run verify` (`typecheck` + `lint` + `test`) is the gate for every milestone.
@@ -267,9 +347,10 @@ Principles: negative paths are mandatory for mutating endpoints; the API suite n
 server; a bug fix lands with the test that would have caught it; no test is skipped to make a
 milestone pass.
 
-Not currently covered: browser-level end-to-end automation and multi-process load testing. These
-arrive with the QA and performance milestones; until then, browser checks are manual and are
-reported as such.
+Not currently covered: browser-level end-to-end automation. Browser checks are manual and reported
+as such. The socket path has a load gate (`npm run load:gateway`: 200 sockets, three waves, with
+counter, heap and Redis subscription assertions), but it uses the in-process fake RESP2 Redis, not a
+real Redis deployment.
 
 ---
 

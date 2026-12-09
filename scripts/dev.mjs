@@ -8,10 +8,20 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const children = [];
 let shuttingDown = false;
 
+// The Vite proxy forwards the internal upstream as Host, so the server's
+// same-origin POST check needs the public preview hosts explicitly. Keep the
+// dev runner's two allowlists in sync unless an operator set ALLOWED_ORIGINS.
+const previewHosts = (process.env.VITE_ALLOWED_HOSTS ?? '')
+  .split(/[,\s]+/)
+  .map((host) => host.trim())
+  .filter(Boolean);
+const childEnv = { ...process.env };
+if (!childEnv.ALLOWED_ORIGINS && previewHosts.length > 0) childEnv.ALLOWED_ORIGINS = previewHosts.join(',');
+
 function run(name, cmd, args, color) {
   const child = spawn(cmd, args, {
     cwd: root,
-    env: process.env,
+    env: childEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const tag = `\u001b[${color}m[${name}]\u001b[0m`;

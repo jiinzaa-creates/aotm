@@ -154,7 +154,7 @@ at runtime; all narrative is authored content, so tone stays consistent.
   shared world bosses, nearby-player interaction. Parties shipped with milestone 19 (lifecycle,
   invitations, friends, one shared encounter, rolled loot and party experience); guilds shipped
   with milestone 20 (ranks and permissions, invitations, a shared vault, missions and upgrades).
-  PvP arenas, faction wars and raids are scheduled (roadmap milestones 21–23) with schema reserved.
+  PvP arenas, faction wars and four-player raids shipped in roadmap milestones 21–23.
 
 ## 11. Items and economy
 
@@ -165,8 +165,9 @@ so duplication is detectable by counting.
 Economy sinks: repairs, enhancement (with failure and downgrade risk), crafting material
 consumption, market tax (5%), trainer fees, portal tolls.
 
-Anti-abuse: all mutations inside SQLite `BEGIN IMMEDIATE` transactions with a
-compare-and-swap on gold and item ownership; no client-supplied prices, stats, or rolls.
+Anti-abuse: all mutations inside a write transaction (`BEGIN IMMEDIATE` on SQLite; row locks on
+Postgres) with a compare-and-swap on gold and item ownership; no client-supplied prices, stats, or
+rolls.
 
 ## 12. Factions and alignment
 
@@ -203,9 +204,10 @@ cross-server sharding, LLM-generated content, pay-to-win. All are explicitly def
    directly is a legal dead end for a commercial title. Every world is an original
    archetype (a shinobi vale, a hero metropolis, a cultivation range) so the fantasy reads
    the same without the IP risk.
-3. **Single-node SQLite now, Postgres-shaped later.** SQLite through `node:sqlite` gives
-   real ACID transactions, zero infrastructure, and instant local reproduction. Every
-   query is written through a repository layer with no SQLite-only syntax so a Postgres
-   migration is a driver swap. Tradeoff: one writer node until Milestone 23.
+3. **SQLite locally, Postgres in production.** SQLite through `node:sqlite` gives real ACID
+   transactions, zero infrastructure and instant local reproduction. Every query goes through the
+   repository facade, so M25 added a bounded Postgres primary pool and optional read replicas
+   without changing game rules. The synchronous contract is preserved by a worker-owned pool;
+   tradeoff: one database-bound execution lane per Node process until M26–M27.
 4. **Content as validated TypeScript data packs.** Compile-time checking beats a half-built
    CMS. Authoring tools (M21) will write the same records into the DB later.

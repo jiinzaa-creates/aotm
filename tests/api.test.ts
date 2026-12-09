@@ -158,6 +158,65 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     assert.equal(health.body.db, 'ok');
   });
 
+  await t.test('version, status and the scrape are available without a session', async () => {
+    const version = await api('/api/version');
+    assert.equal(version.status, 200);
+    assert.equal(typeof version.body.version, 'string');
+    assert.ok(['dev', 'manifest'].includes(version.body.source));
+    assert.equal(version.body.contentVersion, (await api('/api/health')).body.contentVersion);
+
+    const status = await api('/api/status');
+    assert.equal(status.status, 200);
+    assert.ok(['ok', 'degraded', 'down'].includes(status.body.status));
+    assert.deepEqual(
+      status.body.checks.map((check: any) => check.name),
+      ['database', 'migrations', 'content', 'backup'],
+    );
+    assert.equal(status.body.checks[0].ok, true);
+    assert.equal(typeof status.body.online, 'number');
+
+    const page = await fetch(`${BASE}/status`);
+    const html = await page.text();
+    assert.equal(page.status, 200);
+    assert.match(String(page.headers.get('content-type')), /text\/html/);
+    assert.match(html, /Service status/);
+    assert.equal(html.includes('<script'), false, 'the status page has no script');
+
+    const scrape = await fetch(`${BASE}/metrics`);
+    assert.equal(scrape.status, 401, 'a configured scrape requires the bearer token');
+    const allowed = await fetch(`${BASE}/metrics`, {
+      headers: { Authorization: 'Bearer test-metrics-token-1234' },
+    });
+    assert.equal(allowed.status, 200);
+    assert.match(String(allowed.headers.get('content-type')), /text\/plain/);
+    assert.match(await allowed.text(), /^aotm_up 1$/m);
+  });
+
+  await t.test('metrics profile queries and the bootstrap read revalidates', async () => {
+    const probe = await fetch(`${BASE}/api/health`);
+    assert.equal(probe.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'");
+    assert.equal(probe.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(String(probe.headers.get('permissions-policy')), /camera=\(\)/);
+    assert.equal(probe.headers.get('strict-transport-security'), null, 'HSTS is production only');
+
+    const metrics = await api('/api/metrics');
+    assert.equal(metrics.status, 200);
+    assert.ok(metrics.body.queries.total > 0, 'queries were counted');
+    assert.ok(metrics.body.queries.top.length > 0, 'the top statements are reported');
+    assert.equal(typeof metrics.body.queries.thresholdMs, 'number');
+    assert.equal(typeof metrics.body.queries.slowQueries, 'number');
+
+    const bootstrap = await fetch(`${BASE}/api/bootstrap`);
+    const etag = bootstrap.headers.get('etag');
+    assert.ok(etag, 'a public content read carries a validator');
+    assert.match(String(bootstrap.headers.get('cache-control')), /public/);
+    assert.equal((await bootstrap.json()).contentVersion, (await api('/api/health')).body.contentVersion);
+
+    const unchanged = await fetch(`${BASE}/api/bootstrap`, { headers: { 'If-None-Match': etag! } });
+    assert.equal(unchanged.status, 304);
+    assert.equal(await unchanged.text(), '');
+  });
+
   await t.test('game state is refused without a session', async () => {
     const anonymous = await fetch(`${BASE}/api/state`);
     assert.equal(anonymous.status, 401);
@@ -208,6 +267,25 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     assert.ok(state.character.bloodline?.name, 'fate was rolled by the server');
   });
 
+  await t.test('the state payload stays under budget and is gzipped on the wire', async () => {
+    const plain = await fetch(`${BASE}/api/state`, {
+      headers: { Cookie: cookie, 'Accept-Encoding': 'identity' },
+    });
+    assert.equal(plain.status, 200);
+    assert.equal(plain.headers.get('content-encoding'), null);
+    const raw = await plain.text();
+    assert.ok(Buffer.byteLength(raw) < 24_000, `state payload is ${Buffer.byteLength(raw)} bytes`);
+    assert.equal(JSON.parse(raw).character.name, characterName);
+    assert.match(String(plain.headers.get('vary')), /Accept-Encoding/i);
+
+    const packed = await fetch(`${BASE}/api/state`, {
+      headers: { Cookie: cookie, 'Accept-Encoding': 'gzip' },
+    });
+    assert.equal(packed.status, 200);
+    assert.equal(packed.headers.get('content-encoding'), 'gzip');
+    assert.equal(JSON.parse(await packed.text()).character.name, characterName);
+  });
+
   await t.test('the client cannot invent currency or items', async () => {
     const forgedSale = await api('/api/inventory/sell', { itemId: 'invented-item', qty: 99 });
     assert.ok(forgedSale.status >= 400 && forgedSale.status < 500, String(forgedSale.status));
@@ -228,13 +306,21 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     const enemyHp = start.body.state.encounter.enemy.hp;
     assert.ok(enemyHp > 0);
 
-    const attack = await api('/api/combat/action', { action: 'attack', damage: 999_999, hp: 1 });
+    let attack = await api('/api/combat/action', { action: 'attack', damage: 999_999, hp: 1 });
     assert.equal(attack.status, 200, JSON.stringify(attack.body));
-    const hpAfter = attack.body.state.encounter ? attack.body.state.encounter.enemy.hp : 0;
-    assert.ok(hpAfter > 0, 'a single forged blow must not delete the enemy');
-    assert.ok(hpAfter < enemyHp || attack.body.outcome !== 'ongoing', 'the server applied its own damage roll');
-
     let resolved = attack.body.outcome;
+    let hpAfter = attack.body.state.encounter ? attack.body.state.encounter.enemy.hp : 0;
+    // A normal attack can miss; the assertion is about the server's roll, not
+    // about every swing landing. Retry until one lands or the fight ends.
+    for (let round = 0; round < 8 && hpAfter === enemyHp && resolved === 'ongoing'; round++) {
+      attack = await api('/api/combat/action', { action: 'attack' });
+      assert.equal(attack.status, 200, JSON.stringify(attack.body));
+      resolved = attack.body.outcome;
+      hpAfter = attack.body.state.encounter ? attack.body.state.encounter.enemy.hp : 0;
+    }
+    assert.ok(hpAfter > 0, 'a single forged blow must not delete the enemy');
+    assert.ok(hpAfter < enemyHp || resolved !== 'ongoing', 'the server applied its own damage roll');
+
     for (let round = 0; round < 40 && resolved === 'ongoing'; round++) {
       const next = await api('/api/combat/action', { action: 'attack' });
       assert.equal(next.status, 200, JSON.stringify(next.body));

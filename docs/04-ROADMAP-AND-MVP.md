@@ -36,7 +36,7 @@ MVP is not done.
 | 17 | UI & graphics | ✅ | responsive MMORPG dashboard, 16 panels, world/location art, animated combat FX, mobile layout |
 | 18 | Security & exploit tests | ✅ | authority tests, negative-gold tests, item-duplication test, rate-limit test, session tests |
 
-**Beta (M19–M24) — 🟡 in progress**
+**Beta (M19–M24) — ✅ complete**
 
 | # | Milestone | Notes |
 |---|-----------|-------|
@@ -44,18 +44,19 @@ MVP is not done.
 | 20 | Guilds | ✅ creation, ranks and permissions, invitations, a shared vault, five guild missions and two levelled upgrades |
 | 21 | PvP & arenas | ✅ asynchronous defense teams first, then live queues; seasonal Elo ratings, five brackets, a season ladder and payouts, pair-history anti-farming and a daily rated-defense cap |
 | 22 | Faction wars & territory | ✅ daily war windows over eight faction worlds, kill and gold contribution with caps, settlement into territory ownership, +10% experience and quartermaster discount for the holder, rank-gated faction vendors |
-| 23 | Raids & dungeons v2 | 4-player raids, lockouts, mechanic scripting |
-| 24 | Content management tools | admin CRUD over content + live balance tuning, audit trail |
+| 23 | Raids & dungeons v2 | ✅ four-player raids, weekly lockouts and health-threshold mechanic scripts |
+| 24 | Content management tools | ✅ admin-only content studio: account roles, a validated live overlay over enemy, item, ability and raid balance fields, reset to authored values, before/after audit trail and restart persistence. Scope is read/list/update/reset of the tuning overlay; creating or retiring whole content entities remains a code-reviewed content change, so this is not full entity CRUD |
 
-**Full launch (M25–M30) — ⬜ scheduled**
+**Full launch (M25–M30) — 🟡 in progress**
 
 | # | Milestone | Notes |
 |---|-----------|-------|
-| 25 | Postgres migration | repository swap, connection pooling, read replicas |
-| 26 | Hub scale-out | separate WS process, Redis fanout, per-world shards |
-| 27 | Performance pass | query profiling, payload trimming, cache headers, load test 200 sockets |
-| 28 | Security hardening | external pentest, CSP headers, audit-log anomaly alerts |
-| 29 | Closed beta | telemetry, balance sweep, onboarding funnel |
+| 25 | Postgres migration | ✅ SQLite/Postgres repository facade, a bounded primary pool, an optional replica pool for public leaderboard and arena-ladder reads, one Postgres baseline plus numbered follow-ups (`0011` at the time of writing), a migration CLI for both engines, and a real embedded-Postgres integration suite. The synchronous contract is preserved by a worker-owned pool. Remaining scale work is M26–M30 |
+| 25b | Operator player management & live events | ✅ post-M25 operator pass: account search and detail, exact gold/XP/item grants, role changes, account bans that end sessions, forced sign-out, and scheduled XP/gold/drop events with world scoping and a player-facing banner. See [OPERATOR-TOOLS.md](OPERATOR-TOOLS.md) |
+| 26 | Hub scale-out | ✅ a separate WebSocket gateway process, Redis pub/sub fan-out for world, character, all and kick frames, an internal token-guarded presence/message API and per-world gateway shards (close code 4003 for a wrong shard). Game state stays in one authoritative process. See [MILESTONE-11-REPORT.md](MILESTONE-11-REPORT.md) |
+| 27 | Performance pass | ✅ query profiling with a bounded top-ten snapshot in `/api/metrics` and a throttled slow-query log (`SLOW_QUERY_MS`), gzip and validators on API payloads and static assets, a 24 kB budget test for `/api/state`, and the 200-socket gateway load test. See [MILESTONE-12-REPORT.md](MILESTONE-12-REPORT.md) |
+| 28 | Security hardening | 🟡 CSP and security headers on every response, audited failed sign-ins, nine audit-log anomaly rules with an admin feed and a throttled log, and a reviewer brief. The external pentest itself is outstanding: no independent reviewer was available. See [MILESTONE-13-REPORT.md](MILESTONE-13-REPORT.md) and [PENTEST-SCOPE.md](PENTEST-SCOPE.md) |
+| 29 | Closed beta | ✅ append-only telemetry over eight player milestones with a bounded property bag and no personal data, a seven-step onboarding funnel with per-step conversion, a balance sweep over levels, fights and the economy, an admin-only report at `GET /api/admin/beta` with a Control room tab and `npm run beta:report`, and a configurable retention window. See [MILESTONE-14-REPORT.md](MILESTONE-14-REPORT.md) |
 | 30 | Production release | deploy pipeline, backups, monitoring, status page |
 
 **Post-launch:** cosmetics store (M31), seasonal cosmetic pass (M32), player housing (M33),

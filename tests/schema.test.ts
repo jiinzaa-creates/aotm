@@ -105,14 +105,15 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   const status = migrationStatus(db);
   assert.deepEqual(
     status.applied.map((row) => row.version),
-    ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008'],
+    ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014'],
   );
-  assert.equal(status.current, '0008');
+  assert.equal(status.current, '0014');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
   const tables = tableNames(db);
   for (const expected of [
+    'telemetry_event',
     'guilds',
     'guild_members',
     'parties',
@@ -141,6 +142,9 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'pvp_actions',
     'pvp_pair_history',
     'pvp_payouts',
+    'raid_lockouts',
+    'content_tuning',
+    'live_events',
   ]) {
     assert.ok(tables.includes(expected), `missing table ${expected}`);
   }
@@ -191,6 +195,12 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_pvp_matches_season',
     'idx_pvp_one_active_attacker',
     'idx_pvp_one_active_defender',
+    'idx_party_encounters_raid',
+    'idx_raid_lockouts_period',
+    'idx_raid_lockouts_char',
+    'idx_content_tuning_updated',
+    'idx_live_events_window',
+    'idx_live_events_open',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -204,8 +214,37 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '8');
+  assert.equal(version.value, '14');
+  const role = db.prepare("SELECT dflt_value FROM pragma_table_info('users') WHERE name = 'role'").get() as {
+    dflt_value: string;
+  };
+  assert.equal(role.dflt_value, "'player'");
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+
+  // The war channel arrived with 0012 and quest gold with 0013: the schedule
+  // accepts both and still refuses a kind that no reward path understands.
+  const event = db.prepare(
+    `INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at)
+     VALUES (?, ?, 'Boost', 2, ?, ?, ?)`,
+  );
+  event.run('ev-war', 'war', NOW, NOW + 60_000, NOW);
+  event.run('ev-quest', 'quest', NOW, NOW + 60_000, NOW);
+  assert.throws(
+    () => event.run('ev-loot', 'loot', NOW, NOW + 60_000, NOW),
+    /CHECK constraint failed/,
+    'only the five reward channels exist',
+  );
+  // Telemetry is append-only and bounded: an unknown long name or an oversized
+  // property bag is refused by the table, not only by the writer.
+  const telemetry = db.prepare(
+    'INSERT INTO telemetry_event (at, name, char_ref, user_ref, props_json) VALUES (?, ?, NULL, NULL, ?)',
+  );
+  telemetry.run(NOW, 'account_created', '{}');
+  assert.throws(() => telemetry.run(NOW, 'x'.repeat(40), '{}'), /CHECK constraint failed/);
+  assert.throws(
+    () => telemetry.run(NOW, 'account_created', `{"note":"${'x'.repeat(600)}"}`),
+    /CHECK constraint failed/,
+  );
   db.close();
 });
 
@@ -214,7 +253,57 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0008');
+  assert.equal(migrationStatus(db).current, '0014');
+  db.close();
+});
+
+/* ------------------------------------------------------------- content tools --- */
+
+test('content tuning stores one validated numeric override per field and cascades actor metadata', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = 'u-c1'").run();
+  const role = db.prepare("SELECT role FROM users WHERE id = 'u-c1'").get() as { role: string };
+  assert.equal(role.role, 'admin');
+  assert.throws(() => db.prepare("UPDATE users SET role = 'god' WHERE id = 'u-c1'").run(), /CHECK constraint failed/);
+
+  db.prepare(
+    `INSERT INTO content_tuning (kind, content_id, field, value_json, updated_by, updated_at)
+     VALUES ('enemy', 'training-construct', 'hp', '120', 'u-c1', ?)`,
+  ).run(NOW);
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          `INSERT INTO content_tuning (kind, content_id, field, value_json, updated_by, updated_at)
+           VALUES ('enemy', 'training-construct', 'hp', '130', 'u-c1', ?)`,
+        )
+        .run(NOW),
+    /UNIQUE constraint failed/,
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          `INSERT INTO content_tuning (kind, content_id, field, value_json, updated_by, updated_at)
+           VALUES ('enemy', 'training-construct', 'attack', 'not-json', 'u-c1', ?)`,
+        )
+        .run(NOW),
+    /CHECK constraint failed/,
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          `INSERT INTO content_tuning (kind, content_id, field, value_json, updated_by, updated_at)
+           VALUES ('pet', 'training-construct', 'hp', '120', 'u-c1', ?)`,
+        )
+        .run(NOW),
+    /CHECK constraint failed/,
+  );
+  db.prepare("DELETE FROM users WHERE id = 'u-c1'").run();
+  const kept = db.prepare('SELECT updated_by FROM content_tuning').get() as { updated_by: string | null };
+  assert.equal(kept.updated_by, null, 'the override survives, with its actor link cleared');
   db.close();
 });
 
@@ -959,6 +1048,14 @@ test('every migration rolls back cleanly even with data in the new tables', () =
   db.prepare(
     "INSERT INTO guild_upgrades (guild_id, upgrade_key, level, purchased_at) VALUES ('g1', 'vault', 1, ?)",
   ).run(NOW);
+  db.prepare(
+    `INSERT INTO raid_lockouts (char_id, raid_id, boss_id, period_start, cleared_at)
+     VALUES ('c1', 'sundered-spire', 'spire-tyrant', ?, ?)`,
+  ).run(NOW, NOW + 1000);
+  db.prepare(
+    `INSERT INTO content_tuning (kind, content_id, field, value_json, updated_by, updated_at)
+     VALUES ('enemy', 'training-construct', 'hp', '120', 'u-c1', ?)`,
+  ).run(NOW);
 
   assert.deepEqual(
     [
@@ -970,8 +1067,14 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
     ],
-    ['0008', '0007', '0006', '0005', '0004', '0003', '0002', '0001'],
+    ['0014', '0013', '0012', '0011', '0010', '0009', '0008', '0007', '0006', '0005', '0004', '0003', '0002', '0001'],
   );
   assert.deepEqual(
     tableNames(db).filter((name) => !name.startsWith('sqlite_')),
@@ -1332,6 +1435,58 @@ test('the faction war schema keeps one war per cycle and an auditable ledger', (
     (db.prepare('SELECT COUNT(*) AS n FROM faction_war_ledger').get() as { n: number }).n,
     0,
     'ledger cascades with the war',
+  );
+  db.close();
+});
+
+/* --------------------------------------------------------------- raids --- */
+
+test('the raid schema enforces one lockout per character, raid and week', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+
+  const lockout = db.prepare(
+    `INSERT INTO raid_lockouts (char_id, raid_id, boss_id, period_start, cleared_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  );
+  lockout.run('c1', 'sundered-spire', 'spire-tyrant', NOW, NOW + 1000);
+  assert.throws(
+    () => lockout.run('c1', 'sundered-spire', 'spire-tyrant', NOW, NOW + 2000),
+    /UNIQUE constraint failed|PRIMARY KEY/,
+    'one clear per character, raid and week',
+  );
+  lockout.run('c1', 'sundered-spire', 'spire-tyrant', NOW + 7 * 24 * 3600 * 1000, NOW + 7 * 24 * 3600 * 1000);
+  assert.throws(
+    () => lockout.run('c2', 'drowned-cathedral', 'drowned-choir', NOW, NOW - 1),
+    /CHECK constraint failed/,
+    'a clear cannot precede its lockout period',
+  );
+  assert.throws(
+    () => lockout.run('missing', 'sundered-spire', 'spire-tyrant', NOW, NOW + 1),
+    /FOREIGN KEY constraint failed/,
+    'a lockout belongs to a real character',
+  );
+
+  seedParty(db, 'p1', 'c1');
+  db.prepare(
+    `INSERT INTO party_encounters
+       (id, party_id, kind, world_id, location_id, enemy_id, hp, max_hp, phase, phase_name, telegraph,
+        statuses_json, ability_cooldowns_json, round, log_json, created_at, updated_at)
+     VALUES ('pe-raid', 'p1', 'boss', 'aegis-metro', 'sundered-spire', 'spire-tyrant', 100, 100, 1, NULL, NULL,
+             '[]', '{}', 1, '[]', ?, ?)`,
+  ).run(NOW, NOW);
+  assert.throws(
+    () => db.prepare("UPDATE party_encounters SET mechanics_json = '{}' WHERE id = 'pe-raid'").run(),
+    /CHECK constraint failed/,
+    'mechanic state must be a JSON array',
+  );
+
+  db.prepare("DELETE FROM characters WHERE id = 'c1'").run();
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM raid_lockouts WHERE char_id = 'c1'").get() as { n: number }).n,
+    0,
+    'lockouts cascade with the character',
   );
   db.close();
 });

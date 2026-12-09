@@ -344,6 +344,58 @@ test('faction wars, territory and quartermasters', async (t) => {
     assert.equal(chakra.standings.find((entry: any) => entry.id === 'ashen-covenant').points, 3);
   });
 
+  await t.test('a doubled war event doubles kill contribution', async () => {
+    const handle = db();
+    const user = handle.prepare('SELECT user_id FROM characters WHERE id = ?').get(rook.charId) as {
+      user_id: string;
+    };
+    handle.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(user.user_id);
+    handle.close();
+
+    // The channel is offered to operators, then a real event is scheduled in the
+    // world where the next solo kill happens.
+    const overview = await api(rook, '/api/admin/events');
+    assert.equal(overview.status, 200, JSON.stringify(overview.body));
+    assert.ok(
+      overview.body.kinds.some((entry: any) => entry.kind === 'war'),
+      'the war channel is listed for the event form',
+    );
+    const created = await api(rook, '/api/admin/events', {
+      kind: 'war',
+      label: 'Double war contribution',
+      multiplier: 2,
+      durationMinutes: 30,
+      worldId: 'chakra-vale',
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+
+    // The event is live on the server; the same database is read in-process so
+    // the kill can be measured without spending the combat rate limit.
+    const service = await import('../server/game/factionwar.ts');
+    const characters = await import('../server/game/character.ts');
+    const events = await import('../server/game/events.ts');
+    events.loadEventCache();
+    moveCharacter(rook, 'chakra-vale', 'mistfall-gorge');
+    const before = (await war(rook)).worlds.find((entry: any) => entry.id === 'chakra-vale').myPoints;
+    const char = characters.loadCharacterOrThrow(rook.charId);
+    assert.equal(service.recordFactionKill(char, 5), 6, 'a level-5 kill pays 3 points, doubled to 6');
+
+    const after = (await war(rook)).worlds.find((entry: any) => entry.id === 'chakra-vale');
+    assert.equal(after.myPoints, before + 6, 'the doubled award is on the board');
+    const ledger = db();
+    const latest = ledger
+      .prepare("SELECT points FROM faction_war_ledger WHERE char_id = ? AND source = 'kill' ORDER BY at DESC LIMIT 1")
+      .get(rook.charId) as { points: number };
+    ledger.close();
+    assert.equal(latest.points, 6, 'the ledger stores the boosted award');
+
+    const ended = await api(rook, `/api/admin/events/${created.body.event.id}/end`, {});
+    assert.equal(ended.status, 200, JSON.stringify(ended.body));
+    const restore = db();
+    restore.prepare("UPDATE users SET role = 'player' WHERE id = ?").run(user.user_id);
+    restore.close();
+  });
+
   await t.test('the quartermaster gates stock by oath, rank, location and gold', async () => {
     moveCharacter(rook, 'verdant-frontier', 'hedgegate');
     const ashenAtHedgegate = await war(rook);
@@ -426,7 +478,9 @@ test('faction wars, territory and quartermasters', async (t) => {
       const who = round % 2 === 0 ? ivy : rook;
       const acted = await api(who, '/api/combat/action', { action: 'attack' });
       assert.equal(acted.status, 200, `${who.name} ${JSON.stringify(acted.body)}`);
-      await new Promise((done) => setTimeout(done, 50));
+      // `/api/combat/action` is capped at 10 per second per character; pace the
+      // loop so a long fight cannot leave the bucket full for the next test.
+      await new Promise((done) => setTimeout(done, 120));
     }
     assert.equal(sharedFightCount(partyId), 0, 'the shared enemy is dead');
 
@@ -468,8 +522,23 @@ test('faction wars, territory and quartermasters', async (t) => {
     const second = await api(rook, '/api/combat/worldboss', {});
     assert.equal(second.status, 200, JSON.stringify(second.body));
 
-    await api(ivy, '/api/combat/action', { action: 'attack' });
-    await api(rook, '/api/combat/action', { action: 'attack' });
+    // A strike can miss (the hit chance bottoms out at 0.65), and a miss records
+    // no damage, so a contributor has to land before the finisher is run.
+    const bossDamage = (charId: string): number => {
+      const handle = db();
+      const row = handle
+        .prepare("SELECT damage FROM boss_damage WHERE char_id = ? AND boss_instance = 'wb-abbot'")
+        .get(charId) as { damage: number } | undefined;
+      handle.close();
+      return row?.damage ?? 0;
+    };
+    for (const who of [ivy, rook]) {
+      for (let swing = 0; swing < 8 && bossDamage(who.charId) === 0; swing++) {
+        const hit = await api(who, '/api/combat/action', { action: 'attack' });
+        assert.equal(hit.status, 200, `${who.name} ${JSON.stringify(hit.body)}`);
+      }
+      assert.ok(bossDamage(who.charId) > 0, `${who.name} landed at least one hit on the Abbot`);
+    }
 
     const handle = db();
     handle.prepare("UPDATE world_bosses SET hp = 1 WHERE id = 'wb-abbot'").run();
