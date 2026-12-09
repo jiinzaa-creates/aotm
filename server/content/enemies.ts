@@ -906,7 +906,7 @@ export const BOSSES: BossDef[] = [
       }),
       hit('Fold the Harvest', 182, 'physical', { telegraph: true, cooldown: 3 }),
     ],
-    loot: [bossLoot('spirit-ember', 0.5), bossLoot('star-metal', 0.3), loot('aether-dust', 0.6)],
+    loot: [bossLoot('hollow-bell', 0.35)],
     lore: 'She tied every row to the same root so that nothing in the orchard would have to die alone. The root agreed, and it has been taking cuttings ever since.',
     icon: 'warden',
     isBoss: true,
@@ -934,7 +934,7 @@ export const BOSSES: BossDef[] = [
         line: '\u201cYou will keep singing,\u201d she says, \u201cwhether or not you remember how.\u201d',
       },
     ],
-    guaranteedLoot: ['spirit-ember', 'star-metal'],
+    guaranteedLoot: ['grafting-lancet'],
   },
   {
     id: 'skyline-harbinger',
