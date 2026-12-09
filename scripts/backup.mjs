@@ -51,6 +51,17 @@ if (integrity?.integrity_check !== 'ok') {
   process.exit(1);
 }
 
+// Freshness for monitoring and the status page. The snapshot is the artifact;
+// this row only says when a verified backup last completed.
+const live = new DatabaseSync(config.dbPath);
+const record = live.prepare(
+  'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+);
+record.run('last_backup_at', String(Date.now()));
+record.run('last_backup_file', target);
+record.run('last_backup_bytes', String(statSync(target).size));
+live.close();
+
 const snapshots = readdirSync(outDir)
   .filter((file) => /^multiverse-.*\.db$/.test(file))
   .map((file) => ({ file, at: statSync(join(outDir, file)).mtimeMs }))
