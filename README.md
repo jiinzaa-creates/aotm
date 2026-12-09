@@ -256,8 +256,8 @@ included: no payment provider is configured.
 `GET /api/pass` returns the current 28-day season, the account's points and the six reward tiers
 with `reached` and `claimed` flags. `POST /api/pass/claim` claims a reached tier once and grants
 its cosmetic to the account for free. Points come from the fights, quests, levels and new worlds
-already recorded as beta telemetry, counted once per row and only inside the season. A pass reward
-cannot be bought: the store answers `not_for_sale`.
+already recorded as beta telemetry, counted once per row, only inside the season, and at most 400
+points per UTC day. A pass reward cannot be bought: the store answers `not_for_sale`.
 
 Logs are one JSON object per line (`event`, `level`, `time` plus contextual fields) on stdout, or
 stderr for warnings and errors. Values under keys such as `password`, `token`, `cookie`, `secret`

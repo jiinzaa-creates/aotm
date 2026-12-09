@@ -122,9 +122,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0014',
       '0015',
       '0016',
+      '0017',
     ],
   );
-  assert.equal(status.current, '0016');
+  assert.equal(status.current, '0017');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -233,7 +234,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '16');
+  assert.equal(version.value, '17');
   const role = db.prepare("SELECT dflt_value FROM pragma_table_info('users') WHERE name = 'role'").get() as {
     dflt_value: string;
   };
@@ -272,7 +273,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0016');
+  assert.equal(migrationStatus(db).current, '0017');
   db.close();
 });
 
@@ -1094,8 +1095,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0017',
       '0016',
       '0015',
       '0014',

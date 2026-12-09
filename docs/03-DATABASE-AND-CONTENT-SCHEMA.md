@@ -247,7 +247,9 @@ season_claim(user_id → users CASCADE, season_id 1–8 chars, tier >= 1,
 ```
 
 `season_progress` is a ledger, not a cache: `points` holds the season points already counted and
-`last_event_id` the highest `telemetry_event` row counted. A read adds only rows above that id
+`last_event_id` the highest `telemetry_event` row counted. Migration `0017` adds `day_start` and
+`day_points`, the UTC day the ledger last counted and the points granted that day; the service
+stops at `PASS_DAILY_CAP` (400) and forfeits the rest of the day's rows. A read adds only rows above that id
 that fall inside the season window, so an event is worth points once and counted points survive
 retention pruning. The season id (`s13`, …) and its 28-day window are derived from the clock in
 `server/content/pass.ts`, never stored. A claim inserts into `cosmetic_owned` with

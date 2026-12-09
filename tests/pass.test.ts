@@ -122,6 +122,7 @@ test('a fresh account starts at zero with the first tier next', () => {
   assert.equal(view.season.id, 's1');
   assert.equal(view.season.name, 'Season of the Ember Archive');
   assert.equal(view.points, 0);
+  assert.deepEqual(view.cap, { limit: 400, usedToday: 0 });
   assert.equal(view.tier, 0);
   assert.deepEqual(view.next, { tier: 1, points: 100, remaining: 100 });
   assert.equal(
@@ -151,6 +152,24 @@ test('telemetry rows add weighted points once, only inside the season window', (
 
   const again = passFor(char, NOW);
   assert.equal(again.points, 130, 'a second read counts nothing twice');
+});
+
+test('the daily cap stops points at 400 in one UTC day', () => {
+  const { userId, charId } = seedCharacter();
+  const char = loadCharacterOrThrow(charId);
+  for (let i = 0; i < 30; i++) event(userId, 'combat_victory', NOW, charId); // 450 raw points
+  const first = passFor(char, NOW);
+  assert.equal(first.points, 400, 'the cap counts 400 of 450');
+  assert.equal(first.cap.usedToday, 400);
+  assert.equal(first.tier, 2, '400 points reaches tier 2');
+
+  event(userId, 'combat_victory', NOW + 3_600_000, charId);
+  assert.equal(passFor(char, NOW + 3_600_000).points, 400, 'no more points today');
+
+  event(userId, 'combat_victory', NOW + DAY, charId);
+  const next = passFor(char, NOW + DAY);
+  assert.equal(next.points, 415, 'the next UTC day opens a fresh cap');
+  assert.equal(next.cap.usedToday, 15);
 });
 
 test('points stay in the ledger after telemetry retention deletes the rows', () => {

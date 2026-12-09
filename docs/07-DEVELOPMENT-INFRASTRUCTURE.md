@@ -247,7 +247,9 @@ purchase ledger can reuse it.
 thresholds, six reward ids and the point weight of each telemetry event. `server/game/pass.ts`
 is the only writer. `season_progress` is a ledger per account and season: it holds the points
 already counted and the highest telemetry row id counted, so a read adds only new rows inside
-the window and the same event is never worth points twice. A claim needs the tier reached and
+the window and the same event is never worth points twice. `day_start` and `day_points` cap an
+account at `PASS_DAILY_CAP` (400) points per UTC day; the rows above the cap are marked counted
+and forfeited, so a long session cannot skip the track. A claim needs the tier reached and
 unclaimed, then inserts `cosmetic_owned` with `price_paid = 0` and a `pass.claim` audit row, so
 a reward is owned exactly like a purchase. A pass item cannot be bought: the store answers
 `not_for_sale`. The pass reads beta telemetry (`user_ref`); nothing else writes progress.

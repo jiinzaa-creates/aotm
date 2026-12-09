@@ -15,6 +15,7 @@ import { all, audit, one, run, tx } from '../db.ts';
 import { COSMETIC_BY_ID } from '../content/cosmetics.ts';
 import {
   PASS_POINTS,
+  PASS_DAILY_CAP,
   PASS_TIERS,
   passSeasonDaysLeft,
   passSeasonId,
@@ -46,6 +47,7 @@ export interface PassTierView {
 export interface PassView {
   season: { id: string; name: string; startsAt: number; endsAt: number; daysLeft: number };
   points: number;
+  cap: { limit: number; usedToday: number };
   /** Highest tier reached at this point total (0 before the first tier). */
   tier: number;
   next: { tier: number; points: number; remaining: number } | null;
@@ -55,21 +57,35 @@ export interface PassView {
 interface ProgressRow {
   points: number;
   last_event_id: number;
+  day_start: number;
+  day_points: number;
 }
 
-/** Adds points for telemetry rows the ledger has not counted yet. */
-function syncProgress(char: Character, season: string, now: number): number {
+const DAY = 86_400_000;
+
+function utcDay(at: number): number {
+  return Math.floor(at / DAY) * DAY;
+}
+
+/**
+ * Adds points for telemetry rows the ledger has not counted yet, at most
+ * PASS_DAILY_CAP per UTC day. Rows above the cap are marked as counted and
+ * forfeited, so a long session cannot skip the track.
+ */
+function syncProgress(char: Character, season: string, now: number): { points: number; dayPoints: number } {
   return tx(() => {
     const row = one<ProgressRow>(
-      'SELECT points, last_event_id FROM season_progress WHERE user_id = ? AND season_id = ?',
+      'SELECT points, last_event_id, day_start, day_points FROM season_progress WHERE user_id = ? AND season_id = ?',
       char.userId,
       season,
     );
     const points = row?.points ?? 0;
     const lastEventId = row?.last_event_id ?? 0;
+    let dayStart = row?.day_start ?? 0;
+    let dayPoints = row?.day_points ?? 0;
     const { start, end } = passSeasonWindow(season);
-    const events = all<{ id: number; name: string }>(
-      `SELECT id, name FROM telemetry_event
+    const events = all<{ id: number; name: string; at: number }>(
+      `SELECT id, name, at FROM telemetry_event
         WHERE user_ref = ? AND id > ? AND at >= ? AND at < ?
         ORDER BY id`,
       char.userId,
@@ -77,28 +93,46 @@ function syncProgress(char: Character, season: string, now: number): number {
       start,
       end,
     );
-    if (events.length === 0) return points;
+    if (events.length === 0) {
+      return { points, dayPoints: dayStart === utcDay(now) ? dayPoints : 0 };
+    }
 
     let gained = 0;
-    for (const event of events) gained += PASS_POINTS[event.name] ?? 0;
+    for (const event of events) {
+      const day = utcDay(event.at);
+      if (day !== dayStart) {
+        dayStart = day;
+        dayPoints = 0;
+      }
+      const room = PASS_DAILY_CAP - dayPoints;
+      if (room <= 0) continue;
+      const add = Math.min(PASS_POINTS[event.name] ?? 0, room);
+      gained += add;
+      dayPoints += add;
+    }
     const highest = events[events.length - 1]!.id;
     run(
-      `INSERT INTO season_progress (user_id, season_id, points, last_event_id, updated_at) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO season_progress (user_id, season_id, points, last_event_id, day_start, day_points, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, season_id) DO UPDATE
-         SET points = excluded.points, last_event_id = excluded.last_event_id, updated_at = excluded.updated_at`,
+         SET points = excluded.points, last_event_id = excluded.last_event_id,
+             day_start = excluded.day_start, day_points = excluded.day_points,
+             updated_at = excluded.updated_at`,
       char.userId,
       season,
       points + gained,
       highest,
+      dayStart,
+      dayPoints,
       now,
     );
-    return points + gained;
+    return { points: points + gained, dayPoints };
   });
 }
 
 export function passFor(char: Character, now = Date.now()): PassView {
   const season = passSeasonId(now);
-  const points = syncProgress(char, season, now);
+  const { points, dayPoints } = syncProgress(char, season, now);
   const claims = new Set(
     all<{ tier: number }>('SELECT tier FROM season_claim WHERE user_id = ? AND season_id = ?', char.userId, season).map(
       (row) => row.tier,
@@ -133,6 +167,7 @@ export function passFor(char: Character, now = Date.now()): PassView {
       daysLeft: passSeasonDaysLeft(season, now),
     },
     points,
+    cap: { limit: PASS_DAILY_CAP, usedToday: dayPoints },
     tier: passTierFor(points),
     next: nextDef ? { tier: nextDef.tier, points: nextDef.points, remaining: nextDef.points - points } : null,
     tiers,
@@ -146,7 +181,7 @@ export function claimPassTier(charId: string, tier: number, now = Date.now()): {
     const def = passTierDef(tier);
     if (!def) throw new HttpError(404, 'No such pass tier.', 'no_tier');
 
-    const points = syncProgress(char, season, now);
+    const { points } = syncProgress(char, season, now);
     if (points < def.points) {
       throw new HttpError(400, `That tier needs ${def.points} season points.`, 'tier_locked');
     }

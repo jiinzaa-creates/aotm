@@ -56,6 +56,13 @@ export const PASS_POINTS: Record<string, number> = {
   world_entered: 10,
 };
 
+/**
+ * Points an account can earn in one UTC day. The pass counts every milestone the
+ * game records, so without a cap a long session would skip the whole track. A
+ * capped day forfeits the excess: the rows are still marked as counted.
+ */
+export const PASS_DAILY_CAP = 400;
+
 export interface PassTierDef {
   /** 1-based tier number; claim keys use it. */
   tier: number;

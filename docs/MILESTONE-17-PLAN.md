@@ -31,6 +31,10 @@ reads those rows for the current season window and adds weighted points:
 
 No new gameplay hooks are added: the pass is a read over rows that already exist.
 
+**A day is capped.** An account earns at most 400 points in one UTC day. The cap is kept in the
+same ledger row (`day_start`, `day_points`), so a long session cannot skip the track; the rows
+above the cap are marked as counted and forfeited.
+
 **Progress is a ledger, not a live sum.** `season_progress` stores the points and the last
 telemetry row id it has counted. A read adds only rows with a higher id, so the same event is
 never counted twice and the revenue of a read is idempotent. This keeps working when telemetry
@@ -57,6 +61,7 @@ primary key. A claim needs the tier reached and unclaimed; a second claim is ref
 ## Acceptance criteria
 
 - A season window is 28 days from the shared epoch; the id and days-left are derived from the clock.
+- An account earns at most 400 points in one UTC day; the excess is counted and forfeited.
 - Points are counted once per telemetry row, inside the current season window only.
 - A tier shows `reached` at its threshold and `claimed` after a claim.
 - A claim before the threshold is refused; a second claim of the same tier is refused.
