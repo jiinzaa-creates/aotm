@@ -1,12 +1,13 @@
 /** HTTP API. Controllers validate shape, call domain services, return state. */
-import { audit, dbHealth, dbKind, dbSizeBytes, dbStats, one, run, schemaStatus, tableCount } from './db.ts';
+import { audit, dbHealth, dbKind, dbSizeBytes, dbStats, one, run, tableCount } from './db.ts';
 import { HttpError, rateLimit, type Ctx, type RouteDef } from './http.ts';
 import { config } from './config.ts';
 import { metrics, metricsSnapshot } from './logger.ts';
 import { queryStats } from './profiling.ts';
 import { schema, validateBody } from './validate.ts';
-import type { HealthResponse, MetricsResponse, ReadinessResponse, VersionResponse } from '../shared/api.ts';
+import type { HealthResponse, MetricsResponse, StatusResponse, VersionResponse } from '../shared/api.ts';
 import { releaseInfo } from './release.ts';
+import { migrationSummary, readinessReport, statusReport } from './monitoring.ts';
 import {
   banIsActive,
   createSession,
@@ -20,7 +21,7 @@ import {
   verifyPassword,
 } from './auth.ts';
 import { SESSION_COOKIE } from './http.ts';
-import { CONTENT_VERSION, validateContent } from './content/index.ts';
+import { CONTENT_VERSION } from './content/index.ts';
 import { SPECIES, BACKGROUNDS, ORIGINS, TALENTS, PHYSIQUES, BLOODLINES } from './content/species.ts';
 import { ABILITIES } from './content/abilities.ts';
 import { ITEM_TEMPLATES, RARITIES, RECIPES } from './content/items.ts';
@@ -380,33 +381,6 @@ const friendRespondSchema = schema.object({
 
 /* --------------------------------------------------------------- helpers --- */
 
-function migrationSummary(): HealthResponse['migrations'] {
-  const status = schemaStatus();
-  return { applied: status.applied.length, pending: status.pending.length, current: status.current };
-}
-
-function readiness(): ReadinessResponse {
-  const contentErrors = validateContent();
-  const status = schemaStatus();
-  const checks: ReadinessResponse['checks'] = {
-    database: { ok: dbHealth() },
-    migrations: {
-      ok: status.pending.length === 0,
-      detail: status.pending.length === 0 ? 'up to date' : `${status.pending.length} pending`,
-    },
-    content: {
-      ok: contentErrors.length === 0,
-      detail: contentErrors.length === 0 ? `${CONTENT_VERSION} valid` : contentErrors[0],
-    },
-  };
-  return {
-    ready: Object.values(checks).every((check) => check.ok),
-    checkedAt: Date.now(),
-    checks,
-    migrations: migrationSummary(),
-  };
-}
-
 function str(value: unknown, field: string, max = 200): string {
   if (typeof value !== 'string' || value.trim().length === 0)
     throw new HttpError(400, `${field} is required.`, 'bad_input');
@@ -454,7 +428,7 @@ export const routes: RouteDef[] = [
     path: '/api/health',
     public: true,
     handler: (): HealthResponse => {
-      const ready = readiness();
+      const ready = readinessReport();
       return {
         ok: true,
         db: dbHealth() ? 'ok' : 'error',
@@ -477,6 +451,13 @@ export const routes: RouteDef[] = [
       node: process.version,
       startedAt: metrics.startedAt,
     }),
+  },
+  {
+    method: 'GET',
+    path: '/api/status',
+    public: true,
+    // Public: checks, counts and versions only. The HTML page uses the same report.
+    handler: (): StatusResponse => statusReport(onlineCount()),
   },
   {
     method: 'POST',
@@ -524,7 +505,7 @@ export const routes: RouteDef[] = [
     path: '/api/health/ready',
     public: true,
     handler: (ctx) => {
-      const report = readiness();
+      const report = readinessReport();
       ctx.json(report.ready ? 200 : 503, report);
     },
   },

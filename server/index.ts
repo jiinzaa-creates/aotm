@@ -9,6 +9,7 @@ import { ensureWorldBoss } from './game/worldboss.ts';
 import { sweepArenas } from './game/arena.ts';
 import { sweepSecurityAlerts } from './game/alerts.ts';
 import { pruneTelemetry } from './game/telemetry.ts';
+import { metricsAuthorized, prometheusText } from './monitoring.ts';
 import { ensureFactionWars, sweepFactionWars } from './game/factionwar.ts';
 import { WORLD_BOSSES } from './content/enemies.ts';
 import { assertContentValid, CONTENT_VERSION } from './content/index.ts';
@@ -42,6 +43,29 @@ const server = createServer(async (req, res) => {
     if (handled) return;
 
     const path = (req.url ?? '/').split('?')[0];
+
+    // Prometheus scrape. Hidden unless METRICS_TOKEN is configured, and then only
+    // with the bearer token; the counters are operational detail, not public data.
+    if (req.method === 'GET' && path === '/metrics') {
+      if (!config.metricsToken) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+        return;
+      }
+      if (!metricsAuthorized(req.headers.authorization, config.metricsToken)) {
+        res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8', 'WWW-Authenticate': 'Bearer' });
+        res.end('Unauthorized');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; version=0.0.4; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'same-origin',
+      });
+      res.end(prometheusText(onlineCount()));
+      return;
+    }
 
     if (config.isProduction && (await serveStatic(req, res, config.distDir))) return;
 

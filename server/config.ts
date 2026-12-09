@@ -27,6 +27,8 @@ export interface Config {
   databaseStatementTimeoutMs: number;
   slowQueryMs: number;
   telemetryRetentionDays: number;
+  metricsToken: string | null;
+  backupMaxAgeHours: number;
   hubMode: HubMode;
   redisUrl: string | null;
   internalToken: string | null;
@@ -166,6 +168,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const databaseStatementTimeoutMs = readInt(env, 'DATABASE_STATEMENT_TIMEOUT_MS', 10_000, 1000, 60_000, problems);
   const slowQueryMs = readInt(env, 'SLOW_QUERY_MS', 100, 1, 60_000, problems);
   const telemetryRetentionDays = readInt(env, 'TELEMETRY_RETENTION_DAYS', 90, 1, 3650, problems);
+  const metricsToken = raw(env, 'METRICS_TOKEN') ?? null;
+  if (metricsToken && metricsToken.length < 16) {
+    problems.push('METRICS_TOKEN must be at least 16 characters when set; a short scrape token is guessable.');
+  }
+  const backupMaxAgeHours = readInt(env, 'BACKUP_MAX_AGE_HOURS', 26, 1, 8760, problems);
   const hubMode = readEnum<HubMode>(env, 'HUB_MODE', ['embedded', 'remote'], 'embedded', problems);
   const redisUrl = readRedisUrl(env, 'REDIS_URL', problems);
   if (hubMode === 'remote' && !redisUrl) {
@@ -230,6 +237,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseStatementTimeoutMs,
     slowQueryMs,
     telemetryRetentionDays,
+    metricsToken,
+    backupMaxAgeHours,
     hubMode,
     redisUrl,
     internalToken,

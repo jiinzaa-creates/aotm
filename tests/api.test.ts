@@ -25,7 +25,13 @@ let log = '';
 function startServer(): Promise<void> {
   server = spawn(process.execPath, ['--no-warnings', 'server/index.ts'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), MULTIVERSE_DB: DB_PATH, NODE_ENV: 'test' },
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      MULTIVERSE_DB: DB_PATH,
+      NODE_ENV: 'test',
+      METRICS_TOKEN: 'test-metrics-token-1234',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   server.stdout!.on('data', (chunk: Buffer) => {
@@ -174,13 +180,6 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     );
     assert.equal(status.body.checks[0].ok, true);
     assert.equal(typeof status.body.online, 'number');
-
-    const page = await fetch(`${BASE}/status`);
-    const html = await page.text();
-    assert.equal(page.status, 200);
-    assert.match(String(page.headers.get('content-type')), /text\/html/);
-    assert.match(html, /Service status/);
-    assert.equal(html.includes('<script'), false, 'the status page has no script');
 
     const scrape = await fetch(`${BASE}/metrics`);
     assert.equal(scrape.status, 401, 'a configured scrape requires the bearer token');

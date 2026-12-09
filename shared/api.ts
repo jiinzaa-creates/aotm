@@ -80,17 +80,6 @@ export interface QueryStatsView {
   top: QueryStatView[];
 }
 
-export interface VersionResponse {
-  version: string;
-  contentVersion: string;
-  commit: string | null;
-  builtAt: number | null;
-  /** `manifest` after a release build, `dev` when no `dist/release.json` exists. */
-  source: 'manifest' | 'dev';
-  node: string;
-  startedAt: number;
-}
-
 export interface MetricsResponse {
   service: string;
   node: string;
