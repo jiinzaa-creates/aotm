@@ -8,6 +8,7 @@ import { FACTIONS } from './factions.ts';
 import { RAIDS } from './raids.ts';
 import { COSMETIC_BY_ID, COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
 import { PASS_TIERS } from './pass.ts';
+import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUSE_STORAGE } from './housing.ts';
 import { BACKGROUNDS } from './species.ts';
 
 export const CONTENT_VERSION = '1.0.0';
@@ -87,6 +88,39 @@ export function validateContent(): string[] {
   for (const cosmetic of COSMETICS) {
     if (cosmetic.source === 'pass' && !PASS_TIERS.some((tier) => tier.cosmeticId === cosmetic.id)) {
       errors.push(`Pass cosmetic ${cosmetic.id} is not granted by any tier`);
+    }
+  }
+
+  const houseIds = new Set<string>();
+  for (const house of HOUSE_TYPES) {
+    if (houseIds.has(house.id)) errors.push(`House ${house.id} is defined twice`);
+    houseIds.add(house.id);
+    if (!Number.isInteger(house.price) || house.price <= 0) {
+      errors.push(`House ${house.id} needs a positive whole-number price`);
+    }
+    if (!Number.isInteger(house.slots) || house.slots < 1 || house.slots > MAX_HOUSE_SLOTS) {
+      errors.push(`House ${house.id} needs 1 to ${MAX_HOUSE_SLOTS} slots`);
+    }
+    if (!Number.isInteger(house.storage) || house.storage < 1 || house.storage > MAX_HOUSE_STORAGE) {
+      errors.push(`House ${house.id} needs 1 to ${MAX_HOUSE_STORAGE} storage stacks`);
+    }
+    for (const color of house.colors) {
+      if (!/^#[0-9a-f]{6}$/i.test(color)) errors.push(`House ${house.id} has a non-hex colour ${color}`);
+    }
+  }
+
+  const furnitureIds = new Set<string>();
+  for (const item of FURNITURE) {
+    if (furnitureIds.has(item.id)) errors.push(`Furniture ${item.id} is defined twice`);
+    furnitureIds.add(item.id);
+    if (!Number.isInteger(item.price) || item.price <= 0) {
+      errors.push(`Furniture ${item.id} needs a positive whole-number price`);
+    }
+    if (!FURNITURE_CATEGORIES.includes(item.category)) {
+      errors.push(`Furniture ${item.id} has unknown category ${String(item.category)}`);
+    }
+    for (const color of item.colors) {
+      if (!/^#[0-9a-f]{6}$/i.test(color)) errors.push(`Furniture ${item.id} has a non-hex colour ${color}`);
     }
   }
 

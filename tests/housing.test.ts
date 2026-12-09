@@ -1,0 +1,358 @@
+/**
+ * Player housing: purchase, decoration and the storage chest.
+ *
+ * Runs on the throwaway database from `scripts/test.mjs`. The rules under test are
+ * the money path (catalog price, once), placement (one piece per slot, no more
+ * pieces than owned), the chest (a whole instance in and the same instance out,
+ * a hard limit) and privacy (a visitor sees the room, never the chest contents).
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { one, run } from '../server/db.ts';
+import { HOUSE_TYPES } from '../server/content/housing.ts';
+import { validateContent } from '../server/content/index.ts';
+import {
+  buyFurniture,
+  buyHouse,
+  houseFor,
+  placeFurniture,
+  removeFurniture,
+  storeItem,
+  takeItem,
+  visitHouse,
+} from '../server/game/housing.ts';
+import { addItem, derivedFor, loadCharacterOrThrow } from '../server/game/character.ts';
+import { HttpError } from '../server/errors.ts';
+import type { ItemInstance } from '../server/core.ts';
+
+const NOW = Date.UTC(2026, 0, 10, 12);
+let seq = 0;
+
+function seedCharacter(gold = 0): { userId: string; charId: string; name: string } {
+  seq += 1;
+  const user = `u-house-${seq}`;
+  const charId = `c-house-${seq}`;
+  const name = `House Tester ${seq}`;
+  run(
+    'INSERT INTO users (id, username, username_lower, pass_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+    user,
+    name,
+    name.toLowerCase(),
+    'scrypt$test',
+    NOW,
+  );
+  run(
+    `INSERT INTO characters
+       (id, user_id, name, name_lower, species, origin, background, alignment, attr_json,
+        hp, energy, stamina, world_id, location_id, talent, physique, bloodline, created_at, last_seen)
+     VALUES (?, ?, ?, ?, 'human', 'crossroads', 'street-orphan', 'neutral', '{}',
+             100, 100, 100, 'crossroads', 'crossroads.plaza', 'gifted', 'sturdy', 'common', ?, ?)`,
+    charId,
+    user,
+    name,
+    name.toLowerCase(),
+    NOW,
+    NOW,
+  );
+  run('UPDATE characters SET gold = ? WHERE id = ?', gold, charId);
+  return { userId: user, charId, name };
+}
+
+function makeItem(id: string, name = 'Test Relic'): ItemInstance {
+  return {
+    id,
+    templateId: `test-${id}`,
+
+    name,
+    slot: 'none',
+    kind: 'material',
+    rarity: 'common',
+    tier: 1,
+    power: 0,
+    defense: 0,
+    upgrade: 0,
+    affixes: [],
+    minLevel: 1,
+    icon: 'chest',
+    desc: 'A test item.',
+  };
+}
+
+function codeOf(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (err) {
+    if (err instanceof HttpError) return err.code;
+    throw err;
+  }
+  return 'no_error';
+}
+
+test('the housing catalog is valid', () => {
+  assert.deepEqual(validateContent(), []);
+  assert.equal(HOUSE_TYPES.length, 3);
+  assert.ok(HOUSE_TYPES.some((house) => house.slots === 6));
+  for (const house of HOUSE_TYPES) {
+    assert.ok(Number.isInteger(house.price) && house.price > 0, `${house.id} price`);
+    assert.ok(house.slots >= 1 && house.slots <= 6, `${house.id} slots`);
+    assert.ok(house.storage >= 1 && house.storage <= 30, `${house.id} storage`);
+  }
+});
+
+test('without a house, every house action is refused', () => {
+  const { charId } = seedCharacter(50_000);
+  const view = houseFor(loadCharacterOrThrow(charId));
+  assert.equal(view.owned, false);
+  assert.equal(view.house, null);
+  assert.equal(view.placed.length, 0);
+  assert.equal(
+    codeOf(() => buyFurniture(charId, 'tallow-lamp')),
+    'no_house',
+  );
+  assert.equal(
+    codeOf(() => placeFurniture(charId, 'tallow-lamp', 1)),
+    'no_house',
+  );
+  const { inventoryId } = addItemFor(charId);
+  assert.equal(
+    codeOf(() => storeItem(charId, inventoryId)),
+    'no_house',
+  );
+});
+
+function addItemFor(charId: string): { inventoryId: string } {
+  const item = makeItem(`item-${++seq}`);
+  addItem(charId, item);
+  return { inventoryId: item.id };
+}
+
+test('a house is bought once for its catalog price', () => {
+  const { charId } = seedCharacter(20_000);
+  const result = buyHouse(charId, 'lodging');
+  assert.equal(result.message, 'Lodging Room bought for 1200 gold.');
+  assert.equal(result.character.gold, 18_800);
+  const view = houseFor(loadCharacterOrThrow(charId));
+  assert.equal(view.owned, true);
+  assert.equal(view.house?.typeId, 'lodging');
+  assert.equal(view.house?.slots, 3);
+  assert.equal(view.house?.storageCapacity, 10);
+
+  const gold = loadCharacterOrThrow(charId).gold;
+  assert.equal(
+    codeOf(() => buyHouse(charId, 'townhouse')),
+    'already_owned',
+  );
+  assert.equal(loadCharacterOrThrow(charId).gold, gold, 'a refused purchase moves no gold');
+  assert.equal(
+    codeOf(() => buyHouse(charId, 'castle')),
+    'no_house_type',
+  );
+
+  const { charId: poor } = seedCharacter(100);
+  assert.equal(
+    codeOf(() => buyHouse(poor, 'estate')),
+    'insufficient_gold',
+  );
+  assert.equal(houseFor(loadCharacterOrThrow(poor)).owned, false);
+
+  const audited = one<{ detail_json: string }>(
+    "SELECT detail_json FROM audit_log WHERE actor_char_id = ? AND event = 'house.buy'",
+    charId,
+  );
+  assert.ok(audited);
+  assert.deepEqual(JSON.parse(audited!.detail_json), { houseType: 'lodging', price: 1200 });
+});
+
+test('furniture is bought, placed in one free slot, and removed', () => {
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'lodging');
+
+  const bought = buyFurniture(charId, 'tallow-lamp');
+  assert.equal(bought.message, 'Bought Tallow Lamp for 150 gold.');
+  assert.equal(bought.character.gold, 18_650);
+  const owned = houseFor(loadCharacterOrThrow(charId)).ownedFurniture.find((item) => item.id === 'tallow-lamp');
+  assert.equal(owned?.qty, 1);
+  assert.equal(owned?.placed, 0);
+
+  const placed = placeFurniture(charId, 'tallow-lamp', 1);
+  assert.equal(placed.message, 'Tallow Lamp placed in slot 1.');
+  assert.equal(placed.view.placed[0]?.id, 'tallow-lamp');
+  assert.equal(placed.view.placed[0]?.slot, 1);
+
+  assert.equal(
+    codeOf(() => placeFurniture(charId, 'tallow-lamp', 1)),
+    'slot_taken',
+  );
+  assert.equal(
+    codeOf(() => placeFurniture(charId, 'tallow-lamp', 4)),
+    'bad_slot',
+  );
+  assert.equal(
+    codeOf(() => placeFurniture(charId, 'oak-bench', 2)),
+    'not_owned',
+  );
+
+  const removed = removeFurniture(charId, 1);
+  assert.equal(removed.message, 'Furniture returned to your store.');
+  assert.equal(removed.view.placed.length, 0);
+  assert.equal(
+    codeOf(() => removeFurniture(charId, 1)),
+    'empty_slot',
+  );
+
+  placeFurniture(charId, 'tallow-lamp', 2);
+  assert.equal(houseFor(loadCharacterOrThrow(charId)).placed[0]?.slot, 2, 'the piece can go back in another slot');
+});
+
+test('two copies of one piece can stand in two slots, and no more', () => {
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'lodging');
+  buyFurniture(charId, 'tallow-lamp');
+  buyFurniture(charId, 'tallow-lamp');
+  placeFurniture(charId, 'tallow-lamp', 1);
+  placeFurniture(charId, 'tallow-lamp', 2);
+  assert.equal(
+    codeOf(() => placeFurniture(charId, 'tallow-lamp', 3)),
+    'none_spare',
+  );
+});
+
+test('the chest returns the same item instance it took', () => {
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'lodging');
+  const item = makeItem(`chest-${++seq}`, 'Ashwood Bow');
+  addItem(charId, item);
+
+  const stored = storeItem(charId, item.id);
+  assert.equal(stored.message, 'Stored in your chest.');
+  assert.equal(stored.view.storage.length, 1);
+  assert.equal(stored.view.storage[0]?.name, 'Ashwood Bow');
+  assert.equal(
+    one<{ ok: number }>('SELECT 1 AS ok FROM inventory WHERE id = ?', item.id),
+    undefined,
+    'the item left the bag',
+  );
+
+  const taken = takeItem(charId, item.id);
+  assert.equal(taken.message, 'Taken from your chest.');
+  assert.equal(taken.view.storage.length, 0);
+  const row = one<{ item_json: string; qty: number }>('SELECT item_json, qty FROM inventory WHERE id = ?', item.id);
+  assert.ok(row, 'the same instance id is back');
+  assert.equal(JSON.parse(row!.item_json).name, 'Ashwood Bow');
+  assert.equal(row!.qty, 1);
+  assert.equal(
+    codeOf(() => takeItem(charId, item.id)),
+    'no_storage_item',
+  );
+});
+
+test('an equipped or listed item cannot be stowed', () => {
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'lodging');
+  const worn = makeItem(`worn-${++seq}`, 'Worn Blade');
+  addItem(charId, worn);
+  run("UPDATE inventory SET slot = 'weapon' WHERE id = ?", worn.id);
+  assert.equal(
+    codeOf(() => storeItem(charId, worn.id)),
+    'equipped_item',
+  );
+
+  const listed = makeItem(`listed-${++seq}`, 'Listed Blade');
+  addItem(charId, listed);
+  run('UPDATE inventory SET listed = 1 WHERE id = ?', listed.id);
+  assert.equal(
+    codeOf(() => storeItem(charId, listed.id)),
+    'no_item',
+  );
+});
+
+test('the chest has a hard limit set by the house type', () => {
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'lodging');
+  const ids: string[] = [];
+  for (let i = 0; i < 11; i++) {
+    const item = makeItem(`stack-${++seq}`, `Stack ${i}`);
+    addItem(charId, item);
+    ids.push(item.id);
+  }
+  for (let i = 0; i < 10; i++) storeItem(charId, ids[i]!);
+  assert.equal(houseFor(loadCharacterOrThrow(charId)).storageUsed, 10);
+  assert.equal(
+    codeOf(() => storeItem(charId, ids[10]!)),
+    'storage_full',
+  );
+  takeItem(charId, ids[0]!);
+  storeItem(charId, ids[10]!);
+  assert.equal(houseFor(loadCharacterOrThrow(charId)).storageUsed, 10);
+});
+
+test('another character cannot reach into your chest or bag', () => {
+  const owner = seedCharacter(20_000);
+  const other = seedCharacter(20_000);
+  buyHouse(owner.charId, 'lodging');
+  buyHouse(other.charId, 'lodging');
+  const item = makeItem(`guarded-${++seq}`, 'Guarded Relic');
+  addItem(owner.charId, item);
+  storeItem(owner.charId, item.id);
+
+  assert.equal(
+    codeOf(() => takeItem(other.charId, item.id)),
+    'no_storage_item',
+  );
+  assert.equal(
+    codeOf(() => storeItem(other.charId, item.id)),
+    'no_item',
+  );
+
+  const { charId: homeless } = seedCharacter(20_000);
+  assert.equal(
+    codeOf(() => takeItem(homeless, item.id)),
+    'no_house',
+  );
+  assert.equal(
+    codeOf(() => storeItem(homeless, item.id)),
+    'no_house',
+  );
+  assert.equal(houseFor(loadCharacterOrThrow(owner.charId)).storage.length, 1, 'the owner keeps the item');
+});
+
+test('a visitor sees the room and the chest size, never its contents', () => {
+  const owner = seedCharacter(20_000);
+  buyHouse(owner.charId, 'townhouse');
+  buyFurniture(owner.charId, 'oak-bench');
+  placeFurniture(owner.charId, 'oak-bench', 1);
+  const item = makeItem(`secret-${++seq}`, 'Secret Relic');
+  addItem(owner.charId, item);
+  storeItem(owner.charId, item.id);
+
+  const visit = visitHouse(`  ${owner.name.toUpperCase()} `);
+  assert.equal(visit.owner.name, owner.name);
+  assert.equal(visit.house.typeId, 'townhouse');
+  assert.equal(visit.house.slots, 5);
+  assert.equal(visit.placed[0]?.name, 'Oak Bench');
+  assert.equal(visit.storageUsed, 1);
+  assert.equal(visit.storageCapacity, 20);
+  assert.equal(JSON.stringify(visit).includes('Secret Relic'), false, 'the chest contents stay private');
+
+  const { charId: homeless } = seedCharacter();
+  assert.equal(
+    codeOf(() => visitHouse(loadCharacterOrThrow(homeless).name)),
+    'no_house',
+  );
+  assert.equal(
+    codeOf(() => visitHouse('Nobody At All')),
+    'no_character',
+  );
+});
+
+test('a house and its furniture change no stat', () => {
+  const { charId } = seedCharacter(20_000);
+  const before = derivedFor(loadCharacterOrThrow(charId));
+  buyHouse(charId, 'estate');
+  buyFurniture(charId, 'moon-well');
+  buyFurniture(charId, 'trophy-antlers');
+  placeFurniture(charId, 'moon-well', 1);
+  placeFurniture(charId, 'trophy-antlers', 2);
+  const after = derivedFor(loadCharacterOrThrow(charId));
+  assert.deepEqual(after, before);
+});
