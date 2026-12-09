@@ -7,6 +7,8 @@ interface CosmeticView {
   id: string;
   name: string;
   slot: string;
+  source: string;
+  season?: string;
   rarity: string;
   price: number;
   desc: string;
@@ -29,7 +31,7 @@ const RARITY_COLOR: Record<string, string> = {
   legendary: '#e8c15a',
 };
 
-export default function CosmeticsPanel({ game }: PanelProps) {
+export default function CosmeticsPanel({ game, navigate }: PanelProps) {
   const [view, setView] = useState<CosmeticsView | null>(null);
   const [error, setError] = useState('');
 
@@ -139,6 +141,10 @@ export default function CosmeticsPanel({ game }: PanelProps) {
                       onClick={() => act('/api/cosmetics/equip', { cosmeticId: item.id })}
                     >
                       Equip
+                    </button>
+                  ) : item.source === 'pass' ? (
+                    <button className="btn tiny ghost" onClick={() => navigate('pass')}>
+                      Season pass
                     </button>
                   ) : (
                     <button

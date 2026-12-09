@@ -10,6 +10,7 @@ export type TabId =
   | 'map'
   | 'market'
   | 'cosmetics'
+  | 'pass'
   | 'factions'
   | 'social'
   | 'party'
