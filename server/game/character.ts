@@ -2,6 +2,7 @@
 import { all, one, run } from '../db.ts';
 import {
   ATTR_KEYS,
+  uid,
   type Attributes,
   type Character,
   type CharacterRow,
@@ -9,6 +10,7 @@ import {
   type ItemInstance,
   type Slot,
 } from '../core.ts';
+import { ITEM_SETS } from '../content/items.ts';
 import { HttpError } from '../http.ts';
 import { deriveStats, emptyBonuses, type DerivedStats, type ItemBonuses } from './formulas.ts';
 
@@ -159,6 +161,27 @@ export function loadItemBonuses(charId: string): ItemBonuses {
       }
     }
   }
+
+  // Set bonuses count equipped pieces only, and every reached tier applies, so
+  // the fourth piece keeps the two-piece bonus. The totals land in the same
+  // fields item stats use, which means deriveStats (and combat) picks them up.
+  const pieces = new Map<string, number>();
+  for (const item of Object.values(bonuses.equipped)) {
+    if (item?.setId) pieces.set(item.setId, (pieces.get(item.setId) ?? 0) + 1);
+  }
+  for (const set of ITEM_SETS) {
+    const worn = pieces.get(set.id) ?? 0;
+    for (const tier of set.bonuses) {
+      if (worn < tier.pieces) continue;
+      bonuses.attack += tier.attack ?? 0;
+      bonuses.power += tier.power ?? 0;
+      bonuses.defense += tier.defense ?? 0;
+      bonuses.hp += tier.hp ?? 0;
+      bonuses.energy += tier.energy ?? 0;
+      bonuses.crit += tier.crit ?? 0;
+      bonuses.evasion += tier.evasion ?? 0;
+    }
+  }
   return bonuses;
 }
 
@@ -180,7 +203,25 @@ export function refreshDerived(char: Character): DerivedStats {
   return stats;
 }
 
+/**
+ * Add one or more units to a bag. Materials and consumables stack onto one row;
+ * every other kind is a distinct instance with its own row and item id. A stack
+ * of equipment would let one equip, market listing or salvage move several
+ * items at once, so it is never created.
+ */
 export function addItem(charId: string, item: ItemInstance, qty = 1): void {
+  const units = Math.max(1, Math.floor(qty));
+  const insert = (instance: ItemInstance, quantity: number) =>
+    run(
+      'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, ?)',
+      instance.id,
+      charId,
+      JSON.stringify(instance),
+      instance.templateId,
+      quantity,
+      Date.now(),
+    );
+
   if (item.kind === 'material' || item.kind === 'consumable') {
     const existing = one<InventoryRow>(
       'SELECT * FROM inventory WHERE char_id = ? AND listed = 0 AND slot IS NULL AND template_id = ?',
@@ -188,19 +229,16 @@ export function addItem(charId: string, item: ItemInstance, qty = 1): void {
       item.templateId,
     );
     if (existing) {
-      run('UPDATE inventory SET qty = qty + ? WHERE id = ?', qty, existing.id);
+      run('UPDATE inventory SET qty = qty + ? WHERE id = ?', units, existing.id);
       return;
     }
+    insert(item, units);
+    return;
   }
-  run(
-    'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, ?)',
-    item.id,
-    charId,
-    JSON.stringify(item),
-    item.templateId,
-    qty,
-    Date.now(),
-  );
+
+  for (let index = 0; index < units; index++) {
+    insert(index === 0 ? item : { ...item, id: uid() }, 1);
+  }
 }
 
 export function removeItem(charId: string, itemId: string, qty = 1): boolean {

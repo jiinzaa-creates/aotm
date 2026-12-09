@@ -20,7 +20,7 @@ export interface CreateInput {
 
 const NAME_RE = /^[A-Za-z][A-Za-z' -]{2,15}$/;
 
-export function validateCharacterName(name: unknown): string {
+export function validateCharacterName(name: unknown, excludeId?: string): string {
   if (typeof name !== 'string') throw new HttpError(400, 'Name is required.', 'bad_name');
   const trimmed = name.trim().replace(/\s+/g, ' ');
   if (!NAME_RE.test(trimmed)) {
@@ -29,7 +29,12 @@ export function validateCharacterName(name: unknown): string {
   if (/^(admin|system|gm|moderator|npc)$/i.test(trimmed)) {
     throw new HttpError(400, 'That name is reserved.', 'reserved_name');
   }
-  const taken = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', trimmed.toLowerCase());
+  const taken = one<{ id: string }>(
+    excludeId
+      ? 'SELECT id FROM characters WHERE name_lower = ? AND id <> ?'
+      : 'SELECT id FROM characters WHERE name_lower = ?',
+    ...(excludeId ? [trimmed.toLowerCase(), excludeId] : [trimmed.toLowerCase()]),
+  );
   if (taken) throw new HttpError(409, 'That name is already taken by another legend.', 'name_taken');
   return trimmed;
 }

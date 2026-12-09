@@ -2,6 +2,8 @@
 import { TALENTS } from '../content/species.ts';
 import type { Character } from '../core.ts';
 import { xpToNext } from './formulas.ts';
+import { eventModifiers } from './events.ts';
+import { track } from './telemetry.ts';
 
 export function talentMultiplier(talent: string): number {
   return TALENTS.find((t) => t.id === talent)?.xpMultiplier ?? 1;
@@ -26,8 +28,17 @@ export interface LevelResult {
   xpGained: number;
 }
 
-export function grantXp(char: Character, amount: number): LevelResult {
-  const gained = Math.max(0, Math.round(amount * xpMultiplier(char)));
+export interface GrantXpOptions {
+  /** Apply the character's talent/potential multiplier. Admin grants turn this off. */
+  applyTalent?: boolean;
+  /** Apply live XP events. Admin grants turn this off so a typed number is exact. */
+  eventBoost?: boolean;
+}
+
+export function grantXp(char: Character, amount: number, options: GrantXpOptions = {}): LevelResult {
+  const talent = options.applyTalent === false ? 1 : xpMultiplier(char);
+  const event = options.eventBoost === false ? 1 : eventModifiers(char.worldId).xp;
+  const gained = Math.max(0, Math.round(amount * talent * event));
   char.xp += gained;
   let levelUps = 0;
   const titles: string[] = [];
@@ -45,6 +56,7 @@ export function grantXp(char: Character, amount: number): LevelResult {
       }
     }
   }
+  if (levelUps > 0) track('level_up', { charId: char.id, userId: char.userId, props: { level: char.level } });
   return { levelUps, titles, xpGained: gained };
 }
 

@@ -56,10 +56,11 @@ export function generateItem(templateId: string, rarity: RarityId = 'common', lu
   };
 }
 
-export function rollLootTable(entries: LootEntry[], luck = 0): ItemInstance[] {
+export function rollLootTable(entries: LootEntry[], luck = 0, dropMultiplier = 1): ItemInstance[] {
+  const factor = Number.isFinite(dropMultiplier) && dropMultiplier > 0 ? dropMultiplier : 1;
   const out: ItemInstance[] = [];
   for (const entry of entries) {
-    if (chance(entry.chance)) {
+    if (chance(Math.min(1, entry.chance * factor))) {
       const rarity = rollRarity(luck, entry.rarityBonus ?? 0);
       out.push(generateItem(entry.templateId, rarity, luck));
     }
