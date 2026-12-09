@@ -72,7 +72,11 @@ MVP is not done.
 
 | 36 | Release rehearsal | ✅ one command (`npm run rehearse`) builds the release, boots the server in production mode on a throwaway database, runs the deploy gate, the public endpoints, the metrics token, the full smoke suite, a backup and restore, and the migration set, then reports fifteen checks and exits non-zero on any failure. The rehearsal found a stale smoke check that still expected eleven worlds. A public deploy still needs a host, domain, TLS and provider secrets. See [MILESTONE-22-REPORT.md](MILESTONE-22-REPORT.md) |
 
-Planned: the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 37 | The Bell Orchard | ✅ a content release after The Glass Coast: tier-2 world with four locations, two enemies, its own cadence window (3 Feb 2027) and a boss with two unique drops. Documented as traceability R201–R203 and QA step 34 rather than a milestone report. |
+
+| 38 | Boss balance pass | ✅ every boss a tier-2 character meets is measured through the real combat engine at its own level and brought into the band: 12–20 rounds, 70% or more wins for a prepared character, last phase in 70% or more fights. Health changed on five bosses; The Rootmother was already inside. `npm run balance:band` reports 6/6. See [MILESTONE-24-REPORT.md](MILESTONE-24-REPORT.md) |
+
+Planned: the level 18–35 bosses (a later balance pass with tier-4 and tier-5 gear), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
 

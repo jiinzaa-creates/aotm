@@ -2,23 +2,30 @@
 /**
  * Boss balance check against the real combat engine.
  *
- *   npm run balance -- graft-mother 120
+ *   npm run balance -- graft-mother 120   one boss, three characters at its band
+ *   npm run balance -- --band 20          every boss a tier-2 character meets,
+ *                                         each fought at its own level
  *
- * Builds throwaway characters at the boss's level band, gives them tier gear
- * and a few healing draughts, then fights the boss in a temporary database and
- * reports what a player would see: rounds to kill, damage taken, the lowest
- * health reached and how often the last phase appears.
+ * Builds throwaway characters, gives them gear for their level and a few
+ * healing draughts, then fights in a temporary database and reports what a
+ * player would see: rounds to kill, damage taken, the lowest health reached
+ * and how often the last phase appears.
  *
  * The fight policy is plain: a draught under 35% health, a heavy attack when
  * stamina allows, a basic strike otherwise. Abilities are never cast, so a
  * player with a full rotation wins more easily than these numbers show.
+ *
+ * Target band: 12–20 rounds, at least 70% wins for a prepared character at the
+ * boss's level, and the last phase in at least 70% of fights.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const bossId = process.argv[2] ?? 'graft-mother';
-const fights = Math.max(1, Number(process.argv[3] ?? 100));
+const first = process.argv[2] ?? 'graft-mother';
+const bandMode = first === '--band';
+const bossId = bandMode ? 'graft-mother' : first;
+const fights = Math.max(1, Number(process.argv[3] ?? (bandMode ? 20 : 100)));
 
 const dir = mkdtempSync(join(tmpdir(), 'aotm-balance-'));
 process.env.NODE_ENV = 'test';
@@ -29,25 +36,46 @@ const { startLocationBoss, performAction, combatView } = await import('../server
 const { generateItem } = await import('../server/game/loot.ts');
 const { deriveStats } = await import('../server/game/formulas.ts');
 const { loadItemBonuses, loadCharacterOrThrow, derivedFor } = await import('../server/game/character.ts');
-const { BOSS_BY_ID } = await import('../server/content/enemies.ts');
+const { BOSSES, BOSS_BY_ID } = await import('../server/content/enemies.ts');
 const { LOCATION_BY_ID } = await import('../server/content/worlds.ts');
 
-const boss = BOSS_BY_ID.get(bossId);
-if (!boss) {
-  console.error(`Unknown boss: ${bossId}`);
-  process.exit(1);
-}
-const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === bossId);
-if (!lair) {
-  console.error(`${bossId} has no location, so it cannot be fought.`);
-  process.exit(1);
+const ROUNDS_MIN = 12;
+const ROUNDS_MAX = 20;
+const WIN_MIN = 70;
+const PHASE_MIN = 70;
+
+const KITS = {
+  2: ['vibro-blade', 'aegis-plate', 'aegis-helm', 'aegis-greaves', 'aegis-gauntlets', 'aegis-boots'],
+  3: [
+    'spirit-katana',
+    'spirit-weave-robe',
+    'spirit-weave-hood',
+    'spirit-weave-leggings',
+    'spirit-weave-wraps',
+    'spirit-weave-sandals',
+  ],
+};
+
+/** A character who spent level-up points on strength and vitality, as most do. */
+function attrsFor(level) {
+  const steps = level - 1;
+  return {
+    str: Math.round(14 + 1.2 * steps),
+    dex: Math.round(11 + 0.5 * steps),
+    agi: Math.round(10 + 0.4 * steps),
+    vit: Math.round(12 + 1.0 * steps),
+    int: 6,
+    wis: 8,
+    per: Math.round(10 + 0.2 * steps),
+    cha: 6,
+    wil: 9,
+    end: Math.round(15 + 0.2 * steps),
+  };
 }
 
-const KIT = ['vibro-blade', 'aegis-plate', 'aegis-helm', 'aegis-greaves', 'aegis-gauntlets', 'aegis-boots'];
-const ATTRS = {
-  fighter: { str: 26, dex: 13, agi: 11, vit: 24, int: 6, wis: 8, per: 11, cha: 6, wil: 9, end: 16 },
-  veteran: { str: 31, dex: 15, agi: 13, vit: 29, int: 6, wis: 9, per: 12, cha: 6, wil: 10, end: 18 },
-};
+function kitFor(level) {
+  return level >= 11 ? KITS[3] : KITS[2];
+}
 
 let next = 0;
 function makeCharacter(profile) {
@@ -72,12 +100,12 @@ function makeCharacter(profile) {
     `balance ${next}`,
     profile.level,
     JSON.stringify(profile.attrs),
-    lair.worldId,
-    lair.id,
+    profile.lair.worldId,
+    profile.lair.id,
     at,
     at,
   );
-  for (const templateId of KIT) {
+  for (const templateId of profile.kit) {
     const item = generateItem(templateId, profile.rarity);
     item.upgrade = profile.upgrade;
     run(
@@ -97,8 +125,8 @@ function resetFight(charId, profile) {
   run('DELETE FROM encounters WHERE char_id = ?', charId);
   run(
     'UPDATE characters SET hp = 99999, energy = 99999, stamina = 99999, world_id = ?, location_id = ? WHERE id = ?',
-    lair.worldId,
-    lair.id,
+    profile.lair.worldId,
+    profile.lair.id,
     charId,
   );
   run("DELETE FROM inventory WHERE char_id = ? AND template_id = 'greater-potion'", charId);
@@ -128,7 +156,7 @@ function fight(charId, profile) {
   const started = startLocationBoss(charId);
   const character = loadCharacterOrThrow(charId);
   let view = combatView(started, derivedFor(character), character);
-  const lastPhase = boss.phases[boss.phases.length - 1]?.name ?? null;
+  const lastPhase = profile.boss.phases[profile.boss.phases.length - 1]?.name ?? null;
 
   let rounds = 0;
   let damage = 0;
@@ -178,45 +206,135 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
-const profiles = [
-  {
-    name: 'level 15, common kit, 3 draughts',
-    level: 15,
-    attrs: ATTRS.fighter,
-    rarity: 'common',
-    upgrade: 0,
-    potions: 3,
-  },
-  { name: 'level 15, rare kit, 5 draughts', level: 15, attrs: ATTRS.fighter, rarity: 'rare', upgrade: 1, potions: 5 },
-  { name: 'level 17, rare kit, 5 draughts', level: 17, attrs: ATTRS.veteran, rarity: 'rare', upgrade: 2, potions: 5 },
-];
-
-console.log(`\n${boss.name} — level ${boss.level}, ${boss.hp} health, ${boss.attack} attack, ${boss.defense} defense`);
-console.log('Policy: draught under 35% health, heavy attack when stamina allows, basic strike otherwise.');
-console.log('Abilities are not cast, so a full rotation wins more easily than this.\n');
-
-for (const profile of profiles) {
-  const charId = makeCharacter(profile);
+function runProfile(boss, lair, profile, count) {
+  const full = { ...profile, boss, lair };
+  const charId = makeCharacter(full);
   const stats = deriveStats(
-    { level: profile.level, attrs: profile.attrs, id: charId, faction: null },
+    { level: full.level, attrs: full.attrs, id: charId, faction: null },
     loadItemBonuses(charId),
   );
   const results = [];
-  for (let i = 0; i < fights; i++) results.push(fight(charId, profile));
-
+  for (let i = 0; i < count; i++) results.push(fight(charId, full));
   const wins = results.filter((r) => r.outcome === 'victory');
-  const lastPhase = results.filter((r) => r.lastPhaseSeen).length;
-  console.log(`${profile.name}`);
-  console.log(
-    `  player: ${stats.maxHp} health, ${stats.attack} attack, ${stats.defense} defense, power ${stats.power}`,
-  );
-  console.log(
-    `  wins ${Math.round((wins.length / results.length) * 100)}% · median ${median(results.map((r) => r.rounds))} rounds · ` +
-      `${median(results.map((r) => r.damage))} damage taken (${median(results.map((r) => Math.round(r.damage / Math.max(1, r.rounds))))}/round) · ` +
-      `last phase ${Math.round((lastPhase / results.length) * 100)}% · lowest health ${median(results.map((r) => Math.round((r.low / r.maxHp) * 100)))}% · ` +
-      `draughts ${median(results.map((r) => r.draughts))} · dealt ${median(results.map((r) => Math.round(r.dealt / Math.max(1, r.rounds))))}/round`,
-  );
+  return {
+    hp: stats.maxHp,
+    attack: stats.attack,
+    defense: stats.defense,
+    power: stats.power,
+    winRate: Math.round((wins.length / results.length) * 100),
+    rounds: median(results.map((r) => r.rounds)),
+    damage: median(results.map((r) => r.damage)),
+    perRound: median(results.map((r) => Math.round(r.damage / Math.max(1, r.rounds)))),
+    dealtPerRound: median(results.map((r) => Math.round(r.dealt / Math.max(1, r.rounds)))),
+    lastPhase: Math.round((results.filter((r) => r.lastPhaseSeen).length / results.length) * 100),
+    low: median(results.map((r) => Math.round((r.low / r.maxHp) * 100))),
+    draughts: median(results.map((r) => r.draughts)),
+  };
 }
+
+function verdict(row) {
+  const notes = [];
+  if (row.rounds < ROUNDS_MIN) notes.push('short');
+  if (row.rounds > ROUNDS_MAX) notes.push('long');
+  if (row.winRate < WIN_MIN) notes.push('too hard');
+  if (row.lastPhase < PHASE_MIN) notes.push('last phase rare');
+  return notes.length ? notes.join(', ') : 'ok';
+}
+
+function singleBoss(id, count) {
+  const boss = BOSS_BY_ID.get(id);
+  if (!boss) {
+    console.error(`Unknown boss: ${id}`);
+    process.exit(1);
+  }
+  const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === id);
+  if (!lair) {
+    console.error(`${id} has no location, so it cannot be fought.`);
+    process.exit(1);
+  }
+
+  const profiles = [
+    {
+      name: 'level 15, common tier-2 kit, 3 draughts',
+      level: 15,
+      attrs: attrsFor(15),
+      kit: KITS[2],
+      rarity: 'common',
+      upgrade: 0,
+      potions: 3,
+    },
+    {
+      name: 'level 15, rare tier-2 kit, 5 draughts',
+      level: 15,
+      attrs: attrsFor(15),
+      kit: KITS[2],
+      rarity: 'rare',
+      upgrade: 1,
+      potions: 5,
+    },
+    {
+      name: 'level 17, rare tier-3 kit, 5 draughts',
+      level: 17,
+      attrs: attrsFor(17),
+      kit: KITS[3],
+      rarity: 'rare',
+      upgrade: 2,
+      potions: 5,
+    },
+  ];
+
+  console.log(
+    `\n${boss.name} — level ${boss.level}, ${boss.hp} health, ${boss.attack} attack, ${boss.defense} defense`,
+  );
+  console.log('Policy: draught under 35% health, heavy attack when stamina allows, basic strike otherwise.');
+  console.log('Abilities are not cast, so a full rotation wins more easily than this.\n');
+
+  for (const profile of profiles) {
+    const row = runProfile(boss, lair, profile, count);
+    console.log(profile.name);
+    console.log(`  player: ${row.hp} health, ${row.attack} attack, ${row.defense} defense, power ${row.power}`);
+    console.log(
+      `  wins ${row.winRate}% · median ${row.rounds} rounds · ${row.damage} damage taken (${row.perRound}/round) · ` +
+        `last phase ${row.lastPhase}% · lowest health ${row.low}% · draughts ${row.draughts} · dealt ${row.dealtPerRound}/round`,
+    );
+    console.log(
+      `  target: ${ROUNDS_MIN}–${ROUNDS_MAX} rounds, ${WIN_MIN}%+ wins, ${PHASE_MIN}%+ last phase — ${verdict(row)}`,
+    );
+  }
+}
+
+function bandBosses(count) {
+  const rows = [];
+  for (const boss of BOSSES.filter((b) => b.level <= 17)) {
+    const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === boss.id);
+    if (!lair) {
+      console.log(`${boss.id}: no location`);
+      continue;
+    }
+    const profile = {
+      name: `level ${boss.level}, rare kit, 5 draughts`,
+      level: boss.level,
+      attrs: attrsFor(boss.level),
+      kit: kitFor(boss.level),
+      rarity: 'rare',
+      upgrade: boss.level >= 11 ? 1 : 0,
+      potions: 5,
+    };
+    const row = runProfile(boss, lair, profile, count);
+    rows.push({ boss, row });
+    console.log(
+      `${boss.name.padEnd(22)} lvl ${String(boss.level).padStart(2)} · ${String(boss.hp).padStart(5)} hp ${String(boss.attack).padStart(3)} atk · ` +
+        `wins ${String(row.winRate).padStart(3)}% · ${String(row.rounds).padStart(2)} rounds · last phase ${String(row.lastPhase).padStart(3)}% · ` +
+        `lowest ${String(row.low).padStart(3)}% · ${verdict(row)}`,
+    );
+  }
+  const bad = rows.filter((entry) => verdict(entry.row) !== 'ok');
+  console.log(`\n${rows.length - bad.length}/${rows.length} bosses inside the band`);
+  if (bad.length) console.log(`Outside: ${bad.map((entry) => entry.boss.id).join(', ')}`);
+}
+
+if (bandMode) bandBosses(fights);
+else singleBoss(bossId, fights);
 
 closeDb();
 rmSync(dir, { recursive: true, force: true });

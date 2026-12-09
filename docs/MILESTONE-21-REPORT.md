@@ -40,14 +40,13 @@ the schedule; a bad world and a bad hold are refused and write nothing. The sche
 `0021`, confirms the table is gone while the guestbook and the cross-boss column survive, then
 reapplies it; the API suite gained a subtest for `GET /api/cadence`. A second suite, `tests/quests.test.ts`, adds **1 pass**: a claimed quest leaves the active list, and The Wreckmaster's Hoard unlocks only after Lights for the Ledger is claimed.
 
-Balance probe for The Wreckmaster: 200 fights per case through the real combat engine, attacking
-only, on a character with the standard creation attributes and the tier-2 Aegis kit. At level 15
-the fight took 17 rounds, cost 47% of health and reached the third phase in 97% of runs, and every
-fight was won. The same character at level 12 (the quest's gate) took 20 rounds and 58% of health;
-without gear at level 15 it won only 22% of fights, so gear is what makes the fight safe. For
-comparison on the same character, Orochi Echo (level 13) cost 39% of health and the Skyline
-Harbinger (level 16) cost 79%. The probe was a throwaway script and is not in the suite; the fight
-was also played in the browser before this tuning.
+Balance probe for The Wreckmaster (corrected by M38): M35 recorded 17 rounds and 47% of health for a
+geared level 15, from a throwaway probe that did not reproduce. M38 re-measured the shipped numbers
+through the real combat engine — a level-15 character in rare tier-2 gear with five draughts took
+33 rounds and lost all five draughts at 4400 health. That put the boss outside the band, so M38 cut
+its health to 2150 and the same character now sees 14 rounds. R196 carries the corrected figures and
+`MILESTONE-24-REPORT.md` has the full table. The fight itself was played in the browser before the
+M35 tuning; the numbers were not.
 
 ## 3. Live drill
 

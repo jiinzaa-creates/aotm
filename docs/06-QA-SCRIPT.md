@@ -134,6 +134,8 @@ Both are comma- or space-separated. Keep them to the exact hostnames in use; `AL
 
 34. **The Bell Orchard (M37)** — sign in and open the calendar. **The Glass Coast** shows its window (23 Dec 2026) and **The Bell Orchard** shows 3 Feb 2027, six weeks later; the calendar names the next release. Travel from the plaza by the **Door of Bells** before its window and the server refuses with `world_closed`, not a missing exit. As an admin, open **The Bell Orchard** now, walk the **Rows** and the **Bell Vault** (two new enemies appear), then enter the **Graft Heart**. The Graft-Mother runs three phases — **Tying the Rows**, **The Grafting**, **One More Bell** — and the kill always grants its own weapon, the **Grafting Lancet**, and sometimes its own relic, the **Hollow Bell**; no other enemy drops either item. At level 15–17 the fight lasts 14–19 rounds and reaches **One More Bell** in most wins; `npm run balance -- graft-mother` repeats that check without a browser. Reset the window afterwards so the schedule is back.
 
+35. **Boss balance (M38)** — run `npm run balance:band`. It fights each tier-2 boss twenty times with a prepared character of the boss's own level and prints one line per boss: win rate, median rounds, last-phase rate, the lowest health reached and a verdict. All six lines end in **ok** and the last line reads `6/6 bosses inside the band`, exit 0. Run `npm run balance -- graft-mother 100` for the detailed three-character view; the under-geared case wins some fights and the prepared cases are between 12 and 20 rounds. Fight one of the tuned bosses in a browser to confirm the phase names, the telegraphs and the loot still appear.
+
 
 ## 5. Known gaps to state honestly
 
