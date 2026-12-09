@@ -1,6 +1,8 @@
 /** Shared world bosses: one HP pool, many players, contribution-weighted rewards. */
 import { all, one, run } from '../db.ts';
 import { BOSS_BY_ID, WORLD_BOSSES, WORLD_BOSS_BY_BOSS_ID, type WorldBossDef } from '../content/enemies.ts';
+import { CROSS_BOSS_BY_ID, type CrossBossDef } from '../content/crossboss.ts';
+import { crossBossAtLocation, crossBossBoard } from './crossboss.ts';
 import { addItem, loadCharacter, parseItem } from './character.ts';
 import { dropLuckBonus, eventModifiers } from './events.ts';
 import { generateItem, rollRarity } from './loot.ts';
@@ -52,14 +54,18 @@ export function ensureWorldBoss(def: WorldBossDef): WorldBossRow {
 
 export function worldBossAtLocation(
   locationId: string,
-): { def: WorldBossDef; row: WorldBossRow; boss: BossDef } | null {
+): { def: WorldBossDef | CrossBossDef; row: WorldBossRow; boss: BossDef; cross: boolean } | null {
   const def = WORLD_BOSSES.find((w) => w.locationId === locationId);
-  if (!def) return null;
-  const boss = BOSS_BY_ID.get(def.bossId);
-  if (!boss) return null;
-  const row = ensureWorldBoss(def);
-  if (row.status !== 'alive') return null;
-  return { def, row, boss };
+  if (def) {
+    const boss = BOSS_BY_ID.get(def.bossId);
+    if (!boss) return null;
+    const row = ensureWorldBoss(def);
+    if (row.status !== 'alive') return null;
+    return { def, row, boss, cross: false };
+  }
+  const cross = crossBossAtLocation(locationId);
+  if (!cross || cross.row.status !== 'alive') return null;
+  return { def: cross.def, row: cross.row, boss: cross.boss, cross: true };
 }
 
 export function worldBossDefForBoss(bossId: string): WorldBossDef | undefined {
@@ -73,7 +79,12 @@ export interface ContributionResult {
   totalDamage: number;
 }
 
-export function recordContribution(worldBossId: string, charId: string, damage: number): ContributionResult {
+export function recordContribution(
+  worldBossId: string,
+  charId: string,
+  damage: number,
+  worldId = '',
+): ContributionResult {
   const row = one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', worldBossId);
   if (!row || row.status !== 'alive') {
     return { worldHp: 0, worldMax: row?.max_hp ?? 1, defeated: true, totalDamage: 0 };
@@ -81,12 +92,15 @@ export function recordContribution(worldBossId: string, charId: string, damage: 
   const applied = Math.max(0, Math.min(damage, row.hp));
   const newHp = row.hp - applied;
   run('UPDATE world_bosses SET hp = ? WHERE id = ? AND status = ?', newHp, worldBossId, 'alive');
+  // world_id is set by the first blow and never overwritten: a later trip must
+  // not move damage that another world already earned.
   run(
-    `INSERT INTO boss_damage (boss_instance, char_id, damage, updated_at) VALUES (?, ?, ?, ?)
+    `INSERT INTO boss_damage (boss_instance, char_id, damage, world_id, updated_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(boss_instance, char_id) DO UPDATE SET damage = damage + excluded.damage, updated_at = excluded.updated_at`,
     worldBossId,
     charId,
     applied,
+    worldId,
     Date.now(),
   );
   const contrib = one<{ total: number | null }>(
@@ -97,7 +111,7 @@ export function recordContribution(worldBossId: string, charId: string, damage: 
 }
 
 export function finishWorldBoss(row: WorldBossRow): void {
-  const def = WORLD_BOSSES.find((w) => w.id === row.id);
+  const def = WORLD_BOSSES.find((w) => w.id === row.id) ?? CROSS_BOSS_BY_ID.get(row.id);
   const respawn = Date.now() + (def?.respawnMinutes ?? 15) * 60 * 1000;
   run('UPDATE world_bosses SET hp = 0, status = ?, respawn_at = ? WHERE id = ?', 'defeated', respawn, row.id);
 }
@@ -113,7 +127,7 @@ export interface BossPayout {
 export function settleWorldBoss(row: WorldBossRow): {
   payouts: { charId: string; name: string; payout: BossPayout }[];
 } {
-  const def = WORLD_BOSSES.find((w) => w.id === row.id);
+  const def = WORLD_BOSSES.find((w) => w.id === row.id) ?? CROSS_BOSS_BY_ID.get(row.id);
   const boss = BOSS_BY_ID.get(row.boss_id);
   if (!def || !boss) return { payouts: [] };
   const contributors = all<{ char_id: string; damage: number }>(
@@ -174,18 +188,23 @@ export function bossStateFor(row: WorldBossRow): {
   status: string;
   respawnAt: number;
   contributors: number;
+  kind: 'world' | 'cross';
+  worlds: ReturnType<typeof crossBossBoard>['worlds'];
   top: { name: string; damage: number }[];
 } {
   const boss = BOSS_BY_ID.get(row.boss_id);
   const count = one<{ n: number }>('SELECT COUNT(*) AS n FROM boss_damage WHERE boss_instance = ?', row.id);
+  const cross = CROSS_BOSS_BY_ID.get(row.id);
   return {
     id: row.id,
-    name: boss?.name ?? row.boss_id,
+    name: cross?.name ?? boss?.name ?? row.boss_id,
     hp: row.hp,
     maxHp: row.max_hp,
     status: row.status,
     respawnAt: row.respawn_at,
     contributors: count?.n ?? 0,
+    kind: cross ? 'cross' : 'world',
+    worlds: cross ? crossBossBoard(row.id).worlds : [],
     top: bossLeaderboard(row.id),
   };
 }

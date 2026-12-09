@@ -322,7 +322,7 @@ function decayStatuses(list: TimedStatus[]): void {
  */
 function damageEnemy(state: EncounterState, amount: number): void {
   if (state.kind === 'worldboss' && state.worldBossId) {
-    const result = recordContribution(state.worldBossId, state.charId, amount);
+    const result = recordContribution(state.worldBossId, state.charId, amount, state.worldId);
     state.enemy.hp = result.worldHp;
     state.enemy.maxHp = result.worldMax;
     return;
