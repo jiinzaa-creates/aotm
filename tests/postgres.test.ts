@@ -1,0 +1,408 @@
+/**
+ * Real-Postgres integration suite.
+ *
+ * Starts an embedded PostgreSQL cluster, boots the real server against it and
+ * exercises the repository swap: schema, auth, character creation, transactions,
+ * combat, admin tuning, replica reads, pooling, restart persistence and the
+ * migration CLI. No mock database is involved.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'node:net';
+import EmbeddedPostgres from 'embedded-postgres';
+import pg from 'pg';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const workDir = mkdtempSync(join(tmpdir(), 'aotm-pg-test-'));
+const pgData = join(workDir, 'pgdata');
+const database = 'aotm_postgres_test';
+
+let databasePort = 0;
+let serverPort = 0;
+let embedded: EmbeddedPostgres | null = null;
+let server: ChildProcess | null = null;
+let serverLog = '';
+let databaseUrl = '';
+let cookie = '';
+
+async function freePort(): Promise<number> {
+  return await new Promise((done, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      probe.close(() => done(port));
+    });
+  });
+}
+
+function client(databaseName = database): pg.Client {
+  const url = new URL(databaseUrl);
+  url.pathname = `/${databaseName}`;
+  return new pg.Client({ connectionString: url.toString() });
+}
+
+async function startDatabase(): Promise<void> {
+  databasePort = await freePort();
+  embedded = new EmbeddedPostgres({
+    databaseDir: pgData,
+    user: 'postgres',
+    password: 'postgres',
+    port: databasePort,
+    persistent: false,
+    autoRehydrateSymlinks: true,
+    onLog: () => {},
+    onError: () => {},
+  });
+  await embedded.initialise();
+  await embedded.start();
+  await embedded.createDatabase(database);
+  databaseUrl = `postgres://postgres:postgres@127.0.0.1:${databasePort}/${database}`;
+}
+
+async function startServer(replicaUrl = databaseUrl): Promise<void> {
+  serverPort = await freePort();
+  server = spawn(process.execPath, ['--no-warnings', 'server/index.ts'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(serverPort),
+      NODE_ENV: 'test',
+      DATABASE_URL: databaseUrl,
+      DATABASE_REPLICA_URL: replicaUrl,
+      DATABASE_POOL_MAX: '6',
+      DATABASE_STATEMENT_TIMEOUT_MS: '8000',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  server.stdout!.on('data', (chunk: Buffer) => {
+    serverLog += chunk.toString();
+  });
+  server.stderr!.on('data', (chunk: Buffer) => {
+    serverLog += chunk.toString();
+  });
+  await waitForHealth();
+}
+
+async function waitForHealth(timeoutMs = 20_000): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${serverPort}/api/health`);
+      if (res.ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  throw new Error(`Postgres server did not become healthy in ${timeoutMs}ms\n${serverLog}`);
+}
+
+async function stopServer(): Promise<void> {
+  if (!server) return;
+  const dying = server;
+  server = null;
+  await new Promise<void>((done) => {
+    dying.once('exit', () => done());
+    dying.kill('SIGTERM');
+    setTimeout(() => {
+      dying.kill('SIGKILL');
+      done();
+    }, 3000).unref();
+  });
+}
+
+async function api(path: string, body?: unknown): Promise<{ status: number; body: any }> {
+  const res = await fetch(`http://127.0.0.1:${serverPort}${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  for (const entry of res.headers.getSetCookie?.() ?? []) {
+    if (entry.startsWith('mv_session=')) cookie = entry.split(';')[0]!;
+  }
+  const text = await res.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  return { status: res.status, body: parsed };
+}
+
+test(
+  'the game runs on Postgres with a pooled primary, replicas and the same schema',
+  { timeout: 120_000 },
+  async (t) => {
+    t.after(async () => {
+      await stopServer();
+      await embedded?.stop().catch(() => {});
+      rmSync(workDir, { recursive: true, force: true });
+    });
+
+    await startDatabase();
+    await startServer();
+
+    let charId = '';
+
+    await t.test('health reports Postgres, migration 0014 and a bounded pool', async () => {
+      const health = await api('/api/health');
+      assert.equal(health.status, 200, JSON.stringify(health.body));
+      assert.equal(health.body.db, 'ok');
+      assert.equal(health.body.ready, true);
+      assert.equal(health.body.migrations.current, '0014');
+      assert.equal(health.body.migrations.pending, 0);
+      const metrics = await api('/api/metrics');
+      assert.equal(metrics.body.database.kind, 'postgres');
+      assert.equal(metrics.body.database.pool.max, 6);
+      assert.equal(metrics.body.database.replica.max, 6);
+      assert.ok(metrics.body.database.reads.primary > 0);
+    });
+
+    await t.test('the baseline created the full schema, constraints and triggers', async () => {
+      const db = client();
+      await db.connect();
+      try {
+        const tables = await db.query<{ table_name: string }>(
+          "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+        );
+        const names = tables.rows.map((row) => row.table_name);
+        for (const expected of [
+          'users',
+          'characters',
+          'inventory',
+          'guilds',
+          'party_encounters',
+          'content_tuning',
+          'live_events',
+          'raid_lockouts',
+          'telemetry_event',
+          'schema_migrations',
+        ]) {
+          assert.ok(names.includes(expected), `missing table ${expected}`);
+        }
+        const triggers = await db.query<{ tgname: string }>('SELECT tgname FROM pg_trigger WHERE NOT tgisinternal');
+        const triggerNames = triggers.rows.map((row) => row.tgname);
+        for (const expected of [
+          'trg_guild_members_capacity',
+          'trg_party_members_capacity',
+          'trg_player_transactions_append_only',
+        ]) {
+          assert.ok(triggerNames.includes(expected), `missing trigger ${expected}`);
+        }
+        const role = await db.query<{ column_default: string }>(
+          "SELECT column_default FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'role'",
+        );
+        assert.match(role.rows[0]!.column_default, /'player'/);
+        const version = await db.query<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
+        assert.equal(version.rows[0]!.value, '14');
+        await assert.rejects(
+          () =>
+            db.query(
+              "INSERT INTO content_tuning (kind, content_id, field, value_json, updated_at) VALUES ('enemy', 'x', 'hp', 'not-json', 1)",
+            ),
+          /invalid input syntax|json/i,
+        );
+      } finally {
+        await db.end();
+      }
+    });
+
+    await t.test('registration, character creation and state work through bound Postgres queries', async () => {
+      const register = await api('/api/auth/register', { username: 'pg_tester', password: 'multiverse-123' });
+      assert.equal(register.status, 200, JSON.stringify(register.body));
+      assert.equal(register.body.user.username, 'pg_tester');
+      const created = await api('/api/characters', {
+        name: 'Postgres Tester',
+        species: 'vaelin',
+        origin: 'verdant-frontier',
+        background: 'street-orphan',
+        alignment: 'balance',
+        attributes: { str: 4, vit: 6 },
+      });
+      assert.equal(created.status, 200, JSON.stringify(created.body));
+      charId = created.body.state.character.id;
+      assert.equal(created.body.state.location.id, 'hedgegate');
+      assert.ok(created.body.state.inventory.items.length > 0);
+      const me = await api('/api/me');
+      assert.equal(me.status, 200);
+      assert.equal(me.body.state.character.name, 'Postgres Tester');
+    });
+
+    await t.test('a player is refused admin content and a role change takes effect', async () => {
+      const denied = await api('/api/admin/content');
+      assert.equal(denied.status, 403);
+      assert.equal(denied.body.error.code, 'admin_required');
+
+      const db = client();
+      await db.connect();
+      try {
+        await db.query("UPDATE users SET role = 'admin' WHERE username_lower = 'pg_tester'");
+      } finally {
+        await db.end();
+      }
+      const allowed = await api('/api/admin/content');
+      assert.equal(allowed.status, 200, JSON.stringify(allowed.body));
+      assert.ok(allowed.body.entries.length > 100);
+    });
+
+    await t.test('a tuning transaction reaches a real encounter and a mixed patch writes nothing', async () => {
+      const patched = await api('/api/admin/content/enemy/training-construct', { patch: { level: 9, hp: 4321 } });
+      assert.equal(patched.status, 200, JSON.stringify(patched.body));
+      assert.equal(patched.body.entry.fields.find((field: any) => field.key === 'hp').value, 4321);
+
+      const db = client();
+      await db.connect();
+      try {
+        await db.query("UPDATE characters SET world_id = 'crossroads', location_id = 'duel-ring' WHERE id = $1", [
+          charId,
+        ]);
+      } finally {
+        await db.end();
+      }
+
+      const started = await api('/api/combat/start', { enemyId: 'training-construct' });
+      assert.equal(started.status, 200, JSON.stringify(started.body));
+      assert.equal(started.body.state.encounter.enemy.level, 9);
+      assert.equal(started.body.state.encounter.enemy.hp, 4321);
+      assert.equal(started.body.state.encounter.enemy.maxHp, 4321);
+
+      const mixed = await api('/api/admin/content/enemy/training-construct', { patch: { hp: 9000, attack: -1 } });
+      assert.equal(mixed.status, 400);
+      const after = await api('/api/admin/content/enemy/training-construct');
+      assert.equal(after.body.entry.fields.find((field: any) => field.key === 'hp').value, 4321);
+      const count = await client();
+      await count.connect();
+      try {
+        const rows = await count.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM content_tuning WHERE kind = 'enemy' AND content_id = 'training-construct' AND field = 'attack'",
+        );
+        assert.equal(Number(rows.rows[0]!.n), 0);
+      } finally {
+        await count.end();
+      }
+    });
+
+    await t.test('public leaderboard reads use the replica pool, writes stay primary', async () => {
+      const before = (await api('/api/metrics')).body.database.reads;
+      const ladder = await api('/api/leaderboards');
+      assert.equal(ladder.status, 200);
+      const after = (await api('/api/metrics')).body.database.reads;
+      assert.ok(after.replica > before.replica, `replica reads did not grow: ${JSON.stringify({ before, after })}`);
+      assert.ok(after.primary > 0);
+    });
+
+    await t.test('an unreachable replica does not block boot and reads fall back to the primary', async () => {
+      await stopServer();
+      await startServer(`postgres://postgres:postgres@127.0.0.1:1/${database}`);
+      const before = (await api('/api/metrics')).body.database.reads;
+      const ladder = await api('/api/leaderboards');
+      assert.equal(ladder.status, 200, JSON.stringify(ladder.body));
+      const after = (await api('/api/metrics')).body.database.reads;
+      assert.equal(after.replica, before.replica, 'no replica query succeeded');
+      assert.ok(after.fallbacks > before.fallbacks, 'the read fell back to the primary');
+      await stopServer();
+      await startServer();
+    });
+
+    await t.test('state survives a server restart on the same Postgres database', async () => {
+      const before = (await api('/api/state')).body;
+      await stopServer();
+      await startServer();
+      const after = (await api('/api/me')).body;
+      assert.equal(after.user.username, 'pg_tester');
+      assert.equal(after.state.character.name, before.character.name);
+      assert.equal(after.state.character.gold, before.character.gold);
+      assert.equal(after.state.location.id, before.location.id);
+    });
+
+    await t.test('the migration CLI reports, rolls back and reapplies the Postgres baseline', async () => {
+      await stopServer();
+      const env = { ...process.env, NODE_ENV: 'test', DATABASE_URL: databaseUrl };
+      const status = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'status'], {
+        cwd: ROOT,
+        env,
+        encoding: 'utf8',
+      });
+      assert.equal(status.status, 0, status.stderr);
+      assert.match(status.stdout, /"current": "0014"/);
+      assert.match(status.stdout, /"engine": "postgres"/);
+
+      const rollback = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'rollback'], {
+        cwd: ROOT,
+        env,
+        encoding: 'utf8',
+      });
+      assert.equal(rollback.status, 0, rollback.stderr);
+      assert.match(rollback.stdout, /rolled back 0014/);
+
+      // Rolling back 0014 drops the telemetry table and keeps the baseline, the
+      // operator migrations and the quest channel from 0013 in place.
+      const afterQuestRollback = client();
+      await afterQuestRollback.connect();
+      try {
+        const telemetry = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'telemetry_event'",
+        );
+        assert.equal(Number(telemetry.rows[0]!.n), 0, '0014 is rolled back');
+        const events = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'live_events'",
+        );
+        assert.equal(Number(events.rows[0]!.n), 1);
+        await afterQuestRollback.query(
+          "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-war-rollback', 'war', 'Double war contribution', 2, 1, 2, 1)",
+        );
+        // 0013 is still applied, so the quest channel survives a 0014 rollback.
+        await afterQuestRollback.query(
+          "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-quest-rollback', 'quest', 'Double quest gold', 2, 1, 2, 1)",
+        );
+        const users = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users'",
+        );
+        assert.equal(Number(users.rows[0]!.n), 1);
+      } finally {
+        await afterQuestRollback.end();
+      }
+
+      // The CLI cannot roll back two versions in two invocations: importing the
+      // repository applies pending migrations first, so every rollback undoes the
+      // newest one. The baseline's own down section is exercised by the SQLite
+      // schema suite; here the newest migration's down and reapply are the point.
+      const migrate = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'migrate'], {
+        cwd: ROOT,
+        env,
+        encoding: 'utf8',
+      });
+      assert.equal(migrate.status, 0, migrate.stderr);
+      const reapplied = client();
+      await reapplied.connect();
+      try {
+        const result = await reapplied.query<{ version: string }>('SELECT version FROM schema_migrations');
+        assert.deepEqual(
+          result.rows.map((row) => row.version),
+          ['0010', '0011', '0012', '0013', '0014'],
+        );
+        const telemetry = await reapplied.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'telemetry_event'",
+        );
+        assert.equal(Number(telemetry.rows[0]!.n), 1, 'the telemetry table is back after migrate');
+        const events = await reapplied.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'live_events'",
+        );
+        assert.equal(Number(events.rows[0]!.n), 1, 'the operator table is back after migrate');
+        await reapplied.query(
+          "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-quest-reapplied', 'quest', 'Double quest gold', 2, 1, 2, 1)",
+        );
+      } finally {
+        await reapplied.end();
+      }
+    });
+  },
+);

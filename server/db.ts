@@ -1,82 +1,238 @@
 /**
- * SQLite persistence layer: connection, migrations, prepared-statement cache,
- * transactions and health probes. Schema lives in `migrations/*.sql`; nothing
- * here creates tables by hand any more.
+ * Persistence facade.
+ *
+ * The game services use one small synchronous contract (`all`, `one`, `run`,
+ * `tx`, audit and meta helpers). This module selects a SQLite or Postgres
+ * repository behind that contract. Postgres is selected with `DATABASE_URL`;
+ * `DATABASE_REPLICA_URL` adds a read pool for explicitly replica-safe reads.
  */
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { config } from './config.ts';
 import { logger } from './logger.ts';
-import { applyMigrations, loadMigrations } from './migrate.ts';
-
-const DB_PATH = config.dbPath;
-mkdirSync(dirname(DB_PATH), { recursive: true });
-
-export const db = new DatabaseSync(DB_PATH);
-db.exec('PRAGMA journal_mode = WAL');
-db.exec('PRAGMA foreign_keys = ON');
-db.exec('PRAGMA synchronous = NORMAL');
-db.exec('PRAGMA busy_timeout = 5000');
-
-const startup = applyMigrations(db, { baselineIfPopulated: true });
-if (startup.adopted.length > 0) {
-  logger.info('database.baseline_adopted', { versions: startup.adopted, path: DB_PATH });
-}
-if (startup.applied.length > 0) {
-  logger.info('database.migrations_applied', { versions: startup.applied });
-}
-
-/** Number of known migrations; kept for callers that report a schema version. */
-export const SCHEMA_VERSION = loadMigrations().length;
-
-const statementCache = new Map<string, ReturnType<typeof db.prepare>>();
-
-function stmt(sql: string) {
-  let s = statementCache.get(sql);
-  if (!s) {
-    s = db.prepare(sql);
-    statementCache.set(sql, s);
-  }
-  return s;
-}
+import {
+  applyMigrations,
+  loadMigrations,
+  migrationStatus,
+  rollbackMigration,
+  type ApplyResult,
+  type MigrationStatus,
+} from './migrate.ts';
+import { applyPostgresMigrations, postgresMigrationStatus, rollbackPostgresMigration } from './migrate-postgres.ts';
+import { PostgresBackend, type DatabaseStats } from './pg.ts';
 
 type Param = string | number | bigint | null | Uint8Array;
 
+
+export type DatabaseKind = 'sqlite' | 'postgres';
+
+interface Repository {
+  kind: DatabaseKind;
+  all<T>(sql: string, params: Param[], read?: boolean): T[];
+  run(sql: string, params: Param[]): { changes: number; lastInsertRowid: number };
+  exec(sql: string): void;
+  tx<T>(fn: () => T): T;
+  health(): boolean;
+  sizeBytes(): number;
+  tableCount(): number;
+  stats(): DatabaseStats;
+  close(): void;
+}
+
+/* ------------------------------------------------------------------ SQLite --- */
+
+class SqliteBackend implements Repository {
+  readonly kind = 'sqlite' as const;
+  readonly path: string;
+  private db: DatabaseSync;
+  private cache = new Map<string, ReturnType<DatabaseSync['prepare']>>();
+  private depth = 0;
+
+  constructor(path: string) {
+    this.path = path;
+    mkdirSync(dirname(path), { recursive: true });
+    this.db = new DatabaseSync(path);
+    this.db.exec('PRAGMA journal_mode = WAL');
+    this.db.exec('PRAGMA foreign_keys = ON');
+    this.db.exec('PRAGMA synchronous = NORMAL');
+    this.db.exec('PRAGMA busy_timeout = 5000');
+  }
+
+  private stmt(sql: string) {
+    let statement = this.cache.get(sql);
+    if (!statement) {
+      statement = this.db.prepare(sql);
+      this.cache.set(sql, statement);
+    }
+    return statement;
+  }
+
+  all<T>(sql: string, params: Param[]): T[] {
+    return this.stmt(sql).all(...params) as T[];
+  }
+
+  run(sql: string, params: Param[]): { changes: number; lastInsertRowid: number } {
+    const result = this.stmt(sql).run(...params);
+    return { changes: Number(result.changes), lastInsertRowid: Number(result.lastInsertRowid) };
+  }
+
+  exec(sql: string): void {
+    this.db.exec(sql);
+  }
+
+  tx<T>(fn: () => T): T {
+    if (this.depth > 0) return fn();
+    this.db.exec('BEGIN IMMEDIATE');
+    this.depth++;
+    try {
+      const out = fn();
+      this.db.exec('COMMIT');
+      return out;
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        /* already rolled back */
+      }
+      throw err;
+    } finally {
+      this.depth--;
+    }
+  }
+
+  migrate(): ApplyResult {
+    return applyMigrations(this.db, { baselineIfPopulated: true });
+  }
+
+  migrationStatus(): MigrationStatus {
+    return migrationStatus(this.db);
+  }
+
+  rollback(): string | null {
+    return rollbackMigration(this.db);
+  }
+
+  health(): boolean {
+    try {
+      return (this.stmt('SELECT 1 AS ok').get() as { ok: number } | undefined)?.ok === 1;
+    } catch {
+      return false;
+    }
+  }
+
+  sizeBytes(): number {
+    let total = 0;
+    for (const suffix of ['', '-wal']) {
+      try {
+        total += statSync(this.path + suffix).size;
+      } catch {
+        /* file not created yet */
+      }
+    }
+    return total;
+  }
+
+  tableCount(): number {
+    const row = this.stmt("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table'").get() as
+      { n: number } | undefined;
+    return Number(row?.n ?? 0);
+  }
+
+  stats(): DatabaseStats {
+    return {
+      kind: 'sqlite',
+      primary: null,
+      replica: null,
+      primaryQueries: 0,
+      replicaQueries: 0,
+      replicaFallbacks: 0,
+      transactions: 0,
+    };
+  }
+
+  close(): void {
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      this.db.close();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- selection --- */
+
+function makeRepository(): Repository {
+  if (!config.databaseUrl) return new SqliteBackend(config.dbPath);
+  return new PostgresBackend({
+    primaryUrl: config.databaseUrl,
+    replicaUrl: config.databaseReplicaUrl,
+    poolMax: config.databasePoolMax,
+    statementTimeoutMs: config.databaseStatementTimeoutMs,
+  });
+}
+
+const repository = makeRepository();
+
+if (repository.kind === 'sqlite') {
+  const startup = (repository as SqliteBackend).migrate();
+  if (startup.adopted.length > 0) {
+    logger.info('database.baseline_adopted', { versions: startup.adopted, path: config.dbPath });
+  }
+  if (startup.applied.length > 0) {
+    logger.info('database.migrations_applied', { versions: startup.applied });
+  }
+} else {
+  const postgres = repository as PostgresBackend;
+  const startup = applyPostgresMigrations(postgres, { baselineIfPopulated: true });
+  if (startup.adopted.length > 0) {
+    logger.info('database.postgres_baseline_adopted', { versions: startup.adopted });
+  }
+  if (startup.applied.length > 0) {
+    logger.info('database.migrations_applied', { versions: startup.applied, engine: 'postgres' });
+  }
+}
+
+const sqlite = repository.kind === 'sqlite' ? (repository as SqliteBackend) : null;
+const postgres = repository.kind === 'postgres' ? (repository as PostgresBackend) : null;
+
+/** Number of known SQLite migrations; kept for callers that report a generation. */
+export const SCHEMA_VERSION = loadMigrations().length;
+
+export const dbKind: DatabaseKind = repository.kind;
+
+/* --------------------------------------------------------------- repository --- */
+
+/** Runs one statement. */
+function timed<T>(_sql: string, statement: () => T): T {
+  return statement();
+}
+
 export function all<T = Record<string, unknown>>(sql: string, ...params: Param[]): T[] {
-  return stmt(sql).all(...params) as T[];
+  return timed(sql, () => repository.all<T>(sql, params));
 }
 
 export function one<T = Record<string, unknown>>(sql: string, ...params: Param[]): T | undefined {
-  return stmt(sql).get(...params) as T | undefined;
+  return all<T>(sql, ...params)[0];
 }
 
 export function run(sql: string, ...params: Param[]): { changes: number; lastInsertRowid: number } {
-  const r = stmt(sql).run(...params);
-  return { changes: Number(r.changes), lastInsertRowid: Number(r.lastInsertRowid) };
+  return timed(sql, () => repository.run(sql, params));
 }
 
-let depth = 0;
+/** Replica-safe reads. Outside a transaction these may go to a read replica. */
+export function readAll<T = Record<string, unknown>>(sql: string, ...params: Param[]): T[] {
+  return timed(sql, () => repository.all<T>(sql, params, true));
+}
 
-/** Runs fn inside BEGIN IMMEDIATE; nested calls join the outer transaction. */
+export function readOne<T = Record<string, unknown>>(sql: string, ...params: Param[]): T | undefined {
+  return readAll<T>(sql, ...params)[0];
+}
+
+/** Runs fn inside a primary transaction; nested calls join the outer transaction. */
 export function tx<T>(fn: () => T): T {
-  if (depth > 0) return fn();
-  db.exec('BEGIN IMMEDIATE');
-  depth++;
-  try {
-    const out = fn();
-    db.exec('COMMIT');
-    return out;
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      /* already rolled back */
-    }
-    throw err;
-  } finally {
-    depth--;
-  }
+  return repository.tx(fn);
 }
 
 export function audit(actorCharId: string | null, event: string, detail: unknown): void {
@@ -98,40 +254,48 @@ export function metaSet(key: string, value: string): void {
   run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
 }
 
-export function dbPath(): string {
-  return DB_PATH;
+/* --------------------------------------------------------------- operations --- */
+
+function redactedPostgresUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    url.password = '';
+    url.username = '';
+    url.search = '';
+    return url.toString();
+  } catch {
+    return 'postgres://[invalid]';
+  }
 }
 
-/**
- * On-disk size of the database, for the metrics endpoint. In WAL mode most recent
- * writes live in the `-wal` file, so the main file alone understates the data.
- */
+export function dbPath(): string {
+  return sqlite ? sqlite.path : redactedPostgresUrl(config.databaseUrl!);
+}
+
 export function dbSizeBytes(): number {
-  let total = 0;
-  for (const suffix of ['', '-wal']) {
-    try {
-      total += statSync(DB_PATH + suffix).size;
-    } catch {
-      /* file not created yet */
-    }
-  }
-  return total;
+  return repository.sizeBytes();
 }
 
 export function dbHealth(): boolean {
-  try {
-    const r = one<{ ok: number }>('SELECT 1 AS ok');
-    return r?.ok === 1;
-  } catch {
-    return false;
-  }
+  return repository.health();
+}
+
+export function tableCount(): number {
+  return repository.tableCount();
+}
+
+export function dbStats(): DatabaseStats {
+  return repository.stats();
+}
+
+export function schemaStatus(): MigrationStatus {
+  return sqlite ? sqlite.migrationStatus() : postgresMigrationStatus(postgres!);
+}
+
+export function rollbackSchema(): string | null {
+  return sqlite ? sqlite.rollback() : rollbackPostgresMigration(postgres!);
 }
 
 export function closeDb(): void {
-  try {
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-    db.close();
-  } catch {
-    /* ignore */
-  }
+  repository.close();
 }

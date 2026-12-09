@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { LOG_LEVELS, type LogLevel } from './logger.ts';
 
 export type NodeEnv = 'development' | 'test' | 'production';
+export type HubMode = 'embedded' | 'remote';
 
 export interface RateLimitConfig {
   limit: number;
@@ -20,6 +21,10 @@ export interface Config {
   port: number;
   host: string;
   dbPath: string;
+  databaseUrl: string | null;
+  databaseReplicaUrl: string | null;
+  databasePoolMax: number;
+  databaseStatementTimeoutMs: number;
   distDir: string;
   allowedOrigins: string[];
   logLevel: LogLevel;
@@ -103,12 +108,53 @@ export function parseList(value: string | undefined): string[] {
 
 const HOSTNAME = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/i;
 
+function readDatabaseUrl(env: NodeJS.ProcessEnv, key: string, problems: string[]): string | null {
+  const value = raw(env, key);
+  if (value === undefined) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
+      problems.push(`${key} must use postgres:// or postgresql:// (received "${url.protocol}").`);
+      return null;
+    }
+    if (!url.hostname) throw new Error('missing host');
+    return value;
+  } catch {
+    problems.push(`${key} is not a valid Postgres URL.`);
+    return null;
+  }
+}
+
+function readRedisUrl(env: NodeJS.ProcessEnv, key: string, problems: string[]): string | null {
+  const value = raw(env, key);
+  if (value === undefined) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'redis:' && url.protocol !== 'rediss:') {
+      problems.push(`${key} must use redis:// or rediss:// (received "${url.protocol}").`);
+      return null;
+    }
+    if (!url.hostname) throw new Error('missing host');
+    return value;
+  } catch {
+    problems.push(`${key} is not a valid Redis URL.`);
+    return null;
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const problems: string[] = [];
   const nodeEnv = readEnum<NodeEnv>(env, 'NODE_ENV', ['development', 'test', 'production'], 'development', problems);
   const port = readInt(env, 'PORT', 8787, 1, 65535, problems);
   const host = raw(env, 'HOST') ?? '0.0.0.0';
   const dbPath = raw(env, 'MULTIVERSE_DB') ?? resolve(process.cwd(), 'data/multiverse.db');
+  const databaseUrl = readDatabaseUrl(env, 'DATABASE_URL', problems);
+  const databaseReplicaUrl = readDatabaseUrl(env, 'DATABASE_REPLICA_URL', problems);
+  if (databaseReplicaUrl && !databaseUrl) {
+    problems.push('DATABASE_REPLICA_URL requires DATABASE_URL; SQLite has no replica.');
+  }
+  const databasePoolMax = readInt(env, 'DATABASE_POOL_MAX', 10, 1, 50, problems);
+  const databaseStatementTimeoutMs = readInt(env, 'DATABASE_STATEMENT_TIMEOUT_MS', 10_000, 1000, 60_000, problems);
   const distDir = raw(env, 'MULTIVERSE_DIST') ?? resolve(process.cwd(), 'dist');
   const logLevel = readEnum<LogLevel>(
     env,
@@ -146,6 +192,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port,
     host,
     dbPath,
+    databaseUrl,
+    databaseReplicaUrl,
+    databasePoolMax,
+    databaseStatementTimeoutMs,
     distDir,
     allowedOrigins,
     logLevel,
@@ -164,8 +214,19 @@ export function configWarnings(config: Config): string[] {
       'ALLOWED_ORIGINS is empty; cross-origin POSTs are only accepted from the request Host. Set it when a reverse proxy rewrites Host.',
     );
   }
-  if (config.isProduction && config.dbPath.startsWith(process.cwd()) && !process.env.MULTIVERSE_DB) {
+  if (
+    config.isProduction &&
+    !config.databaseUrl &&
+    config.dbPath.startsWith(process.cwd()) &&
+    !process.env.MULTIVERSE_DB
+  ) {
     warnings.push(`MULTIVERSE_DB is unset; using the default path inside the working directory (${config.dbPath}).`);
+  }
+  if (config.isProduction && !config.databaseUrl) {
+    warnings.push('DATABASE_URL is unset; SQLite is a single-node development backend, not a production HA store.');
+  }
+  if (config.databaseUrl && !config.databaseReplicaUrl) {
+    warnings.push('DATABASE_REPLICA_URL is unset; replica-safe reads will use the primary.');
   }
   if (config.host === '0.0.0.0' && config.isProduction) {
     warnings.push('HOST is 0.0.0.0; keep the database port closed at the firewall and expose only the proxy.');

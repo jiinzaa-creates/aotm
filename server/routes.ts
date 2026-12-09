@@ -1,9 +1,8 @@
 /** HTTP API. Controllers validate shape, call domain services, return state. */
-import { all, db, dbHealth, dbSizeBytes, one, run } from './db.ts';
+import { all, dbHealth, dbSizeBytes, one, run, schemaStatus } from './db.ts';
 import { HttpError, rateLimit, type Ctx, type RouteDef } from './http.ts';
 import { config } from './config.ts';
 import { metrics, metricsSnapshot } from './logger.ts';
-import { migrationStatus } from './migrate.ts';
 import { schema, validateBody } from './validate.ts';
 import type { HealthResponse, MetricsResponse, ReadinessResponse } from '../shared/api.ts';
 import {
@@ -244,13 +243,13 @@ const friendRespondSchema = schema.object({
 /* --------------------------------------------------------------- helpers --- */
 
 function migrationSummary(): HealthResponse['migrations'] {
-  const status = migrationStatus(db);
+  const status = schemaStatus();
   return { applied: status.applied.length, pending: status.pending.length, current: status.current };
 }
 
 function readiness(): ReadinessResponse {
   const contentErrors = validateContent();
-  const status = migrationStatus(db);
+  const status = schemaStatus();
   const checks: ReadinessResponse['checks'] = {
     database: { ok: dbHealth() },
     migrations: {
