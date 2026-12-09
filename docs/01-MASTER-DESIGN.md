@@ -223,3 +223,8 @@ character, bought once for gold, three types that set decoration slots and chest
 furniture pieces placed in numbered slots, and a chest that keeps whole item instances. A house
 changes no stat, costs no rent and is not sold for real money. Visits are read-only and never show
 the chest contents.
+
+Cross-server bosses (M34) are the second post-launch system: one boss instance with doors in
+several worlds, one health pool, damage attributed to the world that first struck it, a global
+payout and a shared respawn. This is cross-world and cross-gateway-shard play, not cross-server
+sharding: the game state remains one authoritative process.

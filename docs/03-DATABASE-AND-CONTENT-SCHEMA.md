@@ -276,6 +276,22 @@ slot count and the chest size; the schema caps slots at 12 and the service at th
 generic, so any piece fits any free slot. `house_storage` keeps an inventory row by its own id and
 its full item JSON, so a withdrawn item is the same instance. Nothing here has a stat column.
 
+### Cross-server bosses (0019)
+
+```
+boss_damage(boss_instance, char_id, damage >= 0, world_id default '',
+            updated_at)  PK(boss_instance, char_id)
+
+idx_boss_damage_world ON boss_damage(boss_instance, world_id)
+```
+
+A cross-server boss reuses the `world_bosses` instance row under its own content id, so one health
+pool, one respawn timer and one damage table serve every door. `world_id` records the world where a
+character first struck that instance; later damage adds to the same row and does not move the
+world share. The column defaults to an empty string for rows written before this migration and for
+single-world bosses. Content validation keeps each rendezvous off a world-boss or location-boss
+door.
+
 ### Milestone 20 additions (guilds)
 
 ```

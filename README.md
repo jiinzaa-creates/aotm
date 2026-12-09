@@ -268,6 +268,14 @@ furniture shop and the chest. `POST /api/house/buy` buys one house; `/furniture/
 shows another character's room and chest size, never the contents. A house costs gold once, changes
 no stat and pays no rent.
 
+## Cross-server bosses
+
+`GET /api/crossboss` returns three bosses, each reachable at two or three doors in different
+worlds, with one shared health pool, per-world damage, the top fighters and the reader's own
+damage. `POST /api/combat/worldboss` at a door joins the same instance as every other world. A kill
+pays every contributor and restarts one shared respawn timer. The game state is one authoritative
+process: this is cross-world and cross-shard play, not a second game database.
+
 Logs are one JSON object per line (`event`, `level`, `time` plus contextual fields) on stdout, or
 stderr for warnings and errors. Values under keys such as `password`, `token`, `cookie`, `secret`
 and `*_hash` are redacted before writing.
@@ -336,6 +344,9 @@ npm test
 - `tests/housing.test.ts` — housing on a throwaway database: one purchase at the catalog price,
   type-sized slots and chest, furniture bought, placed and removed, the chest returning the same
   instance up to its limit, a stranger refused, a read-only visit and no stat change
+- `tests/crossboss.test.ts` — cross-server bosses on a throwaway database: a valid catalog with
+  unique doors, one instance at every rendezvous, damage from two worlds on one pool, first-world
+  attribution after a trip, a join from each world, a global payout and the shared respawn
 - `tests/items.test.ts` — items over HTTP on a throwaway database: equipping and unequipping change
   the derived attack and power, a draught at full health is refused instead of consumed, a hurt
   character heals for the real amount, an experience tonic grants its experience, three granted

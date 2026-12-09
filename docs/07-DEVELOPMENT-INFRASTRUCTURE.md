@@ -264,6 +264,17 @@ slot, and `house_storage` keeps an inventory row by its own id and JSON so a wit
 same instance. Visits are read-only and never expose the chest contents. No housing code touches a
 character stat, and every action writes an audit row.
 
+### 5.8 Cross-server bosses
+
+`server/content/crossboss.ts` is the catalog: three bosses, each with two or three rendezvous
+points in different worlds, a shared health pool, a respawn time and reward tiers. A rendezvous
+must not sit at a world-boss, cross-boss or location-boss door. `server/game/crossboss.ts` creates
+the `world_bosses` row under the cross boss id and reads the per-world board; the existing
+`worldBossAtLocation()`, combat, settlement and respawn path carry the fight. `boss_damage.world_id`
+records the first world that struck a character's row, so the reachable instance and the board agree.
+The game state is still one authoritative process: the feature is cross-world and cross-shard, not
+a second game database.
+
 ## 6. Input validation
 
 `server/validate.ts` is a small schema DSL with no runtime dependency:
@@ -298,7 +309,8 @@ SQLite: `server/migrate.ts` + `migrations/*.sql`. Postgres: `server/migrate-post
 the Postgres baseline `0010` is the final shape of SQLite `0001`–`0010`, and later numbered files
 (`0011_live_events_and_player_ops.sql`, `0012_war_event_channel.sql`,
 `0013_quest_gold_event_channel.sql`, `0014_beta_telemetry.sql`, `0015_cosmetics.sql`,
-`0016_season_pass.sql`, `0017_pass_daily_cap.sql`, `0018_housing.sql`) exist in both trees.
+`0016_season_pass.sql`, `0017_pass_daily_cap.sql`, `0018_housing.sql`, `0019_cross_boss.sql`)
+exist in both trees.
 
 - File naming: `<version>_<name>.sql`, applied in ascending version order.
 - Sections: `-- +migrate up` and `-- +migrate down`. A file with no markers is up-only and therefore
@@ -405,6 +417,7 @@ exit; a 3-second watchdog forces exit if a connection refuses to drain. `unhandl
 | Store | `tests/cosmetics.test.ts` | Catalog validity, server-priced purchase, ownership and audit, account-wide ownership, one per slot, no stat change, pass rewards not for sale |
 | Pass | `tests/pass.test.ts` | Season windows, weighted ledger counted once, retention safety, tier thresholds, one claim per tier, free reward, account-wide progress, daily cap |
 | Housing | `tests/housing.test.ts` | One purchase per character, type-sized slots and chest, owned and placed furniture, chest instance identity and limit, private visits, no stat change |
+| Cross-server | `tests/crossboss.test.ts` | Catalog validity and unique doors, one instance at every rendezvous, damage from two worlds on one pool, first-world attribution, a join from each world, global payout and the shared respawn |
 
 Principles: negative paths are mandatory for mutating endpoints; the API suite never mocks the
 server; a bug fix lands with the test that would have caught it; no test is skipped to make a
