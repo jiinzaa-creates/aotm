@@ -105,9 +105,25 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   const status = migrationStatus(db);
   assert.deepEqual(
     status.applied.map((row) => row.version),
-    ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011', '0012', '0013', '0014'],
+    [
+      '0001',
+      '0002',
+      '0003',
+      '0004',
+      '0005',
+      '0006',
+      '0007',
+      '0008',
+      '0009',
+      '0010',
+      '0011',
+      '0012',
+      '0013',
+      '0014',
+      '0015',
+    ],
   );
-  assert.equal(status.current, '0014');
+  assert.equal(status.current, '0015');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -214,7 +230,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '14');
+  assert.equal(version.value, '15');
   const role = db.prepare("SELECT dflt_value FROM pragma_table_info('users') WHERE name = 'role'").get() as {
     dflt_value: string;
   };
@@ -253,7 +269,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0014');
+  assert.equal(migrationStatus(db).current, '0015');
   db.close();
 });
 
@@ -1073,8 +1089,25 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
-    ['0014', '0013', '0012', '0011', '0010', '0009', '0008', '0007', '0006', '0005', '0004', '0003', '0002', '0001'],
+    [
+      '0015',
+      '0014',
+      '0013',
+      '0012',
+      '0011',
+      '0010',
+      '0009',
+      '0008',
+      '0007',
+      '0006',
+      '0005',
+      '0004',
+      '0003',
+      '0002',
+      '0001',
+    ],
   );
   assert.deepEqual(
     tableNames(db).filter((name) => !name.startsWith('sqlite_')),

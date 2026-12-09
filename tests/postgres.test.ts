@@ -152,12 +152,12 @@ test(
 
     let charId = '';
 
-    await t.test('health reports Postgres, migration 0014 and a bounded pool', async () => {
+    await t.test('health reports Postgres, migration 0015 and a bounded pool', async () => {
       const health = await api('/api/health');
       assert.equal(health.status, 200, JSON.stringify(health.body));
       assert.equal(health.body.db, 'ok');
       assert.equal(health.body.ready, true);
-      assert.equal(health.body.migrations.current, '0014');
+      assert.equal(health.body.migrations.current, '0015');
       assert.equal(health.body.migrations.pending, 0);
       const metrics = await api('/api/metrics');
       assert.equal(metrics.body.database.kind, 'postgres');
@@ -202,7 +202,7 @@ test(
         );
         assert.match(role.rows[0]!.column_default, /'player'/);
         const version = await db.query<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-        assert.equal(version.rows[0]!.value, '14');
+        assert.equal(version.rows[0]!.value, '15');
         await assert.rejects(
           () =>
             db.query(
@@ -332,7 +332,7 @@ test(
         encoding: 'utf8',
       });
       assert.equal(status.status, 0, status.stderr);
-      assert.match(status.stdout, /"current": "0014"/);
+      assert.match(status.stdout, /"current": "0015"/);
       assert.match(status.stdout, /"engine": "postgres"/);
 
       const rollback = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'rollback'], {
@@ -341,17 +341,22 @@ test(
         encoding: 'utf8',
       });
       assert.equal(rollback.status, 0, rollback.stderr);
-      assert.match(rollback.stdout, /rolled back 0014/);
+      assert.match(rollback.stdout, /rolled back 0015/);
 
-      // Rolling back 0014 drops the telemetry table and keeps the baseline, the
-      // operator migrations and the quest channel from 0013 in place.
+      // Rolling back 0015 drops the cosmetics tables and keeps the baseline, the
+      // operator migrations, the quest channel from 0013 and the telemetry from
+      // 0014 in place.
       const afterQuestRollback = client();
       await afterQuestRollback.connect();
       try {
+        const cosmetics = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('cosmetic_owned', 'cosmetic_equipped')",
+        );
+        assert.equal(Number(cosmetics.rows[0]!.n), 0, '0015 is rolled back');
         const telemetry = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'telemetry_event'",
         );
-        assert.equal(Number(telemetry.rows[0]!.n), 0, '0014 is rolled back');
+        assert.equal(Number(telemetry.rows[0]!.n), 1, '0014 survives a 0015 rollback');
         const events = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'live_events'",
         );
@@ -387,8 +392,12 @@ test(
         const result = await reapplied.query<{ version: string }>('SELECT version FROM schema_migrations');
         assert.deepEqual(
           result.rows.map((row) => row.version),
-          ['0010', '0011', '0012', '0013', '0014'],
+          ['0010', '0011', '0012', '0013', '0014', '0015'],
         );
+        const cosmetics = await reapplied.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('cosmetic_owned', 'cosmetic_equipped')",
+        );
+        assert.equal(Number(cosmetics.rows[0]!.n), 2, 'the cosmetics tables are back after migrate');
         const telemetry = await reapplied.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'telemetry_event'",
         );
