@@ -371,6 +371,8 @@ export interface GameState {
   chat: { id: number; channel: string; author: string; text: string; at: number }[];
   onlineCount: number;
   events: LiveEventView[];
+  /** Appearance only: what this character wears, one cosmetic per slot. */
+  cosmetics: { equipped: { slot: string; id: string; name: string; colors: [string, string] }[] };
 }
 
 export interface Bootstrap {

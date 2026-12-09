@@ -235,6 +235,27 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
             </div>
           )}
         </Panel>
+        <Panel
+          title="Look"
+          kicker="cosmetics change nothing but the view"
+          actions={
+            <button className="btn tiny" onClick={() => navigate('cosmetics')}>
+              Wardrobe
+            </button>
+          }
+        >
+          {state.cosmetics.equipped.length === 0 ? (
+            <Empty>Nothing worn. The wardrobe sells outfits, mounts, auras and frames.</Empty>
+          ) : (
+            <div className="chips">
+              {state.cosmetics.equipped.map((item) => (
+                <Chip key={item.slot} color={item.colors[0]}>
+                  {item.name}
+                </Chip>
+              ))}
+            </div>
+          )}
+        </Panel>
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ export type TabId =
   | 'quests'
   | 'map'
   | 'market'
+  | 'cosmetics'
   | 'factions'
   | 'social'
   | 'party'
