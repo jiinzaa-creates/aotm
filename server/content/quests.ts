@@ -322,7 +322,7 @@ export const QUESTS: QuestDef[] = [
     giver: 'keeper-wick',
     giverName: 'Keeper Wick',
     minLevel: 1,
-    repeatable: true,
+    repeatable: false,
     prereq: [],
     objectives: [
       kill('o1', 'scrap-scavenger', 2, 'Take lights back from the wreckers (Scrap Scavengers)'),

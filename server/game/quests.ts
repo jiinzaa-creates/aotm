@@ -63,7 +63,9 @@ export function questsFor(charId: string): QuestRow[] {
 }
 
 export function activeQuestViews(charId: string): QuestView[] {
-  const rows = questsFor(charId);
+  // A claimed quest is finished: the panel counts it under completed, so it must
+  // not sit in the in-progress list labelled active.
+  const rows = questsFor(charId).filter((row) => row.status !== 'claimed');
   const out: QuestView[] = [];
   for (const row of rows) {
     const def = QUEST_BY_ID.get(row.quest_id);
