@@ -37,6 +37,27 @@ export interface ReadinessResponse {
   migrations: MigrationSummary;
 }
 
+export interface QueryStatView {
+  sql: string;
+  count: number;
+  totalMs: number;
+  maxMs: number;
+  slow: number;
+}
+
+export interface QueryStatsView {
+  thresholdMs: number;
+  total: number;
+  totalMs: number;
+  avgMs: number;
+  maxMs: number;
+  slowQueries: number;
+  slowMs: number;
+  statements: number;
+  truncated: number;
+  top: QueryStatView[];
+}
+
 export interface MetricsResponse {
   service: string;
   node: string;

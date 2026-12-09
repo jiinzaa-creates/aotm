@@ -11,6 +11,7 @@ import { mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { config } from './config.ts';
 import { logger } from './logger.ts';
+import { configureProfiling, recordQuery } from './profiling.ts';
 import {
   applyMigrations,
   loadMigrations,
@@ -24,6 +25,7 @@ import { PostgresBackend, type DatabaseStats } from './pg.ts';
 
 type Param = string | number | bigint | null | Uint8Array;
 
+configureProfiling(config.slowQueryMs);
 
 export type DatabaseKind = 'sqlite' | 'postgres';
 
@@ -204,9 +206,14 @@ export const dbKind: DatabaseKind = repository.kind;
 
 /* --------------------------------------------------------------- repository --- */
 
-/** Runs one statement. */
-function timed<T>(_sql: string, statement: () => T): T {
-  return statement();
+/** Times one statement and records it in the bounded profiler. */
+function timed<T>(sql: string, statement: () => T): T {
+  const startedAt = performance.now();
+  try {
+    return statement();
+  } finally {
+    recordQuery(sql, performance.now() - startedAt);
+  }
 }
 
 export function all<T = Record<string, unknown>>(sql: string, ...params: Param[]): T[] {

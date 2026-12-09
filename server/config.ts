@@ -25,6 +25,7 @@ export interface Config {
   databaseReplicaUrl: string | null;
   databasePoolMax: number;
   databaseStatementTimeoutMs: number;
+  slowQueryMs: number;
   distDir: string;
   allowedOrigins: string[];
   logLevel: LogLevel;
@@ -155,6 +156,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const databasePoolMax = readInt(env, 'DATABASE_POOL_MAX', 10, 1, 50, problems);
   const databaseStatementTimeoutMs = readInt(env, 'DATABASE_STATEMENT_TIMEOUT_MS', 10_000, 1000, 60_000, problems);
+  const slowQueryMs = readInt(env, 'SLOW_QUERY_MS', 100, 1, 60_000, problems);
   const distDir = raw(env, 'MULTIVERSE_DIST') ?? resolve(process.cwd(), 'dist');
   const logLevel = readEnum<LogLevel>(
     env,
@@ -196,6 +198,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseReplicaUrl,
     databasePoolMax,
     databaseStatementTimeoutMs,
+    slowQueryMs,
     distDir,
     allowedOrigins,
     logLevel,

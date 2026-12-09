@@ -3,8 +3,9 @@
  * mapping, request logging, metrics and static files.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { readSession, type SessionInfo } from './auth.ts';
 import { now } from './core.ts';
 import { config } from './config.ts';
@@ -36,6 +37,19 @@ export interface RouteDef {
   path: string;
   handler: Handler;
   public?: boolean;
+  /** Content-addressed validator for a public read; enables 304 responses. */
+  etag?: () => string;
+  /** Cache-Control for that read. Defaults to `no-store`. */
+  cacheControl?: string;
+}
+
+/** gzip is worth its CPU only above this size. */
+const COMPRESS_MIN_BYTES = 1024;
+
+function acceptsGzip(req: IncomingMessage): boolean {
+  const header = req.headers['accept-encoding'];
+  const value = Array.isArray(header) ? header.join(',') : (header ?? '');
+  return /\bgzip\b/.test(value) && !/\bgzip\s*;\s*q=0(?:\.0+)?\b/.test(value);
 }
 
 export const SESSION_COOKIE = 'mv_session';
@@ -177,12 +191,11 @@ export function makeRouter(routes: RouteDef[]) {
     const token = cookies[SESSION_COOKIE] ?? null;
 
     const found = compiled.find((r) => r.method === method && match(r.path, url.pathname) !== null);
-    const headers = {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'same-origin',
       'X-Request-Id': requestId,
+      Vary: 'Accept-Encoding',
     };
 
     let statusSent = 0;
@@ -190,8 +203,19 @@ export function makeRouter(routes: RouteDef[]) {
       if (res.writableEnded) return;
       statusSent = status;
       recordRequest(status);
+      if (payload === null || payload === undefined) {
+        res.writeHead(status, headers);
+        res.end();
+        return;
+      }
+      const body = Buffer.from(JSON.stringify(payload));
+      if (body.length >= COMPRESS_MIN_BYTES && acceptsGzip(req)) {
+        res.writeHead(status, { ...headers, 'Content-Encoding': 'gzip' });
+        res.end(gzipSync(body));
+        return;
+      }
       res.writeHead(status, headers);
-      res.end(JSON.stringify(payload));
+      res.end(body);
     };
 
     const logRequest = (userId: string | null) => {
@@ -247,6 +271,24 @@ export function makeRouter(routes: RouteDef[]) {
         rateLimit(`user:${ctx.session.userId}`, config.limits.user.limit, config.limits.user.windowMs);
       }
       rateLimit(`ip:${ip}`, config.limits.ip.limit, config.limits.ip.windowMs);
+      // A public read with a content validator can answer 304 without building
+      // the payload. The handler is skipped; auth and rate limits already ran.
+      if (found.etag && method === 'GET') {
+        const tag = found.etag();
+        headers.ETag = tag;
+        if (found.cacheControl) headers['Cache-Control'] = found.cacheControl;
+        const candidates = String(req.headers['if-none-match'] ?? '')
+          .split(',')
+          .map((value) => value.trim());
+        if (candidates.includes(tag)) {
+          statusSent = 304;
+          recordRequest(304);
+          res.writeHead(304, headers);
+          res.end();
+          logRequest(ctx.session?.userId ?? null);
+          return true;
+        }
+      }
       const result = await found.handler(ctx);
       if (result !== undefined) send(200, result);
       else if (!res.writableEnded) send(204, null);
@@ -280,6 +322,15 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
+/** Compressed asset bodies, keyed by path and validator, so a rebuild replaces them. */
+const compressedAssets = new Map<string, Buffer>();
+const COMPRESSED_ASSETS_MAX = 64;
+
+// `frame-ancestors *` is deliberate: preview and tunnel panels embed the game in
+// an iframe on another host. A deployment that is never embedded can narrow it.
+const CSP =
+  "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors *";
+
 export async function serveStatic(req: IncomingMessage, res: ServerResponse, distDir: string): Promise<boolean> {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
@@ -291,16 +342,53 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, dis
   if (rawPath === '/' || !extname(safe)) filePath = join(distDir, 'index.html');
 
   try {
-    const data = await readFile(filePath);
+    const info = await stat(filePath);
+    if (!info.isFile()) return false;
     const ext = extname(filePath);
-    const immutable = ext !== '.html' && filePath.includes(`${'assets'}`);
-    res.writeHead(200, {
-      'Content-Type': MIME[ext] ?? 'application/octet-stream',
+    const mime = MIME[ext] ?? 'application/octet-stream';
+    const immutable = ext !== '.html' && filePath.includes('assets');
+    const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+    const headers: Record<string, string> = {
+      'Content-Type': mime,
       'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy':
-        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; frame-ancestors *",
-    });
+      ETag: etag,
+      Vary: 'Accept-Encoding',
+    };
+
+    const candidates = String(req.headers['if-none-match'] ?? '')
+      .split(',')
+      .map((value) => value.trim());
+    if (candidates.includes(etag)) {
+      res.writeHead(304, headers);
+      res.end();
+      return true;
+    }
+
+    if (req.method === 'HEAD') {
+      res.writeHead(200, headers);
+      res.end();
+      return true;
+    }
+
+    const data = await readFile(filePath);
+    const compressible = /^(text\/|application\/(json|javascript|xml)|image\/svg\+xml)/.test(mime);
+    if (compressible && data.length >= COMPRESS_MIN_BYTES && acceptsGzip(req)) {
+      const key = `${filePath}:${etag}`;
+      let packed = compressedAssets.get(key);
+      if (!packed) {
+        packed = gzipSync(data);
+        if (compressedAssets.size >= COMPRESSED_ASSETS_MAX) {
+          const oldest = compressedAssets.keys().next().value;
+          if (oldest) compressedAssets.delete(oldest);
+        }
+        compressedAssets.set(key, packed);
+      }
+      res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip' });
+      res.end(packed);
+      return true;
+    }
+
+    res.writeHead(200, headers);
     res.end(data);
     return true;
   } catch {
