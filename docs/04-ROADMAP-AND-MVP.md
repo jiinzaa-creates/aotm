@@ -76,7 +76,9 @@ MVP is not done.
 
 | 38 | Boss balance pass | ✅ every boss a tier-2 character meets is measured through the real combat engine at its own level and brought into the band: 12–20 rounds, 70% or more wins for a prepared character, last phase in 70% or more fights. Health changed on five bosses; The Rootmother was already inside. `npm run balance:band` reports 6/6. See [MILESTONE-24-REPORT.md](MILESTONE-24-REPORT.md) |
 
-Planned: the level 18–35 bosses (a later balance pass with tier-4 and tier-5 gear), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 39 | Endgame boss balance | ✅ every solo boss up to level 35 is measured at its own level with the best kit that level can wear: four health changes (Cradle Core 7200 → 2500, Ninefold Abbot 12000 → 5500, Lantern Warden 16000 → 3500, Moonfall Oni 20000 → 4300) and `npm run balance:band` reads 10/10. The two raid bosses need four players and the bosses at level 40 and 50 need tier-5 armour that does not exist yet, so both stay out of the band and the sweep names them. See [MILESTONE-25-REPORT.md](MILESTONE-25-REPORT.md) |
+
+Planned: a band for four-player raids, the bosses above level 35 (they need a full tier-5 kit first), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
 

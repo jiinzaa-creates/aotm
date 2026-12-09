@@ -394,6 +394,14 @@ Gate: `npm test` (`tests/items.test.ts` plus the full suite), `npm run typecheck
 | R205 | Every boss a tier-2 character meets sits inside the band | ✅ | band: 12–20 rounds, 70%+ wins for a prepared character at the boss's level, last phase in 70%+ fights. Health changed on five bosses (Ashen King 2300→1100, Orochi Echo 3800→2400, Wreckmaster 4400→2150, Skyline Harbinger 5400→2800, Graft-Mother 1850→2600); The Rootmother was already inside at 1250 | `npm run balance:band`: 6/6 inside, exit 0 |
 | R206 | The unmeasured M35 claim is corrected, not deleted | ✅ | R196 and `MILESTONE-21-REPORT.md` now record the re-measured Wreckmaster numbers (33 rounds at 4400 health, not 17) and the M38 change; the old sentence is replaced by what the probe saw | the M38 probe output; no test covers prose, so the check is the recorded run |
 
+### 6.21 Endgame boss balance (M39)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R207 | The probe can build a character for the late worlds | ✅ | `scripts/balance.mjs`: tier-4 and tier-5 kit tables, the best piece per slot whose `minLevel` the level meets, the stronger of two same-tier weapons, and a guard that stops a run on a piece above the level. The guard caught the old tier-3 band at level 11, which needed level 14 | `npm run balance:band` prints each player's health and attack; a kit above the level throws and ends the run |
+| R208 | Every solo boss up to level 35 sits inside the band | ✅ | band: 12–20 rounds, 70%+ wins for a prepared character at the boss's level, last phase in 70%+ fights. Health changed on four bosses (Cradle Core 7200→2500, Ninefold Abbot 12000→5500, Lantern Warden 16000→3500, Moonfall Oni 20000→4300); the six tier-2 bosses kept their M38 numbers | `npm run balance:band`: 10/10 inside, exit 0 |
+| R209 | The fights outside the band are named, not hidden | ✅ | the sweep skips The Spire Tyrant and The Drowned Choir because a raid needs four ready players, and stops at level 35 because the item table has no tier-5 armour for The Unnameable (40) and The Eternity Sovereign (50); a live shared world boss at the same lair is parked so the probe reports the location boss | the sweep prints both `skipped … raid boss for four players` lines; the M39 report records both limits |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica

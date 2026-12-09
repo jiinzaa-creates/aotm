@@ -136,6 +136,8 @@ Both are comma- or space-separated. Keep them to the exact hostnames in use; `AL
 
 35. **Boss balance (M38)** — run `npm run balance:band`. It fights each tier-2 boss twenty times with a prepared character of the boss's own level and prints one line per boss: win rate, median rounds, last-phase rate, the lowest health reached and a verdict. All six lines end in **ok** and the last line reads `6/6 bosses inside the band`, exit 0. Run `npm run balance -- graft-mother 100` for the detailed three-character view; the under-geared case wins some fights and the prepared cases are between 12 and 20 rounds. Fight one of the tuned bosses in a browser to confirm the phase names, the telegraphs and the loot still appear.
 
+36. **Endgame boss balance (M39)** — run `npm run balance:band` again. It now covers every solo boss up to level 35, each with the best gear its level can wear: ten lines, each with the player's health and attack, and every one ending in **ok**; two `skipped … raid boss for four players` lines for The Spire Tyrant and The Drowned Choir; and a last line of `10/10 bosses inside the band`, exit 0. Run `npm run balance -- moonfall-oni` for the three-character view of a late boss: all three fights land between 12 and 20 rounds. A finished fight must still show its phase names and its loot in the client.
+
 
 ## 5. Known gaps to state honestly
 

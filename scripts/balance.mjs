@@ -3,13 +3,24 @@
  * Boss balance check against the real combat engine.
  *
  *   npm run balance -- graft-mother 120   one boss, three characters at its band
- *   npm run balance -- --band 20          every boss a tier-2 character meets,
+ *   npm run balance -- --band 20          every solo boss up to level 35,
  *                                         each fought at its own level
  *
  * Builds throwaway characters, gives them gear for their level and a few
  * healing draughts, then fights in a temporary database and reports what a
  * player would see: rounds to kill, damage taken, the lowest health reached
  * and how often the last phase appears.
+ *
+ * A character wears the best kit its own level allows: for every slot, the
+ * top tier whose `minLevel` it already meets (tier 2 from level 6, tier 3 from
+ * level 14, tier 4 from level 22–26, tier 5 from level 35), and the strongest
+ * of two same-tier weapons. A kit piece the level cannot wear stops the run, so
+ * a band verdict can never rest on gear the player does not have yet.
+ *
+ * Raid bosses are four-player content and have no solo band; the sweep names
+ * them and skips them. A shared world boss can be live at the same lair as a
+ * location boss; the probe parks it and fights the private door, because the
+ * shared fight is a different encounter with its own large health pool.
  *
  * The fight policy is plain: a draught under 35% health, a heavy attack when
  * stamina allows, a basic strike otherwise. Abilities are never cast, so a
@@ -38,6 +49,11 @@ const { deriveStats } = await import('../server/game/formulas.ts');
 const { loadItemBonuses, loadCharacterOrThrow, derivedFor } = await import('../server/game/character.ts');
 const { BOSSES, BOSS_BY_ID } = await import('../server/content/enemies.ts');
 const { LOCATION_BY_ID } = await import('../server/content/worlds.ts');
+const { ITEM_BY_ID } = await import('../server/content/items.ts');
+const { RAIDS } = await import('../server/content/raids.ts');
+
+/** Highest boss level the solo band covers. Above it the endgame fights need a party. */
+const MAX_BOSS_LEVEL = 35;
 
 const ROUNDS_MIN = 12;
 const ROUNDS_MAX = 20;
@@ -54,7 +70,12 @@ const KITS = {
     'spirit-weave-wraps',
     'spirit-weave-sandals',
   ],
+  4: ['starfall-glaive', 'singularity-orb', 'void-mantle', 'void-crown', 'void-treads', 'void-signet'],
+  5: ['eternity-edge', 'void-mantle', 'void-crown', 'void-treads', 'void-signet', 'eternity-relic'],
 };
+
+/** Lowest kit tier first, so `kitFor` can pick the best piece per slot. */
+const TIERS = [2, 3, 4, 5];
 
 /** A character who spent level-up points on strength and vitality, as most do. */
 function attrsFor(level) {
@@ -73,8 +94,52 @@ function attrsFor(level) {
   };
 }
 
+function tierFor(level) {
+  if (level >= 35) return 5;
+  if (level >= 24) return 4;
+  if (level >= 11) return 3;
+  return 2;
+}
+
+/**
+ * The best kit the level can actually wear: for every slot, the highest tier
+ * whose `minLevel` the character already meets. A tier-4 chest needs level 24,
+ * so a level-20 character keeps the tier-3 chest and only upgrades the weapon.
+ */
 function kitFor(level) {
-  return level >= 11 ? KITS[3] : KITS[2];
+  const bySlot = new Map();
+  for (const tier of TIERS) {
+    for (const templateId of KITS[tier]) {
+      const template = ITEM_BY_ID.get(templateId);
+      if (!template) throw new Error(`Kit piece ${templateId} is not in the item table.`);
+      if (!bySlot.has(template.slot)) bySlot.set(template.slot, []);
+      bySlot.get(template.slot).push({ tier, templateId });
+    }
+  }
+  const strength = (templateId) => {
+    const template = ITEM_BY_ID.get(templateId);
+    return template.power + template.defense;
+  };
+  const pieces = [];
+  for (const list of bySlot.values()) {
+    list.sort((a, b) => b.tier - a.tier || strength(b.templateId) - strength(a.templateId));
+    const worn = list.find((entry) => ITEM_BY_ID.get(entry.templateId).minLevel <= level);
+    if (worn) pieces.push(worn.templateId);
+  }
+  return pieces.sort();
+}
+
+/** Refuse a kit with a piece the level cannot wear, so the band stays reachable. */
+function assertWearable(kit, level) {
+  for (const templateId of kit) {
+    const template = ITEM_BY_ID.get(templateId);
+    if (!template) throw new Error(`Kit piece ${templateId} is not in the item table.`);
+    if (template.minLevel > level) {
+      throw new Error(
+        `Level ${level} cannot wear ${template.name} (needs level ${template.minLevel}). Fix the kit table.`,
+      );
+    }
+  }
 }
 
 let next = 0;
@@ -154,6 +219,17 @@ function draughtFor(charId) {
 function fight(charId, profile) {
   resetFight(charId, profile);
   const started = startLocationBoss(charId);
+  if (started.kind === 'worldboss' && started.worldBossId) {
+    // A shared world boss can be live at the same lair. The band is about the
+    // private door, so park the shared fight and start the location boss.
+    run(
+      "UPDATE world_bosses SET status = 'defeated', respawn_at = ? WHERE id = ?",
+      Date.now() + 60 * 60 * 1000,
+      started.worldBossId,
+    );
+    return fight(charId, profile);
+  }
+  if (started.kind !== 'boss') throw new Error(`${profile.boss.id} did not start as a location boss.`);
   const character = loadCharacterOrThrow(charId);
   let view = combatView(started, derivedFor(character), character);
   const lastPhase = profile.boss.phases[profile.boss.phases.length - 1]?.name ?? null;
@@ -208,6 +284,7 @@ function median(values) {
 
 function runProfile(boss, lair, profile, count) {
   const full = { ...profile, boss, lair };
+  assertWearable(full.kit, full.level);
   const charId = makeCharacter(full);
   const stats = deriveStats(
     { level: full.level, attrs: full.attrs, id: charId, faction: null },
@@ -241,19 +318,46 @@ function verdict(row) {
   return notes.length ? notes.join(', ') : 'ok';
 }
 
-function singleBoss(id, count) {
-  const boss = BOSS_BY_ID.get(id);
-  if (!boss) {
-    console.error(`Unknown boss: ${id}`);
-    process.exit(1);
+/**
+ * Three characters around one boss. Tier-2 bosses use the level 15–17 band from
+ * M37; a higher boss uses characters at its own level, because a level-15
+ * character cannot wear the gear those fights expect.
+ */
+function singleBossProfiles(boss) {
+  if (boss.level > 17) {
+    const level = boss.level;
+    const kit = kitFor(level);
+    return [
+      {
+        name: `level ${level}, common best kit, 3 draughts`,
+        level,
+        attrs: attrsFor(level),
+        kit,
+        rarity: 'common',
+        upgrade: 1,
+        potions: 3,
+      },
+      {
+        name: `level ${level}, rare best kit, 5 draughts`,
+        level,
+        attrs: attrsFor(level),
+        kit,
+        rarity: 'rare',
+        upgrade: 1,
+        potions: 5,
+      },
+      {
+        name: `level ${level + 2}, rare best kit, 5 draughts`,
+        level: level + 2,
+        attrs: attrsFor(level + 2),
+        kit: kitFor(level + 2),
+        rarity: 'rare',
+        upgrade: 1,
+        potions: 5,
+      },
+    ];
   }
-  const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === id);
-  if (!lair) {
-    console.error(`${id} has no location, so it cannot be fought.`);
-    process.exit(1);
-  }
-
-  const profiles = [
+  return [
     {
       name: 'level 15, common tier-2 kit, 3 draughts',
       level: 15,
@@ -282,6 +386,21 @@ function singleBoss(id, count) {
       potions: 5,
     },
   ];
+}
+
+function singleBoss(id, count) {
+  const boss = BOSS_BY_ID.get(id);
+  if (!boss) {
+    console.error(`Unknown boss: ${id}`);
+    process.exit(1);
+  }
+  const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === id);
+  if (!lair) {
+    console.error(`${id} has no location, so it cannot be fought.`);
+    process.exit(1);
+  }
+
+  const profiles = singleBossProfiles(boss);
 
   console.log(
     `\n${boss.name} — level ${boss.level}, ${boss.hp} health, ${boss.attack} attack, ${boss.defense} defense`,
@@ -305,17 +424,24 @@ function singleBoss(id, count) {
 
 function bandBosses(count) {
   const rows = [];
-  for (const boss of BOSSES.filter((b) => b.level <= 17)) {
-    const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === boss.id);
-    if (!lair) {
-      console.log(`${boss.id}: no location`);
+  const skipped = [];
+  for (const boss of BOSSES.filter((b) => b.level <= MAX_BOSS_LEVEL)) {
+    const raid = RAIDS.find((entry) => entry.bossId === boss.id);
+    if (raid) {
+      skipped.push(`${boss.id}: raid boss for four players (${raid.name})`);
       continue;
     }
+    const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === boss.id);
+    if (!lair) {
+      skipped.push(`${boss.id}: no location`);
+      continue;
+    }
+    const kit = kitFor(boss.level);
     const profile = {
-      name: `level ${boss.level}, rare kit, 5 draughts`,
+      name: `level ${boss.level}, best wearable kit, 5 draughts`,
       level: boss.level,
       attrs: attrsFor(boss.level),
-      kit: kitFor(boss.level),
+      kit,
       rarity: 'rare',
       upgrade: boss.level >= 11 ? 1 : 0,
       potions: 5,
@@ -324,10 +450,13 @@ function bandBosses(count) {
     rows.push({ boss, row });
     console.log(
       `${boss.name.padEnd(22)} lvl ${String(boss.level).padStart(2)} · ${String(boss.hp).padStart(5)} hp ${String(boss.attack).padStart(3)} atk · ` +
+        `player ${String(row.hp).padStart(5)} hp ${String(row.attack).padStart(3)} atk · ` +
         `wins ${String(row.winRate).padStart(3)}% · ${String(row.rounds).padStart(2)} rounds · last phase ${String(row.lastPhase).padStart(3)}% · ` +
-        `lowest ${String(row.low).padStart(3)}% · ${verdict(row)}`,
+        `lowest ${String(row.low).padStart(3)}% · dealt ${String(row.dealtPerRound).padStart(5)}/round · took ${String(row.perRound).padStart(4)}/round · ` +
+        `${verdict(row)}`,
     );
   }
+  for (const line of skipped) console.log(`skipped ${line}`);
   const bad = rows.filter((entry) => verdict(entry.row) !== 'ok');
   console.log(`\n${rows.length - bad.length}/${rows.length} bosses inside the band`);
   if (bad.length) console.log(`Outside: ${bad.map((entry) => entry.boss.id).join(', ')}`);
