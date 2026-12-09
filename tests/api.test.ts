@@ -331,6 +331,17 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
 
     const visit = await api('/api/house/visit/nobody_at_all');
     assert.equal(visit.status, 404, 'an unknown name answers 404');
+
+    const rename = await api('/api/house/name', { name: 'The Nook' });
+    assert.equal(rename.status, 400, 'a character without a house cannot name one');
+    assert.equal(rename.body.error.code, 'no_house');
+    const longName = await api('/api/house/name', { name: 'x'.repeat(41) });
+    assert.equal(longName.status, 400, 'the name length is validated');
+    const sign = await api('/api/house/visit/nobody_at_all/guestbook', { note: 'Hello.' });
+    assert.equal(sign.status, 404, 'a note needs a real owner');
+    assert.equal(sign.body.error.code, 'no_character');
+    const blank = await api('/api/house/visit/nobody_at_all/guestbook', { note: '' });
+    assert.equal(blank.status, 400, 'the note cannot be empty');
   });
 
   await t.test('a cross-server boss is one pool with a door in another world', async () => {

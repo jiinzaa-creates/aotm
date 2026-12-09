@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { Chip, Empty, Panel } from '../ui.tsx';
 import { http } from '../api.ts';
@@ -48,24 +48,41 @@ interface StorageItem {
   qty: number;
 }
 
+interface GuestbookEntry {
+  visitorName: string;
+  note: string;
+  at: number;
+}
+
 interface HouseView {
   owned: boolean;
   gold: number;
   types: HouseType[];
-  house: { typeId: string; name: string; slots: number; storageCapacity: number; purchasedAt: number } | null;
+  house: {
+    typeId: string;
+    typeName: string;
+    name: string;
+    slots: number;
+    storageCapacity: number;
+    purchasedAt: number;
+  } | null;
   placed: Placed[];
   ownedFurniture: OwnedFurniture[];
   catalog: CatalogItem[];
   storage: StorageItem[];
   storageUsed: number;
+  guestbook: GuestbookEntry[];
+  guestbookCount: number;
 }
 
 interface VisitView {
   owner: { name: string; level: number };
-  house: { typeId: string; name: string; slots: number };
+  house: { typeId: string; typeName: string; name: string; slots: number };
   placed: Placed[];
   storageUsed: number;
   storageCapacity: number;
+  guestbook: GuestbookEntry[];
+  guestbookCount: number;
 }
 
 export default function HousingPanel({ game }: PanelProps) {
@@ -74,6 +91,9 @@ export default function HousingPanel({ game }: PanelProps) {
   const [visitName, setVisitName] = useState('');
   const [visit, setVisit] = useState<VisitView | null>(null);
   const [visitError, setVisitError] = useState('');
+  const [note, setNote] = useState('');
+  const [signing, setSigning] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -103,6 +123,53 @@ export default function HousingPanel({ game }: PanelProps) {
       setVisit(null);
       setVisitError(err instanceof Error ? err.message : 'Nobody answers that door.');
     }
+  }
+
+  async function rename() {
+    const name = nameRef.current?.value.trim() ?? '';
+    if (!name) return;
+    const result = await game.act('/api/house/name', { name });
+    if (result) await load();
+  }
+
+  async function sign() {
+    if (!visit) return;
+    const text = note.trim();
+    if (!text) return;
+    setSigning(true);
+    try {
+      const result = await game.act(`/api/house/visit/${encodeURIComponent(visit.owner.name)}/guestbook`, {
+        note: text,
+      });
+      if (result) {
+        setNote('');
+        await doVisit();
+      }
+    } finally {
+      setSigning(false);
+    }
+  }
+
+  function guestbookList(entries: GuestbookEntry[], total: number) {
+    if (entries.length === 0) return <p className="fineprint">No notes yet. Be the first to sign.</p>;
+    return (
+      <>
+        {entries.map((entry, index) => (
+          <div key={`${entry.visitorName}-${entry.at}-${index}`} className="shop-entry" style={{ display: 'block' }}>
+            <div className="row-between">
+              <strong>{entry.visitorName}</strong>
+              <span className="fineprint">{new Date(entry.at).toLocaleString()}</span>
+            </div>
+            <p style={{ margin: '4px 0 0' }}>{entry.note}</p>
+          </div>
+        ))}
+        {total > entries.length && (
+          <p className="fineprint">
+            Showing the newest {entries.length} of {total} notes.
+          </p>
+        )}
+      </>
+    );
   }
 
   if (error) {
@@ -166,9 +233,32 @@ export default function HousingPanel({ game }: PanelProps) {
   return (
     <Panel
       title={house.name}
-      kicker={`${view.placed.length} of ${house.slots} slots used · chest ${view.storageUsed} of ${house.storageCapacity}`}
+      kicker={`${house.typeName} · ${view.placed.length} of ${house.slots} slots used · chest ${view.storageUsed} of ${house.storageCapacity}`}
       actions={<Chip color="#e8c15a">{view.gold} gold</Chip>}
     >
+      <section style={{ marginBottom: 20 }}>
+        <h3 className="panel-title" style={{ fontSize: 16 }}>
+          House name
+        </h3>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <input
+            key={house.name}
+            ref={nameRef}
+            className="admin-search"
+            defaultValue={house.name}
+            maxLength={40}
+            placeholder="Name your house"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void rename();
+            }}
+          />
+          <button className="btn tiny" disabled={game.busy} onClick={() => void rename()}>
+            Rename
+          </button>
+        </div>
+        <p className="fineprint">Visitors see this name. The type stays {house.typeName}.</p>
+      </section>
+
       <div className="shop-grid">
         {Array.from({ length: house.slots }, (_, index) => index + 1).map((slot) => {
           const placed = view.placed.find((item) => item.slot === slot);
@@ -319,6 +409,13 @@ export default function HousingPanel({ game }: PanelProps) {
 
       <section style={{ marginTop: 20 }}>
         <h3 className="panel-title" style={{ fontSize: 16 }}>
+          Guestbook · {view.guestbookCount} note{view.guestbookCount === 1 ? '' : 's'}
+        </h3>
+        <div className="shop-grid">{guestbookList(view.guestbook, view.guestbookCount)}</div>
+      </section>
+
+      <section style={{ marginTop: 20 }}>
+        <h3 className="panel-title" style={{ fontSize: 16 }}>
           Visit a house
         </h3>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -340,8 +437,9 @@ export default function HousingPanel({ game }: PanelProps) {
         {visit && (
           <div style={{ marginTop: 12 }}>
             <p className="fineprint">
-              {visit.owner.name} · level {visit.owner.level} · {visit.house.name} · {visit.placed.length} of{' '}
-              {visit.house.slots} slots used · chest {visit.storageUsed} of {visit.storageCapacity}
+              {visit.owner.name} · level {visit.owner.level} · {visit.house.name} ({visit.house.typeName}) ·{' '}
+              {visit.placed.length} of {visit.house.slots} slots used · chest {visit.storageUsed} of{' '}
+              {visit.storageCapacity}
             </p>
             <div className="shop-grid">
               {visit.placed.length === 0 && <p className="fineprint">The rooms are bare.</p>}
@@ -358,6 +456,39 @@ export default function HousingPanel({ game }: PanelProps) {
                 </div>
               ))}
             </div>
+
+            <h3 className="panel-title" style={{ fontSize: 16, marginTop: 16 }}>
+              Guestbook · {visit.guestbookCount} note{visit.guestbookCount === 1 ? '' : 's'}
+            </h3>
+            <div className="shop-grid">{guestbookList(visit.guestbook, visit.guestbookCount)}</div>
+
+            {visit.owner.name !== game.state?.character.name ? (
+              <div style={{ marginTop: 10 }}>
+                <h3 className="panel-title" style={{ fontSize: 16 }}>
+                  Leave a note
+                </h3>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    className="admin-search"
+                    value={note}
+                    placeholder="A short note"
+                    maxLength={160}
+                    onChange={(event) => setNote(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void sign();
+                    }}
+                  />
+                  <button className="btn tiny primary" disabled={signing || !note.trim()} onClick={() => void sign()}>
+                    Sign
+                  </button>
+                </div>
+                <p className="fineprint">One note per visitor. A new note replaces your last one.</p>
+              </div>
+            ) : (
+              <p className="fineprint" style={{ marginTop: 10 }}>
+                This is your own guestbook.
+              </p>
+            )}
           </div>
         )}
       </section>

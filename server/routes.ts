@@ -58,11 +58,13 @@ import {
   houseFor,
   placeFurniture,
   removeFurniture,
+  renameHouse,
+  signGuestbook,
   storeItem,
   takeItem,
   visitHouse,
 } from './game/housing.ts';
-import { MAX_HOUSE_SLOTS } from './content/housing.ts';
+import { MAX_GUESTBOOK_NOTE, MAX_HOUSE_NAME, MAX_HOUSE_SLOTS } from './content/housing.ts';
 import { PASS_TIERS } from './content/pass.ts';
 import {
   CONTENT_KINDS,
@@ -348,6 +350,12 @@ const houseSlotSchema = schema.object<{ slot: number }>({
 });
 const houseItemSchema = schema.object<{ inventoryId: string }>({
   inventoryId: schema.string({ min: 1, max: 64 }),
+});
+const houseNameSchema = schema.object<{ name: string }>({
+  name: schema.string({ min: 1, max: MAX_HOUSE_NAME }),
+});
+const guestbookNoteSchema = schema.object<{ note: string }>({
+  note: schema.string({ min: 1, max: MAX_GUESTBOOK_NOTE }),
 });
 
 const guildCreateSchema = schema.object({
@@ -1565,6 +1573,17 @@ export const routes: RouteDef[] = [
   },
   {
     method: 'POST',
+    path: '/api/house/name',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`house:${char.id}`, 10, 60_000);
+      const body = validateBody(houseNameSchema, ctx.body);
+      const result = renameHouse(char.id, body.name);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
     path: '/api/house/buy',
     handler: (ctx) => {
       const char = activeChar(ctx);
@@ -1633,6 +1652,17 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/house/visit/:name',
     handler: (ctx) => visitHouse(ctx.params.name!),
+  },
+  {
+    method: 'POST',
+    path: '/api/house/visit/:name/guestbook',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`house:${char.id}`, 20, 60_000);
+      const body = validateBody(guestbookNoteSchema, ctx.body);
+      const result = signGuestbook(ctx.params.name!, char.id, body.note);
+      return { state: buildState(char.id), view: result.view, message: result.message };
+    },
   },
   /* ----------------------------------------------------------- season pass --- */
   /* --------------------------------------------------------- cross-server --- */
