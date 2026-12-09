@@ -255,6 +255,27 @@ retention pruning. The season id (`s13`, …) and its 28-day window are derived 
 `server/content/pass.ts`, never stored. A claim inserts into `cosmetic_owned` with
 `price_paid = 0`, so a reward is owned exactly like a purchase, and writes a `pass.claim` audit row.
 
+### Player housing (0018)
+
+```
+houses(char_id → characters CASCADE, house_type 1–32 chars,
+       price_paid >= 0, purchased_at, updated_at)  PK(char_id)
+
+house_furniture_owned(char_id → characters CASCADE, furniture_id 1–48 chars,
+                      qty >= 1)  PK(char_id, furniture_id)
+
+house_furniture_placed(char_id → characters CASCADE, slot 1–12,
+                       furniture_id 1–48 chars, placed_at)  PK(char_id, slot)
+
+house_storage(char_id → characters CASCADE, inventory_id, item_json,
+              template_id, qty >= 1, stored_at)  PK(char_id, inventory_id)
+```
+
+One house per character. The type lives in content (`server/content/housing.ts`) and sets the
+slot count and the chest size; the schema caps slots at 12 and the service at the type. Slots are
+generic, so any piece fits any free slot. `house_storage` keeps an inventory row by its own id and
+its full item JSON, so a withdrawn item is the same instance. Nothing here has a stat column.
+
 ### Milestone 20 additions (guilds)
 
 ```

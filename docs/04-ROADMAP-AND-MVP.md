@@ -65,9 +65,9 @@ MVP is not done.
 |---|-----------|-------|
 | 31 | Cosmetics store | ✅ account-wide ownership, per-character equip in four slots (outfit, mount, aura, frame), gold prices from a validated catalog, no stat effects. Real-money purchase is not included: no payment provider is configured. See [MILESTONE-16-REPORT.md](MILESTONE-16-REPORT.md) |
 | 32 | Seasonal cosmetic pass | ✅ a free 28-day pass, aligned with the arena season epoch, that counts the fights, quests, levels and new worlds already in beta telemetry; six cosmetic tiers claimed once per account and granted with no gold and no stat effect. No paid track. See [MILESTONE-17-REPORT.md](MILESTONE-17-REPORT.md) |
+| 33 | Player housing | ✅ one house per character bought once for gold, three types that set 3–6 decoration slots and a 10–30 stack chest, ten furniture pieces placed in numbered slots, read-only visits, no stat and no rent. See [MILESTONE-18-REPORT.md](MILESTONE-18-REPORT.md) |
 
-Planned: player housing (M33), cross-server bosses (M34), new worlds every 6 weeks (content
-cadence M35).
+Planned: cross-server bosses (M34), new worlds every 6 weeks (content cadence M35).
 
 ---
 

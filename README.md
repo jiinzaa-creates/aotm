@@ -259,6 +259,15 @@ its cosmetic to the account for free. Points come from the fights, quests, level
 already recorded as beta telemetry, counted once per row, only inside the season, and at most 400
 points per UTC day. A pass reward cannot be bought: the store answers `not_for_sale`.
 
+## Housing
+
+`GET /api/house` returns the house types, the character's house, its placed furniture, the
+furniture shop and the chest. `POST /api/house/buy` buys one house; `/furniture/buy`,
+`/furniture/place` and `/furniture/remove` decorate it; `/storage/deposit` and
+`/storage/withdraw` move whole item instances in and out of the chest. `GET /api/house/visit/:name`
+shows another character's room and chest size, never the contents. A house costs gold once, changes
+no stat and pays no rent.
+
 Logs are one JSON object per line (`event`, `level`, `time` plus contextual fields) on stdout, or
 stderr for warnings and errors. Values under keys such as `password`, `token`, `cookie`, `secret`
 and `*_hash` are redacted before writing.
@@ -322,7 +331,11 @@ npm test
   per-character look, derived stats unchanged by a full set, and a pass reward refused by the store
 - `tests/pass.test.ts` — the season pass on a throwaway database: fixed 28-day windows, tier
   thresholds, telemetry points counted once and only in the window, the ledger surviving retention,
-  a locked claim refused, a reached tier claimed once for a free cosmetic, and account-wide progress
+  the daily cap, a locked claim refused, a reached tier claimed once for a free cosmetic, and
+  account-wide progress
+- `tests/housing.test.ts` — housing on a throwaway database: one purchase at the catalog price,
+  type-sized slots and chest, furniture bought, placed and removed, the chest returning the same
+  instance up to its limit, a stranger refused, a read-only visit and no stat change
 - `tests/items.test.ts` — items over HTTP on a throwaway database: equipping and unequipping change
   the derived attack and power, a draught at full health is refused instead of consumed, a hurt
   character heals for the real amount, an experience tonic grants its experience, three granted

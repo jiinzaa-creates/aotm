@@ -215,3 +215,11 @@ cross-server sharding, LLM-generated content, pay-to-win. All are explicitly def
    tradeoff: one database-bound execution lane per Node process until M26–M27.
 4. **Content as validated TypeScript data packs.** Compile-time checking beats a half-built
    CMS. Authoring tools (M21) will write the same records into the DB later.
+
+## 17. Post-launch additions
+
+Player housing (M33) is the first post-launch system from the M31–M35 plan: one house per
+character, bought once for gold, three types that set decoration slots and chest size, ten
+furniture pieces placed in numbered slots, and a chest that keeps whole item instances. A house
+changes no stat, costs no rent and is not sold for real money. Visits are read-only and never show
+the chest contents.

@@ -254,6 +254,16 @@ unclaimed, then inserts `cosmetic_owned` with `price_paid = 0` and a `pass.claim
 a reward is owned exactly like a purchase. A pass item cannot be bought: the store answers
 `not_for_sale`. The pass reads beta telemetry (`user_ref`); nothing else writes progress.
 
+### 5.7 Player housing
+
+`server/content/housing.ts` is the catalog: three house types with a price, a slot count and a
+chest size, and ten furniture pieces in six categories. `server/game/housing.ts` is the only
+writer. `houses` is keyed by `char_id`, the type sets the size and the schema caps slots at 12;
+`house_furniture_owned` counts pieces, `house_furniture_placed` puts one piece in one numbered
+slot, and `house_storage` keeps an inventory row by its own id and JSON so a withdrawn item is the
+same instance. Visits are read-only and never expose the chest contents. No housing code touches a
+character stat, and every action writes an audit row.
+
 ## 6. Input validation
 
 `server/validate.ts` is a small schema DSL with no runtime dependency:
@@ -288,7 +298,7 @@ SQLite: `server/migrate.ts` + `migrations/*.sql`. Postgres: `server/migrate-post
 the Postgres baseline `0010` is the final shape of SQLite `0001`–`0010`, and later numbered files
 (`0011_live_events_and_player_ops.sql`, `0012_war_event_channel.sql`,
 `0013_quest_gold_event_channel.sql`, `0014_beta_telemetry.sql`, `0015_cosmetics.sql`,
-`0016_season_pass.sql`) exist in both trees.
+`0016_season_pass.sql`, `0017_pass_daily_cap.sql`, `0018_housing.sql`) exist in both trees.
 
 - File naming: `<version>_<name>.sql`, applied in ascending version order.
 - Sections: `-- +migrate up` and `-- +migrate down`. A file with no markers is up-only and therefore
@@ -393,7 +403,8 @@ exit; a 3-second watchdog forces exit if a connection refuses to drain. `unhandl
 | Infrastructure | `tests/infra.test.ts` | Config validation, schema validation, error mapping, log redaction, migration up/down/adoption/checksum |
 | Integration | `tests/api.test.ts` | Real HTTP + WebSocket: auth, creation, forged input rejection, combat, merchants, two live clients, restart persistence |
 | Store | `tests/cosmetics.test.ts` | Catalog validity, server-priced purchase, ownership and audit, account-wide ownership, one per slot, no stat change, pass rewards not for sale |
-| Pass | `tests/pass.test.ts` | Season windows, weighted ledger counted once, retention safety, tier thresholds, one claim per tier, free reward, account-wide progress |
+| Pass | `tests/pass.test.ts` | Season windows, weighted ledger counted once, retention safety, tier thresholds, one claim per tier, free reward, account-wide progress, daily cap |
+| Housing | `tests/housing.test.ts` | One purchase per character, type-sized slots and chest, owned and placed furniture, chest instance identity and limit, private visits, no stat change |
 
 Principles: negative paths are mandatory for mutating endpoints; the API suite never mocks the
 server; a bug fix lands with the test that would have caught it; no test is skipped to make a
