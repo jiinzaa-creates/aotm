@@ -305,6 +305,23 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     assert.ok(state.body.character.gold < 10_000, 'no free gold appeared');
   });
 
+  await t.test('the season pass reports progress and refuses a locked claim', async () => {
+    const view = await api('/api/pass');
+    assert.equal(view.status, 200, JSON.stringify(view.body));
+    assert.match(view.body.season.id, /^s\d+$/);
+    assert.equal(typeof view.body.points, 'number');
+    assert.equal(view.body.tiers.length, 6, 'the whole track is reported');
+    assert.equal(view.body.tiers[0].reached, false);
+    assert.equal(view.body.tiers[0].claimed, false);
+
+    const locked = await api('/api/pass/claim', { tier: 1 });
+    assert.equal(locked.status, 400, 'a locked tier cannot be claimed');
+    assert.equal(locked.body.error.code, 'tier_locked');
+
+    const forged = await api('/api/pass/claim', { tier: 0 });
+    assert.equal(forged.status, 400, 'the tier number is validated');
+  });
+
   await t.test('combat resolves server-side and ignores forged damage fields', async () => {
     const travel = await api('/api/travel', { locationId: 'whispering-hedge' });
     assert.equal(travel.status, 200, JSON.stringify(travel.body));

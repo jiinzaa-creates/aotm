@@ -51,6 +51,8 @@ import {
 import { RAID_BY_ID } from './content/raids.ts';
 import { COSMETIC_SLOTS, type CosmeticSlot } from './content/cosmetics.ts';
 import { buyCosmetic, cosmeticsFor, equipCosmetic, unequipCosmetic } from './game/cosmetics.ts';
+import { claimPassTier, passFor } from './game/pass.ts';
+import { PASS_TIERS } from './content/pass.ts';
 import {
   CONTENT_KINDS,
   contentEntries,
@@ -315,6 +317,9 @@ const cosmeticBuySchema = schema.object<{ cosmeticId: string }>({
 });
 const cosmeticSlotSchema = schema.object<{ slot: CosmeticSlot }>({
   slot: schema.enum(COSMETIC_SLOTS.map((slot) => slot.id)),
+});
+const passClaimSchema = schema.object<{ tier: number }>({
+  tier: schema.int({ min: 1, max: PASS_TIERS.length }),
 });
 
 const guildCreateSchema = schema.object({
@@ -1515,6 +1520,23 @@ export const routes: RouteDef[] = [
       rateLimit(`cosmetics:${char.id}`, 40, 60_000);
       const body = validateBody(cosmeticSlotSchema, ctx.body);
       const result = unequipCosmetic(char.id, body.slot);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  /* ----------------------------------------------------------- season pass --- */
+  {
+    method: 'GET',
+    path: '/api/pass',
+    handler: (ctx) => passFor(activeChar(ctx)),
+  },
+  {
+    method: 'POST',
+    path: '/api/pass/claim',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`pass:${char.id}`, 30, 60_000);
+      const body = validateBody(passClaimSchema, ctx.body);
+      const result = claimPassTier(char.id, body.tier);
       return { state: buildState(char.id), message: result.message };
     },
   },
