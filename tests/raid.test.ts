@@ -310,7 +310,7 @@ test('a four-player raid runs scripted mechanics and locks every participant', {
   assert.ok(row, 'the shared raid row exists');
   assert.equal(row.kind, 'boss');
   assert.equal(row.enemy_id, 'spire-tyrant');
-  assert.equal(row.max_hp, 52500, 'four-player raid health is sized for the party');
+  assert.equal(row.max_hp, 10_000, 'four-player raid health is sized for the party');
 
   for (const client of [aria, bram, cass, dane]) {
     const state = await api(client, '/api/state');
@@ -421,7 +421,7 @@ test('a four-player raid runs scripted mechanics and locks every participant', {
   const mendRow = raidRow(MEND_RAID);
   assert.ok(mendRow, 'the cathedral shared row exists');
   assert.equal(mendRow.enemy_id, 'drowned-choir');
-  assert.equal(mendRow.max_hp, 75_000, 'the cathedral is sized for four players');
+  assert.equal(mendRow.max_hp, 12_500, 'the cathedral is sized for four players');
 
   setRaidHp(Math.floor(mendRow.max_hp * 0.74), MEND_RAID);
   const dirge = await api(bram, '/api/combat/action', { action: 'guard' });

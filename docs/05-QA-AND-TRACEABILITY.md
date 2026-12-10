@@ -410,6 +410,16 @@ Gate: `npm test` (`tests/items.test.ts` plus the full suite), `npm run typecheck
 | R211 | The set is reachable before the fights it was measured in | ✅ | the two endgame bosses drop the pieces (Unnameable: plate, halo; Sovereign: greaves, gauntlets, sabatons) and the Void Choir vendor stocks all five at reputation 0–300; the vendor refuses an item above the buyer's level, so the set opens at 35 | T-content: every loot template and vendor stock id exists; the vendor calls `minLevel` before the gold check |
 | R212 | Every solo boss in the game sits inside the band | ✅ | band: 12–20 rounds, 70%+ wins for a prepared character at the boss's level, last phase in 70%+ fights. The probe now picks a weapon by element as well as strength, and the sweep covers up to level 50: health changed on Moonfall Oni 4300→6600, The Unnameable 32000→6500 and The Eternity Sovereign 60000→5700 | `npm run balance:band`: 12/12 inside, exit 0 (two runs); `npm run balance -- the-unnameable 20` recorded in the M40 report |
 
+### 6.23 Raid balance band (M41)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R213 | A raid boss is measured with four players, not one | ✅ | `scripts/balance.mjs`: four characters of the raid's level in the best kit each can wear, a party formed with `createParty` / `joinParty` / `setReady`, the leader opening the raid with `startRaid()`, and turns played in party order through `performAction()`. One round is one pass over the group, so the band keeps its meaning | `npm run balance -- spire-tyrant 4` prints both party profiles inside the band; a member who falls stops acting and the attempt ends when nobody can act |
+| R214 | Both raid bosses sit inside the band, and every solo verdict is unchanged | ✅ | band: 12–20 rounds, 70%+ wins, last phase in 70%+ fights. Health changed on two bosses (The Spire Tyrant 21000→4000, a 10,000 pool for four; The Drowned Choir 30000→5000, a 12,500 pool). Attack, defense, mechanics, loot and lockouts did not change | `npm run balance:band`: 14/14 inside, exit 0; `tests/raid.test.ts` asserts the new party pools of 10,000 and 12,500 |
+| R215 | The probe reports a raid the way a player meets it | ✅ | each attempt clears the shared fight, the per-character encounters and the weekly lockout rows, and returns fallen members to the raid door at full health with fresh draughts, so twenty attempts are twenty independent fights; the raid line prints the party size, level, kit and per-member damage taken | the sweep prints one `raid lvl …` line per raid with `4× lvl …` and per-member damage; the M41 report records both runs |
+
+R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the sweep now reaches level 50 (M40) and measures both raids (M41).
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica

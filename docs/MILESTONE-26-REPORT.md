@@ -12,7 +12,7 @@ fix before it could measure them.
 | Where it drops | The Unnameable drops the plate and the halo (14% each); The Eternity Sovereign drops the greaves, gauntlets and sabatons (22% each) |
 | Where it can be bought | The Void Choir vendor (Choir Reliquary): plate and halo at no reputation, greaves at 150, gauntlets and sabatons at 300. A vendor refuses an item above the buyer's level, so the set only opens at 35 |
 | Weapon for the boss | `scripts/balance.mjs`: the probe now picks a weapon by element as well as by strength — a weapon the boss is weak to wins over a stronger neutral one, and a resisted weapon is used only when nothing else exists. Before this, the probe carried the arcane Eternity Edge to both endgame bosses, which resist arcane |
-| Sweep range | `MAX_BOSS_LEVEL` 35 → 50. The sweep covers all twelve solo bosses; the two raid bosses are still named and skipped |
+| Sweep range | `MAX_BOSS_LEVEL` 35 → 50. The sweep covers all twelve solo bosses; the two raid bosses were still named and skipped at this point (M41 adds a party probe and measures them) |
 | Moonfall Oni | level 31: health 4300 → 6600. Its M39 number was measured with the resisted arcane blade; with a holy weapon the fight fell to 10 rounds |
 | The Unnameable | level 40: health 32000 → 6500 |
 | The Eternity Sovereign | level 50: health 60000 → 5700 |
@@ -81,6 +81,7 @@ rare gear at the boss's level, and the final boss should not fall to the cheapes
 
 ## 4. Next
 
-- A band for the two four-player raid bosses needs a party-aware probe.
+- A band for the two four-player raid bosses needs a party-aware probe. (Done in M41: see
+  [MILESTONE-27-REPORT.md](MILESTONE-27-REPORT.md).)
 - The M28 external pentest and the first public deploy (host, domain, TLS, secrets) are still the two
   outstanding items that cannot be done in this workspace.

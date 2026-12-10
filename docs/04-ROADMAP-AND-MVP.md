@@ -80,7 +80,9 @@ MVP is not done.
 
 | 40 | Tier-5 armour and the last two bosses | ✅ a five-piece tier-5 **Eternity Regalia** set (chest, head, legs, hands, feet) at level 35 with its own set bonus, dropped by the two endgame bosses and sold by the Void Choir vendor; the probe now brings a weapon the boss does not resist, so the sweep covers every solo boss up to level 50: The Unnameable 32000 → 6500, The Eternity Sovereign 60000 → 5700, Moonfall Oni 4300 → 6600 (its M39 number assumed the resisted arcane blade). `npm run balance:band` reads 12/12. See [MILESTONE-26-REPORT.md](MILESTONE-26-REPORT.md) |
 
-Planned: a band for four-player raids, the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 41 | Raid balance band | ✅ the probe now fights with a party: four characters of the raid's level in the best kit they can wear, a ready party formed through the real services, and the leader opening the raid. `npm run balance:band` covers 12 solo bosses and both raids and reads 14/14; the two raid bosses needed a health cut (The Spire Tyrant 21000 → 4000, The Drowned Choir 30000 → 5000, which is a 10,000 and a 12,500 pool for four players). See [MILESTONE-27-REPORT.md](MILESTONE-27-REPORT.md) |
+
+Planned: a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
 

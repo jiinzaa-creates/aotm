@@ -3,8 +3,10 @@
  * Boss balance check against the real combat engine.
  *
  *   npm run balance -- graft-mother 120   one boss, three characters at its band
- *   npm run balance -- --band 20          every solo boss up to level 50,
- *                                         each fought at its own level
+ *   npm run balance -- spire-tyrant 20    one raid with a party of four
+ *   npm run balance -- --band 20          every boss up to level 50, each fought
+ *                                         at its own level; the two raids get four
+ *                                         characters in a ready party
  *
  * Builds throwaway characters, gives them gear for their level and a few
  * healing draughts, then fights in a temporary database and reports what a
@@ -17,8 +19,10 @@
  * of two same-tier weapons. A kit piece the level cannot wear stops the run, so
  * a band verdict can never rest on gear the player does not have yet.
  *
- * Raid bosses are four-player content and have no solo band; the sweep names
- * them and skips them. A shared world boss can be live at the same lair as a
+ * Raid bosses are four-player content, so they are measured with a party: four
+ * characters of the raid's level, the best kit each can wear, a ready party and
+ * the leader opening the raid. One raid round is one pass over the group, the
+ * same unit the solo band uses. A shared world boss can be live at the same lair as a
  * location boss; the probe parks it and fights the private door, because the
  * shared fight is a different encounter with its own large health pool.
  *
@@ -43,7 +47,8 @@ process.env.NODE_ENV = 'test';
 process.env.MULTIVERSE_DB = join(dir, 'balance.db');
 
 const { run, one, closeDb } = await import('../server/db.ts');
-const { startLocationBoss, performAction, combatView } = await import('../server/game/combat.ts');
+const { startLocationBoss, startRaid, performAction, combatView } = await import('../server/game/combat.ts');
+const { createParty, joinParty, setReady } = await import('../server/game/party.ts');
 const { generateItem } = await import('../server/game/loot.ts');
 const { deriveStats } = await import('../server/game/formulas.ts');
 const { loadItemBonuses, loadCharacterOrThrow, derivedFor } = await import('../server/game/character.ts');
@@ -411,12 +416,216 @@ function singleBossProfiles(boss) {
   ];
 }
 
+/** Four characters of the raid's level, best kit, all standing at the door. */
+function makeRaidGroup(raid, boss, level, rarity, potions) {
+  const kit = kitFor(level, boss);
+  const members = [];
+  for (let i = 0; i < raid.partySize; i++) {
+    members.push(
+      makeCharacter({
+        level,
+        attrs: attrsFor(level),
+        kit,
+        rarity,
+        upgrade: level >= 11 ? 1 : 0,
+        lair: { worldId: raid.worldId, id: raid.locationId },
+      }),
+    );
+  }
+  return { members, kit, level, rarity, potions };
+}
+
+/** Form the party through the real services, so every raid rule applies. */
+function formRaidParty(raid, group) {
+  const party = createParty(loadCharacterOrThrow(group.members[0]), {
+    maxSize: raid.partySize,
+    lootRule: 'need_greed',
+  });
+  for (const charId of group.members.slice(1)) joinParty(loadCharacterOrThrow(charId), party.id);
+  for (const charId of group.members) setReady(loadCharacterOrThrow(charId), true);
+  return party.id;
+}
+
+/** A clean raid: full health, full draughts, no fight and no weekly lockout. */
+function resetRaidAttempt(raid, group) {
+  run('DELETE FROM party_encounters');
+  run('DELETE FROM encounters');
+  run('DELETE FROM raid_lockouts');
+  for (const charId of group.members) {
+    const stats = derivedFor(loadCharacterOrThrow(charId));
+    // A member who fell woke at the world hub, so the attempt begins back at the door.
+    run(
+      'UPDATE characters SET hp = ?, energy = ?, stamina = ?, world_id = ?, location_id = ? WHERE id = ?',
+      stats.maxHp,
+      stats.maxEnergy,
+      stats.maxStamina,
+      raid.worldId,
+      raid.locationId,
+      charId,
+    );
+    run("DELETE FROM inventory WHERE char_id = ? AND template_id = 'greater-potion'", charId);
+    if (group.potions <= 0) continue;
+    const potion = generateItem('greater-potion', 'common');
+    run(
+      'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, ?)',
+      potion.id,
+      charId,
+      JSON.stringify(potion),
+      potion.templateId,
+      group.potions,
+      Date.now(),
+    );
+  }
+}
+
+/**
+ * One raid attempt. Each member acts once per pass, in party order, and the
+ * shared boss answers every action, so a pass is one group round. A member at
+ * zero health stops acting; the party loses when nobody can act.
+ */
+function raidAttempt(raid, group) {
+  resetRaidAttempt(raid, group);
+  startRaid(group.members[0], raid.id);
+  const boss = BOSS_BY_ID.get(raid.bossId);
+  const lastPhase = boss?.phases[boss.phases.length - 1]?.name ?? null;
+  const size = group.members.length;
+  let turns = 0;
+  let damage = 0;
+  let dealt = 0;
+  let draughts = 0;
+  let lowest = Number.POSITIVE_INFINITY;
+  let lastPhaseSeen = false;
+  let outcome = 'timeout';
+  const dead = new Set();
+  const hpOf = (id) => one('SELECT hp FROM characters WHERE id = ?', id)?.hp ?? 0;
+  const maxHpOf = new Map(group.members.map((id) => [id, derivedFor(loadCharacterOrThrow(id)).maxHp]));
+
+  // Forty passes is already twice the band's ceiling; past that the fight is a loss.
+  while (outcome === 'timeout' && turns < 40 * size && dead.size < size) {
+    let acted = false;
+    for (const charId of group.members) {
+      if (dead.has(charId) || outcome === 'victory') continue;
+      const before = new Map(group.members.map((id) => [id, hpOf(id)]));
+      const char = loadCharacterOrThrow(charId);
+      if (char.hp <= 0) {
+        dead.add(charId);
+        continue;
+      }
+      const stats = derivedFor(char);
+      let action = { action: 'attack' };
+      const draught = group.potions > 0 && char.hp < stats.maxHp * 0.35 ? draughtFor(charId) : null;
+      if (draught) {
+        action = { action: 'item', itemId: draught };
+        draughts += 1;
+      } else if (char.stamina >= 12) {
+        action = { action: 'heavy' };
+      }
+
+      let result;
+      try {
+        result = performAction(charId, action);
+      } catch {
+        dead.add(charId);
+        continue;
+      }
+      acted = true;
+      turns += 1;
+      for (const number of result.damageNumbers) {
+        if (number.target !== 'player') dealt += number.amount;
+      }
+      // Health lost between the snapshots covers raid damage to members who did
+      // not act, which their own damage numbers never mention.
+      for (const [id, hp] of before) {
+        const after = hpOf(id);
+        if (after < hp) damage += hp - after;
+        lowest = Math.min(lowest, after / (maxHpOf.get(id) ?? 1));
+      }
+      if (lastPhase && result.view.enemy.phaseName === lastPhase) lastPhaseSeen = true;
+      if (result.outcome === 'victory') outcome = 'victory';
+      else if (result.outcome === 'defeat') dead.add(charId);
+    }
+    if ((!acted || dead.size >= size) && outcome !== 'victory') {
+      outcome = 'wipe';
+      break;
+    }
+  }
+
+  return {
+    outcome,
+    turns,
+    rounds: Math.max(1, Math.round(turns / size)),
+    damage,
+    dealt,
+    lastPhaseSeen,
+    draughts,
+    low: lowest,
+  };
+}
+
+function runRaidProfile(raid, group, count) {
+  const boss = BOSS_BY_ID.get(raid.bossId);
+  formRaidParty(raid, group);
+  const results = [];
+  for (let i = 0; i < count; i++) results.push(raidAttempt(raid, group));
+  const wins = results.filter((result) => result.outcome === 'victory');
+  const stats = derivedFor(loadCharacterOrThrow(group.members[0]));
+  return {
+    hp: stats.maxHp,
+    attack: stats.attack,
+    winRate: Math.round((wins.length / results.length) * 100),
+    rounds: median(results.map((result) => result.rounds)),
+    damage: median(results.map((result) => Math.round(result.damage))),
+    perRound: median(results.map((result) => Math.round(result.damage / Math.max(1, result.rounds)))),
+    dealtPerRound: median(results.map((result) => Math.round(result.dealt / Math.max(1, result.rounds)))),
+    lastPhase: Math.round((results.filter((result) => result.lastPhaseSeen).length / results.length) * 100),
+    low: median(results.map((result) => Math.round(result.low * 100))),
+    draughts: median(results.map((result) => result.draughts)),
+    bossLevel: boss?.level ?? 0,
+  };
+}
+
+function raidLine(raid, boss, row) {
+  return (
+    `${boss.name.padEnd(22)} raid lvl ${String(boss.level).padStart(2)} · ${String(row.partyHp).padStart(6)} hp (four players) · ` +
+    `4× lvl ${String(row.level).padStart(2)} ${row.rarity} kit · ` +
+    `wins ${String(row.winRate).padStart(3)}% · ${String(row.rounds).padStart(2)} rounds · last phase ${String(row.lastPhase).padStart(3)}% · ` +
+    `lowest ${String(row.low).padStart(3)}% · dealt ${String(row.dealtPerRound).padStart(5)}/round · took ${String(row.perRound).padStart(4)}/round each · ` +
+    `${verdict(row)}`
+  );
+}
+
+function singleRaid(raid, boss, count) {
+  console.log(
+    `\n${boss.name} — level ${boss.level}, ${boss.hp} solo health, ${boss.attack} attack, ${boss.defense} defense.`,
+  );
+  console.log(
+    `Fighting as ${raid.name} with four ready characters. One round is one pass over the group; the boss answers every action.`,
+  );
+  console.log('Policy: draught under 35% health, heavy attack when stamina allows, basic strike otherwise.\n');
+  for (const rarity of ['common', 'rare']) {
+    const group = makeRaidGroup(raid, boss, boss.level, rarity, rarity === 'rare' ? 5 : 3);
+    const row = runRaidProfile(raid, group, count);
+    const partyHp = boss.hp * 2.5;
+    console.log(`party of four at level ${boss.level}, ${rarity} best kit, ${group.potions} draughts each`);
+    console.log(`  player: ${row.hp} health each, ${row.attack} attack, party pool ${Math.round(partyHp)}`);
+    console.log(
+      `  wins ${row.winRate}% · median ${row.rounds} rounds · ${row.damage} damage taken (${row.perRound}/round) · ` +
+        `last phase ${row.lastPhase}% · lowest health ${row.low}% · draughts ${row.draughts} · dealt ${row.dealtPerRound}/round`,
+    );
+    console.log(
+      `  target: ${ROUNDS_MIN}–${ROUNDS_MAX} rounds, ${WIN_MIN}%+ wins, ${PHASE_MIN}%+ last phase — ${verdict(row)}`,
+    );
+  }
+}
+
 function singleBoss(id, count) {
   const boss = BOSS_BY_ID.get(id);
   if (!boss) {
     console.error(`Unknown boss: ${id}`);
     process.exit(1);
   }
+  const raid = RAIDS.find((entry) => entry.bossId === id);
+  if (raid) return singleRaid(raid, boss, count);
   const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === id);
   if (!lair) {
     console.error(`${id} has no location, so it cannot be fought.`);
@@ -449,11 +658,7 @@ function bandBosses(count) {
   const rows = [];
   const skipped = [];
   for (const boss of BOSSES.filter((b) => b.level <= MAX_BOSS_LEVEL)) {
-    const raid = RAIDS.find((entry) => entry.bossId === boss.id);
-    if (raid) {
-      skipped.push(`${boss.id}: raid boss for four players (${raid.name})`);
-      continue;
-    }
+    if (RAIDS.some((entry) => entry.bossId === boss.id)) continue;
     const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === boss.id);
     if (!lair) {
       skipped.push(`${boss.id}: no location`);
@@ -478,6 +683,17 @@ function bandBosses(count) {
         `lowest ${String(row.low).padStart(3)}% · dealt ${String(row.dealtPerRound).padStart(5)}/round · took ${String(row.perRound).padStart(4)}/round · ` +
         `${verdict(row)}`,
     );
+  }
+  for (const raid of RAIDS) {
+    const boss = BOSS_BY_ID.get(raid.bossId);
+    if (!boss) {
+      skipped.push(`${raid.id}: raid boss is missing from the enemy table`);
+      continue;
+    }
+    const group = makeRaidGroup(raid, boss, boss.level, 'rare', 5);
+    const row = runRaidProfile(raid, group, count);
+    rows.push({ boss, row });
+    console.log(raidLine(raid, boss, { ...row, partyHp: boss.hp * 2.5, level: group.level, rarity: group.rarity }));
   }
   for (const line of skipped) console.log(`skipped ${line}`);
   const bad = rows.filter((entry) => verdict(entry.row) !== 'ok');
