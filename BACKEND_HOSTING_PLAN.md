@@ -66,15 +66,20 @@ has to copy.
 | Log in                 | `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) for CI                                         |
 | Database secret        | `npx wrangler secret put DATABASE_URL` → paste the Supabase session-pooler string                                          |
 | Worker host            | After the first deploy the Worker answers at `https://aotm.<account>.workers.dev`; put that host in `vars.ALLOWED_ORIGINS` |
-| Deploy                 | `npm run deploy:cloudflare`                                                                                                |
+| Deploy                 | `npm run deploy:cloudflare` (runs `scripts/wrangler-config.mjs` first)                                                     |
 | Check the config first | `npm run cloudflare:check`                                                                                                 |
 
-`SESSION_COOKIE_SAMESITE=none` is set, so a client on another site can log in (see §6 of the older notes
-in `ENVIRONMENT_CONFIGURATION.md`). `CROSS_SITE_ORIGINS` is empty in `wrangler.jsonc` on purpose: the
-deploy workflow passes `https://<project>.web.app` from the repository variable `FIREBASE_PROJECT_ID`,
-so the Worker always names the current Firebase Hosting site. A hand deploy must pass
-`--var CROSS_SITE_ORIGINS=…`; an empty list with `SameSite=None` is a config error and the server will
-not boot. The GitHub Pages origin is no longer listed: that site no longer updates.
+`wrangler.jsonc` holds the safe default: `CROSS_SITE_ORIGINS` empty and `SESSION_COOKIE_SAMESITE=lax`, so
+a hand deploy boots and serves the client on the Worker's own host. The deploy workflow passes
+`https://<project>.web.app` from the repository variable `FIREBASE_PROJECT_ID` and flips the cookie to
+`none` in the same command, which is the pair the server accepts for a client on another site (see §6
+of the older notes in `ENVIRONMENT_CONFIGURATION.md`). The GitHub Pages origin is no longer listed:
+that site no longer updates.
+
+`none` with an empty origin list is a config error, and the server would throw at boot after the
+Worker was already published. Two guards stop that before the upload: `npm run deploy:cloudflare` and
+`npm run cloudflare:check` both run `scripts/wrangler-config.mjs`, which reads `wrangler.jsonc` and
+refuses that pair.
 
 Container behaviour to know:
 

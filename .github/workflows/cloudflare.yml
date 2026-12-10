@@ -79,10 +79,17 @@ jobs:
       # Builds ./Dockerfile, pushes the image, and points the Worker at it.
       # Both plain vars are computed here, so a new Firebase project or a new
       # commit needs no edit to `wrangler.jsonc`. `GIT_COMMIT` also reaches the
-      # container, so /health can report which commit is live.
+      # container, so /health can report which commit is live. The cookie flips to
+      # `none` only together with the origin list, which is the pair the server
+      # accepts for a client on another site; the file keeps `lax` for hand
+      # deploys, which serve the client on the Worker's own host.
       - name: Deploy the Worker and container
         env:
           CI: true
           WRANGLER_SEND_METRICS: 'false'
           CLIENT_ORIGIN: https://${{ vars.FIREBASE_PROJECT_ID }}.web.app
-        run: npx wrangler deploy --var GIT_COMMIT:${{ github.sha }} --var CROSS_SITE_ORIGINS:$CLIENT_ORIGIN
+        run: >-
+          npx wrangler deploy
+          --var GIT_COMMIT:${{ github.sha }}
+          --var CROSS_SITE_ORIGINS:$CLIENT_ORIGIN
+          --var SESSION_COOKIE_SAMESITE:none

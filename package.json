@@ -39,8 +39,8 @@
     "release": "node --no-warnings scripts/release.mjs",
     "restore": "node --no-warnings scripts/restore.mjs",
     "probe": "node --no-warnings scripts/probe.mjs",
-    "deploy:cloudflare": "wrangler deploy",
-    "cloudflare:check": "wrangler deploy --dry-run --containers-rollout=none"
+    "deploy:cloudflare": "node scripts/wrangler-config.mjs && wrangler deploy",
+    "cloudflare:check": "node scripts/wrangler-config.mjs && wrangler deploy --dry-run --containers-rollout=none"
   },
   "dependencies": {
     "pg": "^8.23.1",

@@ -126,15 +126,16 @@ application panel that the session cookie is `HttpOnly`, `Secure` and `SameSite=
 
 ## 6. When it fails
 
-| What you see                                       | Cause                                                  | Fix                                                                  |
-| -------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
-| `Missing for a Firebase deploy: …`                 | a secret or variable is absent                         | add the named item in Settings → Secrets and variables → Actions     |
-| `HTTP Error: 403, … permission`                    | the service account lacks a role                       | add Firebase Hosting Admin and Service Usage Consumer                |
-| `Failed to get Firebase project …`                 | `FIREBASE_PROJECT_ID` is misspelled or another project | copy the id from Project settings                                    |
-| `Check the published page` fails on `release.json` | the site served an older release                       | re-run the workflow; check the run's commit matches `release.json`   |
-| Page loads, then "The doors are closed"            | the client cannot reach the server                     | `VITE_API_BASE` is wrong, or the Worker is down: run `npm run probe` |
-| Login fails, network shows 401 or a missing cookie | the page's origin is not allowed by the server         | check that `FIREBASE_PROJECT_ID` is the same in both workflows       |
-| `Missing for a Cloudflare deploy: …`               | the token or the project id is absent                  | add `CLOUDFLARE_API_TOKEN` and `FIREBASE_PROJECT_ID`                 |
+| What you see                                         | Cause                                                  | Fix                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
+| `Missing for a Firebase deploy: …`                   | a secret or variable is absent                         | add the named item in Settings → Secrets and variables → Actions     |
+| `HTTP Error: 403, … permission`                      | the service account lacks a role                       | add Firebase Hosting Admin and Service Usage Consumer                |
+| `Failed to get Firebase project …`                   | `FIREBASE_PROJECT_ID` is misspelled or another project | copy the id from Project settings                                    |
+| `Check the published page` fails on `release.json`   | the site served an older release                       | re-run the workflow; check the run's commit matches `release.json`   |
+| Page loads, then "The doors are closed"              | the client cannot reach the server                     | `VITE_API_BASE` is wrong, or the Worker is down: run `npm run probe` |
+| Login fails, network shows 401 or a missing cookie   | the page's origin is not allowed by the server         | check that `FIREBASE_PROJECT_ID` is the same in both workflows       |
+| Works after the workflow, breaks after a hand deploy | `wrangler deploy` used the file's same-origin defaults | deploy through the `cloudflare` workflow, which passes both values   |
+| `Missing for a Cloudflare deploy: …`                 | the token or the project id is absent                  | add `CLOUDFLARE_API_TOKEN` and `FIREBASE_PROJECT_ID`                 |
 
 The GitHub Pages site at <https://jiinzaa-creates.github.io/aotm/> is retired. Do not test a login
 there: it runs an old build and its origin is no longer allowed.

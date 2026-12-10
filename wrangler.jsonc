@@ -28,13 +28,15 @@
     "LOG_LEVEL": "info",
     // Replace with https://aotm.<your-subdomain>.workers.dev once the Worker exists.
     "ALLOWED_ORIGINS": "",
-    // The client is another site, so its origin must be named exactly. The deploy
-    // workflow passes `https://<project>.web.app` here from the repository
-    // variable FIREBASE_PROJECT_ID, so this file needs no edit when the project
-    // changes. A hand deploy must pass the same `--var`, because an empty list
-    // with `SameSite=None` cookies is a config error and the server will not boot.
+    // Safe default: no cross-site client, `lax` cookies, so a hand deploy boots
+    // and serves the client on the Worker's own host. The deploy workflow passes
+    // `https://<project>.web.app` here from the repository variable
+    // FIREBASE_PROJECT_ID, and flips the cookie to `none` in the same step, so the
+    // Firebase page can log in. Do not set `none` here without an origin:
+    // server/config.ts then refuses to start, and `npm run deploy:cloudflare`
+    // checks that pair before it uploads.
     "CROSS_SITE_ORIGINS": "",
-    "SESSION_COOKIE_SAMESITE": "none",
+    "SESSION_COOKIE_SAMESITE": "lax",
   },
   "containers": [
     {
