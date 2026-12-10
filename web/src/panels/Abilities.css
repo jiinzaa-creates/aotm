@@ -1,0 +1,35 @@
+/* Abilities: tag columns and small-screen wrapping. */
+
+.ability-tags,
+.offer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.offer-head {
+  align-items: flex-start;
+}
+
+@media (max-width: 720px) {
+  .ability-card-head {
+    flex-wrap: wrap;
+  }
+  .ability-tags,
+  .offer-tags {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+  .ability-stats {
+    flex-wrap: wrap;
+  }
+  .offer-foot {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .offer-foot .btn {
+    min-height: 36px;
+  }
+}

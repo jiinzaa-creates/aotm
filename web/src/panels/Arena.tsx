@@ -1,8 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import type { ArenaMatchView, ArenaView } from '../types.ts';
-import { Bar, Chip, Empty, Panel, Sigil } from '../ui.tsx';
-import { http, timeAgo } from '../api.ts';
+import {
+  Bar,
+  Chip,
+  ConfirmDialog,
+  Empty,
+  FilterChips,
+  Group,
+  Panel,
+  SearchInput,
+  Segmented,
+  Sigil,
+  SortSelect,
+  timeAgo,
+  useCollapse,
+  useUiPref,
+} from '../ui.tsx';
+import { http } from '../api.ts';
+import './gameplay.css';
 
 const TACTICS: { id: 'aggressive' | 'balanced' | 'defensive'; label: string; note: string }[] = [
   { id: 'aggressive', label: 'Aggressive', note: 'Strongest art whenever it is ready; guards only when nearly dead.' },
@@ -10,12 +26,16 @@ const TACTICS: { id: 'aggressive' | 'balanced' | 'defensive'; label: string; not
   { id: 'defensive', label: 'Defensive', note: 'Guards early, drinks at half health and answers with heavy blows.' },
 ];
 
+type ArenaTab = 'find' | 'ladder' | 'history';
+type HistoryFilter = 'all' | 'win' | 'loss' | 'expired';
+type HistorySort = 'newest' | 'delta';
+
 function countdown(deadline: number, now: number): string {
   const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export default function ArenaPanel({ game }: PanelProps) {
+export default function ArenaPanel({ game, navigate }: PanelProps) {
   const state = game.state!;
   const { onSocial } = game;
   const [arena, setArena] = useState<ArenaView | null>(null);
@@ -25,6 +45,13 @@ export default function ArenaPanel({ game }: PanelProps) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
+  const [tab, setTab] = useUiPref<ArenaTab>('arena.tab', 'find');
+  const [ladderQuery, setLadderQuery] = useState('');
+  const [historyFilter, setHistoryFilter] = useUiPref<HistoryFilter>('arena.historyFilter', 'all');
+  const [historySort, setHistorySort] = useUiPref<HistorySort>('arena.historySort', 'newest');
+  const [forfeitOpen, setForfeitOpen] = useState(false);
+  const potionGroups = useCollapse('arena.potions', { potions: true });
+  const historyGroups = useCollapse('arena.history', { bouts: true });
 
   const load = useCallback(async () => {
     try {
@@ -76,6 +103,22 @@ export default function ArenaPanel({ game }: PanelProps) {
     }
   }
 
+  const ladderRows = useMemo(() => {
+    const rows = arena?.ladder ?? [];
+    const needle = ladderQuery.trim().toLowerCase();
+    if (!needle) return rows;
+    return rows.filter(
+      (entry) => entry.name.toLowerCase().includes(needle) || entry.bracket.toLowerCase().includes(needle),
+    );
+  }, [arena?.ladder, ladderQuery]);
+
+  const historyRows = useMemo(() => {
+    const rows = (arena?.history ?? []).filter((entry) => historyFilter === 'all' || entry.result === historyFilter);
+    return historySort === 'delta'
+      ? [...rows].sort((a, b) => b.ratingDelta - a.ratingDelta)
+      : [...rows].sort((a, b) => b.at - a.at);
+  }, [arena?.history, historyFilter, historySort]);
+
   if (loading && !arena) {
     return (
       <div className="party-panel">
@@ -97,6 +140,13 @@ export default function ArenaPanel({ game }: PanelProps) {
 
   const match = settled ?? arena.activeMatch;
   const potions = state.inventory.items.filter((item) => item.kind === 'consumable' && item.effect?.heal);
+  const myRow = arena.ladder.find((entry) => entry.name === state.character.name) ?? null;
+  const historyCounts: Record<HistoryFilter, number> = {
+    all: arena.history.length,
+    win: arena.history.filter((entry) => entry.result === 'win').length,
+    loss: arena.history.filter((entry) => entry.result === 'loss').length,
+    expired: arena.history.filter((entry) => entry.result === 'expired').length,
+  };
 
   if (settled) {
     const won = settled.outcome === 'victory';
@@ -118,7 +168,7 @@ export default function ArenaPanel({ game }: PanelProps) {
           </div>
         </header>
         <Panel title="The record" kicker={`${settled.mode} match`}>
-          <div className="arena-log">
+          <div className="arena-log" role="log" aria-label="Match log">
             {settled.log.map((entry, index) => (
               <p key={index} className={`arena-log-line ${entry.kind}`}>
                 {entry.text}
@@ -128,12 +178,33 @@ export default function ArenaPanel({ game }: PanelProps) {
           <div className="button-row">
             <button
               className="btn primary"
+              disabled={Boolean(pending)}
+              title="Challenge a fresh defense team. The arena does not offer a rematch against one named opponent."
+              onClick={() => {
+                setSettled(null);
+                void run('async', '/api/arena/async', {});
+              }}
+            >
+              Rematch
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                setSettled(null);
+                setTab('history');
+                void load();
+              }}
+            >
+              Read your bouts
+            </button>
+            <button
+              className="btn ghost"
               onClick={() => {
                 setSettled(null);
                 void load();
               }}
             >
-              Return to the arena
+              Back to the arena
             </button>
           </div>
         </Panel>
@@ -143,6 +214,7 @@ export default function ArenaPanel({ game }: PanelProps) {
 
   if (match && match.status === 'active') {
     const waiting = match.waiting || Boolean(arena.queue?.queued);
+    const sortedAbilities = [...(match.you.abilities ?? [])].sort((a, b) => Number(b.ready) - Number(a.ready));
     return (
       <div className="party-panel">
         <header className="panel-headline">
@@ -265,24 +337,16 @@ export default function ArenaPanel({ game }: PanelProps) {
             >
               Evade
             </button>
-            <button
-              className="btn tiny ghost"
-              disabled={Boolean(pending)}
-              onClick={() => {
-                if (window.confirm('Concede this bout? It counts as a loss.')) {
-                  void run('forfeit', '/api/arena/forfeit', { matchId: match.id });
-                }
-              }}
-            >
+            <button className="btn tiny ghost" disabled={Boolean(pending)} onClick={() => setForfeitOpen(true)}>
               Forfeit
             </button>
           </div>
 
-          {match.you.abilities && match.you.abilities.length > 0 && (
+          {sortedAbilities.length > 0 && (
             <div className="mt">
-              <p className="kicker">arts</p>
+              <p className="kicker">arts · ready first</p>
               <div className="arena-abilities">
-                {match.you.abilities.map((ability) => (
+                {sortedAbilities.map((ability) => (
                   <button
                     key={ability.id}
                     className="btn tiny"
@@ -304,33 +368,41 @@ export default function ArenaPanel({ game }: PanelProps) {
             </div>
           )}
 
-          {potions.length > 0 && (
-            <div className="mt">
-              <p className="kicker">potions</p>
-              <div className="arena-abilities">
-                {potions.slice(0, 6).map((potion) => (
-                  <button
-                    key={potion.inventoryId}
-                    className="btn tiny"
-                    disabled={Boolean(pending) || waiting}
-                    onClick={() =>
-                      void run(`item:${potion.inventoryId}`, '/api/arena/action', {
-                        matchId: match.id,
-                        action: 'item',
-                        itemId: potion.inventoryId,
-                      })
-                    }
-                  >
-                    {potion.name} ×{potion.qty} · +{potion.effect?.heal ?? 0}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <div className="mt">
+            <Group
+              label="Potions"
+              count={potions.length}
+              open={potionGroups.isOpen('potions')}
+              onToggle={() => potionGroups.toggle('potions')}
+            >
+              {potions.length === 0 ? (
+                <Empty>No healing draughts in your bag. Guard and evade instead.</Empty>
+              ) : (
+                <div className="arena-abilities arena-scroll">
+                  {potions.map((potion) => (
+                    <button
+                      key={potion.inventoryId}
+                      className="btn tiny"
+                      disabled={Boolean(pending) || waiting}
+                      onClick={() =>
+                        void run(`item:${potion.inventoryId}`, '/api/arena/action', {
+                          matchId: match.id,
+                          action: 'item',
+                          itemId: potion.inventoryId,
+                        })
+                      }
+                    >
+                      {potion.name} ×{potion.qty} · +{potion.effect?.heal ?? 0}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Group>
+          </div>
         </Panel>
 
         <Panel title="Round log" kicker={`${match.log.length} entries`}>
-          <div className="arena-log">
+          <div className="arena-log" role="log" aria-label="Round log">
             {match.log.map((entry, index) => (
               <p key={index} className={`arena-log-line ${entry.kind}`}>
                 {entry.text}
@@ -338,6 +410,20 @@ export default function ArenaPanel({ game }: PanelProps) {
             ))}
           </div>
         </Panel>
+
+        <ConfirmDialog
+          open={forfeitOpen}
+          title="Concede this bout?"
+          confirmLabel="Concede"
+          busy={Boolean(pending)}
+          onClose={() => setForfeitOpen(false)}
+          onConfirm={() => {
+            setForfeitOpen(false);
+            void run('forfeit', '/api/arena/forfeit', { matchId: match.id });
+          }}
+        >
+          It counts as a loss and the rating moves as the server decides.
+        </ConfirmDialog>
       </div>
     );
   }
@@ -413,145 +499,269 @@ export default function ArenaPanel({ game }: PanelProps) {
         </div>
       </div>
 
-      <div className="social-columns">
-        <Panel title="Find a fight" kicker={arena.queue ? 'in the queue' : 'ready'}>
-          <Empty>
-            {arena.queue
-              ? `Waiting for an opponent within ±${arena.queue.window} rating. You can leave at any time.`
-              : 'A defense team is always available. Live queues pair the closest ratings first.'}
-          </Empty>
-          <div className="button-row">
-            <button
-              className="btn primary"
-              disabled={Boolean(pending)}
-              onClick={() => void run('async', '/api/arena/async', {})}
-            >
-              Challenge a defense
-            </button>
-            {arena.queue ? (
-              <button
-                className="btn ghost"
-                disabled={Boolean(pending)}
-                onClick={() => void run('queue', '/api/arena/queue/leave', {})}
-              >
-                Leave queue
-              </button>
-            ) : (
-              <button
-                className="btn"
-                disabled={Boolean(pending)}
-                onClick={() => void run('queue', '/api/arena/queue', {})}
-              >
-                Join live queue
-              </button>
-            )}
-          </div>
-          {arena.queue?.since && <p className="fineprint">Queued {timeAgo(arena.queue.since)}.</p>}
-        </Panel>
+      <Segmented
+        label="Arena sections"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: 'find', label: 'Find a fight' },
+          { id: 'ladder', label: 'Season ladder', count: arena.ladder.length },
+          { id: 'history', label: 'Your bouts', count: arena.history.length },
+        ]}
+      />
 
-        <Panel title="Defense team" kicker={arena.defense ? `v${arena.defense.version}` : 'not set'}>
-          {arena.defense ? (
-            <>
-              <p className="fineprint">
-                Power {arena.defense.power} · {arena.defense.abilities} arts · updated{' '}
-                {timeAgo(arena.defense.updatedAt)}
-              </p>
-              <p className="fineprint">
-                Rated defenses today: {arena.defensesToday}/{arena.defenseCap}. Later defenses still fight, but do not
-                move your rating.
-              </p>
-            </>
-          ) : (
-            <Empty>
-              Set a defense team and other players can challenge you while you are offline. Your current gear and arts
-              are snapshotted on the server.
-            </Empty>
-          )}
-          <label className="field">
-            <span>Tactics</span>
-            <select value={tactics} onChange={(event) => setTactics(event.target.value as typeof tactics)}>
-              {TACTICS.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="fineprint">{TACTICS.find((option) => option.id === tactics)?.note}</p>
-          <div className="button-row">
-            <button
-              className="btn small"
-              disabled={Boolean(pending)}
-              onClick={() => void run('defense', '/api/arena/defense', { tactics })}
-            >
-              Save tactics
-            </button>
-            <button
-              className="btn small primary"
-              disabled={Boolean(pending)}
-              onClick={() => void run('defense-refresh', '/api/arena/defense', { tactics, refresh: true })}
-            >
-              Snapshot current gear
-            </button>
-          </div>
-        </Panel>
-      </div>
+      {tab === 'find' && (
+        <>
+          <div className="social-columns">
+            <Panel title="Find a fight" kicker={arena.queue ? 'in the queue' : 'ready'}>
+              <div className="arena-entry">
+                <span>
+                  <span className="kicker">entry cost</span>
+                  <strong>none — no gold is charged to enter</strong>
+                </span>
+                <span>
+                  <span className="kicker">rated defenses today</span>
+                  <strong className="mono">
+                    {arena.defensesToday}/{arena.defenseCap}
+                  </strong>
+                </span>
+                <span>
+                  <span className="kicker">queue window</span>
+                  <strong className="mono">
+                    {arena.queue ? `±${arena.queue.window} rating while queued` : 'set by the server when you queue'}
+                  </strong>
+                </span>
+              </div>
+              <Empty>
+                {arena.queue
+                  ? `Waiting for an opponent within ±${arena.queue.window} rating. You can leave at any time.`
+                  : 'A defense team is always available. Live queues pair the closest ratings first.'}
+              </Empty>
+              <div className="button-row">
+                <button
+                  className="btn primary"
+                  disabled={Boolean(pending)}
+                  onClick={() => void run('async', '/api/arena/async', {})}
+                >
+                  Challenge a defense
+                </button>
+                {arena.queue ? (
+                  <button
+                    className="btn ghost"
+                    disabled={Boolean(pending)}
+                    onClick={() => void run('queue', '/api/arena/queue/leave', {})}
+                  >
+                    Leave queue
+                  </button>
+                ) : (
+                  <button
+                    className="btn"
+                    disabled={Boolean(pending)}
+                    onClick={() => void run('queue', '/api/arena/queue', {})}
+                  >
+                    Join live queue
+                  </button>
+                )}
+              </div>
+              {arena.queue?.since && <p className="fineprint">Queued {timeAgo(arena.queue.since)}.</p>}
+            </Panel>
 
-      <div className="social-columns">
-        <Panel title="Season ladder" kicker={`${arena.ladder.length} ranked`}>
+            <Panel title="Defense team" kicker={arena.defense ? `v${arena.defense.version}` : 'not set'}>
+              {arena.defense ? (
+                <>
+                  <p className="fineprint">
+                    Power {arena.defense.power} · {arena.defense.abilities} arts · updated{' '}
+                    {timeAgo(arena.defense.updatedAt)}
+                  </p>
+                  <p className="fineprint">
+                    Rated defenses today: {arena.defensesToday}/{arena.defenseCap}. Later defenses still fight, but do
+                    not move your rating.
+                  </p>
+                </>
+              ) : (
+                <Empty>
+                  Set a defense team and other players can challenge you while you are offline. Your current gear and
+                  arts are snapshotted on the server.
+                </Empty>
+              )}
+              <label className="field">
+                <span>Tactics</span>
+                <select value={tactics} onChange={(event) => setTactics(event.target.value as typeof tactics)}>
+                  {TACTICS.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="fineprint">{TACTICS.find((option) => option.id === tactics)?.note}</p>
+              <div className="button-row">
+                <button
+                  className="btn small"
+                  disabled={Boolean(pending)}
+                  onClick={() => void run('defense', '/api/arena/defense', { tactics })}
+                >
+                  Save tactics
+                </button>
+                <button
+                  className="btn small primary"
+                  disabled={Boolean(pending)}
+                  onClick={() => void run('defense-refresh', '/api/arena/defense', { tactics, refresh: true })}
+                >
+                  Snapshot current gear
+                </button>
+              </div>
+            </Panel>
+          </div>
+        </>
+      )}
+
+      {tab === 'ladder' && (
+        <Panel
+          title="Season ladder"
+          kicker={`${arena.ladder.length} ranked`}
+          actions={
+            <SearchInput
+              value={ladderQuery}
+              onChange={setLadderQuery}
+              placeholder="find a fighter"
+              label="Search the ladder"
+            />
+          }
+        >
           {arena.ladder.length === 0 ? (
             <Empty>No rated bouts yet this season. The first challenge sets the tone.</Empty>
+          ) : ladderRows.length === 0 ? (
+            <Empty
+              action={
+                <button className="btn small" onClick={() => setLadderQuery('')}>
+                  Clear search
+                </button>
+              }
+            >
+              Nobody on the ladder matches “{ladderQuery}”.
+            </Empty>
           ) : (
-            <div className="ladder">
-              <div className="ladder-head">
-                <span>#</span>
-                <span>fighter</span>
-                <span>rating</span>
-                <span>record</span>
+            <>
+              <div className="ladder">
+                <div className="ladder-head">
+                  <span>#</span>
+                  <span>fighter</span>
+                  <span>rating</span>
+                  <span>record</span>
+                </div>
+                {ladderRows.map((entry) => (
+                  <div
+                    key={`${entry.rank}-${entry.name}`}
+                    className={`ladder-row ${entry.name === state.character.name ? 'you' : ''}`}
+                  >
+                    <span className="mono">{entry.rank}</span>
+                    <span className="ladder-name">
+                      {entry.name}
+                      <small>{entry.bracket}</small>
+                    </span>
+                    <span className="mono">{entry.rating}</span>
+                    <span className="mono">
+                      {entry.wins}–{entry.losses}
+                    </span>
+                  </div>
+                ))}
               </div>
-              {arena.ladder.map((entry) => (
-                <div
-                  key={`${entry.rank}-${entry.name}`}
-                  className={`ladder-row ${entry.name === state.character.name ? 'you' : ''}`}
-                >
-                  <span className="mono">{entry.rank}</span>
-                  <span className="ladder-name">
-                    {entry.name}
-                    <small>{entry.bracket}</small>
-                  </span>
-                  <span className="mono">{entry.rating}</span>
-                  <span className="mono">
-                    {entry.wins}–{entry.losses}
-                  </span>
+              {myRow && (
+                <div className="ladder ladder-pinned" aria-label="Your ladder row">
+                  <div className="ladder-row you">
+                    <span className="mono">{myRow.rank}</span>
+                    <span className="ladder-name">
+                      {myRow.name}
+                      <small>you · {myRow.bracket}</small>
+                    </span>
+                    <span className="mono">{myRow.rating}</span>
+                    <span className="mono">
+                      {myRow.wins}–{myRow.losses}
+                    </span>
+                  </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </Panel>
+      )}
 
+      {tab === 'history' && (
         <Panel title="Your bouts" kicker={`${arena.history.length} recent`}>
-          {arena.history.length === 0 ? (
-            <Empty>No bouts recorded yet. Challenge a defense team to begin.</Empty>
-          ) : (
-            <div className="arena-history">
-              {arena.history.map((entry) => (
-                <div key={entry.id} className="arena-history-row">
-                  <span className={`arena-result ${entry.result}`}>{entry.result}</span>
-                  <span>{entry.opponentName}</span>
-                  <span className="fineprint">
-                    {entry.mode} · {timeAgo(entry.at)}
-                    {entry.rated ? '' : ' · unrated'}
-                  </span>
-                  <span className="mono" style={{ color: entry.ratingDelta >= 0 ? 'var(--good)' : 'var(--danger)' }}>
-                    {entry.ratingDelta >= 0 ? '+' : ''}
-                    {entry.ratingDelta}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+          <div className="ui-toolbar">
+            <FilterChips
+              label="Bout result"
+              value={historyFilter}
+              onChange={setHistoryFilter}
+              options={[
+                { id: 'all', label: 'All', count: historyCounts.all },
+                { id: 'win', label: 'Wins', count: historyCounts.win },
+                { id: 'loss', label: 'Losses', count: historyCounts.loss },
+                { id: 'expired', label: 'Lapsed', count: historyCounts.expired },
+              ]}
+            />
+            <SortSelect
+              value={historySort}
+              onChange={setHistorySort}
+              options={[
+                { id: 'newest', label: 'Newest' },
+                { id: 'delta', label: 'Rating change' },
+              ]}
+            />
+          </div>
+          <Group
+            label="Bouts"
+            count={historyRows.length}
+            open={historyGroups.isOpen('bouts')}
+            onToggle={() => historyGroups.toggle('bouts')}
+          >
+            {arena.history.length === 0 ? (
+              <Empty
+                action={
+                  <>
+                    <button className="btn small" onClick={() => setTab('find')}>
+                      Find a fight
+                    </button>
+                    <button className="btn small ghost" onClick={() => navigate('world')}>
+                      Train in the world
+                    </button>
+                  </>
+                }
+              >
+                No bouts recorded yet. Challenge a defense team to begin.
+              </Empty>
+            ) : historyRows.length === 0 ? (
+              <Empty
+                action={
+                  <button className="btn small" onClick={() => setHistoryFilter('all')}>
+                    Show every bout
+                  </button>
+                }
+              >
+                No {historyFilter === 'expired' ? 'lapsed' : historyFilter} bouts yet.
+              </Empty>
+            ) : (
+              <div className="arena-history">
+                {historyRows.map((entry) => (
+                  <div key={entry.id} className="arena-history-row">
+                    <span className={`arena-result ${entry.result}`}>{entry.result}</span>
+                    <span>{entry.opponentName}</span>
+                    <span className="fineprint">
+                      {entry.mode} · {timeAgo(entry.at)}
+                      {entry.rated ? '' : ' · unrated'}
+                    </span>
+                    <span className="mono" style={{ color: entry.ratingDelta >= 0 ? 'var(--good)' : 'var(--danger)' }}>
+                      {entry.ratingDelta >= 0 ? '+' : ''}
+                      {entry.ratingDelta}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Group>
         </Panel>
-      </div>
+      )}
     </div>
   );
 }

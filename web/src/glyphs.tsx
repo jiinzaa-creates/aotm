@@ -127,6 +127,26 @@ const ALIASES: Record<string, string> = {
   ultimate: 'aura',
   strike: 'blade',
   summon: 'orb',
+  coin: 'coin',
+  gold: 'coin',
+  market: 'coin',
+  phial: 'phial',
+  pass: 'phial',
+  home: 'home',
+  house: 'home',
+  housing: 'home',
+  banner: 'banner',
+  faction: 'banner',
+  tower: 'tower',
+  guild: 'tower',
+  swords: 'swords',
+  arena: 'swords',
+  crown: 'crown',
+  rankings: 'crown',
+  scroll: 'scroll',
+  codex: 'scroll',
+  wrench: 'wrench',
+  admin: 'wrench',
 };
 
 function shape(kind: string): React.ReactNode {
@@ -236,6 +256,70 @@ function shape(kind: string): React.ReactNode {
         <>
           <path d="M4 4h7a3 3 0 0 1 3 3v13H7a3 3 0 0 0-3 3Z" />
           <path d="M20 4h-3a3 3 0 0 0-3 3v13h3a3 3 0 0 1 3 3Z" />
+        </>
+      );
+    case 'coin':
+      return (
+        <>
+          <circle cx="12" cy="12" r="8" />
+          <path d="M12 8v8M9.5 10h3.2a1.8 1.8 0 0 1 0 3.6H9.5" />
+        </>
+      );
+    case 'phial':
+      return (
+        <>
+          <path d="M9 3h6v5l4 9a3 3 0 0 1-2.8 4H7.8A3 3 0 0 1 5 17l4-9Z" />
+          <path d="M6.6 14h10.8" />
+        </>
+      );
+    case 'home':
+      return (
+        <>
+          <path d="M3 11 12 3l9 8" />
+          <path d="M5.5 10v10h13V10" />
+          <path d="M10 20v-5h4v5" />
+        </>
+      );
+    case 'banner':
+      return (
+        <>
+          <path d="M6 3v18" />
+          <path d="M6 4h12l-2.4 4.5L18 13H6Z" />
+        </>
+      );
+    case 'tower':
+      return (
+        <>
+          <path d="M8 21V8l4-5 4 5v13" />
+          <path d="M6 21h12M10 11h4M10 15h4" />
+        </>
+      );
+    case 'swords':
+      return (
+        <>
+          <path d="M4 3h3l9 9-3 3-9-9Z" />
+          <path d="M20 3h-3l-9 9 3 3 9-9Z" />
+          <path d="M5 19l3-3M19 19l-3-3" />
+        </>
+      );
+    case 'crown':
+      return (
+        <>
+          <path d="M3 8l4 4 5-7 5 7 4-4-2 11H5Z" />
+          <path d="M5 19h14" />
+        </>
+      );
+    case 'scroll':
+      return (
+        <>
+          <path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+          <path d="M5 4a1.5 1.5 0 0 0 0 3h2M9 9h6M9 12.5h6M9 16h4" />
+        </>
+      );
+    case 'wrench':
+      return (
+        <>
+          <path d="M15 3a5 5 0 0 0-4.3 7.5L4 17.2 6.8 20l6.7-6.7A5 5 0 0 0 21 9l-3 1.6L15.4 8 17 5Z" />
         </>
       );
     default:

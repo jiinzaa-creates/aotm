@@ -1,5 +1,18 @@
+import { useMemo } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Bar, Chip, Empty, Panel } from '../ui.tsx';
+import {
+  Bar,
+  Chip,
+  Empty,
+  FilterChips,
+  Group,
+  Panel,
+  SearchInput,
+  Toolbar,
+  makeMatcher,
+  useCollapse,
+  useUiPref,
+} from '../ui.tsx';
 
 function timeLeft(at: number): string {
   const left = Math.max(0, at - Date.now());
@@ -13,6 +26,38 @@ export default function FactionsPanel({ game }: PanelProps) {
   const sworn = state.character.faction;
   const war = state.factionWar;
   const vendor = war?.vendor;
+  const [search, setSearch] = useUiPref<string>('factions.search', '');
+  const [alignment, setAlignment] = useUiPref<string>('factions.alignment', 'all');
+  const { isOpen, toggle } = useCollapse('factions', {});
+  const match = useMemo(() => makeMatcher(search), [search]);
+
+  const alignments = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const faction of state.factions) counts.set(faction.alignment, (counts.get(faction.alignment) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [state.factions]);
+
+  const factions = useMemo(() => {
+    return state.factions
+      .filter((faction) => alignment === 'all' || faction.alignment === alignment)
+      .filter((faction) =>
+        match(
+          faction.name,
+          faction.alignment,
+          faction.description,
+          faction.rankName,
+          ...faction.ranks.map((rank) => `${rank.name} ${rank.perk}`),
+        ),
+      )
+      .slice()
+      .sort((a, b) => Number(b.joined) - Number(a.joined) || a.name.localeCompare(b.name));
+  }, [state.factions, alignment, match]);
+
+  const vendorItems = (vendor?.items ?? []).filter((item) => match(item.name, item.kind, item.desc, item.rankName));
+  const worlds = useMemo(
+    () => (war?.worlds ?? []).slice().sort((a, b) => Number(b.open) - Number(a.open) || a.name.localeCompare(b.name)),
+    [war],
+  );
 
   return (
     <div className="factions-panel">
@@ -60,7 +105,7 @@ export default function FactionsPanel({ game }: PanelProps) {
           </div>
 
           <div className="war-grid">
-            {war.worlds.map((world) => (
+            {worlds.map((world) => (
               <article key={world.id} className={`war-card ${world.open ? 'open' : ''}`}>
                 <header>
                   <div>
@@ -79,12 +124,15 @@ export default function FactionsPanel({ game }: PanelProps) {
                 </p>
                 <div className="war-standings">
                   {world.standings.length === 0 && <span className="fineprint">No contribution yet.</span>}
-                  {world.standings.slice(0, 3).map((standing) => (
+                  {world.standings.slice(0, 5).map((standing) => (
                     <div key={standing.id} className="war-standing">
                       <span style={{ color: standing.color }}>{standing.name}</span>
                       <span className="mono">{standing.points}</span>
                     </div>
                   ))}
+                  {world.standings.length > 5 && (
+                    <span className="fineprint">+{world.standings.length - 5} more factions</span>
+                  )}
                 </div>
                 <button
                   className="btn small"
@@ -92,7 +140,7 @@ export default function FactionsPanel({ game }: PanelProps) {
                   onClick={() => game.act('/api/faction/war/supply', { worldId: world.id, gold: 100 })}
                   title={world.open ? 'Send 100 gold for 10 contribution' : 'This war window is closed'}
                 >
-                  Supply 100g · +10
+                  {state.character.gold < 100 ? 'Need 100 gold' : 'Supply 100g · +10'}
                 </button>
               </article>
             ))}
@@ -100,7 +148,7 @@ export default function FactionsPanel({ game }: PanelProps) {
           {war.history.length > 0 && (
             <div className="war-history">
               <p className="kicker">recent settlements</p>
-              {war.history.slice(0, 4).map((entry) => (
+              {war.history.map((entry) => (
                 <p key={`${entry.worldId}-${entry.cycle}`} className="fineprint">
                   {entry.worldName}: {entry.winner ? `${entry.winner.name} took it` : 'no claimant'} ·{' '}
                   {new Date(entry.settledAt).toLocaleDateString()}
@@ -112,7 +160,11 @@ export default function FactionsPanel({ game }: PanelProps) {
       )}
 
       {vendor && (
-        <Panel title={vendor.title} kicker={`${vendor.npcName} · ${vendor.location.name}`} className="span-2">
+        <Panel
+          title={vendor.title}
+          kicker={`${vendor.npcName} · ${vendor.location.name} · ${vendorItems.length} of ${vendor.items.length} items`}
+          className="span-2"
+        >
           <div className="vendor-head">
             <p className="faction-desc">“{vendor.greeting}”</p>
             <div>
@@ -121,56 +173,111 @@ export default function FactionsPanel({ game }: PanelProps) {
             </div>
           </div>
           <p className={`fineprint ${vendor.accessible ? 'war-open' : ''}`}>{vendor.reason}</p>
-          <div className="vendor-grid">
-            {vendor.items.map((item) => (
-              <article key={item.templateId} className="vendor-item">
-                <header>
-                  <div>
-                    <p className="kicker">
-                      tier {item.tier} · {item.kind}
-                    </p>
-                    <h4>{item.name}</h4>
-                  </div>
-                  <span className="mono">{item.price}g</span>
-                </header>
-                <p className="fineprint">{item.desc}</p>
-                <p className="fineprint">
-                  Requires level {item.minLevel} · {item.repRequired} rep ({item.rankName})
-                </p>
-                <button
-                  className="btn small"
-                  disabled={
-                    game.busy ||
-                    !vendor.accessible ||
-                    !item.unlocked ||
-                    !item.affordable ||
-                    state.character.level < item.minLevel
-                  }
-                  onClick={() =>
-                    game.act('/api/faction/vendor/buy', {
-                      factionId: vendor.factionId,
-                      templateId: item.templateId,
-                    })
-                  }
-                >
-                  {!vendor.accessible
-                    ? 'Travel required'
-                    : !item.unlocked
-                      ? `${item.repRequired} rep`
-                      : !item.affordable
-                        ? 'Cannot afford'
-                        : `Requisition · ${item.price}g`}
+          <Toolbar>
+            <SearchInput value={search} onChange={setSearch} placeholder="search factions and stock" />
+          </Toolbar>
+          {vendorItems.length === 0 && (
+            <Empty
+              action={
+                <button className="btn small" onClick={() => setSearch('')}>
+                  Clear search
                 </button>
-              </article>
-            ))}
+              }
+            >
+              No quartermaster item matches “{search}”.
+            </Empty>
+          )}
+          <div className="vendor-grid">
+            {vendorItems.map((item) => {
+              const markedDown = item.basePrice > item.price;
+              return (
+                <article key={item.templateId} className="vendor-item">
+                  <header>
+                    <div>
+                      <p className="kicker">
+                        tier {item.tier} · {item.kind} · {item.slot}
+                      </p>
+                      <h4>{item.name}</h4>
+                    </div>
+                    <span className="mono">
+                      {markedDown && <s className="fineprint">{item.basePrice}g </s>}
+                      {item.price}g
+                    </span>
+                  </header>
+                  <p className="fineprint">{item.desc}</p>
+                  <p className="fineprint">
+                    Requires level {item.minLevel} · {item.repRequired} rep ({item.rankName})
+                  </p>
+                  <button
+                    className="btn small"
+                    disabled={
+                      game.busy ||
+                      !vendor.accessible ||
+                      !item.unlocked ||
+                      !item.affordable ||
+                      state.character.level < item.minLevel
+                    }
+                    onClick={() =>
+                      game.act('/api/faction/vendor/buy', {
+                        factionId: vendor.factionId,
+                        templateId: item.templateId,
+                      })
+                    }
+                  >
+                    {!vendor.accessible
+                      ? 'Travel required'
+                      : !item.unlocked
+                        ? `${item.repRequired} rep`
+                        : !item.affordable
+                          ? state.character.gold < item.price
+                            ? `${item.price - state.character.gold} gold short`
+                            : 'Cannot afford'
+                          : `Requisition · ${item.price}g`}
+                  </button>
+                </article>
+              );
+            })}
           </div>
         </Panel>
       )}
 
       {state.factions.length === 0 && <Empty>No factions are charted yet.</Empty>}
 
+      {state.factions.length > 0 && (
+        <Toolbar>
+          <FilterChips
+            label="Alignment"
+            value={alignment}
+            onChange={setAlignment}
+            options={[
+              { id: 'all', label: 'All', count: state.factions.length },
+              ...alignments.map(([name, count]) => ({ id: name, label: name, count })),
+            ]}
+          />
+          <SearchInput value={search} onChange={setSearch} placeholder="search factions" />
+        </Toolbar>
+      )}
+
+      {state.factions.length > 0 && factions.length === 0 && (
+        <Empty
+          action={
+            <button
+              className="btn small"
+              onClick={() => {
+                setSearch('');
+                setAlignment('all');
+              }}
+            >
+              Clear filters
+            </button>
+          }
+        >
+          No faction matches this filter.
+        </Empty>
+      )}
+
       <div className="faction-grid">
-        {state.factions.map((faction) => (
+        {factions.map((faction) => (
           <article
             key={faction.id}
             className={`faction-card ${faction.joined ? 'joined' : ''}`}
@@ -180,10 +287,9 @@ export default function FactionsPanel({ game }: PanelProps) {
               <div>
                 <p className="kicker">{faction.alignment}</p>
                 <h3 style={{ color: faction.color }}>{faction.name}</h3>
+                {faction.joined && <Chip color={faction.color}>joined · {faction.rankName}</Chip>}
               </div>
-              {faction.joined ? (
-                <Chip color={faction.color}>{faction.rankName}</Chip>
-              ) : (
+              {!faction.joined && (
                 <button
                   className="btn small"
                   disabled={game.busy || Boolean(sworn) || state.character.level < 3}
@@ -219,19 +325,26 @@ export default function FactionsPanel({ game }: PanelProps) {
               </>
             )}
 
-            <ol className="rank-list">
-              {faction.ranks.map((rank, index) => {
-                const active = faction.joined && index === faction.rank;
-                const unlocked = faction.joined && index <= faction.rank;
-                return (
-                  <li key={rank.name} className={`${active ? 'active' : ''} ${unlocked ? 'unlocked' : ''}`}>
-                    <span className="rank-name">{rank.name}</span>
-                    <span className="rank-rep mono">{rank.rep}</span>
-                    <span className="rank-perk">{rank.perk}</span>
-                  </li>
-                );
-              })}
-            </ol>
+            <Group
+              label="Ranks"
+              count={faction.ranks.length}
+              open={isOpen(`ladder.${faction.id}`)}
+              onToggle={() => toggle(`ladder.${faction.id}`)}
+            >
+              <ol className="rank-list">
+                {faction.ranks.map((rank, index) => {
+                  const active = faction.joined && index === faction.rank;
+                  const unlocked = faction.joined && index <= faction.rank;
+                  return (
+                    <li key={rank.name} className={`${active ? 'active' : ''} ${unlocked ? 'unlocked' : ''}`}>
+                      <span className="rank-name">{rank.name}</span>
+                      <span className="rank-rep mono">{rank.rep}</span>
+                      <span className="rank-perk">{rank.perk}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </Group>
 
             {faction.rivals.length > 0 && (
               <p className="fineprint">

@@ -1,0 +1,47 @@
+/* Character sheet: grouping only. Colours stay in styles.css tokens. */
+
+.character-panel .equipment-strip .equip-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.character-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.character-groups .stat-list.compact {
+  gap: 6px;
+}
+
+.stat-notes {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  color: var(--ink-3);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.profession-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 1080px) {
+  .character-panel .equipment-strip .equip-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .character-panel .equipment-strip .equip-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .character-panel .character-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

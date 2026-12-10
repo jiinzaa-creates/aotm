@@ -1,47 +1,295 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Chip, Empty, ItemCard, Panel, Sigil } from '../ui.tsx';
-import { Glyph, RARITY_COLORS } from '../glyphs.tsx';
-import type { ItemView } from '../types.ts';
+import {
+  Bar,
+  Chip,
+  Empty,
+  FilterChips,
+  Group,
+  Panel,
+  RarityChip,
+  SearchInput,
+  Segmented,
+  Sigil,
+  SortSelect,
+  Toolbar,
+  formatCount,
+  makeMatcher,
+  rarityColor,
+  rarityLabel,
+  rarityRank,
+  slotName,
+  useCollapse,
+  useUiPref,
+} from '../ui.tsx';
+import { Glyph } from '../glyphs.tsx';
+import { http } from '../api.ts';
+import type { Codex, ItemView } from '../types.ts';
+import './Inventory.css';
 
-const FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'equipment', label: 'Equipment' },
-  { id: 'consumable', label: 'Consumables' },
-  { id: 'material', label: 'Materials' },
-  { id: 'manual', label: 'Manuals' },
-] as const;
+type KindFilter = 'all' | 'equipment' | 'consumable' | 'material' | 'manual';
+type SortId = 'rarity' | 'tier' | 'stats' | 'value' | 'name' | 'newest';
+type GroupBy = 'slot' | 'kind' | 'none';
 
 const SLOTS = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
+const EQUIPMENT_KINDS = ['weapon', 'armor', 'accessory', 'relic'];
+const KIND_ORDER = ['weapon', 'armor', 'accessory', 'relic', 'consumable', 'material', 'manual'];
+const KIND_LABELS: Record<string, string> = {
+  weapon: 'Weapon',
+  armor: 'Armor',
+  accessory: 'Accessory',
+  relic: 'Relic',
+  consumable: 'Consumable',
+  material: 'Material',
+  manual: 'Manual',
+};
+
+const SORTS: { id: SortId; label: string }[] = [
+  { id: 'rarity', label: 'Rarity' },
+  { id: 'tier', label: 'Tier' },
+  { id: 'stats', label: 'Power + defence' },
+  { id: 'value', label: 'Value' },
+  { id: 'name', label: 'Name' },
+  { id: 'newest', label: 'Newest' },
+];
+
+const isEquipment = (item: ItemView) => EQUIPMENT_KINDS.includes(item.kind);
+const isUsable = (item: ItemView) =>
+  item.kind === 'consumable' || item.kind === 'manual' || Boolean(item.effect?.teaches);
+/** Upgrades add 8% of the base number, the same way the server reads them. */
+const effective = (base: number, upgrade: number) => Math.round(base * (1 + upgrade * 0.08));
+
+function kindOf(item: ItemView): KindFilter {
+  if (isEquipment(item)) return 'equipment';
+  if (item.kind === 'consumable' || item.kind === 'material' || item.kind === 'manual') return item.kind;
+  return 'material';
+}
+
+function BagCard({
+  item,
+  level,
+  selected,
+  onSelect,
+}: {
+  item: ItemView;
+  level: number;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const color = rarityColor(item.rarity);
+  const locked = item.minLevel > level;
+  return (
+    <button
+      type="button"
+      className={`bag-card ${selected ? 'selected' : ''} ${item.equipped ? 'equipped' : ''}`}
+      style={{ borderColor: `${color}55` }}
+      onClick={onSelect}
+      aria-pressed={selected}
+      title={`${item.name} — ${rarityLabel(item.rarity)} ${item.kind}`}
+    >
+      <span className="bag-card-icon" style={{ color }}>
+        <Glyph name={item.icon} size={22} />
+      </span>
+      <span className="bag-card-body">
+        <span className="bag-card-name" style={{ color }}>
+          {item.name}
+          {item.upgrade > 0 ? ` +${item.upgrade}` : ''}
+        </span>
+        <span className="bag-card-chips">
+          <RarityChip rarity={item.rarity} />
+          <span className="chip">tier {item.tier}</span>
+          {item.qty > 1 && <span className="chip">×{item.qty}</span>}
+          {locked && <span className="chip bag-lock">needs level {item.minLevel}</span>}
+        </span>
+        <span className="bag-card-foot fineprint">
+          {slotName(item.slot)} · {formatCount(item.value)}g sell value
+        </span>
+      </span>
+      {item.equipped && <span className="bag-equipped">EQUIPPED</span>}
+    </button>
+  );
+}
 
 export default function InventoryPanel({ game }: PanelProps) {
   const state = game.state!;
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [price, setPrice] = useState(100);
+  const items = state.inventory.items;
 
-  const selected = useMemo(
-    () => state.inventory.items.find((item) => item.inventoryId === selectedId) ?? null,
-    [selectedId, state.inventory.items],
+  const [filter, setFilter] = useUiPref<KindFilter>('inventory.kind', 'all');
+  const [sort, setSort] = useUiPref<SortId>('inventory.sort', 'rarity');
+  const [groupBy, setGroupBy] = useUiPref<GroupBy>('inventory.group', 'slot');
+  const [usableOnly, setUsableOnly] = useUiPref<boolean>('inventory.usable', false);
+  const [hideEquipped, setHideEquipped] = useUiPref<boolean>('inventory.hideEquipped', false);
+  const [search, setSearch] = useUiPref<string>('inventory.search', '');
+  const [craftOrder, setCraftOrder] = useUiPref<'ready' | 'all'>('inventory.craftOrder', 'ready');
+  const collapse = useCollapse('inventory');
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [price, setPrice] = useState(0);
+  const [codex, setCodex] = useState<Codex | null>(null);
+  const [codexError, setCodexError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    http<Codex>('/api/codex')
+      .then((next) => {
+        if (!cancelled) setCodex(next);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setCodexError(err instanceof Error ? err.message : 'Recipes are unavailable.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selected = useMemo(() => items.find((item) => item.inventoryId === selectedId) ?? null, [items, selectedId]);
+
+  const matches = useMemo(() => makeMatcher(search), [search]);
+  const searched = useMemo(
+    () => items.filter((item) => matches(item.name, item.kind, item.slotLabel, item.rarity, item.tier, item.desc)),
+    [items, matches],
   );
 
-  const filtered = state.inventory.items.filter((item) => {
-    if (filter === 'all') return true;
-    if (filter === 'equipment') return ['weapon', 'armor', 'accessory', 'relic'].includes(item.kind);
-    return item.kind === filter;
-  });
+  const counts = useMemo(() => {
+    const result: Record<KindFilter, number> = {
+      all: searched.length,
+      equipment: 0,
+      consumable: 0,
+      material: 0,
+      manual: 0,
+    };
+    for (const item of searched) result[kindOf(item)] += 1;
+    return result;
+  }, [searched]);
 
-  const implemented = (item: ItemView) => ['weapon', 'armor', 'accessory', 'relic'].includes(item.kind);
+  const visible = useMemo(() => {
+    const rows = searched.filter((item) => {
+      if (filter !== 'all' && kindOf(item) !== filter) return false;
+      if (usableOnly && !isUsable(item)) return false;
+      if (hideEquipped && item.equipped) return false;
+      return true;
+    });
+    const order = new Map(items.map((item, index) => [item.inventoryId, index]));
+    const compare = (a: ItemView, b: ItemView): number => {
+      switch (sort) {
+        case 'tier':
+          return b.tier - a.tier || a.name.localeCompare(b.name);
+        case 'stats':
+          return (
+            effective(b.power, b.upgrade) +
+              effective(b.defense, b.upgrade) -
+              (effective(a.power, a.upgrade) + effective(a.defense, a.upgrade)) || a.name.localeCompare(b.name)
+          );
+        case 'value':
+          return b.value * b.qty - a.value * a.qty || a.name.localeCompare(b.name);
+        case 'name':
+          return a.name.localeCompare(b.name);
+        case 'newest':
+          // No per-instance timestamp reaches the client; bag order is the newest-last order the server sends.
+          return (order.get(b.inventoryId) ?? 0) - (order.get(a.inventoryId) ?? 0);
+        case 'rarity':
+        default:
+          return rarityRank(b.rarity) - rarityRank(a.rarity) || b.tier - a.tier || a.name.localeCompare(b.name);
+      }
+    };
+    return [...rows].sort(compare);
+  }, [searched, filter, usableOnly, hideEquipped, sort, items]);
+
+  const groups = useMemo(() => {
+    if (groupBy === 'none') return [{ id: 'all', label: 'All items', rows: visible }];
+    const buckets = new Map<string, ItemView[]>();
+    for (const item of visible) {
+      const rawSlot = item.slot && item.slot !== 'none' ? item.slot : 'misc';
+      const key = groupBy === 'slot' ? rawSlot : item.kind || 'other';
+      const bucket = buckets.get(key);
+      if (bucket) bucket.push(item);
+      else buckets.set(key, [item]);
+    }
+    const order = groupBy === 'slot' ? SLOTS : KIND_ORDER;
+    return [...buckets.entries()]
+      .sort((a, b) => {
+        const ai = order.indexOf(a[0]);
+        const bi = order.indexOf(b[0]);
+        return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+      })
+      .map(([key, rows]) => ({
+        id: key,
+        label:
+          groupBy === 'slot'
+            ? key === 'misc'
+              ? 'No slot'
+              : key.charAt(0).toUpperCase() + key.slice(1)
+            : (KIND_LABELS[key] ?? key),
+        rows,
+      }));
+  }, [visible, groupBy]);
+
+  const equippedSame = selected ? (state.inventory.equipped[selected.slot] ?? null) : null;
+  const implemented = (item: ItemView) => isEquipment(item);
   const enhanceCost = selected ? 40 * selected.tier * (selected.upgrade + 1) : 0;
   const enhanceDust = selected ? 1 + Math.floor(selected.upgrade / 2) + selected.tier : 0;
   const enhanceChance = selected ? Math.max(35, Math.round((0.95 - selected.upgrade * 0.06) * 100)) : 0;
 
+  /* ------------------------------------------------------------- crafting -- */
+
+  const ownedByTemplate = useMemo(() => {
+    const owned = new Map<string, number>();
+    for (const item of items) owned.set(item.templateId, (owned.get(item.templateId) ?? 0) + item.qty);
+    return owned;
+  }, [items]);
+
+  const itemName = useMemo(() => new Map((codex?.items ?? []).map((entry) => [entry.id, entry.name])), [codex]);
+
+  const recipes = useMemo(() => {
+    return (codex?.recipes ?? []).map((recipe) => {
+      const materials = recipe.materials.map((material) => ({
+        id: material.id,
+        name: itemName.get(material.id) ?? material.id,
+        qty: material.qty,
+        owned: ownedByTemplate.get(material.id) ?? 0,
+      }));
+      const missing = materials.filter((material) => material.owned < material.qty);
+      const levelOk = state.character.level >= recipe.minLevel;
+      const goldOk = state.character.gold >= recipe.gold;
+      return {
+        ...recipe,
+        outputName: itemName.get(recipe.output) ?? recipe.output,
+        materials,
+        missing,
+        levelOk,
+        goldOk,
+        can: levelOk && goldOk && missing.length === 0,
+      };
+    });
+  }, [codex, itemName, ownedByTemplate, state.character.level, state.character.gold]);
+
+  const readyCount = recipes.filter((recipe) => recipe.can).length;
+  const orderedRecipes = useMemo(() => {
+    const rows = [...recipes];
+    rows.sort((a, b) => {
+      if (a.can !== b.can) return a.can ? -1 : 1;
+      return a.minLevel - b.minLevel || a.name.localeCompare(b.name);
+    });
+    return craftOrder === 'ready' ? rows.filter((recipe) => recipe.can || recipe.missing.length <= 2) : rows;
+  }, [recipes, craftOrder]);
+
   return (
     <div className="inventory-panel">
+      <header className="panel-headline">
+        <div>
+          <p className="kicker">what you carry</p>
+          <h1 className="display">Inventory</h1>
+          <p className="lede">
+            {items.length} of {state.inventory.capacity} carried · {items.filter((item) => item.equipped).length}{' '}
+            equipped. Every row is one item instance with its own id.
+          </p>
+        </div>
+      </header>
+
       <div className="inventory-top">
         <Panel
           title="Equipped"
-          kicker={`${state.inventory.items.filter((i) => i.equipped).length} of 9 slots`}
+          kicker={`${items.filter((item) => item.equipped).length} of 9 slots`}
           className="equip-panel"
         >
           <div className="equip-grid">
@@ -53,8 +301,12 @@ export default function InventoryPanel({ game }: PanelProps) {
                   {item ? (
                     <button
                       className="equip-item"
-                      style={{ color: RARITY_COLORS[item.rarity] }}
-                      onClick={() => setSelectedId(item.inventoryId)}
+                      style={{ color: rarityColor(item.rarity) }}
+                      onClick={() => {
+                        setSelectedId(item.inventoryId);
+                        setPrice(Math.max(1, item.value * item.qty));
+                      }}
+                      title={`${item.name} · ${rarityLabel(item.rarity)}`}
                     >
                       <Glyph name={item.icon} size={22} />
                       <span>
@@ -73,34 +325,116 @@ export default function InventoryPanel({ game }: PanelProps) {
 
         <Panel
           title="Bag"
-          kicker={`${state.inventory.items.length} / ${state.inventory.capacity} carried`}
+          kicker={`${visible.length} shown${visible.length === items.length ? '' : ` of ${items.length}`}`}
           className="bag-panel"
         >
-          <div className="segmented small">
-            {FILTERS.map((option) => (
+          <Toolbar right={<SortSelect value={sort} onChange={setSort} options={SORTS} label="Sort" />}>
+            <SearchInput value={search} onChange={setSearch} placeholder="search the bag" label="Search the bag" />
+            <Segmented
+              value={groupBy}
+              onChange={setGroupBy}
+              label="Group items"
+              options={[
+                { id: 'slot', label: 'By slot' },
+                { id: 'kind', label: 'By kind' },
+                { id: 'none', label: 'Flat' },
+              ]}
+            />
+          </Toolbar>
+
+          <div className="inv-chips">
+            <FilterChips
+              value={filter}
+              onChange={setFilter}
+              label="Item kinds"
+              options={[
+                { id: 'all', label: 'All', count: counts.all },
+                { id: 'equipment', label: 'Equipment', count: counts.equipment },
+                { id: 'consumable', label: 'Consumables', count: counts.consumable },
+                { id: 'material', label: 'Materials', count: counts.material },
+                { id: 'manual', label: 'Manuals', count: counts.manual },
+              ]}
+            />
+            <div className="inv-toggles">
               <button
-                key={option.id}
-                className={filter === option.id ? 'active' : ''}
-                onClick={() => setFilter(option.id)}
+                type="button"
+                className={`ui-chip ${usableOnly ? 'active' : ''}`}
+                aria-pressed={usableOnly}
+                onClick={() => setUsableOnly(!usableOnly)}
               >
-                {option.label}
+                Usable only
               </button>
-            ))}
+              <button
+                type="button"
+                className={`ui-chip ${hideEquipped ? 'active' : ''}`}
+                aria-pressed={hideEquipped}
+                onClick={() => setHideEquipped(!hideEquipped)}
+              >
+                Hide equipped
+              </button>
+            </div>
           </div>
-          {filtered.length === 0 ? (
-            <Empty>Nothing here. Loot drops from fights, gathering and the market.</Empty>
-          ) : (
-            <div className="item-grid">
-              {filtered.map((item) => (
-                <ItemCard
+
+          {visible.length === 0 ? (
+            <Empty
+              action={
+                <button
+                  className="btn small"
+                  onClick={() => {
+                    setSearch('');
+                    setFilter('all');
+                    setUsableOnly(false);
+                    setHideEquipped(false);
+                  }}
+                >
+                  Clear filters
+                </button>
+              }
+            >
+              {items.length === 0
+                ? 'Your bag is empty. Loot drops from fights, gathering and the market.'
+                : 'No item matches this search and these filters.'}
+            </Empty>
+          ) : groupBy === 'none' ? (
+            <div className="item-grid bag-grid">
+              {visible.map((item) => (
+                <BagCard
                   key={item.inventoryId}
                   item={item}
+                  level={state.character.level}
                   selected={selectedId === item.inventoryId}
-                  onClick={() => {
+                  onSelect={() => {
                     setSelectedId(item.inventoryId);
-                    setPrice(Math.max(1, item.value));
+                    setPrice(Math.max(1, item.value * item.qty));
                   }}
                 />
+              ))}
+            </div>
+          ) : (
+            <div className="inv-groups">
+              {groups.map((group) => (
+                <Group
+                  key={group.id}
+                  label={group.label}
+                  count={group.rows.length}
+                  open={collapse.isOpen(group.id)}
+                  onToggle={() => collapse.toggle(group.id)}
+                >
+                  <div className="item-grid bag-grid">
+                    {group.rows.map((item) => (
+                      <BagCard
+                        key={item.inventoryId}
+                        item={item}
+                        level={state.character.level}
+                        selected={selectedId === item.inventoryId}
+                        onSelect={() => {
+                          setSelectedId(item.inventoryId);
+                          setPrice(Math.max(1, item.value * item.qty));
+                        }}
+                      />
+                    ))}
+                  </div>
+                </Group>
               ))}
             </div>
           )}
@@ -109,50 +443,82 @@ export default function InventoryPanel({ game }: PanelProps) {
 
       <Panel
         title="Item details"
-        kicker={selected ? `${selected.rarity} · ${selected.slotLabel}` : 'select an item'}
+        kicker={selected ? `${rarityLabel(selected.rarity)} · ${slotName(selected.slot)}` : 'select an item'}
         className="item-detail"
       >
         {!selected ? (
-          <Empty>
-            Select an item to inspect it. Every item instance has its own id — nothing is duplicated by the client.
-          </Empty>
+          <Empty>Select an item to inspect it. Comparisons show what changes if you equip it.</Empty>
         ) : (
           <div className="detail-grid">
             <div className="detail-left">
               <div className="detail-head">
-                <Sigil icon={selected.icon} size={52} color={RARITY_COLORS[selected.rarity]} />
+                <Sigil icon={selected.icon} size={52} color={rarityColor(selected.rarity)} />
                 <div>
-                  <h3 style={{ color: RARITY_COLORS[selected.rarity] }}>
+                  <h3 style={{ color: rarityColor(selected.rarity) }}>
                     {selected.name} {selected.upgrade > 0 ? `+${selected.upgrade}` : ''}
                   </h3>
                   <p className="fineprint">
                     tier {selected.tier} · requires level {selected.minLevel} · {selected.kind}
                   </p>
                   <div className="chips">
-                    <Chip color={RARITY_COLORS[selected.rarity]}>{selected.rarity}</Chip>
+                    <RarityChip rarity={selected.rarity} />
                     {selected.element && <Chip color="var(--energy)">{selected.element}</Chip>}
                     {selected.qty > 1 && <Chip>×{selected.qty}</Chip>}
-                    {selected.equipped && <Chip color="#7ff5b0">equipped</Chip>}
+                    {selected.equipped && <Chip color="#7ff5b0">EQUIPPED</Chip>}
+                    {selected.minLevel > state.character.level && (
+                      <Chip color="var(--danger)">needs level {selected.minLevel}</Chip>
+                    )}
                   </div>
                 </div>
               </div>
               <p className="item-desc">{selected.desc}</p>
+
+              {equippedSame && equippedSame.inventoryId !== selected.inventoryId && (
+                <div className="compare-strip">
+                  <span className="kicker">against equipped {equippedSame.name}</span>
+                  {selected.power > 0 || equippedSame.power > 0 ? (
+                    <Delta
+                      label="Power"
+                      a={effective(selected.power, selected.upgrade)}
+                      b={effective(equippedSame.power, equippedSame.upgrade)}
+                    />
+                  ) : null}
+                  {selected.defense > 0 || equippedSame.defense > 0 ? (
+                    <Delta
+                      label="Defence"
+                      a={effective(selected.defense, selected.upgrade)}
+                      b={effective(equippedSame.defense, equippedSame.upgrade)}
+                    />
+                  ) : null}
+                  <Delta label="Value" a={selected.value} b={equippedSame.value} />
+                </div>
+              )}
+
               {(selected.power > 0 || selected.defense > 0) && (
                 <div className="stat-list compact">
                   {selected.power > 0 && (
                     <div>
                       <span>Power</span>
-                      <strong className="mono">{Math.round(selected.power * (1 + selected.upgrade * 0.08))}</strong>
+                      <strong className="mono">{effective(selected.power, selected.upgrade)}</strong>
                     </div>
                   )}
                   {selected.defense > 0 && (
                     <div>
                       <span>Defence</span>
-                      <strong className="mono">{Math.round(selected.defense * (1 + selected.upgrade * 0.08))}</strong>
+                      <strong className="mono">{effective(selected.defense, selected.upgrade)}</strong>
                     </div>
                   )}
+                  <div>
+                    <span>Sell value</span>
+                    <strong className="mono">{formatCount(selected.value)}g</strong>
+                  </div>
+                  <div>
+                    <span>Tier</span>
+                    <strong className="mono">{selected.tier}</strong>
+                  </div>
                 </div>
               )}
+
               {selected.affixes.length > 0 && (
                 <ul className="affix-list">
                   {selected.affixes.map((affix, index) => (
@@ -170,7 +536,8 @@ export default function InventoryPanel({ game }: PanelProps) {
               {implemented(selected) && !selected.equipped && (
                 <button
                   className="btn"
-                  disabled={game.busy}
+                  disabled={game.busy || selected.minLevel > state.character.level}
+                  title={selected.minLevel > state.character.level ? `Requires level ${selected.minLevel}` : 'Equip'}
                   onClick={() => game.act('/api/inventory/equip', { itemId: selected.inventoryId })}
                 >
                   Equip
@@ -220,49 +587,128 @@ export default function InventoryPanel({ game }: PanelProps) {
                 disabled={game.busy}
                 onClick={() => game.act('/api/inventory/sell', { itemId: selected.inventoryId })}
               >
-                Sell for {selected.value * selected.qty} gold
+                Sell for {formatCount(selected.value * selected.qty)} gold
               </button>
 
               <div className="market-form">
                 <label>
-                  <span>Market price (whole stack)</span>
-                  <input type="number" min={1} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+                  <span>Market price (whole stack of {selected.qty})</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={price}
+                    onChange={(e) => setPrice(Math.max(0, Math.floor(Number(e.target.value))))}
+                  />
                 </label>
+                <p className="fineprint">
+                  {price > 0 && selected.qty > 0
+                    ? `${formatCount(price / selected.qty)} gold per unit · you receive ${formatCount(
+                        Math.floor(price * 0.95),
+                      )} after the 5% tax`
+                    : 'One price covers the whole stack.'}
+                </p>
                 <button
                   className="btn small"
-                  disabled={game.busy || selected.equipped}
+                  disabled={game.busy || selected.equipped || price < 1}
+                  title={selected.equipped ? 'Unequip before listing' : 'List on market'}
                   onClick={() => game.act('/api/market/list', { itemId: selected.inventoryId, price })}
                 >
                   List on market
                 </button>
-                <p className="fineprint">5% tax on sale. Listed items leave your bag until sold or cancelled.</p>
+                <p className="fineprint">Listed items leave your bag until sold or cancelled.</p>
               </div>
             </div>
           </div>
         )}
       </Panel>
 
-      <Panel title="Crafting bench" kicker="recipes known everywhere" className="span-2">
-        <div className="recipe-list">
-          {[
-            { id: 'brew-minor', name: 'Minor Healing Draught ×2', cost: '2 aether dust · 10 gold' },
-            { id: 'brew-greater', name: 'Greater Healing Draught', cost: '3 aether dust · 1 beast hide · 45 gold' },
-            { id: 'brew-tonic', name: 'Energy Tonic ×2', cost: '1 spirit ember · 1 aether dust · 30 gold' },
-            { id: 'forge-pendant', name: 'Aether Pendant', cost: '1 star metal · 2 aether dust · 120 gold' },
-          ].map((recipe) => (
-            <div key={recipe.id} className="recipe">
-              <span>
-                <strong>{recipe.name}</strong>
-                <small>{recipe.cost}</small>
-              </span>
+      <Panel
+        title="Crafting bench"
+        kicker={recipes.length ? `${readyCount} of ${recipes.length} ready to craft` : 'recipe book'}
+        className="span-2"
+        actions={
+          <Segmented
+            value={craftOrder}
+            onChange={setCraftOrder}
+            label="Recipe order"
+            options={[
+              { id: 'ready', label: 'Craftable first' },
+              { id: 'all', label: 'Every recipe' },
+            ]}
+          />
+        }
+      >
+        {codexError && <p className="error-banner">{codexError}</p>}
+        {!codex && !codexError && <Empty>Reading the recipe book…</Empty>}
+        {codex && recipes.length === 0 && <Empty>No recipes are known yet.</Empty>}
+        {codex && recipes.length > 0 && orderedRecipes.length === 0 && (
+          <Empty
+            action={
+              <button className="btn small" onClick={() => setCraftOrder('all')}>
+                Show every recipe
+              </button>
+            }
+          >
+            Nothing is close to craftable. Show all recipes to see what is missing.
+          </Empty>
+        )}
+        <div className="craft-list">
+          {orderedRecipes.map((recipe) => (
+            <article key={recipe.id} className={`craft-row ${recipe.can ? 'ready' : ''}`}>
+              <div className="craft-main">
+                <div className="craft-head">
+                  <strong>{recipe.name}</strong>
+                  <span className="fineprint">
+                    makes {recipe.qty} × {recipe.outputName}
+                  </span>
+                </div>
+                <div className="chips">
+                  <Chip color="var(--gold)">{formatCount(recipe.gold)} gold</Chip>
+                  <Chip color={recipe.levelOk ? undefined : 'var(--danger)'}>level {recipe.minLevel}</Chip>
+                  {recipe.materials.map((material) => (
+                    <Chip
+                      key={material.id}
+                      color={material.owned >= material.qty ? 'var(--good)' : 'var(--danger)'}
+                      title={`${material.owned} owned, ${material.qty} needed`}
+                    >
+                      {material.name} {material.owned}/{material.qty}
+                    </Chip>
+                  ))}
+                </div>
+                {recipe.can ? (
+                  <p className="fineprint">Everything is in the bag.</p>
+                ) : (
+                  <p className="fineprint">
+                    Missing:{' '}
+                    {[
+                      ...recipe.missing.map((material) => `${material.qty - material.owned} × ${material.name}`),
+                      ...(recipe.goldOk ? [] : [`${formatCount(recipe.gold - state.character.gold)} gold`]),
+                      ...(recipe.levelOk ? [] : [`level ${recipe.minLevel}`]),
+                    ].join(', ')}
+                  </p>
+                )}
+                {recipe.can && (
+                  <Bar
+                    value={recipe.materials.length}
+                    max={Math.max(1, recipe.materials.length)}
+                    color="var(--good)"
+                    thin
+                  />
+                )}
+              </div>
               <button
                 className="btn small"
-                disabled={game.busy}
+                disabled={game.busy || !recipe.can}
+                title={
+                  recipe.can
+                    ? 'Craft'
+                    : `Needs ${[...recipe.missing.map((m) => m.name), ...(recipe.goldOk ? [] : ['gold']), ...(recipe.levelOk ? [] : ['level'])].join(', ')}`
+                }
                 onClick={() => game.act('/api/craft', { recipeId: recipe.id })}
               >
                 Craft
               </button>
-            </div>
+            </article>
           ))}
         </div>
         <p className="fineprint">
@@ -270,5 +716,20 @@ export default function InventoryPanel({ game }: PanelProps) {
         </p>
       </Panel>
     </div>
+  );
+}
+
+function Delta({ label, a, b }: { label: string; a: number; b: number }) {
+  const diff = a - b;
+  const color = diff > 0 ? 'var(--good)' : diff < 0 ? 'var(--danger)' : 'var(--ink-3)';
+  return (
+    <span className="compare-item">
+      <span className="kicker">{label}</span>
+      <strong className="mono">{formatCount(a)}</strong>
+      <span className="mono" style={{ color }}>
+        {diff > 0 ? '+' : ''}
+        {formatCount(diff)}
+      </span>
+    </span>
   );
 }

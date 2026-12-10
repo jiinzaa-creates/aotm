@@ -1,0 +1,329 @@
+/* =========================================================================
+   Shared interface primitives. Loaded by ui.tsx so every panel agrees.
+   Dark arcana tokens only: no new colour families.
+   ========================================================================= */
+
+.ui-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0 6px;
+}
+.ui-toolbar-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.ui-toolbar-right {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* --- search ------------------------------------------------------------- */
+
+.ui-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 190px;
+  padding-left: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #12121f;
+}
+.ui-search:focus-within {
+  border-color: #3a3a5e;
+  box-shadow: 0 0 0 2px #8fb4ff22;
+}
+.ui-search-icon {
+  color: var(--ink-3);
+  flex: none;
+}
+.ui-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.ui-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.ui-search-clear {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-right: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  font-size: 12px;
+}
+.ui-search-clear:hover {
+  color: var(--ink);
+  background: #ffffff10;
+}
+
+/* --- segmented counts --------------------------------------------------- */
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}
+.ui-seg-count {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-3);
+}
+.segmented button.active .ui-seg-count {
+  color: #eaf1ff;
+}
+
+/* --- chips -------------------------------------------------------------- */
+
+.ui-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #12121f;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ui-chip:hover {
+  border-color: #3a3a5e;
+  color: var(--ink);
+}
+.ui-chip.active {
+  border-color: #4a63a8;
+  background: #1d2742;
+  color: #eaf1ff;
+}
+.ui-chip-count {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+.ui-chip.active .ui-chip-count {
+  color: #cfe0ff;
+}
+
+/* --- sort --------------------------------------------------------------- */
+
+.ui-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ui-sort select {
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #12121f;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+.ui-sort select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* --- groups ------------------------------------------------------------- */
+
+.ui-group {
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: #0d0d19;
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+.ui-group-head-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line-soft);
+  padding-right: 10px;
+}
+.ui-group-head-row.collapsed {
+  border-bottom: 0;
+}
+.ui-group-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.ui-group-head:hover .ui-group-label {
+  color: #fff;
+}
+.ui-caret {
+  display: inline-block;
+  color: var(--ink-3);
+  transition: transform 0.15s;
+}
+.ui-caret.open {
+  transform: rotate(90deg);
+}
+.ui-group-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.ui-count {
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+.ui-group-right {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.ui-group-body {
+  padding: 10px;
+}
+
+/* --- rarity ------------------------------------------------------------- */
+
+.ui-rarity {
+  gap: 6px;
+}
+.ui-rarity-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
+
+/* --- empty -------------------------------------------------------------- */
+
+.ui-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  padding: 18px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-align: center;
+}
+.ui-empty p {
+  margin: 0;
+  max-width: 62ch;
+}
+.ui-empty-action {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* --- confirm ------------------------------------------------------------ */
+
+.ui-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* --- navigation groups -------------------------------------------------- */
+
+.rail-group {
+  display: contents;
+}
+.rail-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 4px;
+  padding: 0 10px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  opacity: 0.75;
+}
+.rail-group-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line-soft);
+}
+
+@media (max-width: 1080px) {
+  /* The rail turns into a row here, so a group label becomes a divider instead
+     of disappearing: the grouping survives on a phone. */
+  .rail-group-label {
+    display: inline-flex;
+    flex: none;
+    align-self: center;
+    height: 30px;
+    margin: 0;
+    padding: 0 8px;
+    border-right: 1px solid var(--line-soft);
+    font-size: 9px;
+  }
+  .rail-group-label::after {
+    display: none;
+  }
+}
+
+/* --- touch and focus ---------------------------------------------------- */
+
+.ui-chip,
+.ui-search-clear,
+.ui-group-head,
+.segmented button,
+.ui-sort select {
+  touch-action: manipulation;
+}
+
+.ui-chip:focus-visible,
+.ui-search-clear:focus-visible,
+.ui-group-head:focus-visible,
+.ui-search input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

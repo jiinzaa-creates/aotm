@@ -1,6 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Chip, Empty, Panel } from '../ui.tsx';
+import {
+  Chip,
+  Empty,
+  FilterChips,
+  Group,
+  Panel,
+  RarityChip,
+  SearchInput,
+  Segmented,
+  SortSelect,
+  Toolbar,
+  formatCount,
+  makeMatcher,
+  rarityRank,
+  useCollapse,
+  useUiPref,
+  type SegmentedOption,
+  type SortOption,
+} from '../ui.tsx';
 import { http } from '../api.ts';
 
 interface CosmeticView {
@@ -24,16 +42,25 @@ interface CosmeticsView {
   equipped: Record<string, string | null>;
 }
 
-const RARITY_COLOR: Record<string, string> = {
-  common: '#9aa4b2',
-  rare: '#6fa8ff',
-  epic: '#b07cff',
-  legendary: '#e8c15a',
-};
+type OwnFilter = 'all' | 'owned' | 'store' | 'worn';
+type SortKey = 'slot' | 'name' | 'price' | 'rarity';
+
+const SORTS: SortOption<SortKey>[] = [
+  { id: 'slot', label: 'Slot' },
+  { id: 'name', label: 'Name' },
+  { id: 'price', label: 'Price' },
+  { id: 'rarity', label: 'Rarity' },
+];
 
 export default function CosmeticsPanel({ game, navigate }: PanelProps) {
   const [view, setView] = useState<CosmeticsView | null>(null);
   const [error, setError] = useState('');
+
+  const [search, setSearch] = useUiPref('cosmetics.search', '');
+  const [slotFilter, setSlotFilter] = useUiPref<string>('cosmetics.slot', 'all');
+  const [ownFilter, setOwnFilter] = useUiPref<OwnFilter>('cosmetics.own', 'all');
+  const [sort, setSort] = useUiPref<SortKey>('cosmetics.sort', 'slot');
+  const groups = useCollapse('cosmetics', { worn: true, owned: true, store: true });
 
   const load = useCallback(async () => {
     try {
@@ -56,7 +83,15 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
   if (error) {
     return (
       <Panel title="Cosmetics" kicker="appearance only">
-        <Empty>{error}</Empty>
+        <Empty
+          action={
+            <button className="btn tiny" onClick={() => void load()}>
+              Try again
+            </button>
+          }
+        >
+          {error}
+        </Empty>
       </Panel>
     );
   }
@@ -69,33 +104,145 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
     );
   }
 
+  const slotOrder = view.slots.map((slot) => slot.id);
+  const slotLabel = (id: string) => view.slots.find((slot) => slot.id === id)?.label ?? id;
   const worn = view.slots.filter((slot) => view.equipped[slot.id]);
+
+  const counts = {
+    all: view.items.length,
+    owned: view.items.filter((item) => item.owned).length,
+    store: view.items.filter((item) => !item.owned && item.source === 'store').length,
+    worn: view.items.filter((item) => item.equipped).length,
+  };
+
+  const slotOptions: SegmentedOption<string>[] = [
+    { id: 'all', label: 'All slots', count: view.items.length },
+    ...view.slots.map((slot) => ({
+      id: slot.id,
+      label: slot.label,
+      count: view.items.filter((item) => item.slot === slot.id).length,
+    })),
+  ];
+
+  const ownOptions: SegmentedOption<OwnFilter>[] = [
+    { id: 'all', label: 'Everything', count: counts.all },
+    { id: 'owned', label: 'Owned', count: counts.owned },
+    { id: 'store', label: 'For sale', count: counts.store },
+    { id: 'worn', label: 'Worn', count: counts.worn },
+  ];
+
+  const matches = makeMatcher(search);
+  const visible = view.items
+    .filter((item) => {
+      if (slotFilter !== 'all' && item.slot !== slotFilter) return false;
+      if (ownFilter === 'owned' && !item.owned) return false;
+      if (ownFilter === 'store' && (item.owned || item.source !== 'store')) return false;
+      if (ownFilter === 'worn' && !item.equipped) return false;
+      return matches(item.name, item.desc, item.slot, item.rarity);
+    })
+    .sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      if (sort === 'price') return a.price - b.price || a.name.localeCompare(b.name);
+      if (sort === 'rarity') return rarityRank(b.rarity) - rarityRank(a.rarity) || a.name.localeCompare(b.name);
+      return slotOrder.indexOf(a.slot) - slotOrder.indexOf(b.slot) || a.name.localeCompare(b.name);
+    });
+
+  const ownedRows = visible.filter((item) => item.owned);
+  const storeRows = visible.filter((item) => !item.owned);
+  const filtersOn = Boolean(search) || slotFilter !== 'all' || ownFilter !== 'all';
+
+  function clearFilters() {
+    setSearch('');
+    setSlotFilter('all');
+    setOwnFilter('all');
+  }
+
+  const gold = view.gold;
+
+  function row(item: CosmeticView) {
+    const shortfall = Math.max(0, item.price - gold);
+    return (
+      <div key={item.id} className="shop-entry">
+        <div
+          className="sigil"
+          style={{ background: `linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]})` }}
+        />
+        <div className="shop-meta">
+          <strong>{item.name}</strong>
+          <small>{item.desc}</small>
+          <div className="chips">
+            <Chip>{slotLabel(item.slot)}</Chip>
+            <RarityChip rarity={item.rarity} />
+            {item.season && <Chip color="var(--accent)">{item.season}</Chip>}
+          </div>
+        </div>
+        {item.equipped ? (
+          <button
+            className="btn tiny ghost"
+            disabled={game.busy}
+            onClick={() => act('/api/cosmetics/unequip', { slot: item.slot })}
+          >
+            Worn · remove
+          </button>
+        ) : item.owned ? (
+          <button
+            className="btn tiny"
+            disabled={game.busy}
+            onClick={() => act('/api/cosmetics/equip', { cosmeticId: item.id })}
+          >
+            Equip
+          </button>
+        ) : item.source === 'pass' ? (
+          <button className="btn tiny ghost" onClick={() => navigate('pass')}>
+            Season pass
+          </button>
+        ) : (
+          <button
+            className="btn tiny"
+            disabled={game.busy || shortfall > 0}
+            onClick={() => act('/api/cosmetics/buy', { cosmeticId: item.id })}
+            title={shortfall > 0 ? `You need ${formatCount(shortfall)} more gold` : 'Buy this cosmetic'}
+          >
+            {formatCount(item.price)} g{shortfall > 0 && <small>{formatCount(shortfall)} short</small>}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <Panel
       title="Cosmetics"
       kicker="appearance only — no stats, no advantage"
-      actions={<Chip color="#e8c15a">{view.gold.toLocaleString()} gold</Chip>}
+      actions={<Chip color="var(--gold)">{formatCount(view.gold)} gold</Chip>}
     >
-      <div className="shop-grid">
-        {view.slots.map((slot) => {
-          const equippedId = view.equipped[slot.id];
-          const equipped = view.items.find((item) => item.id === equippedId);
-          return (
-            <div key={slot.id} className="shop-entry">
-              <div
-                className="sigil"
-                style={{
-                  background: equipped
-                    ? `linear-gradient(135deg, ${equipped.colors[0]}, ${equipped.colors[1]})`
-                    : 'var(--panel-2, #1a1d26)',
-                }}
-              />
-              <div className="shop-meta">
-                <strong>{slot.label}</strong>
-                <small>{equipped ? equipped.name : slot.description}</small>
-              </div>
-              {equipped && (
+      <div className="chips">
+        <Chip color="var(--ink-2)">
+          {counts.worn} of {view.slots.length} slots worn
+        </Chip>
+        <Chip color="var(--good)">{counts.owned} owned</Chip>
+        <Chip>{counts.store} for sale</Chip>
+      </div>
+
+      <Group label="Worn now" count={worn.length} open={groups.isOpen('worn')} onToggle={() => groups.toggle('worn')}>
+        <div className="shop-grid">
+          {worn.length === 0 && <Empty>Nothing is worn. Pick a piece below.</Empty>}
+          {worn.map((slot) => {
+            const item = view.items.find((entry) => entry.id === view.equipped[slot.id]);
+            return (
+              <div key={slot.id} className="shop-entry">
+                <div
+                  className="sigil"
+                  style={{
+                    background: item
+                      ? `linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]})`
+                      : 'var(--panel-2, #1a1d26)',
+                  }}
+                />
+                <div className="shop-meta">
+                  <strong>{slot.label}</strong>
+                  <small>{item ? item.name : slot.description}</small>
+                </div>
                 <button
                   className="btn tiny"
                   disabled={game.busy}
@@ -103,64 +250,61 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
                 >
                   Remove
                 </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
+              </div>
+            );
+          })}
+        </div>
+      </Group>
 
-      <p className="kicker" style={{ marginTop: 18 }}>
-        {worn.length} of {view.slots.length} slots worn
-      </p>
+      <Toolbar right={<SortSelect value={sort} onChange={setSort} options={SORTS} label="Sort by" />}>
+        <SearchInput value={search} onChange={setSearch} placeholder="search cosmetics" label="Search cosmetics" />
+        <Segmented value={ownFilter} onChange={setOwnFilter} options={ownOptions} label="Ownership" />
+      </Toolbar>
+      <FilterChips value={slotFilter} onChange={setSlotFilter} options={slotOptions} label="Filter by slot" />
 
-      {view.slots.map((slot) => {
-        const items = view.items.filter((item) => item.slot === slot.id);
-        return (
-          <section key={slot.id} style={{ marginTop: 18 }}>
-            <h3 className="panel-title" style={{ fontSize: 16 }}>
-              {slot.label}
-            </h3>
-            <div className="shop-grid">
-              {items.map((item) => (
-                <div key={item.id} className="shop-entry">
-                  <div
-                    className="sigil"
-                    style={{ background: `linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]})` }}
-                  />
-                  <div className="shop-meta">
-                    <strong>{item.name}</strong>
-                    <small>{item.desc}</small>
-                    <Chip color={RARITY_COLOR[item.rarity] ?? '#9aa4b2'}>{item.rarity}</Chip>
-                  </div>
-                  {item.equipped ? (
-                    <Chip color="#7fd6d0">worn</Chip>
-                  ) : item.owned ? (
-                    <button
-                      className="btn tiny"
-                      disabled={game.busy}
-                      onClick={() => act('/api/cosmetics/equip', { cosmeticId: item.id })}
-                    >
-                      Equip
-                    </button>
-                  ) : item.source === 'pass' ? (
-                    <button className="btn tiny ghost" onClick={() => navigate('pass')}>
-                      Season pass
-                    </button>
-                  ) : (
-                    <button
-                      className="btn tiny"
-                      disabled={game.busy || view.gold < item.price}
-                      onClick={() => act('/api/cosmetics/buy', { cosmeticId: item.id })}
-                    >
-                      {item.price.toLocaleString()} g
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        );
-      })}
+      {visible.length === 0 && (
+        <Empty
+          action={
+            filtersOn ? (
+              <button className="btn tiny" onClick={clearFilters}>
+                Clear filters
+              </button>
+            ) : (
+              <button className="btn tiny" onClick={() => navigate('pass')}>
+                See season rewards
+              </button>
+            )
+          }
+        >
+          {filtersOn
+            ? 'No cosmetic matches these filters.'
+            : 'The wardrobe is empty. Season rewards and the store fill it.'}
+        </Empty>
+      )}
+
+      {ownedRows.length > 0 && (
+        <Group
+          label="Owned"
+          count={ownedRows.length}
+          open={groups.isOpen('owned')}
+          onToggle={() => groups.toggle('owned')}
+        >
+          <div className="shop-grid">{ownedRows.map(row)}</div>
+        </Group>
+      )}
+
+      {storeRows.length > 0 && (
+        <Group
+          label="Not owned yet"
+          count={storeRows.length}
+          open={groups.isOpen('store')}
+          onToggle={() => groups.toggle('store')}
+        >
+          <div className="shop-grid">{storeRows.map(row)}</div>
+        </Group>
+      )}
+
+      <p className="fineprint">Owned pieces stay on the account. Equipping one slot never removes another slot.</p>
     </Panel>
   );
 }

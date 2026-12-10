@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Bar, Chip, Empty, Panel } from '../ui.tsx';
+import { Bar, Chip, Empty, Group, Panel, useCollapse } from '../ui.tsx';
 import { http } from '../api.ts';
+import './gameplay.css';
 
 interface WorldShare {
   worldId: string;
@@ -44,9 +45,13 @@ function minutesLeft(at: number): number {
   return Math.max(0, Math.ceil((at - Date.now()) / 60_000));
 }
 
-export default function CrossBossPanel({ game }: PanelProps) {
+const alive = (boss: CrossBoss) => boss.status === 'alive' && boss.hp > 0;
+const doorHere = (boss: CrossBoss) => boss.rendezvous.some((door) => door.here);
+
+export default function CrossBossPanel({ game, navigate }: PanelProps) {
   const [bosses, setBosses] = useState<CrossBoss[] | null>(null);
   const [error, setError] = useState('');
+  const down = useCollapse('rifts.down', { down: false });
 
   const load = useCallback(async () => {
     try {
@@ -67,17 +72,48 @@ export default function CrossBossPanel({ game }: PanelProps) {
     if (result) await load();
   }
 
+  async function share(boss: CrossBoss, door: Rendezvous) {
+    const text = `${boss.name} — ${boss.bossName} level ${boss.bossLevel}, door in ${door.worldName} at ${door.locationName}. ${Math.round((boss.hp / Math.max(1, boss.maxHp)) * 100)}% health left.`;
+    const fallback = () => {
+      game.toast(`Rift: ${boss.name} · ${door.worldName} — ${door.locationName}`, 'info');
+    };
+    try {
+      if (!navigator.clipboard) {
+        fallback();
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      game.toast('Rift details copied. Paste them in chat.', 'good');
+    } catch {
+      fallback();
+    }
+  }
+
+  const living = useMemo(
+    () => (bosses ?? []).filter(alive).sort((a, b) => Number(doorHere(b)) - Number(doorHere(a))),
+    [bosses],
+  );
+  const fallen = useMemo(() => (bosses ?? []).filter((boss) => !alive(boss)), [bosses]);
+
   if (error) {
     return (
-      <Panel title="Cross-server bosses" kicker="one boss, many worlds">
-        <Empty>{error}</Empty>
+      <Panel title="Rifts" kicker="one boss, many worlds">
+        <Empty
+          action={
+            <button className="btn small" onClick={() => void load()}>
+              Try again
+            </button>
+          }
+        >
+          {error}
+        </Empty>
       </Panel>
     );
   }
 
   if (!bosses) {
     return (
-      <Panel title="Cross-server bosses" kicker="one boss, many worlds">
+      <Panel title="Rifts" kicker="one boss, many worlds">
         <Empty>Reading the shared board…</Empty>
       </Panel>
     );
@@ -85,7 +121,7 @@ export default function CrossBossPanel({ game }: PanelProps) {
 
   return (
     <Panel
-      title="Cross-server bosses"
+      title="Rifts"
       kicker="one health pool, doors in several worlds"
       actions={
         <button className="btn tiny" disabled={game.busy} onClick={() => void load()}>
@@ -95,72 +131,125 @@ export default function CrossBossPanel({ game }: PanelProps) {
     >
       <p className="lede">
         A cross-server boss is one enemy that players from several worlds fight together. Every blow lands on the same
-        health bar, and every contributor is paid when it falls.
+        health bar, and every contributor is paid when it falls. Rifts that are already down sit at the bottom of this
+        page.
       </p>
 
-      {bosses.map((boss) => {
-        const here = boss.rendezvous.find((door) => door.here);
-        const alive = boss.status === 'alive' && boss.hp > 0;
+      {living.length === 0 && (
+        <Empty>
+          No rift is open.{' '}
+          {fallen.length > 0
+            ? `The next door returns in ${minutesLeft(Math.min(...fallen.map((boss) => boss.respawnAt)))} min.`
+            : 'The server has no rift scheduled right now.'}
+        </Empty>
+      )}
+
+      {living.map((boss) => {
+        const door = boss.rendezvous.find((entry) => entry.here) ?? boss.rendezvous[0];
         const biggest = Math.max(1, ...boss.worlds.map((world) => world.damage));
+        const healthPct = Math.round((boss.hp / Math.max(1, boss.maxHp)) * 100);
         return (
-          <section key={boss.id} style={{ marginTop: 22 }}>
-            <div className="shop-entry" style={{ alignItems: 'center' }}>
+          <section key={boss.id} className="rift">
+            <div className="rift-head">
               <div
                 className="sigil"
                 style={{ background: `linear-gradient(135deg, ${boss.colors[0]}, ${boss.colors[1]})` }}
               />
-              <div className="shop-meta">
+              <div className="rift-meta">
                 <strong>{boss.name}</strong>
                 <small>{boss.tagline}</small>
                 <div className="chips">
-                  <Chip color={alive ? '#ff8a8a' : '#9aa4b2'}>
-                    {alive
-                      ? `${boss.bossName} · level ${boss.bossLevel}`
-                      : `Down · returns in ${minutesLeft(boss.respawnAt)} min`}
+                  <Chip color="#ff8a8a">
+                    {boss.bossName} · level {boss.bossLevel}
                   </Chip>
                   <Chip color="#9aa4b2">{boss.contributors} fighters</Chip>
+                  <Chip color={healthPct <= 25 ? 'var(--gold)' : '#9fd6b4'}>{healthPct}% health</Chip>
+                  {door?.here && <Chip color="var(--good)">a door is here</Chip>}
                 </div>
               </div>
-              {alive && here ? (
-                <button className="btn tiny primary" disabled={game.busy} onClick={() => void join()}>
-                  Join here
+              <div className="rift-actions">
+                {door?.here ? (
+                  <button className="btn tiny primary" disabled={game.busy} onClick={() => void join()}>
+                    Join here
+                  </button>
+                ) : (
+                  <button
+                    className="btn tiny primary"
+                    disabled={game.busy}
+                    title="The door is in another world. This opens the World Map so you can walk there."
+                    onClick={() => {
+                      if (door) game.toast(`Door: ${door.worldName} — ${door.locationName}`, 'info');
+                      navigate('map');
+                    }}
+                  >
+                    Go to the door
+                  </button>
+                )}
+                <button
+                  className="btn tiny ghost"
+                  onClick={() =>
+                    void share(
+                      boss,
+                      door ?? {
+                        worldId: '',
+                        worldName: 'unknown',
+                        locationId: '',
+                        locationName: 'unknown',
+                        here: false,
+                      },
+                    )
+                  }
+                >
+                  Share
                 </button>
-              ) : (
-                <Chip color="#9aa4b2">{alive ? 'find a door' : 'defeated'}</Chip>
-              )}
-            </div>
-
-            <div style={{ marginTop: 10 }}>
-              <Bar value={boss.hp} max={boss.maxHp} color="var(--danger)" thin />
-              <div className="row-between">
-                <span className="fineprint mono">
-                  {boss.hp.toLocaleString()} / {boss.maxHp.toLocaleString()} health
-                </span>
-                <span className="fineprint">
-                  {boss.totalDamage.toLocaleString()} damage dealt · your part {boss.mine.toLocaleString()}
-                </span>
               </div>
             </div>
 
-            <div className="shop-grid" style={{ marginTop: 12 }}>
-              <div className="shop-entry" style={{ display: 'block' }}>
+            <Bar value={boss.hp} max={boss.maxHp} color="var(--danger)" thin />
+            <div className="row-between">
+              <span className="fineprint mono">
+                {boss.hp.toLocaleString()} / {boss.maxHp.toLocaleString()} health
+              </span>
+              <span className="fineprint">
+                {boss.totalDamage.toLocaleString()} damage dealt · your part {boss.mine.toLocaleString()}
+              </span>
+            </div>
+
+            <div className="rift-grid">
+              <div className="rift-card">
                 <p className="kicker">doors in the multiverse</p>
-                {boss.rendezvous.map((door) => (
-                  <div key={door.locationId} className="row-between" style={{ marginTop: 6 }}>
-                    <span>
-                      {door.worldName} · {door.locationName}
-                    </span>
-                    <Chip color={door.here ? '#9fd6b4' : '#9aa4b2'}>
-                      {door.here ? 'you are here' : 'another world'}
-                    </Chip>
-                  </div>
-                ))}
+                {[...boss.rendezvous]
+                  .sort((a, b) => Number(b.here) - Number(a.here))
+                  .map((entry) => (
+                    <div key={entry.locationId} className="row-between rift-door">
+                      <span>
+                        {entry.worldName} · {entry.locationName}
+                      </span>
+                      <span className="rift-door-side">
+                        <Chip color={entry.here ? 'var(--good)' : '#9aa4b2'}>
+                          {entry.here ? 'you are here' : 'another world'}
+                        </Chip>
+                        {!entry.here && (
+                          <button
+                            className="btn tiny ghost"
+                            title="Open the World Map to walk to this door"
+                            onClick={() => {
+                              game.toast(`Door: ${entry.worldName} — ${entry.locationName}`, 'info');
+                              navigate('map');
+                            }}
+                          >
+                            Go
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                  ))}
               </div>
-              <div className="shop-entry" style={{ display: 'block' }}>
+              <div className="rift-card">
                 <p className="kicker">damage by world</p>
                 {boss.worlds.length === 0 && <p className="fineprint">No world has struck this boss yet.</p>}
                 {boss.worlds.map((world) => (
-                  <div key={world.worldId} style={{ marginTop: 8 }}>
+                  <div key={world.worldId} className="rift-world">
                     <div className="row-between">
                       <span>{world.worldName}</span>
                       <span className="fineprint mono">
@@ -177,10 +266,10 @@ export default function CrossBossPanel({ game }: PanelProps) {
             </div>
 
             {boss.top.length > 0 && (
-              <div className="shop-entry" style={{ display: 'block', marginTop: 10 }}>
+              <div className="rift-card">
                 <p className="kicker">top fighters</p>
                 {boss.top.map((fighter, index) => (
-                  <div key={`${fighter.name}-${index}`} className="row-between" style={{ marginTop: 4 }}>
+                  <div key={`${fighter.name}-${index}`} className="row-between">
                     <span>
                       {index + 1}. {fighter.name}
                     </span>
@@ -192,12 +281,33 @@ export default function CrossBossPanel({ game }: PanelProps) {
               </div>
             )}
 
-            <p className="fineprint" style={{ marginTop: 8 }}>
-              {boss.callToArms}
-            </p>
+            <p className="fineprint rift-call">{boss.callToArms}</p>
           </section>
         );
       })}
+
+      {fallen.length > 0 && (
+        <div className="mt">
+          <Group
+            label="Rifts that are down"
+            count={fallen.length}
+            open={down.isOpen('down')}
+            onToggle={() => down.toggle('down')}
+          >
+            {fallen.map((boss) => (
+              <div key={boss.id} className="row-between rift-down">
+                <span>
+                  <strong>{boss.name}</strong>
+                  <span className="fineprint"> · {boss.bossName}</span>
+                </span>
+                <span className="fineprint">
+                  down · returns in {minutesLeft(boss.respawnAt)} min · {boss.totalDamage.toLocaleString()} damage dealt
+                </span>
+              </div>
+            ))}
+          </Group>
+        </div>
+      )}
     </Panel>
   );
 }

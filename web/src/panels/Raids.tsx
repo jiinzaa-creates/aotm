@@ -1,6 +1,39 @@
+import { useMemo } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import type { RaidView } from '../types.ts';
-import { Chip, Empty, Panel, Sigil } from '../ui.tsx';
+import {
+  Chip,
+  Empty,
+  FilterChips,
+  Panel,
+  SearchInput,
+  Segmented,
+  Sigil,
+  SortSelect,
+  Toolbar,
+  makeMatcher,
+  useUiPref,
+  type SegmentedOption,
+} from '../ui.tsx';
+import './social-kit.css';
+
+type StatusFilter = 'all' | 'open' | 'blocked' | 'cleared';
+type NeedFilter = 'all' | 'level' | 'power' | 'party';
+type RaidSort = 'name' | 'level' | 'party' | 'reset';
+
+const STATUS_LABELS: [StatusFilter, string][] = [
+  ['all', 'All'],
+  ['open', 'Open'],
+  ['blocked', 'Locked'],
+  ['cleared', 'Cleared'],
+];
+
+const SORTS: { id: RaidSort; label: string }[] = [
+  { id: 'name', label: 'Name' },
+  { id: 'level', label: 'Minimum level' },
+  { id: 'party', label: 'Party size' },
+  { id: 'reset', label: 'Next reset' },
+];
 
 function resetLabel(at: number): string {
   return new Date(at).toLocaleString(undefined, {
@@ -12,35 +45,61 @@ function resetLabel(at: number): string {
   });
 }
 
+function raidState(raid: RaidView): Exclude<StatusFilter, 'all'> {
+  if (raid.locked) return 'cleared';
+  return raid.canEnter ? 'open' : 'blocked';
+}
+
+function meetsParty(raid: RaidView): boolean {
+  return Boolean(raid.party && raid.party.size >= raid.partySize && raid.party.atLocation >= raid.partySize);
+}
+
 function RaidCard({
   raid,
   game,
   navigate,
+  level,
+  power,
 }: {
   raid: RaidView;
   game: PanelProps['game'];
   navigate: PanelProps['navigate'];
+  level: number;
+  power: number;
 }) {
-  const locked = raid.locked;
+  const state = raidState(raid);
+  const partyHere = raid.party?.atLocation ?? 0;
+  const partySize = raid.party?.size ?? 0;
   return (
-    <article className={`ability-card raid-card ${locked ? 'locked' : ''}`}>
+    <article className={`ability-card raid-card ${raid.locked ? 'locked' : ''}`}>
       <div className="ability-card-head">
-        <Sigil icon="ward" size={28} color={locked ? '#8b93a7' : 'var(--gold)'} />
+        <Sigil icon="step" size={28} color={raid.locked ? '#8b93a7' : 'var(--gold)'} />
         <div>
           <h3>{raid.name}</h3>
           <small>
             {raid.worldName} · {raid.locationName}
           </small>
         </div>
-        <Chip color={locked ? '#8b93a7' : 'var(--good)'}>{locked ? 'locked' : 'open'}</Chip>
+        <Chip color={state === 'cleared' ? '#8b93a7' : state === 'open' ? 'var(--good)' : 'var(--stamina)'}>
+          {state === 'cleared' ? 'cleared' : state === 'open' ? 'open' : 'locked'}
+        </Chip>
       </div>
       <p className="ability-desc">{raid.description}</p>
-      <div className="chips">
+
+      <div className="ps-req">
+        <Chip color={level >= raid.minLevel ? 'var(--good)' : 'var(--danger)'}>
+          level {level} / {raid.minLevel} needed
+        </Chip>
+        <Chip color={power >= raid.minPower ? 'var(--good)' : 'var(--danger)'}>
+          power {power} / {raid.minPower} needed
+        </Chip>
+        <Chip color={meetsParty(raid) ? 'var(--good)' : 'var(--stamina)'}>
+          {partyHere} of {raid.partySize} at the door
+          {partySize > partyHere ? ` · ${partySize} in party` : ''}
+        </Chip>
         <Chip color="var(--danger)">boss lv {raid.boss.level}</Chip>
-        <Chip color="var(--accent)">{raid.partySize} players</Chip>
-        <Chip color="var(--ink-3)">min lv {raid.minLevel}</Chip>
-        <Chip color="var(--ink-3)">power {raid.minPower}</Chip>
       </div>
+
       <div className="raid-boss-line">
         <span className="kicker">boss</span>
         <strong>{raid.boss.name}</strong>
@@ -59,11 +118,11 @@ function RaidCard({
         ))}
       </div>
       <p className="fineprint">
-        {locked
+        {raid.locked
           ? `Cleared ${raid.clearedAt ? new Date(raid.clearedAt).toLocaleString() : ''} · unlocks ${resetLabel(raid.resetAt)}`
           : `Weekly lockout · resets ${resetLabel(raid.resetAt)}`}
       </p>
-      {!locked && raid.issue && <p className="fineprint raid-issue">{raid.issue}</p>}
+      {!raid.locked && raid.issue && <p className="fineprint raid-issue">{raid.issue}</p>}
       <div className="button-row">
         <button
           className="btn primary"
@@ -83,6 +142,53 @@ function RaidCard({
 
 export default function RaidsPanel({ game, navigate }: PanelProps) {
   const state = game.state!;
+  const level = state.character.level;
+  const power = state.character.power;
+  const [query, setQuery] = useUiPref('raids.search', '');
+  const [status, setStatus] = useUiPref<StatusFilter>('raids.status', 'all');
+  const [need, setNeed] = useUiPref<NeedFilter>('raids.need', 'all');
+  const [sort, setSort] = useUiPref<RaidSort>('raids.sort', 'level');
+
+  const matches = useMemo(() => makeMatcher(query), [query]);
+
+  const statusOptions = useMemo<SegmentedOption<StatusFilter>[]>(() => {
+    const raids = state.raids;
+    return STATUS_LABELS.map(([id, label]) => ({
+      id,
+      label,
+      count: id === 'all' ? raids.length : raids.filter((raid) => raidState(raid) === id).length,
+    }));
+  }, [state.raids]);
+
+  const needOptions = useMemo<SegmentedOption<NeedFilter>[]>(() => {
+    const raids = state.raids;
+    return [
+      { id: 'all', label: 'Any requirement', count: raids.length },
+      { id: 'level', label: 'You meet the level', count: raids.filter((raid) => level >= raid.minLevel).length },
+      { id: 'power', label: 'You meet the power', count: raids.filter((raid) => power >= raid.minPower).length },
+      { id: 'party', label: 'Party at the door', count: raids.filter(meetsParty).length },
+    ];
+  }, [state.raids, level, power]);
+
+  const shown = useMemo(() => {
+    const rows = state.raids.filter((raid) => {
+      if (!matches(raid.name, raid.worldName, raid.locationName, raid.description)) return false;
+      if (status !== 'all' && raidState(raid) !== status) return false;
+      if (need === 'level' && level < raid.minLevel) return false;
+      if (need === 'power' && power < raid.minPower) return false;
+      if (need === 'party' && !meetsParty(raid)) return false;
+      return true;
+    });
+    return rows.sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      if (sort === 'party') return a.partySize - b.partySize || a.minLevel - b.minLevel;
+      if (sort === 'reset') return a.resetAt - b.resetAt || a.name.localeCompare(b.name);
+      return a.minLevel - b.minLevel || a.name.localeCompare(b.name);
+    });
+  }, [state.raids, matches, status, need, sort, level, power]);
+
+  const cleared = state.raids.filter((raid) => raid.locked).length;
+
   return (
     <div className="party-panel">
       <header className="panel-headline">
@@ -97,15 +203,43 @@ export default function RaidsPanel({ game, navigate }: PanelProps) {
         <div className="map-power">
           <span className="kicker">weekly reset</span>
           <strong>{state.raids[0] ? resetLabel(state.raids[0].resetAt) : '—'}</strong>
-          <span className="fineprint">{state.raids.filter((raid) => raid.locked).length} cleared this week</span>
+          <span className="fineprint">
+            {cleared} cleared this week · {state.raids.length} encounters
+          </span>
         </div>
       </header>
 
-      <Panel title="Raid board" kicker={`${state.raids.length} four-player encounters`}>
+      <Panel title="Raid board" kicker={`${shown.length} of ${state.raids.length} encounters shown`}>
+        <Toolbar right={<SortSelect value={sort} onChange={setSort} options={SORTS} label="Sort" />}>
+          <SearchInput value={query} onChange={setQuery} placeholder="search a raid" label="Search raids" />
+          <Segmented value={status} onChange={setStatus} options={statusOptions} label="Raid status" />
+          <FilterChips value={need} onChange={setNeed} options={needOptions} label="Requirements" />
+        </Toolbar>
+
         {state.raids.length === 0 && <Empty>No raids are configured.</Empty>}
+
+        {state.raids.length > 0 && shown.length === 0 && (
+          <Empty
+            action={
+              <button
+                className="btn small ghost"
+                onClick={() => {
+                  setQuery('');
+                  setStatus('all');
+                  setNeed('all');
+                }}
+              >
+                Clear filters
+              </button>
+            }
+          >
+            No raid matches these filters.
+          </Empty>
+        )}
+
         <div className="ability-cards raid-cards">
-          {state.raids.map((raid) => (
-            <RaidCard key={raid.id} raid={raid} game={game} navigate={navigate} />
+          {shown.map((raid) => (
+            <RaidCard key={raid.id} raid={raid} game={game} navigate={navigate} level={level} power={power} />
           ))}
         </div>
       </Panel>

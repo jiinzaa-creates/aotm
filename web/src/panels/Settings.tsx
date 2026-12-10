@@ -1,41 +1,66 @@
-import { useEffect, useState } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Chip, Panel } from '../ui.tsx';
+import { Chip, Panel, useUiPref } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
+import './gameplay.css';
 
-interface Prefs {
-  reduceMotion: boolean;
-  compact: boolean;
-  sidePanel: boolean;
-}
-
-const KEY = 'aotm.prefs';
-
-function loadPrefs(): Prefs {
+/**
+ * The old build wrote one `aotm.prefs` blob. Its two live switches are read
+ * here so nobody loses their choice when the keys move to `aotm.ui.*`.
+ */
+const LEGACY_KEY = 'aotm.prefs';
+const LEGACY: { reduceMotion?: boolean; compact?: boolean } = (() => {
   try {
-    return {
-      reduceMotion: false,
-      compact: false,
-      sidePanel: true,
-      ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>),
+    return JSON.parse(window.localStorage.getItem(LEGACY_KEY) ?? '{}') as {
+      reduceMotion?: boolean;
+      compact?: boolean;
     };
   } catch {
-    return { reduceMotion: false, compact: false, sidePanel: true };
+    return {};
   }
+})();
+
+function Switch({
+  on,
+  onToggle,
+  title,
+  children,
+}: {
+  on: boolean;
+  onToggle: () => void;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className={`toggle ${on ? 'on' : ''}`} onClick={onToggle}>
+      <span>
+        <strong>
+          {title} — {on ? 'on' : 'off'}
+        </strong>
+        <small>{children}</small>
+      </span>
+      <i aria-hidden="true" />
+    </button>
+  );
 }
 
 export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharacter }: PanelProps) {
-  const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+  const [reduceMotion, setReduceMotion] = useUiPref('settings.reduceMotion', Boolean(LEGACY.reduceMotion));
+  const [compact, setCompact] = useUiPref('settings.compact', Boolean(LEGACY.compact));
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(prefs));
-    document.documentElement.classList.toggle('reduce-motion', prefs.reduceMotion);
-    document.documentElement.classList.toggle('compact', prefs.compact);
-  }, [prefs]);
+    try {
+      window.localStorage.removeItem(LEGACY_KEY);
+    } catch {
+      /* nothing to clean up */
+    }
+  }, []);
 
-  function toggle(key: keyof Prefs) {
-    setPrefs((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('reduce-motion', reduceMotion);
+    root.classList.toggle('compact', compact);
+  }, [reduceMotion, compact]);
 
   return (
     <div className="settings-panel">
@@ -44,7 +69,8 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
           <p className="kicker">account and comfort</p>
           <h1 className="display">Settings</h1>
           <p className="lede">
-            Preferences live in this browser. Nothing about your character is stored here — that is all server-side.
+            Preferences live in this browser and load again when you come back. Nothing about your character is stored
+            here — that is all server-side.
           </p>
         </div>
         <div className="map-power">
@@ -67,7 +93,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
             </div>
             <div>
               <span>Session</span>
-              <strong>HttpOnly cookie · 14-day sliding expiry</strong>
+              <strong>HttpOnly cookie · sliding expiry</strong>
             </div>
             <div>
               <span>Server authority</span>
@@ -84,30 +110,19 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
           </div>
         </Panel>
 
-        <Panel title="Interface" kicker="saved locally">
+        <Panel title="Interface" kicker="saved in this browser">
           <div className="toggle-list">
-            <button className={`toggle ${prefs.reduceMotion ? 'on' : ''}`} onClick={() => toggle('reduceMotion')}>
-              <span>
-                <strong>Reduce motion</strong>
-                <small>Turns off orbital rings and floating numbers.</small>
-              </span>
-              <i />
-            </button>
-            <button className={`toggle ${prefs.compact ? 'on' : ''}`} onClick={() => toggle('compact')}>
-              <span>
-                <strong>Compact density</strong>
-                <small>Tighter panels, useful on laptops and tablets.</small>
-              </span>
-              <i />
-            </button>
-            <button className={`toggle ${prefs.sidePanel ? 'on' : ''}`} onClick={() => toggle('sidePanel')}>
-              <span>
-                <strong>Show chat column</strong>
-                <small>Hides the right-hand column on narrow screens when off.</small>
-              </span>
-              <i />
-            </button>
+            <Switch on={reduceMotion} onToggle={() => setReduceMotion((prev) => !prev)} title="Reduce motion">
+              On stops orbital rings, floating numbers and long transitions. Off plays them.
+            </Switch>
+            <Switch on={compact} onToggle={() => setCompact((prev) => !prev)} title="Compact density">
+              On tightens panels and the stage. Off uses the roomy layout.
+            </Switch>
           </div>
+          <p className="fineprint mt">
+            Each panel also keeps its own view: search, filters, sort order and open groups come back exactly as you
+            left them.
+          </p>
         </Panel>
 
         <Panel title="Controls" kicker="keyboard and touch">
@@ -125,9 +140,9 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
               <kbd>4</kbd> — evade
             </li>
             <li>
-              <kbd>Esc</kbd> — close a dialog
+              <kbd>Esc</kbd> — close a dialog or clear a search box
             </li>
-            <li>Everything also works by touch; the layout collapses to a single column below 900px.</li>
+            <li>Everything also works by touch at a 32px minimum target size.</li>
           </ul>
         </Panel>
 
@@ -143,7 +158,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
             </div>
             <div>
               <span>Persistence</span>
-              <strong>SQLite (WAL) · transactional</strong>
+              <strong>server database · transactional</strong>
             </div>
             <div>
               <span>Content version</span>
@@ -166,8 +181,8 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
             </Chip>
           </div>
           <p className="fineprint mt">
-            Guilds, arenas and raids are the next milestones; this build deliberately ships only systems that work end
-            to end.
+            Guilds, arenas, raids and faction wars are live. Every screen reads the same server state, so a change made
+            in one place shows in the others.
           </p>
         </Panel>
       </div>

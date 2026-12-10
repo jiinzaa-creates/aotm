@@ -1,8 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Chip, Empty, Panel, Sigil } from '../ui.tsx';
-import { http, timeAgo } from '../api.ts';
+import {
+  Chip,
+  ConfirmDialog,
+  Empty,
+  FilterChips,
+  Panel,
+  SearchInput,
+  Sigil,
+  SortSelect,
+  Toolbar,
+  makeMatcher,
+  timeAgo,
+  useUiPref,
+  type SegmentedOption,
+} from '../ui.tsx';
+import { http } from '../api.ts';
 import type { FriendsView, LootRollView, OpenPartyView, PartyInviteView, PartyView } from '../types.ts';
+import './social-kit.css';
 
 const LOOT_LABELS: Record<string, string> = {
   need_greed: 'need / greed',
@@ -15,6 +30,31 @@ const STATUS_TONE: Record<string, string> = {
   closed: '#8b93a7',
   disbanded: '#8b93a7',
 };
+
+type RuleFilter = 'all' | 'need_greed' | 'round_robin' | 'leader';
+type SizeFilter = 'all' | 'small' | 'large';
+type OpenSort = 'newest' | 'members' | 'space';
+
+const RULE_LABELS: [RuleFilter, string][] = [
+  ['all', 'Any rule'],
+  ['need_greed', 'Need / greed'],
+  ['round_robin', 'Round robin'],
+  ['leader', 'Leader takes'],
+];
+
+const SIZE_LABELS: [SizeFilter, string][] = [
+  ['all', 'Any size'],
+  ['small', 'Up to 4'],
+  ['large', '5 or more'],
+];
+
+const SORTS: { id: OpenSort; label: string }[] = [
+  { id: 'newest', label: 'Newest' },
+  { id: 'members', label: 'Most members' },
+  { id: 'space', label: 'Most room' },
+];
+
+type Pending = { kind: 'kick'; charId: string; name: string } | { kind: 'leave'; leader: boolean } | null;
 
 export default function PartyPanel({ game }: PanelProps) {
   const state = game.state!;
@@ -31,6 +71,12 @@ export default function PartyPanel({ game }: PanelProps) {
   const [friendName, setFriendName] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [pending, setPending] = useState('');
+  const [confirm, setConfirm] = useState<Pending>(null);
+
+  const [query, setQuery] = useUiPref('party.openSearch', '');
+  const [rule, setRule] = useUiPref<RuleFilter>('party.openRule', 'all');
+  const [size, setSize] = useUiPref<SizeFilter>('party.openSize', 'all');
+  const [sort, setSort] = useUiPref<OpenSort>('party.openSort', 'newest');
 
   const load = useCallback(async () => {
     try {
@@ -92,25 +138,159 @@ export default function PartyPanel({ game }: PanelProps) {
   const isLeader = party?.leaderCharId === character.id;
   const readyCount = party?.members.filter((member) => member.ready).length ?? 0;
 
+  const matches = useMemo(() => makeMatcher(query), [query]);
+
+  const ruleOptions = useMemo<SegmentedOption<RuleFilter>[]>(() => {
+    const counts: Record<string, number> = {};
+    for (const row of open) counts[row.lootRule] = (counts[row.lootRule] ?? 0) + 1;
+    return RULE_LABELS.map(([id, label]) => ({
+      id,
+      label,
+      count: id === 'all' ? open.length : (counts[id] ?? 0),
+    }));
+  }, [open]);
+
+  const sizeOptions = useMemo<SegmentedOption<SizeFilter>[]>(
+    () => [
+      { id: 'all', label: SIZE_LABELS[0]![1], count: open.length },
+      { id: 'small', label: SIZE_LABELS[1]![1], count: open.filter((row) => row.maxSize <= 4).length },
+      { id: 'large', label: SIZE_LABELS[2]![1], count: open.filter((row) => row.maxSize > 4).length },
+    ],
+    [open],
+  );
+
+  const visibleOpen = useMemo(() => {
+    const rows = open.filter((row) => {
+      if (!matches(row.leaderName, LOOT_LABELS[row.lootRule] ?? row.lootRule)) return false;
+      if (rule !== 'all' && row.lootRule !== rule) return false;
+      if (size === 'small' && row.maxSize > 4) return false;
+      if (size === 'large' && row.maxSize <= 4) return false;
+      return true;
+    });
+    return rows.sort((a, b) => {
+      if (sort === 'members') return b.members - a.members || b.createdAt - a.createdAt;
+      if (sort === 'space') return b.maxSize - b.members - (a.maxSize - a.members) || b.createdAt - a.createdAt;
+      return b.createdAt - a.createdAt;
+    });
+  }, [open, matches, rule, size, sort]);
+
   return (
     <div className="party-panel">
       <header className="panel-headline">
         <div>
           <p className="kicker">bands and bonds</p>
-          <h1 className="display">Party &amp; friends</h1>
+          <h1 className="display">Party</h1>
           <p className="lede">
-            Membership, leadership, readiness and friendships are decided by the server. This window only asks; it never
-            decides who is in a party or who counts as a friend.
+            Invitations and loot votes come first. Membership, leadership, readiness and friendships are decided by the
+            server. This window only asks; it never decides who is in a party or who counts as a friend.
           </p>
         </div>
         <div className="map-power">
           <span className="kicker">group</span>
           <strong>{party ? `${party.members.length}/${party.maxSize}` : 'solo'}</strong>
-          <span className="fineprint">{friends.incoming.length} request(s) waiting</span>
+          <span className="fineprint">
+            {invites.length} invitation(s) · {friends.incoming.length} friend request(s)
+          </span>
         </div>
       </header>
 
       {error && <p className="error-banner">{error}</p>}
+
+      <div className="social-columns">
+        <Panel
+          title="Invitations"
+          kicker={`${invites.length} waiting on your answer`}
+          actions={invites.length > 0 ? <Chip color="var(--gold)">answer these first</Chip> : undefined}
+        >
+          {invites.length === 0 ? (
+            <Empty>Nobody has asked you to join a party. Invitations land here and lapse after ten minutes.</Empty>
+          ) : (
+            <div className="player-list">
+              {invites.map((invite) => (
+                <div key={invite.id} className="player-row">
+                  <Sigil icon="thread" size={34} color="var(--gold)" />
+                  <div className="player-meta">
+                    <strong>{invite.inviterName}&apos;s party</strong>
+                    <small>
+                      {invite.members} of {invite.maxSize} · {LOOT_LABELS[invite.lootRule] ?? invite.lootRule} · asked{' '}
+                      {timeAgo(invite.createdAt)}
+                    </small>
+                  </div>
+                  <div className="button-row">
+                    <button
+                      className="btn tiny primary"
+                      disabled={pending === `invite:${invite.id}`}
+                      onClick={() =>
+                        void run(`invite:${invite.id}`, '/api/party/invites/respond', {
+                          inviteId: invite.id,
+                          accept: true,
+                        })
+                      }
+                    >
+                      Join
+                    </button>
+                    <button
+                      className="btn tiny ghost"
+                      disabled={pending === `invite:${invite.id}`}
+                      onClick={() =>
+                        void run(`invite:${invite.id}`, '/api/party/invites/respond', {
+                          inviteId: invite.id,
+                          accept: false,
+                        })
+                      }
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Loot to roll" kicker={`${loot.length} drop${loot.length === 1 ? '' : 's'} on the table`}>
+          {loot.length === 0 ? (
+            <Empty>
+              No drop is waiting on a vote. A party kill that drops loot opens a roll here until every member answers.
+            </Empty>
+          ) : (
+            <>
+              <div className="player-list">
+                {loot.map((roll) => (
+                  <div key={roll.id} className="player-row">
+                    <Sigil icon="orb" size={34} color="var(--gold)" />
+                    <div className="player-meta">
+                      <strong>{roll.item.name}</strong>
+                      <small>
+                        {roll.item.rarity} · {LOOT_LABELS[roll.rule] ?? roll.rule} · {roll.votes.length}/{roll.eligible}{' '}
+                        voted · {timeAgo(roll.createdAt)}
+                      </small>
+                    </div>
+                    <div className="button-row">
+                      {(['need', 'greed', 'pass'] as const).map((choice) => (
+                        <button
+                          key={choice}
+                          className={`btn tiny ${roll.myChoice === choice ? 'primary' : 'ghost'}`}
+                          disabled={pending === `roll:${roll.id}`}
+                          onClick={() =>
+                            void run(`roll:${roll.id}`, '/api/party/loot/roll', { rollId: roll.id, choice })
+                          }
+                        >
+                          {choice[0]!.toUpperCase() + choice.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="fineprint">
+                The server rolls the winner once everyone has voted; an untaken drop is settled with the votes cast
+                after five minutes. The item reaches the winner&apos;s inventory, not yours.
+              </p>
+            </>
+          )}
+        </Panel>
+      </div>
 
       <div className="social-columns">
         <Panel
@@ -126,64 +306,18 @@ export default function PartyPanel({ game }: PanelProps) {
             </button>
           }
         >
-          {invites.length > 0 && (
-            <div className="mt">
-              <p className="kicker">invitations</p>
-              <div className="player-list">
-                {invites.map((invite) => (
-                  <div key={invite.id} className="player-row">
-                    <Sigil icon="thread" size={34} color="var(--gold)" />
-                    <div className="player-meta">
-                      <strong>{invite.inviterName}&apos;s party</strong>
-                      <small>
-                        {invite.members} of {invite.maxSize} · {LOOT_LABELS[invite.lootRule] ?? invite.lootRule} · asked{' '}
-                        {timeAgo(invite.createdAt)}
-                      </small>
-                    </div>
-                    <div className="button-row">
-                      <button
-                        className="btn tiny primary"
-                        disabled={pending === `invite:${invite.id}`}
-                        onClick={() =>
-                          void run(`invite:${invite.id}`, '/api/party/invites/respond', {
-                            inviteId: invite.id,
-                            accept: true,
-                          })
-                        }
-                      >
-                        Join
-                      </button>
-                      <button
-                        className="btn tiny ghost"
-                        disabled={pending === `invite:${invite.id}`}
-                        onClick={() =>
-                          void run(`invite:${invite.id}`, '/api/party/invites/respond', {
-                            inviteId: invite.id,
-                            accept: false,
-                          })
-                        }
-                      >
-                        Decline
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {loading && !party && <Empty>Reading the roster…</Empty>}
 
           {!loading && !party && (
             <>
-              <Empty>You are travelling alone. Form a band, or take a seat at one that has room.</Empty>
+              <Empty>You are travelling alone. Form a band, or take a seat at one that has room below.</Empty>
               <div className="party-create">
                 <label className="field">
                   <span>Party size</span>
                   <select value={maxSize} onChange={(e) => setMaxSize(Number(e.target.value))}>
-                    {Array.from({ length: 11 }, (_, i) => i + 2).map((size) => (
-                      <option key={size} value={size}>
-                        {size}
+                    {Array.from({ length: 11 }, (_, i) => i + 2).map((value) => (
+                      <option key={value} value={value}>
+                        {value}
                       </option>
                     ))}
                   </select>
@@ -209,6 +343,7 @@ export default function PartyPanel({ game }: PanelProps) {
                 <Chip color="var(--gold)">
                   {readyCount}/{party.members.length} ready
                 </Chip>
+                <Chip color="#8b93a7">formed {timeAgo(party.createdAt)}</Chip>
               </div>
 
               <div className="player-list">
@@ -248,11 +383,7 @@ export default function PartyPanel({ game }: PanelProps) {
                           <button
                             className="btn tiny danger"
                             disabled={pending === `kick:${member.charId}`}
-                            onClick={() =>
-                              void run(`kick:${member.charId}`, '/api/party/kick', {
-                                charId: member.charId,
-                              })
-                            }
+                            onClick={() => setConfirm({ kind: 'kick', charId: member.charId, name: member.name })}
                           >
                             Kick
                           </button>
@@ -274,7 +405,7 @@ export default function PartyPanel({ game }: PanelProps) {
                 <button
                   className="btn small danger"
                   disabled={pending === 'leave'}
-                  onClick={() => void run('leave', '/api/party/leave', {})}
+                  onClick={() => setConfirm({ kind: 'leave', leader: Boolean(isLeader) })}
                 >
                   {isLeader ? 'Disband party' : 'Leave party'}
                 </button>
@@ -387,74 +518,99 @@ export default function PartyPanel({ game }: PanelProps) {
             requests stay private until they are answered.
           </p>
         </Panel>
-
-        {loot.length > 0 && (
-          <Panel title="Loot to roll" kicker={`${loot.length} drop${loot.length > 1 ? 's' : ''}`} className="span-2">
-            <div className="player-list">
-              {loot.map((roll) => (
-                <div key={roll.id} className="player-row">
-                  <Sigil icon="orb" size={34} color="var(--gold)" />
-                  <div className="player-meta">
-                    <strong>{roll.item.name}</strong>
-                    <small>
-                      {roll.item.rarity} · {LOOT_LABELS[roll.rule] ?? roll.rule} · {roll.votes.length}/{roll.eligible}{' '}
-                      voted
-                    </small>
-                  </div>
-                  <div className="button-row">
-                    {(['need', 'greed', 'pass'] as const).map((choice) => (
-                      <button
-                        key={choice}
-                        className={`btn tiny ${roll.myChoice === choice ? 'primary' : 'ghost'}`}
-                        disabled={pending === `roll:${roll.id}`}
-                        onClick={() => void run(`roll:${roll.id}`, '/api/party/loot/roll', { rollId: roll.id, choice })}
-                      >
-                        {choice[0]!.toUpperCase() + choice.slice(1)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <p className="fineprint">
-              The server rolls the winner once everyone has voted; an untaken drop is settled with the votes cast after
-              five minutes. The item reaches the winner&apos;s inventory, not yours.
-            </p>
-          </Panel>
-        )}
-
-        {!party && (
-          <Panel title="Open parties" kicker={`${state.world.name} · room to join`} className="span-2">
-            {open.length === 0 && (
-              <Empty>No open party in this world has a free slot. Form one and it will appear here.</Empty>
-            )}
-            <div className="player-list">
-              {open.map((row) => (
-                <div key={row.id} className="player-row">
-                  <Sigil icon="thread" size={34} color="var(--accent)" />
-                  <div className="player-meta">
-                    <strong>{row.leaderName}&apos;s party</strong>
-                    <small>
-                      {row.members}/{row.maxSize} members · {LOOT_LABELS[row.lootRule] ?? row.lootRule} · formed{' '}
-                      {timeAgo(row.createdAt)}
-                    </small>
-                  </div>
-                  <button
-                    className="btn tiny primary"
-                    disabled={pending === `join:${row.id}`}
-                    onClick={() => void run(`join:${row.id}`, '/api/party/join', { partyId: row.id })}
-                  >
-                    Join
-                  </button>
-                </div>
-              ))}
-            </div>
-            <p className="fineprint">
-              Only parties with a free slot in your world are listed; full or closed parties are not shown at all.
-            </p>
-          </Panel>
-        )}
       </div>
+
+      {!party && (
+        <Panel title="Open parties" kicker={`${state.world.name} · ${open.length} with room`}>
+          <Toolbar right={<SortSelect value={sort} onChange={setSort} options={SORTS} label="Sort" />}>
+            <SearchInput value={query} onChange={setQuery} placeholder="search a leader" label="Search open parties" />
+            <FilterChips value={rule} onChange={setRule} options={ruleOptions} label="Loot rule" />
+            <FilterChips value={size} onChange={setSize} options={sizeOptions} label="Party size" />
+          </Toolbar>
+
+          {open.length === 0 && (
+            <Empty>No open party in this world has a free slot. Form one and it will appear here.</Empty>
+          )}
+
+          {open.length > 0 && visibleOpen.length === 0 && (
+            <Empty
+              action={
+                <button
+                  className="btn small ghost"
+                  onClick={() => {
+                    setQuery('');
+                    setRule('all');
+                    setSize('all');
+                  }}
+                >
+                  Clear filters
+                </button>
+              }
+            >
+              No open party matches these filters.
+            </Empty>
+          )}
+
+          <div className="player-list">
+            {visibleOpen.map((row) => (
+              <div key={row.id} className="player-row">
+                <Sigil icon="thread" size={34} color="var(--accent)" />
+                <div className="player-meta">
+                  <strong>{row.leaderName}&apos;s party</strong>
+                  <small>
+                    {row.members}/{row.maxSize} members · {LOOT_LABELS[row.lootRule] ?? row.lootRule} · formed{' '}
+                    {timeAgo(row.createdAt)}
+                  </small>
+                </div>
+                <Chip color="var(--accent)">{row.maxSize - row.members} slot(s) free</Chip>
+                <button
+                  className="btn tiny primary"
+                  disabled={pending === `join:${row.id}`}
+                  onClick={() => void run(`join:${row.id}`, '/api/party/join', { partyId: row.id })}
+                >
+                  Join
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className="fineprint">
+            The server lists up to 20 parties that are open, in your world, and have a free slot. Full or closed parties
+            are not listed at all.
+          </p>
+        </Panel>
+      )}
+
+      <ConfirmDialog
+        open={confirm?.kind === 'kick'}
+        title={confirm?.kind === 'kick' ? `Kick ${confirm.name}?` : 'Kick member'}
+        confirmLabel="Kick"
+        busy={pending.startsWith('kick')}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => {
+          if (confirm?.kind !== 'kick') return;
+          const { charId } = confirm;
+          setConfirm(null);
+          void run(`kick:${charId}`, '/api/party/kick', { charId });
+        }}
+      >
+        They leave the party at once and lose their place in any loot vote already open.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirm?.kind === 'leave'}
+        title={confirm?.kind === 'leave' && confirm.leader ? 'Disband this party?' : 'Leave this party?'}
+        confirmLabel={confirm?.kind === 'leave' && confirm.leader ? 'Disband' : 'Leave'}
+        busy={pending === 'leave'}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => {
+          setConfirm(null);
+          void run('leave', '/api/party/leave', {});
+        }}
+      >
+        {confirm?.kind === 'leave' && confirm.leader
+          ? 'Every member is removed and the party is gone. This cannot be undone.'
+          : 'You leave the roster and lose your place in any loot vote already open.'}
+      </ConfirmDialog>
     </div>
   );
 }

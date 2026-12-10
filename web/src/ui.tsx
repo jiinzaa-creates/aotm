@@ -1,6 +1,112 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { Glyph, RARITY_COLORS } from './glyphs.tsx';
 import type { ItemView } from './types.ts';
+import './ui.css';
+
+/* --------------------------------------------------------------- palette -- */
+
+/** Rarity order, lowest first. One list for sorting and labels. */
+export const RARITY_ORDER = [
+  'common',
+  'uncommon',
+  'rare',
+  'epic',
+  'legendary',
+  'mythical',
+  'divine',
+  'transcendent',
+  'unique',
+] as const;
+
+export function rarityColor(rarity: string): string {
+  return RARITY_COLORS[rarity] ?? '#9aa4b2';
+}
+
+export function rarityLabel(rarity: string): string {
+  if (!rarity) return 'unknown';
+  return rarity.charAt(0).toUpperCase() + rarity.slice(1);
+}
+
+/** 0 = common … 8 = unique. Unknown rarities sort below common. */
+export function rarityRank(rarity: string): number {
+  const index = RARITY_ORDER.indexOf(rarity as (typeof RARITY_ORDER)[number]);
+  return index < 0 ? -1 : index;
+}
+
+/** A rarity shown by colour and by name, so colour is never the only cue. */
+export function RarityChip({ rarity, prefix }: { rarity: string; prefix?: string }) {
+  const color = rarityColor(rarity);
+  return (
+    <span className="chip ui-rarity" style={{ borderColor: `${color}66`, color }} title={rarityLabel(rarity)}>
+      <i className="ui-rarity-dot" style={{ background: color }} aria-hidden="true" />
+      {prefix ? `${prefix} ` : ''}
+      {rarityLabel(rarity)}
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------ small -- */
+
+export function timeAgo(at: number, now = Date.now()): string {
+  if (!at) return 'unknown';
+  const delta = Math.max(0, now - at);
+  const minute = 60_000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+  if (delta < minute) return 'just now';
+  if (delta < hour) return `${Math.floor(delta / minute)}m ago`;
+  if (delta < day) return `${Math.floor(delta / hour)}h ago`;
+  return `${Math.floor(delta / day)}d ago`;
+}
+
+export function formatCount(value: number): string {
+  return Math.round(value).toLocaleString();
+}
+
+/** A slot name fit for a label: the server sends "none" for carried goods. */
+export function slotName(id: string | null | undefined): string {
+  if (!id || id === 'none' || id === 'misc' || id === '—') return 'No slot';
+  return id.charAt(0).toUpperCase() + id.slice(1);
+}
+
+/* -------------------------------------------------------------- prefs ----- */
+
+export const UI_PREF_PREFIX = 'aotm.ui.';
+
+/**
+ * A view preference kept across reloads. Only presentation state goes here:
+ * filters, sorts, open tabs and collapsed groups. Nothing the server owns.
+ */
+export function useUiPref<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
+  const storageKey = `${UI_PREF_PREFIX}${key}`;
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw === null) return initial;
+      return JSON.parse(raw) as T;
+    } catch {
+      return initial;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(value));
+    } catch {
+      /* private mode or a full store: the panel still works for this session */
+    }
+  }, [storageKey, value]);
+  return [value, setValue];
+}
+
+/** Collapsible group state, also remembered across reloads. `true` means open. */
+export function useCollapse(key: string, defaults: Record<string, boolean> = {}) {
+  const [open, setOpen] = useUiPref<Record<string, boolean>>(`groups.${key}`, defaults);
+  const isOpen = (id: string) => open[id] ?? defaults[id] ?? true;
+  const toggle = (id: string) => setOpen((prev) => ({ ...prev, [id]: !(prev[id] ?? defaults[id] ?? true) }));
+  return { isOpen, toggle };
+}
+
+/* --------------------------------------------------------------- layout --- */
 
 export function Panel({
   title,
@@ -27,6 +133,203 @@ export function Panel({
         </header>
       )}
       {children}
+    </section>
+  );
+}
+
+export function Toolbar({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="ui-toolbar">
+      <div className="ui-toolbar-main">{children}</div>
+      {right && <div className="ui-toolbar-right">{right}</div>}
+    </div>
+  );
+}
+
+/** Text search with a clear button and Escape to clear. */
+export function SearchInput({
+  value,
+  onChange,
+  placeholder = 'search',
+  label = 'Search',
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  placeholder?: string;
+  label?: string;
+}) {
+  return (
+    <span className="ui-search">
+      <Glyph name="rune" size={13} className="ui-search-icon" />
+      <input
+        type="search"
+        aria-label={label}
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            onChange('');
+          }
+        }}
+      />
+      {value && (
+        <button className="ui-search-clear" onClick={() => onChange('')} aria-label="Clear search" type="button">
+          ✕
+        </button>
+      )}
+    </span>
+  );
+}
+
+export interface SegmentedOption<T extends string> {
+  id: T;
+  label: string;
+  count?: number;
+}
+
+export function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+  small = true,
+  label,
+}: {
+  value: T;
+  onChange: (id: T) => void;
+  options: readonly SegmentedOption<T>[];
+  small?: boolean;
+  label?: string;
+}) {
+  return (
+    <div className={`segmented ${small ? 'small' : ''}`} role="tablist" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.id}
+          role="tab"
+          aria-selected={value === option.id}
+          className={value === option.id ? 'active' : ''}
+          onClick={() => onChange(option.id)}
+        >
+          {option.label}
+          {option.count !== undefined && <span className="ui-seg-count">{option.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Single-choice chips with counts, e.g. item kinds or rarities. */
+export function FilterChips<T extends string>({
+  value,
+  onChange,
+  options,
+  label,
+}: {
+  value: T;
+  onChange: (id: T) => void;
+  options: readonly SegmentedOption<T>[];
+  label?: string;
+}) {
+  return (
+    <div className="ui-chips" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          className={`ui-chip ${value === option.id ? 'active' : ''}`}
+          aria-pressed={value === option.id}
+          onClick={() => onChange(option.id)}
+        >
+          {option.label}
+          {option.count !== undefined && <span className="ui-chip-count">{option.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export interface SortOption<T extends string> {
+  id: T;
+  label: string;
+}
+
+/**
+ * Sort picker. It renders as a native select so the browser keeps focus while
+ * the list under it re-renders.
+ */
+export function SortSelect<T extends string>({
+  value,
+  onChange,
+  options,
+  label = 'Sort',
+}: {
+  value: T;
+  onChange: (id: T) => void;
+  options: readonly SortOption<T>[];
+  label?: string;
+}) {
+  return (
+    <label className="ui-sort">
+      <span className="kicker">{label}</span>
+      <select value={value} onChange={(event) => onChange(event.target.value as T)}>
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function GroupHeader({
+  label,
+  count,
+  open,
+  onToggle,
+  right,
+}: {
+  label: string;
+  count?: number;
+  open: boolean;
+  onToggle: () => void;
+  right?: ReactNode;
+}) {
+  return (
+    <div className={`ui-group-head-row ${open ? '' : 'collapsed'}`}>
+      <button className="ui-group-head" onClick={onToggle} aria-expanded={open} type="button">
+        <span className={`ui-caret ${open ? 'open' : ''}`} aria-hidden="true">
+          ▸
+        </span>
+        <span className="ui-group-label">{label}</span>
+        {count !== undefined && <span className="ui-count">{count}</span>}
+      </button>
+      {right && <div className="ui-group-right">{right}</div>}
+    </div>
+  );
+}
+
+export function Group({
+  label,
+  count,
+  open,
+  onToggle,
+  children,
+  right,
+}: {
+  label: string;
+  count?: number;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+  right?: ReactNode;
+}) {
+  return (
+    <section className={`ui-group ${open ? '' : 'collapsed'}`}>
+      <GroupHeader label={label} count={count} open={open} onToggle={onToggle} right={right} />
+      {open && <div className="ui-group-body">{children}</div>}
     </section>
   );
 }
@@ -72,8 +375,13 @@ export function Chip({ children, color, title }: { children: ReactNode; color?: 
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="empty">{children}</p>;
+export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="ui-empty">
+      <p>{children}</p>
+      {action && <div className="ui-empty-action">{action}</div>}
+    </div>
+  );
 }
 
 export function Modal({
@@ -119,6 +427,45 @@ export function Modal({
   );
 }
 
+/** A question asked before something is destroyed or cannot be undone. */
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  danger = true,
+  busy = false,
+  onConfirm,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  children?: ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal open={open} onClose={onClose} title={title}>
+      <div className="ui-confirm">
+        {children && <div className="lede">{children}</div>}
+        <div className="button-row">
+          <button className={`btn ${danger ? 'danger' : 'primary'}`} disabled={busy} onClick={onConfirm}>
+            {confirmLabel}
+          </button>
+          <button className="btn ghost" onClick={onClose}>
+            {cancelLabel}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function Sigil({
   icon,
   color = 'var(--accent)',
@@ -148,13 +495,13 @@ export function ItemCard({
   compact?: boolean;
   selected?: boolean;
 }) {
-  const color = RARITY_COLORS[item.rarity] ?? '#9aa4b2';
+  const color = rarityColor(item.rarity);
   return (
     <button
       className={`item-card ${compact ? 'compact' : ''} ${selected ? 'selected' : ''}`}
       style={{ borderColor: `${color}55`, boxShadow: selected ? `0 0 0 1px ${color}` : undefined }}
       onClick={onClick}
-      title={`${item.name} — ${item.rarity}`}
+      title={`${item.name} — ${rarityLabel(item.rarity)}`}
     >
       <span className="item-icon" style={{ color }}>
         <Glyph name={item.icon} size={compact ? 20 : 26} />
@@ -188,10 +535,14 @@ export function ProgressRow({
   max: number;
   color?: string;
 }) {
+  const done = max > 0 && value >= max;
   return (
     <div className="progress-row">
       <div className="progress-label">
-        <span>{label}</span>
+        <span>
+          {done ? '✓ ' : ''}
+          {label}
+        </span>
         <span className="mono">
           {value}/{max}
         </span>
@@ -199,4 +550,34 @@ export function ProgressRow({
       <Bar value={value} max={max} color={color} thin />
     </div>
   );
+}
+
+/** Keeps a value inside a caller-owned filter without losing the sort order. */
+export function useDebounced<T>(value: T, delay = 120): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebounced(value), delay);
+    return () => window.clearTimeout(id);
+  }, [value, delay]);
+  return debounced;
+}
+
+/** Case-insensitive "does this record match the search box" helper. */
+export function makeMatcher(query: string) {
+  const needle = query.trim().toLowerCase();
+  return (...fields: (string | number | null | undefined)[]) => {
+    if (!needle) return true;
+    return fields.some(
+      (field) => field !== null && field !== undefined && String(field).toLowerCase().includes(needle),
+    );
+  };
+}
+
+/** Counts per key, for chips that show how many rows each filter holds. */
+export function useCounts<T>(rows: T[], keys: (row: T) => string[]): Record<string, number> {
+  return useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const row of rows) for (const key of keys(row)) counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, [rows, keys]);
 }

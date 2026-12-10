@@ -1,7 +1,20 @@
 import { useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { ATTR_LABELS } from '../game-types.ts';
-import { Bar, Chip, Empty, Panel, Sigil } from '../ui.tsx';
+import {
+  Bar,
+  Chip,
+  Empty,
+  Group,
+  Panel,
+  ProgressRow,
+  RarityChip,
+  Sigil,
+  rarityColor,
+  useCollapse,
+  useUiPref,
+} from '../ui.tsx';
+import './Character.css';
 import { Glyph, TREE_COLORS } from '../glyphs.tsx';
 
 /** What one point buys, read from server/game/formulas.ts and server/game/combat.ts. */
@@ -21,6 +34,9 @@ const ATTR_EFFECTS: Record<string, string> = {
 /** The server accepts at most 10 points per request, so a larger plan is sent in pieces. */
 const ALLOCATE_PER_REQUEST = 10;
 
+/** Same order the server uses for equipment slots. */
+const SLOT_ORDER = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
+
 export default function CharacterPanel({ game, navigate }: PanelProps) {
   const state = game.state!;
   const character = state.character;
@@ -33,6 +49,25 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
   const planned = Object.values(plan).reduce((sum, amount) => sum + amount, 0);
   const left = Math.max(0, points - planned);
   const locked = game.busy || spending;
+
+  const sections = useCollapse('character', {
+    vitals: true,
+    offence: true,
+    defence: true,
+    utility: true,
+    professions: true,
+    titles: true,
+  });
+  const [titlesOpen, setTitlesOpen] = useUiPref('character.titlesAll', false);
+
+  // The API can repeat a title; the sheet shows each one once.
+  const titles = [...new Set(character.titles)];
+  const titleLimit = 6;
+  const visibleTitles = titlesOpen ? titles : titles.slice(0, titleLimit);
+
+  const cha = character.attrs.cha ?? 0;
+  const wil = character.attrs.wil ?? 0;
+  const energyShare = Math.round((0.03 + Math.max(0, wil) * 0.002) * 100);
 
   function stage(key: string, amount: number) {
     const add = Math.min(amount, left);
@@ -86,11 +121,7 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
             {character.speciesName} · {character.backgroundName} · {character.alignment}
           </p>
           <h1 className="display">{character.name}</h1>
-          {character.titles.length > 0 ? (
-            <p className="titles">{character.titles.join(' · ')}</p>
-          ) : (
-            <p className="fineprint">No titles yet. Titles are earned, never bought.</p>
-          )}
+          <p className="titles">{titles.slice(0, 3).join(' · ') || 'No titles yet'}</p>
           <Bar
             value={character.xp}
             max={character.xpNeeded}
@@ -120,6 +151,45 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
           </div>
         </div>
       </article>
+
+      <Panel
+        title="Equipment"
+        kicker={`${SLOT_ORDER.filter((slot) => state.inventory.equipped[slot]).length} of ${SLOT_ORDER.length} slots filled`}
+        actions={
+          <button className="btn tiny" onClick={() => navigate('inventory')}>
+            Open bag
+          </button>
+        }
+        className="equipment-strip"
+      >
+        <div className="equip-grid">
+          {SLOT_ORDER.map((slot) => {
+            const item = state.inventory.equipped[slot];
+            return (
+              <div key={slot} className={`equip-slot ${item ? 'filled' : ''}`}>
+                <span className="kicker">{slot}</span>
+                {item ? (
+                  <button
+                    className="equip-item"
+                    style={{ color: rarityColor(item.rarity) }}
+                    onClick={() => navigate('inventory')}
+                    title={`${item.name} — ${item.slotLabel}`}
+                  >
+                    <Glyph name={item.icon} size={20} />
+                    <span>
+                      {item.name}
+                      {item.upgrade > 0 ? ` +${item.upgrade}` : ''}
+                    </span>
+                    <RarityChip rarity={item.rarity} />
+                  </button>
+                ) : (
+                  <span className="equip-empty">empty</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Panel>
 
       <div className="character-grid">
         <Panel
@@ -206,64 +276,146 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
           </div>
         </Panel>
 
-        <Panel title="Combat profile" kicker="derived by the server">
-          <div className="stat-list">
-            <div>
-              <span>Health</span>
-              <strong className="mono">
-                {character.hp} / {character.maxHp}
-              </strong>
+        <div className="character-groups">
+          <Group
+            label="Vitals"
+            open={sections.isOpen('vitals')}
+            onToggle={() => sections.toggle('vitals')}
+            right={<Chip color="var(--good)">live</Chip>}
+          >
+            <Bar
+              value={character.hp}
+              max={character.maxHp}
+              color="var(--hp)"
+              label="Health"
+              right={`${character.hp} / ${character.maxHp}`}
+            />
+            <Bar
+              value={character.energy}
+              max={character.maxEnergy}
+              color="var(--energy)"
+              label="Energy"
+              right={`${character.energy} / ${character.maxEnergy}`}
+            />
+            <Bar
+              value={character.stamina}
+              max={character.maxStamina}
+              color="var(--stamina)"
+              label="Stamina"
+              right={`${character.stamina} / ${character.maxStamina}`}
+            />
+          </Group>
+
+          <Group label="Offence" open={sections.isOpen('offence')} onToggle={() => sections.toggle('offence')}>
+            <div className="stat-list compact">
+              <div>
+                <span>Attack</span>
+                <strong className="mono">{character.attack}</strong>
+              </div>
+              <div>
+                <span>Spell power</span>
+                <strong className="mono">{character.spellPower}</strong>
+              </div>
+              <div>
+                <span>Critical</span>
+                <strong className="mono">{Math.round(character.crit * 100)}%</strong>
+              </div>
+              <div>
+                <span>Speed</span>
+                <strong className="mono">{character.speed}</strong>
+              </div>
             </div>
-            <div>
-              <span>Energy</span>
-              <strong className="mono">
-                {character.energy} / {character.maxEnergy}
-              </strong>
+            <p className="fineprint">Strength is damage, perception finds the opening.</p>
+          </Group>
+
+          <Group label="Defence" open={sections.isOpen('defence')} onToggle={() => sections.toggle('defence')}>
+            <div className="stat-list compact">
+              <div>
+                <span>Defence</span>
+                <strong className="mono">{character.defense}</strong>
+              </div>
+              <div>
+                <span>Evasion</span>
+                <strong className="mono">{Math.round(character.evasion * 100)}%</strong>
+              </div>
+              <div>
+                <span>Damage over time cut</span>
+                <strong className="mono">{Math.round(character.dotResist * 100)}%</strong>
+              </div>
             </div>
-            <div>
-              <span>Stamina</span>
-              <strong className="mono">
-                {character.stamina} / {character.maxStamina}
-              </strong>
+            <p className="fineprint">Vitality is survival; the rest is arithmetic.</p>
+          </Group>
+
+          <Group label="Utility" open={sections.isOpen('utility')} onToggle={() => sections.toggle('utility')}>
+            <div className="stat-list compact">
+              <div>
+                <span>Energy per round</span>
+                <strong className="mono">{character.energyRegen}</strong>
+              </div>
+              <div>
+                <span>Willpower</span>
+                <strong className="mono">{wil}</strong>
+              </div>
+              <div>
+                <span>Charisma</span>
+                <strong className="mono">{cha}</strong>
+              </div>
+              <div>
+                <span>Gear score</span>
+                <strong className="mono">{character.gearScore}</strong>
+              </div>
             </div>
-            <div>
-              <span>Attack</span>
-              <strong className="mono">{character.attack}</strong>
+            <ul className="stat-notes">
+              <li>
+                Willpower {wil}: refills {energyShare}% of your energy each round and cuts damage over time by{' '}
+                {Math.round(character.dotResist * 100)}%.
+              </li>
+              <li>
+                Charisma {cha}: merchant prices {Math.min(100, cha)}% lower and sale value {(cha * 0.5).toFixed(1)}%
+                higher.
+              </li>
+            </ul>
+          </Group>
+
+          <Group
+            label="Professions"
+            open={sections.isOpen('professions')}
+            onToggle={() => sections.toggle('professions')}
+            count={Object.keys(character.professions).length}
+          >
+            {Object.keys(character.professions).length === 0 ? (
+              <Empty
+                action={
+                  <button className="btn tiny" onClick={() => navigate('map')}>
+                    Find materials
+                  </button>
+                }
+              >
+                No trade practised yet. Gather, craft or salvage to start one.
+              </Empty>
+            ) : (
+              <div className="profession-list">
+                {Object.entries(character.professions).map(([key, value]) => (
+                  <ProgressRow
+                    key={key}
+                    label={`${key} · rank ${Math.floor(value / 10)} · ${value} points`}
+                    value={value % 10}
+                    max={10}
+                    color="var(--good)"
+                  />
+                ))}
+              </div>
+            )}
+            <div className="button-row">
+              <button className="btn small" onClick={() => navigate('map')}>
+                Find materials
+              </button>
+              <button className="btn small ghost" onClick={() => navigate('inventory')}>
+                Craft & salvage
+              </button>
             </div>
-            <div>
-              <span>Spell power</span>
-              <strong className="mono">{character.spellPower}</strong>
-            </div>
-            <div>
-              <span>Defence</span>
-              <strong className="mono">{character.defense}</strong>
-            </div>
-            <div>
-              <span>Critical</span>
-              <strong className="mono">{Math.round(character.crit * 100)}%</strong>
-            </div>
-            <div>
-              <span>Evasion</span>
-              <strong className="mono">{Math.round(character.evasion * 100)}%</strong>
-            </div>
-            <div>
-              <span>Speed</span>
-              <strong className="mono">{character.speed}</strong>
-            </div>
-            <div>
-              <span>Energy per round</span>
-              <strong className="mono">{character.energyRegen}</strong>
-            </div>
-            <div>
-              <span>Damage over time cut</span>
-              <strong className="mono">{Math.round(character.dotResist * 100)}%</strong>
-            </div>
-          </div>
-          <p className="fineprint">
-            Three villager rules: strength is damage, vitality is survival, and perception finds the opening everyone
-            else misses.
-          </p>
-        </Panel>
+          </Group>
+        </div>
 
         <Panel title="Origin & fate" kicker="rolled at creation">
           <div className="fate-grid">
@@ -292,28 +444,6 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
             From {character.originName}. Hidden potential exists and is not shown — the Oracle in the Crossroads will
             speak of it.
           </p>
-        </Panel>
-
-        <Panel title="Professions" kicker="work outside of war">
-          <div className="stat-list">
-            {Object.entries(character.professions).map(([key, value]) => (
-              <div key={key}>
-                <span>{key}</span>
-                <strong className="mono">
-                  rank {Math.floor(value / 10)} · {value} points
-                </strong>
-              </div>
-            ))}
-            {Object.keys(character.professions).length === 0 && <Empty>No trade practised yet.</Empty>}
-          </div>
-          <div className="button-row">
-            <button className="btn small" onClick={() => navigate('map')}>
-              Find materials
-            </button>
-            <button className="btn small ghost" onClick={() => navigate('inventory')}>
-              Craft & salvage
-            </button>
-          </div>
         </Panel>
 
         <Panel title="Faction" kicker={faction ? `${faction.name} · ${faction.rankName}` : 'unaffiliated'}>
@@ -350,19 +480,32 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
           )}
         </Panel>
 
-        <Panel title="Titles" kicker={`${character.titles.length} earned`}>
-          {character.titles.length === 0 ? (
+        <Group
+          label="Titles"
+          count={titles.length}
+          open={sections.isOpen('titles')}
+          onToggle={() => sections.toggle('titles')}
+        >
+          {titles.length === 0 ? (
             <Empty>None yet. The multiverse is stingy with epithets until you do something.</Empty>
           ) : (
-            <div className="chips">
-              {character.titles.map((title) => (
-                <Chip key={title} color="var(--gold)">
-                  <Glyph name="light" size={12} /> {title}
-                </Chip>
-              ))}
-            </div>
+            <>
+              <div className="chips">
+                {visibleTitles.map((title) => (
+                  <Chip key={title} color="var(--gold)">
+                    <Glyph name="light" size={12} /> {title}
+                  </Chip>
+                ))}
+              </div>
+              {titles.length > titleLimit && (
+                <button className="btn tiny ghost mt" onClick={() => setTitlesOpen(!titlesOpen)}>
+                  {titlesOpen ? 'Show first 6' : `Show all ${titles.length}`}
+                </button>
+              )}
+            </>
           )}
-        </Panel>
+        </Group>
+
         <Panel
           title="Look"
           kicker="cosmetics change nothing but the view"
@@ -373,7 +516,15 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
           }
         >
           {state.cosmetics.equipped.length === 0 ? (
-            <Empty>Nothing worn. The wardrobe sells outfits, mounts, auras and frames.</Empty>
+            <Empty
+              action={
+                <button className="btn tiny" onClick={() => navigate('cosmetics')}>
+                  Open the wardrobe
+                </button>
+              }
+            >
+              Nothing worn. The wardrobe sells outfits, mounts, auras and frames.
+            </Empty>
           ) : (
             <div className="chips">
               {state.cosmetics.equipped.map((item) => (

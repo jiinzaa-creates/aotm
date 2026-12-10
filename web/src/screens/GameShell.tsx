@@ -28,29 +28,79 @@ import CodexPanel from '../panels/Codex.tsx';
 import AdminPanel from '../panels/Admin.tsx';
 import SettingsPanel from '../panels/Settings.tsx';
 
-const NAV: { id: TabId; label: string; icon: string }[] = [
-  { id: 'world', label: 'World', icon: 'world' },
-  { id: 'character', label: 'Character', icon: 'aura' },
-  { id: 'inventory', label: 'Inventory', icon: 'chest' },
-  { id: 'abilities', label: 'Arts', icon: 'blade' },
-  { id: 'quests', label: 'Quests', icon: 'book' },
-  { id: 'map', label: 'Map', icon: 'orbit' },
-  { id: 'market', label: 'Market', icon: 'tag' },
-  { id: 'cosmetics', label: 'Cosmetics', icon: 'orb' },
-  { id: 'pass', label: 'Pass', icon: 'light' },
-  { id: 'housing', label: 'Housing', icon: 'chest' },
-  { id: 'crossboss', label: 'Rifts', icon: 'orbit' },
-  { id: 'factions', label: 'Factions', icon: 'ward' },
-  { id: 'social', label: 'People', icon: 'mask' },
-  { id: 'party', label: 'Party', icon: 'thread' },
-  { id: 'raids', label: 'Raids', icon: 'ward' },
-  { id: 'guild', label: 'Guild', icon: 'ward' },
-  { id: 'arena', label: 'Arena', icon: 'blade' },
-  { id: 'rankings', label: 'Rankings', icon: 'light' },
-  { id: 'codex', label: 'Codex', icon: 'orb' },
-  { id: 'admin', label: 'Admin', icon: 'gear' },
-  { id: 'settings', label: 'Settings', icon: 'gear' },
+interface NavItem {
+  id: TabId;
+  /** Must match the panel's own heading. */
+  label: string;
+  icon: string;
+}
+
+/** Every tab sits in one named group, and every icon differs from its neighbours. */
+const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = [
+  {
+    id: 'play',
+    label: 'Play',
+    items: [
+      { id: 'world', label: 'World', icon: 'world' },
+      { id: 'map', label: 'World Map', icon: 'orbit' },
+      { id: 'quests', label: 'Quests', icon: 'book' },
+      { id: 'crossboss', label: 'Rifts', icon: 'meteor' },
+    ],
+  },
+  {
+    id: 'character',
+    label: 'Character',
+    items: [
+      { id: 'character', label: 'Character', icon: 'aura' },
+      { id: 'inventory', label: 'Inventory', icon: 'chest' },
+      { id: 'abilities', label: 'Abilities', icon: 'blade' },
+      { id: 'cosmetics', label: 'Cosmetics', icon: 'moth' },
+      { id: 'housing', label: 'Housing', icon: 'home' },
+      { id: 'pass', label: 'Pass', icon: 'phial' },
+    ],
+  },
+  {
+    id: 'trade',
+    label: 'Trade',
+    items: [{ id: 'market', label: 'Market', icon: 'coin' }],
+  },
+  {
+    id: 'social',
+    label: 'Social',
+    items: [
+      { id: 'social', label: 'People', icon: 'mask' },
+      { id: 'party', label: 'Party', icon: 'thread' },
+      { id: 'guild', label: 'Guild', icon: 'tower' },
+      { id: 'factions', label: 'Factions', icon: 'banner' },
+    ],
+  },
+  {
+    id: 'compete',
+    label: 'Compete',
+    items: [
+      { id: 'arena', label: 'Arena', icon: 'swords' },
+      { id: 'rankings', label: 'Rankings', icon: 'crown' },
+      { id: 'raids', label: 'Raids', icon: 'step' },
+    ],
+  },
+  {
+    id: 'system',
+    label: 'System',
+    items: [
+      { id: 'codex', label: 'Codex', icon: 'scroll' },
+      { id: 'settings', label: 'Settings', icon: 'gear' },
+      { id: 'admin', label: 'Admin', icon: 'wrench' },
+    ],
+  },
 ];
+
+const NAV: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
+const NAV_IDS = new Set<string>(NAV.map((item) => item.id));
+
+function tabFromHash(): TabId | null {
+  const id = window.location.hash.replace(/^#/, '').split(/[/?]/)[0];
+  return id && NAV_IDS.has(id) ? (id as TabId) : null;
+}
 
 export default function GameShell({
   initial,
@@ -66,16 +116,39 @@ export default function GameShell({
   onSwitchCharacter: (next: MeResponse) => void;
 }) {
   const game = useGame(initial);
-  const [tab, setTab] = useState<TabId>('world');
+  const [tab, setTab] = useState<TabId>(() => tabFromHash() ?? 'world');
   const [finished, setFinished] = useState<{ outcome: string; rewards: CombatRewards | null } | null>(null);
 
   const state = game.state!;
   const inCombat = Boolean(state.encounter);
-  const navItems = NAV.filter((item) => item.id !== 'admin' || me.user.role === 'admin');
 
   useEffect(() => {
     document.documentElement.dataset.world = state.world.id;
   }, [state.world.id]);
+
+  // The address bar names the open panel, so a reload or a shared link lands there.
+  useEffect(() => {
+    if (window.location.hash !== `#${tab}`) window.history.replaceState(null, '', `#${tab}`);
+  }, [tab]);
+
+  useEffect(() => {
+    const onHash = () => {
+      const next = tabFromHash();
+      if (next) setTab(next);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const badges: Partial<Record<TabId, number>> = {};
+  if (state.quests.counts.complete > 0) badges.quests = state.quests.counts.complete;
+  const unspent = state.character.attributePoints + state.character.skillPoints;
+  if (unspent > 0) badges.character = unspent;
+
+  const navGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.id !== 'admin' || me.user.role === 'admin'),
+  })).filter((group) => group.items.length > 0);
 
   const onCombatFinished = useCallback((outcome: string, rewards: CombatRewards | null) => {
     setFinished({ outcome, rewards });
@@ -140,7 +213,6 @@ export default function GameShell({
     }
   }
 
-  const questBadge = state.quests.counts.complete;
   const xpPercent = state.character.xpPercent;
 
   return (
@@ -213,23 +285,33 @@ export default function GameShell({
 
       <div className="game-body">
         <nav className="rail" aria-label="Sections">
-          {navItems.map((item) => {
-            const disabled = inCombat && item.id !== 'world';
-            return (
-              <button
-                key={item.id}
-                className={`rail-btn ${tab === item.id ? 'active' : ''} ${disabled ? 'disabled' : ''}`}
-                onClick={() => !disabled && setTab(item.id)}
-                disabled={disabled}
-                title={disabled ? 'Finish the fight first' : item.label}
-                aria-current={tab === item.id ? 'page' : undefined}
-              >
-                <Glyph name={item.icon} size={19} />
-                <span>{item.label}</span>
-                {item.id === 'quests' && questBadge > 0 && <i className="badge">{questBadge}</i>}
-              </button>
-            );
-          })}
+          {navGroups.map((group) => (
+            <div key={group.id} className="rail-group" role="group" aria-label={group.label}>
+              <p className="rail-group-label">{group.label}</p>
+              {group.items.map((item) => {
+                const disabled = inCombat && item.id !== 'world';
+                const badge = badges[item.id];
+                return (
+                  <button
+                    key={item.id}
+                    className={`rail-btn ${tab === item.id ? 'active' : ''} ${disabled ? 'disabled' : ''}`}
+                    onClick={() => !disabled && setTab(item.id)}
+                    disabled={disabled}
+                    title={disabled ? 'Finish the fight first' : item.label}
+                    aria-current={tab === item.id ? 'page' : undefined}
+                  >
+                    <Glyph name={item.icon} size={19} />
+                    <span>{item.label}</span>
+                    {badge !== undefined && badge > 0 && (
+                      <i className="badge" aria-label={`${badge} waiting`}>
+                        {badge}
+                      </i>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <main className="stage">
@@ -314,6 +396,9 @@ export default function GameShell({
                 </button>
               ))}
             </div>
+            <button className="btn tiny ghost" onClick={() => setTab('social')}>
+              {state.nearby.length > 8 ? `See all ${state.nearby.length} in People` : 'Open People'}
+            </button>
           </section>
 
           <ChatRoom game={game} />

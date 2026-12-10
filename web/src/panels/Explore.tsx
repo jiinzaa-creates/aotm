@@ -1,13 +1,60 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Bar, Chip, Empty, ItemCard, Panel, Sigil } from '../ui.tsx';
+import { Bar, Chip, Empty, FilterChips, Group, ItemCard, Panel, Sigil, useCollapse, useUiPref } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
+
+type ThreatId = 'all' | 'below' | 'even' | 'above';
+
+const THREATS: { id: ThreatId; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'below', label: 'Below you' },
+  { id: 'even', label: 'At your level' },
+  { id: 'above', label: 'Above you' },
+];
+
+const ROLE_LABEL: Record<string, string> = {
+  trainer: 'trainer',
+  merchant: 'merchant',
+  quest: 'quest giver',
+  questgiver: 'quest giver',
+  healer: 'healer',
+  guard: 'guard',
+};
 
 export default function ExplorePanel({ game, navigate }: PanelProps) {
   const state = game.state!;
   const [selectedNpc, setSelectedNpc] = useState<string | null>(null);
+  const [threat, setThreat] = useUiPref<ThreatId>('explore.threat', 'all');
+  const [bagAll, setBagAll] = useUiPref<boolean>('explore.bagAll', false);
+  const { isOpen, toggle } = useCollapse('explore', { heal: true, energy: true, recovery: true });
   const { location, world, character, worldBoss, nearby } = state;
   const npc = location.npcs.find((n) => n.id === selectedNpc) ?? location.npcs[0];
+
+  const threatOf = (level: number): Exclude<ThreatId, 'all'> =>
+    level < character.level - 1 ? 'below' : level > character.level + 1 ? 'above' : 'even';
+
+  const threatCounts: Record<ThreatId, number> = { all: location.enemies.length, below: 0, even: 0, above: 0 };
+  for (const enemy of location.enemies) threatCounts[threatOf(enemy.level)] += 1;
+
+  const enemies = useMemo(() => {
+    const bucket = (level: number) =>
+      level < character.level - 1 ? 'below' : level > character.level + 1 ? 'above' : 'even';
+    return location.enemies
+      .filter((enemy) => threat === 'all' || bucket(enemy.level) === threat)
+      .slice()
+      .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  }, [location.enemies, threat, character.level]);
+
+  const others = nearby.filter((player) => player.name !== character.name);
+
+  const consumables = state.consumables;
+  const healItems = consumables.filter((item) => item.effect?.heal && !item.effect.energy);
+  const energyItems = consumables.filter((item) => item.effect?.energy && !item.effect?.heal);
+  const bothItems = consumables.filter((item) => item.effect?.heal && item.effect?.energy);
+  const otherItems = consumables.filter((item) => !item.effect?.heal && !item.effect?.energy);
+
+  const bag = state.inventory.items;
+  const shownBag = bagAll ? bag : bag.slice(0, 12);
 
   return (
     <div className="explore">
@@ -22,7 +69,7 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
         <div className="location-hero-veil" />
         <div className="location-hero-copy">
           <p className="kicker">
-            {world.name} · tier {world.tier} · danger {location.danger}
+            World · {world.name} · tier {world.tier} · danger {location.danger}
           </p>
           <h1 className="display">{location.name}</h1>
           <p className="lede">{location.description}</p>
@@ -111,12 +158,32 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
           )}
         </Panel>
 
-        <Panel title="Bestiary" kicker={`${location.enemies.length} species present`}>
+        <Panel
+          title="Bestiary"
+          kicker={`${enemies.length} of ${location.enemies.length} species shown · you are level ${character.level}`}
+        >
+          <FilterChips
+            label="Enemy threat"
+            value={threat}
+            onChange={setThreat}
+            options={THREATS.map((option) => ({ ...option, count: threatCounts[option.id] }))}
+          />
           {location.enemies.length === 0 && (
             <Empty>Nothing here wants to fight you. That is rarer than it sounds.</Empty>
           )}
-          <div className="enemy-list">
-            {location.enemies.map((enemy) => (
+          {location.enemies.length > 0 && enemies.length === 0 && (
+            <Empty
+              action={
+                <button className="btn small" onClick={() => setThreat('all')}>
+                  Show all enemies
+                </button>
+              }
+            >
+              No enemy here is {threat === 'above' ? 'above' : threat === 'below' ? 'below' : 'at'} your level.
+            </Empty>
+          )}
+          <div className="enemy-list mt">
+            {enemies.map((enemy) => (
               <div key={enemy.id} className="enemy-row">
                 <Sigil icon={enemy.icon} size={38} color="var(--danger)" />
                 <div className="enemy-meta">
@@ -125,6 +192,17 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
                     level {enemy.level} · {enemy.archetype} · {enemy.hp} health
                   </small>
                 </div>
+                <Chip
+                  color={
+                    threatOf(enemy.level) === 'above'
+                      ? 'var(--danger)'
+                      : threatOf(enemy.level) === 'below'
+                        ? 'var(--good)'
+                        : 'var(--accent)'
+                  }
+                >
+                  {threatOf(enemy.level) === 'above' ? 'above' : threatOf(enemy.level) === 'below' ? 'below' : 'even'}
+                </Chip>
                 <button
                   className="btn small"
                   disabled={game.busy}
@@ -153,12 +231,17 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
                 onClick={() => setSelectedNpc(person.id)}
               >
                 {person.name}
+                <span className="fineprint">{ROLE_LABEL[person.role] ?? person.role}</span>
               </button>
             ))}
           </div>
           {npc && (
             <div className="npc-card">
-              <p className="kicker">{npc.title}</p>
+              <div className="chips">
+                <Chip color="var(--accent)">{ROLE_LABEL[npc.role] ?? npc.role}</Chip>
+                {npc.quests.length > 0 && <Chip color="var(--gold)">{npc.quests.length} quest(s)</Chip>}
+              </div>
+              <p className="kicker mt">{npc.title}</p>
               <h3>{npc.name}</h3>
               <p className="npc-greeting">“{npc.greeting}”</p>
               <div className="button-row">
@@ -184,7 +267,7 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
 
         <Panel
           title="Routes"
-          kicker="exits and gates"
+          kicker="exits first, then gates"
           actions={
             <button className="btn ghost small" onClick={() => navigate('map')}>
               Open map
@@ -202,36 +285,51 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
                 <span>
                   <strong>{exit.name}</strong>
                   <small>
-                    {exit.kind} · danger {exit.danger}
+                    exit · {exit.kind} · danger {exit.danger}
                   </small>
                 </span>
                 <span className="route-go">→</span>
               </button>
             ))}
-            {location.portals.map((portal) => (
-              <button
-                key={portal.id}
-                className={`route portal ${portal.locked ? 'locked' : ''}`}
-                disabled={game.busy || Boolean(portal.locked)}
-                title={portal.flavor}
-                onClick={() => game.act('/api/travel', { locationId: portal.to })}
-              >
-                <span>
-                  <strong>{portal.name}</strong>
-                  <small>{portal.locked ?? `${portal.toName}${portal.toll ? ` · ${portal.toll} gold` : ''}`}</small>
-                </span>
-                <span className="route-go">✦</span>
-              </button>
-            ))}
+            {location.portals.map((portal) => {
+              const short = portal.toll > character.gold;
+              return (
+                <button
+                  key={portal.id}
+                  className={`route portal ${portal.locked ? 'locked' : ''}`}
+                  disabled={game.busy || Boolean(portal.locked) || short}
+                  title={portal.flavor}
+                  onClick={() => game.act('/api/travel', { locationId: portal.to })}
+                >
+                  <span>
+                    <strong>{portal.name}</strong>
+                    <small>
+                      gate · {portal.toName}
+                      {portal.locked
+                        ? ` · ${portal.locked}`
+                        : portal.toll
+                          ? ` · toll ${portal.toll} gold${short ? ` · you are ${portal.toll - character.gold} gold short` : ''}`
+                          : ' · free passage'}
+                    </small>
+                  </span>
+                  <span className="route-go">✦</span>
+                </button>
+              );
+            })}
+            {location.exits.length === 0 && location.portals.length === 0 && <Empty>No route leaves this place.</Empty>}
           </div>
         </Panel>
 
-        <Panel title="Nearby" kicker={`${state.onlineCount} in ${world.name}`} className="span-2">
-          {nearby.length === 0 && (
+        <Panel
+          title="Nearby"
+          kicker={`${others.length} here · ${state.onlineCount} in ${world.name}`}
+          className="span-2"
+        >
+          {others.length === 0 && (
             <Empty>You are the only one here. The multiverse is large; the plaza is not always busy.</Empty>
           )}
           <div className="nearby-list">
-            {nearby.map((player) => (
+            {others.map((player) => (
               <div key={player.name} className="nearby-row">
                 <span className={`presence ${player.locationId === location.id ? 'here' : ''}`} />
                 <div>
@@ -250,36 +348,100 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
           </div>
         </Panel>
 
-        <Panel title="Carried kit" kicker="quick access" className="span-2">
-          {state.consumables.length === 0 && <Empty>No consumables. Visit a merchant in a town.</Empty>}
-          <div className="quick-items">
-            {state.consumables.map((item) => (
-              <button
-                key={item.id}
-                className="quick-item"
-                disabled={game.busy}
-                onClick={() => game.act('/api/inventory/use', { itemId: item.id })}
+        <Panel
+          title="Carried kit"
+          kicker={`${consumables.length} consumable kind(s)`}
+          className="span-2"
+          actions={
+            <button className="btn ghost small" onClick={() => navigate('inventory')}>
+              Open Inventory
+            </button>
+          }
+        >
+          {consumables.length === 0 && <Empty>No consumables. Visit a merchant in a town.</Empty>}
+          {[
+            { id: 'recovery', label: 'Health and energy', items: bothItems },
+            { id: 'heal', label: 'Health', items: healItems },
+            { id: 'energy', label: 'Energy', items: energyItems },
+          ].map((bucket) =>
+            bucket.items.length === 0 ? null : (
+              <Group
+                key={bucket.id}
+                label={bucket.label}
+                count={bucket.items.length}
+                open={isOpen(bucket.id)}
+                onToggle={() => toggle(bucket.id)}
               >
-                <Glyph name="potion" size={18} />
-                <span>
-                  <strong>
-                    {item.name} ×{item.qty}
-                  </strong>
-                  <small>
-                    {item.effect?.heal ? `heals ${item.effect.heal}` : ''}
-                    {item.effect?.energy ? `restores ${item.effect.energy} energy` : ''}
-                  </small>
-                </span>
-              </button>
-            ))}
-          </div>
+                <div className="quick-items">
+                  {bucket.items.map((item) => (
+                    <button
+                      key={item.id}
+                      className="quick-item"
+                      disabled={game.busy}
+                      onClick={() => game.act('/api/inventory/use', { itemId: item.id })}
+                    >
+                      <Glyph name="potion" size={18} />
+                      <span>
+                        <strong>
+                          {item.name} ×{item.qty}
+                        </strong>
+                        <small>
+                          {item.effect?.heal ? `heals ${item.effect.heal}` : ''}
+                          {item.effect?.heal && item.effect?.energy ? ' · ' : ''}
+                          {item.effect?.energy ? `restores ${item.effect.energy} energy` : ''}
+                        </small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </Group>
+            ),
+          )}
+          {otherItems.length > 0 && (
+            <Group
+              label="Other effects"
+              count={otherItems.length}
+              open={isOpen('other')}
+              onToggle={() => toggle('other')}
+            >
+              <div className="quick-items">
+                {otherItems.map((item) => (
+                  <button
+                    key={item.id}
+                    className="quick-item"
+                    disabled={game.busy}
+                    onClick={() => game.act('/api/inventory/use', { itemId: item.id })}
+                  >
+                    <Glyph name="potion" size={18} />
+                    <span>
+                      <strong>
+                        {item.name} ×{item.qty}
+                      </strong>
+                      <small>no listed effect</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </Group>
+          )}
         </Panel>
       </div>
 
-      {state.inventory.items.length > 0 && (
-        <Panel title="Recently carried" className="span-2">
+      {bag.length > 0 && (
+        <Panel
+          title="In the bag"
+          kicker={`${shownBag.length} of ${bag.length} items · newest last`}
+          className="span-2"
+          actions={
+            bag.length > 12 ? (
+              <button className="btn ghost small" onClick={() => setBagAll(!bagAll)}>
+                {bagAll ? 'Show less' : `Show all ${bag.length}`}
+              </button>
+            ) : undefined
+          }
+        >
           <div className="item-strip">
-            {state.inventory.items.slice(0, 12).map((item) => (
+            {shownBag.map((item) => (
               <ItemCard key={item.inventoryId} item={item} compact onClick={() => navigate('inventory')} />
             ))}
           </div>

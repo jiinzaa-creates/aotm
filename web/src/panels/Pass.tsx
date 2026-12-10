@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Bar, Chip, Empty, Panel } from '../ui.tsx';
+import {
+  Bar,
+  Chip,
+  Empty,
+  Group,
+  Panel,
+  RarityChip,
+  Segmented,
+  formatCount,
+  useCollapse,
+  useUiPref,
+  type SegmentedOption,
+} from '../ui.tsx';
 import { http } from '../api.ts';
+import './Pass.css';
 
 interface PassReward {
   id: string;
@@ -28,16 +41,13 @@ interface PassView {
   tiers: PassTier[];
 }
 
-const RARITY_COLOR: Record<string, string> = {
-  common: '#9aa4b2',
-  rare: '#6fa8ff',
-  epic: '#b07cff',
-  legendary: '#e8c15a',
-};
+type TierFilter = 'all' | 'ready' | 'claimed' | 'locked';
 
 export default function PassPanel({ game, navigate }: PanelProps) {
   const [view, setView] = useState<PassView | null>(null);
   const [error, setError] = useState('');
+  const [filter, setFilter] = useUiPref<TierFilter>('pass.filter', 'all');
+  const groups = useCollapse('pass', { claimable: true, next: true, claimed: true });
 
   const load = useCallback(async () => {
     try {
@@ -55,19 +65,46 @@ export default function PassPanel({ game, navigate }: PanelProps) {
   async function claim(tier: number) {
     const result = await game.act('/api/pass/claim', { tier });
     if (result) await load();
+    return Boolean(result);
+  }
+
+  /**
+   * One press for every ready reward. Each claim is the same single-tier request
+   * the buttons send; the loop stops at the first refusal so a rate limit cannot
+   * turn into a burst of errors.
+   */
+  async function claimAll(ready: PassTier[]) {
+    let claimed = 0;
+    for (const tier of ready) {
+      const ok = await claim(tier.tier);
+      if (!ok) break;
+      claimed++;
+    }
+    if (claimed > 0) {
+      game.toast(`${claimed} season reward${claimed === 1 ? '' : 's'} claimed.`, 'good');
+      await load();
+    }
   }
 
   if (error) {
     return (
-      <Panel title="Season pass" kicker="earned by playing">
-        <Empty>{error}</Empty>
+      <Panel title="Pass" kicker="earned by playing">
+        <Empty
+          action={
+            <button className="btn tiny" onClick={() => void load()}>
+              Try again
+            </button>
+          }
+        >
+          {error}
+        </Empty>
       </Panel>
     );
   }
 
   if (!view) {
     return (
-      <Panel title="Season pass" kicker="earned by playing">
+      <Panel title="Pass" kicker="earned by playing">
         <Empty>Reading the season ledger…</Empty>
       </Panel>
     );
@@ -75,13 +112,78 @@ export default function PassPanel({ game, navigate }: PanelProps) {
 
   const top = view.tiers.length > 0 ? view.tiers[view.tiers.length - 1]!.points : 1;
   const barMax = view.next ? view.next.points : top;
-  const claimable = view.tiers.filter((tier) => tier.reached && !tier.claimed).length;
+  const ready = view.tiers.filter((tier) => tier.reached && !tier.claimed);
+  const claimedCount = view.tiers.filter((tier) => tier.claimed).length;
+
+  const options: SegmentedOption<TierFilter>[] = [
+    { id: 'all', label: 'All', count: view.tiers.length },
+    { id: 'ready', label: 'Ready', count: ready.length },
+    { id: 'claimed', label: 'Claimed', count: claimedCount },
+    { id: 'locked', label: 'Locked', count: view.tiers.length - ready.length - claimedCount },
+  ];
+
+  // Claimable rewards first, then tiers still ahead, then the settled ones.
+  const rank = (tier: PassTier) => (tier.reached && !tier.claimed ? 0 : tier.claimed ? 2 : 1);
+  const shown = view.tiers
+    .filter((tier) => {
+      if (filter === 'ready') return tier.reached && !tier.claimed;
+      if (filter === 'claimed') return tier.claimed;
+      if (filter === 'locked') return !tier.reached;
+      return true;
+    })
+    .sort((a, b) => rank(a) - rank(b) || a.tier - b.tier);
+
+  const readyShown = shown.filter((tier) => tier.reached && !tier.claimed);
+  const upcoming = shown.filter((tier) => !tier.reached);
+  const settled = shown.filter((tier) => tier.claimed);
+
+  function tierRow(tier: PassTier) {
+    const remaining = Math.max(0, tier.points - view!.points);
+    const progress = Math.min(tier.points, view!.points);
+    return (
+      <div key={tier.tier} className={`shop-entry pass-tier ${tier.claimed ? 'claimed' : tier.reached ? 'ready' : ''}`}>
+        <div
+          className="sigil"
+          style={{ background: `linear-gradient(135deg, ${tier.reward.colors[0]}, ${tier.reward.colors[1]})` }}
+        />
+        <div className="shop-meta">
+          <strong>
+            Tier {tier.tier} · {tier.reward.name}
+          </strong>
+          <small>
+            {formatCount(tier.points)} points · {tier.reward.slot}
+          </small>
+          <div className="chips">
+            <RarityChip rarity={tier.reward.rarity} />
+            {tier.claimed && <Chip color="var(--good)">claimed</Chip>}
+            {!tier.reached && <Chip>{formatCount(remaining)} to go</Chip>}
+          </div>
+          <Bar
+            value={progress}
+            max={Math.max(1, tier.points)}
+            color={tier.reached ? 'var(--good)' : 'var(--accent)'}
+            thin
+            right={`${formatCount(progress)} / ${formatCount(tier.points)}`}
+          />
+        </div>
+        {tier.claimed ? (
+          <Chip color="var(--good)">✓</Chip>
+        ) : tier.reached ? (
+          <button className="btn tiny primary" disabled={game.busy} onClick={() => void claim(tier.tier)}>
+            Claim
+          </button>
+        ) : (
+          <span className="fineprint mono">{formatCount(remaining)} left</span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <Panel
-      title="Season pass"
+      title="Pass"
       kicker={`${view.season.name} · ${view.season.daysLeft} day(s) left`}
-      actions={<Chip color="#e8c15a">{view.points.toLocaleString()} points</Chip>}
+      actions={<Chip color="var(--gold)">{formatCount(view.points)} points</Chip>}
     >
       <p className="lede">
         The pass costs nothing. Win fights, claim quests, level up and enter new worlds, and the season track opens.
@@ -91,42 +193,75 @@ export default function PassPanel({ game, navigate }: PanelProps) {
       <Bar value={view.points} max={barMax} color="var(--accent)" thin label="season points" />
       <p className="fineprint">
         {view.next
-          ? `${view.next.remaining.toLocaleString()} points to tier ${view.next.tier}.`
+          ? `${formatCount(view.next.remaining)} points to tier ${view.next.tier}.`
           : 'Every tier of this season is reached.'}
-        {claimable > 0 ? ` ${claimable} reward(s) ready to claim.` : ''}
+        {ready.length > 0 ? ` ${ready.length} reward(s) ready to claim.` : ''}
         {view.cap.usedToday >= view.cap.limit
-          ? ` Daily cap reached (${view.cap.limit} points). More play counts again tomorrow.`
-          : ` Today: ${view.cap.usedToday.toLocaleString()} of ${view.cap.limit.toLocaleString()} points.`}
+          ? ` Daily cap reached (${formatCount(view.cap.limit)} points). More play counts again tomorrow.`
+          : ` Today: ${formatCount(view.cap.usedToday)} of ${formatCount(view.cap.limit)} points.`}
       </p>
 
-      <div className="shop-grid" style={{ marginTop: 18 }}>
-        {view.tiers.map((tier) => (
-          <div key={tier.tier} className="shop-entry">
-            <div
-              className="sigil"
-              style={{ background: `linear-gradient(135deg, ${tier.reward.colors[0]}, ${tier.reward.colors[1]})` }}
-            />
-            <div className="shop-meta">
-              <strong>
-                Tier {tier.tier} · {tier.reward.name}
-              </strong>
-              <small>
-                {tier.points.toLocaleString()} points · {tier.reward.slot}
-              </small>
-              <Chip color={RARITY_COLOR[tier.reward.rarity] ?? '#9aa4b2'}>{tier.reward.rarity}</Chip>
-            </div>
-            {tier.claimed ? (
-              <Chip color="#7fd6d0">claimed</Chip>
-            ) : tier.reached ? (
-              <button className="btn tiny primary" disabled={game.busy} onClick={() => claim(tier.tier)}>
-                Claim
-              </button>
-            ) : (
-              <Chip color="#9aa4b2">{Math.max(0, tier.points - view.points).toLocaleString()} to go</Chip>
-            )}
-          </div>
-        ))}
-      </div>
+      {ready.length > 0 && (
+        <div className="row-between pass-claim-all">
+          <span className="fineprint">
+            {ready.length} reward(s) waiting: tiers {ready.map((tier) => tier.tier).join(', ')}.
+          </span>
+          <button className="btn small primary" disabled={game.busy} onClick={() => void claimAll(ready)}>
+            Claim all {ready.length}
+          </button>
+        </div>
+      )}
+
+      <Segmented value={filter} onChange={setFilter} options={options} label="Tier filter" />
+
+      {shown.length === 0 && (
+        <Empty
+          action={
+            <button className="btn tiny" onClick={() => setFilter('all')}>
+              Show every tier
+            </button>
+          }
+        >
+          {filter === 'ready'
+            ? 'Nothing is ready. Play to open the next tier.'
+            : filter === 'claimed'
+              ? 'No reward is claimed yet.'
+              : 'No tier in this season.'}
+        </Empty>
+      )}
+
+      {readyShown.length > 0 && (
+        <Group
+          label="Ready to claim"
+          count={readyShown.length}
+          open={groups.isOpen('claimable')}
+          onToggle={() => groups.toggle('claimable')}
+        >
+          <div className="shop-grid">{readyShown.map(tierRow)}</div>
+        </Group>
+      )}
+
+      {upcoming.length > 0 && (
+        <Group
+          label="Ahead"
+          count={upcoming.length}
+          open={groups.isOpen('next')}
+          onToggle={() => groups.toggle('next')}
+        >
+          <div className="shop-grid">{upcoming.map(tierRow)}</div>
+        </Group>
+      )}
+
+      {settled.length > 0 && (
+        <Group
+          label="Claimed"
+          count={settled.length}
+          open={groups.isOpen('claimed')}
+          onToggle={() => groups.toggle('claimed')}
+        >
+          <div className="shop-grid">{settled.map(tierRow)}</div>
+        </Group>
+      )}
 
       <p className="fineprint" style={{ marginTop: 18 }}>
         A claimed reward is owned by the account. Wear it from the{' '}

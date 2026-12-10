@@ -1,8 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameApi } from '../useGame.ts';
-import type { CombatRewards, CombatView } from '../types.ts';
-import { Bar, Chip, Empty, Sigil } from '../ui.tsx';
+import type { AbilityView, CombatRewards, CombatView } from '../types.ts';
+import { Bar, Chip, Empty, Group, Segmented, Sigil, useCollapse, useUiPref } from '../ui.tsx';
 import { Glyph, ELEMENT_COLORS, TREE_COLORS } from '../glyphs.tsx';
+import './gameplay.css';
+
+const TREE_LABELS: Record<string, string> = {
+  martial: 'Martial arts',
+  ki: 'Ki & chakra',
+  arcane: 'Arcane magic',
+  cursed: 'Cursed & soul',
+  divine: 'Divine & cosmic',
+  tech: 'Technology',
+};
+const TREE_ORDER = ['martial', 'ki', 'arcane', 'cursed', 'divine', 'tech'];
+
+/** Both resources are shown when an art charges both, never glued together. */
+function costText(cost: { energy?: number; stamina?: number }): string {
+  return [cost.energy ? `${cost.energy} energy` : '', cost.stamina ? `${cost.stamina} stamina` : '']
+    .filter(Boolean)
+    .join(' + ');
+}
 
 interface FloatFx {
   id: number;
@@ -24,8 +42,43 @@ export default function CombatStage({
   const state = game.state!;
   const encounter = state.encounter as CombatView;
   const [fx, setFx] = useState<FloatFx[]>([]);
-  const [tab, setTab] = useState<'abilities' | 'items'>('abilities');
+  const [tab, setTab] = useUiPref<'abilities' | 'items'>('combat.tab', 'abilities');
+  const [expanded, setExpanded] = useUiPref<string[]>('combat.expanded', []);
+  const arts = useCollapse('combat.trees', {
+    martial: true,
+    ki: true,
+    arcane: true,
+    cursed: true,
+    divine: true,
+    tech: true,
+  });
   const logRef = useRef<HTMLDivElement>(null);
+
+  const toggleDetail = (id: string) =>
+    setExpanded((prev) => (prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id]));
+
+  // Ready arts first inside every tree, so the next usable button is on top.
+  const treeGroups = useMemo(() => {
+    const byTree = new Map<string, AbilityView[]>();
+    for (const ability of state.abilities.known) {
+      const list = byTree.get(ability.tree) ?? [];
+      list.push(ability);
+      byTree.set(ability.tree, list);
+    }
+    return [...byTree.entries()]
+      .sort(([a], [b]) => {
+        const ai = TREE_ORDER.indexOf(a);
+        const bi = TREE_ORDER.indexOf(b);
+        return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+      })
+      .map(([tree, abilities]) => ({
+        tree,
+        abilities: [...abilities].sort(
+          (a, b) =>
+            Number(b.ready) - Number(a.ready) || a.cooldownLeft - b.cooldownLeft || a.name.localeCompare(b.name),
+        ),
+      }));
+  }, [state.abilities.known]);
 
   const fire = useCallback(
     async (action: string, extra: Record<string, unknown> = {}) => {
@@ -227,42 +280,79 @@ export default function CombatStage({
         </div>
 
         <div className="combat-switch">
-          <div className="segmented small">
-            <button className={tab === 'abilities' ? 'active' : ''} onClick={() => setTab('abilities')}>
-              Arts ({state.abilities.known.length})
-            </button>
-            <button className={tab === 'items' ? 'active' : ''} onClick={() => setTab('items')}>
-              Draughts ({state.consumables.length})
-            </button>
-          </div>
+          <Segmented
+            label="Combat actions"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { id: 'abilities', label: 'Arts', count: state.abilities.known.length },
+              { id: 'items', label: 'Draughts', count: state.consumables.length },
+            ]}
+          />
+          {tab === 'abilities' && <span className="fineprint">Ready arts come first. Press i for the full text.</span>}
         </div>
 
         {tab === 'abilities' ? (
-          <div className="ability-grid">
+          <div className="combat-arts">
             {state.abilities.known.length === 0 && <Empty>You know no arts. Train at the Hall of Instructors.</Empty>}
-            {state.abilities.known.map((ability) => (
-              <button
-                key={ability.id}
-                className={`ability-btn ${ability.ready ? '' : 'cooling'}`}
-                style={{ borderColor: `${TREE_COLORS[ability.tree] ?? '#8fb4ff'}55` }}
-                disabled={game.busy || !ability.ready}
-                onClick={() => fire('ability', { abilityId: ability.id })}
-                title={ability.description}
+            {treeGroups.map((group) => (
+              <Group
+                key={group.tree}
+                label={TREE_LABELS[group.tree] ?? group.tree}
+                count={group.abilities.length}
+                open={arts.isOpen(group.tree)}
+                onToggle={() => arts.toggle(group.tree)}
               >
-                <span className="ability-icon" style={{ color: TREE_COLORS[ability.tree] ?? '#8fb4ff' }}>
-                  <Glyph name={ability.icon} size={20} />
-                </span>
-                <span className="ability-meta">
-                  <strong>{ability.name}</strong>
-                  <small>
-                    {ability.cost.energy ? `${ability.cost.energy} energy` : ''}
-                    {ability.cost.stamina ? `${ability.cost.stamina} stamina` : ''}
-                    {ability.cooldown ? ` · cd ${ability.cooldown}` : ''}
-                    {ability.mastery ? ` · mastery ${ability.mastery}` : ''}
-                  </small>
-                </span>
-                {!ability.ready && <span className="cooldown-badge">{ability.cooldownLeft}</span>}
-              </button>
+                <div className="ability-grid">
+                  {group.abilities.map((ability) => {
+                    const open = expanded.includes(ability.id);
+                    const cost = costText(ability.cost);
+                    return (
+                      <div key={ability.id} className="ability-cell">
+                        <button
+                          className={`ability-btn ${ability.ready ? '' : 'cooling'}`}
+                          style={{ borderColor: `${TREE_COLORS[ability.tree] ?? '#8fb4ff'}55` }}
+                          disabled={game.busy || !ability.ready}
+                          onClick={() => fire('ability', { abilityId: ability.id })}
+                          title={cost ? `${ability.name} · ${cost}` : ability.name}
+                        >
+                          <span className="ability-icon" style={{ color: TREE_COLORS[ability.tree] ?? '#8fb4ff' }}>
+                            <Glyph name={ability.icon} size={20} />
+                          </span>
+                          <span className="ability-meta">
+                            <strong>{ability.name}</strong>
+                            <small>
+                              {cost}
+                              {ability.cooldown ? ` · cd ${ability.cooldown}` : ''}
+                              {ability.mastery ? ` · mastery ${ability.mastery}` : ''}
+                            </small>
+                          </span>
+                          {!ability.ready && <span className="cooldown-badge">{ability.cooldownLeft}</span>}
+                        </button>
+                        <button
+                          type="button"
+                          className="ability-info"
+                          aria-expanded={open}
+                          aria-label={`Details for ${ability.name}`}
+                          onClick={() => toggleDetail(ability.id)}
+                        >
+                          {open ? '–' : 'i'}
+                        </button>
+                        {open && (
+                          <div className="ability-detail">
+                            <p>{ability.description}</p>
+                            <p className="fineprint">
+                              {cost || 'no resource cost'}
+                              {ability.cooldown ? ` · cooldown ${ability.cooldown}` : ''} · mastery {ability.mastery}/10
+                              · {ability.element}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </Group>
             ))}
           </div>
         ) : (
@@ -283,8 +373,12 @@ export default function CombatStage({
                     {item.name} ×{item.qty}
                   </strong>
                   <small>
-                    {item.effect?.heal ? `heals ${item.effect.heal}` : ''}
-                    {item.effect?.energy ? `restores ${item.effect.energy} energy` : ''}
+                    {[
+                      item.effect?.heal ? `heals ${item.effect.heal}` : '',
+                      item.effect?.energy ? `restores ${item.effect.energy} energy` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' + ')}
                   </small>
                 </span>
               </button>
@@ -293,8 +387,16 @@ export default function CombatStage({
         )}
       </div>
 
-      <div className="combat-log" ref={logRef}>
-        <p className="kicker">combat log</p>
+      <div className="combat-log" ref={logRef} aria-live="polite" aria-label="Combat log">
+        <div className="combat-log-head">
+          <p className="kicker">combat log · {encounter.log.length} lines</p>
+          <button
+            className="btn tiny ghost"
+            onClick={() => logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' })}
+          >
+            Newest
+          </button>
+        </div>
         {encounter.log.map((line, index) => (
           <p
             key={`${index}-${line.slice(0, 12)}`}

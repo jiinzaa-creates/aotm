@@ -1,0 +1,73 @@
+/* Shared layout for Party, Guild, People and Raids. Dark-arcana tokens only. */
+
+.ps-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.ps-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+
+.ps-count {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.ps-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ps-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ps-picker select {
+  min-width: 160px;
+}
+
+.ps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.ps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ps-req {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.ps-req .chip {
+  font-size: 10.5px;
+}
+
+@media (max-width: 720px) {
+  .ps-row-actions .btn,
+  .player-row .btn {
+    min-height: 32px;
+  }
+  .ps-grid {
+    grid-template-columns: 1fr;
+  }
+}

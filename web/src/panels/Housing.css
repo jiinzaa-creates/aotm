@@ -1,0 +1,51 @@
+/* Housing: section rhythm and the small controls this panel owns. */
+
+.housing-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+  max-width: 420px;
+}
+
+.housing-rename .admin-search {
+  margin-left: 0;
+  max-width: none;
+  min-width: 0;
+}
+
+.housing-category {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.housing-category:first-child {
+  margin-top: 0;
+}
+
+.housing-category .shop-grid {
+  margin-top: 2px;
+}
+
+.housing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: 6px 0;
+  cursor: pointer;
+}
+
+.housing-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .housing-rename {
+    max-width: none;
+  }
+}

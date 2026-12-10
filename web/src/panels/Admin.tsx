@@ -1798,8 +1798,8 @@ export default function AdminPanel({ game, boot, me }: PanelProps) {
     <div className="admin-panel">
       <header className="panel-headline">
         <div>
-          <p className="kicker">operator tools</p>
-          <h1 className="display">Control room</h1>
+          <p className="kicker">operator tools · control room</p>
+          <h1 className="display">Admin</h1>
           <p className="lede">
             Tune live content, manage the accounts playing it, and run timed reward events. Every change is validated
             server-side and written to the audit trail.

@@ -1,0 +1,30 @@
+/* Quests: reward chips keep their names visible at narrow widths. */
+
+.reward-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.quest-card footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quest-card .ui-empty {
+  text-align: left;
+}
+
+@media (max-width: 720px) {
+  .quest-card header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .quest-card footer .btn {
+    min-height: 34px;
+  }
+  .objective-list .progress-label {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}

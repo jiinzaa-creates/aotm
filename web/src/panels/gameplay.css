@@ -1,0 +1,241 @@
+/* Layout additions for Arena, Rankings, Rifts, Combat and Settings.
+   Tokens only, so these screens stay inside the dark-arcana palette. */
+
+/* --- arena -------------------------------------------------------------- */
+
+.arena-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: #0d0d19;
+}
+.arena-entry > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.arena-entry strong {
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.arena-scroll {
+  max-height: 190px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+/* --- ladders ------------------------------------------------------------ */
+
+.ladder-click {
+  width: 100%;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 34px;
+  border-radius: 8px;
+}
+.ladder-click:hover {
+  background: #ffffff0a;
+}
+.ladder-click:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ladder-pinned {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 8px;
+  padding: 2px;
+  border: 1px solid #3a4870;
+  border-radius: 10px;
+  background: #12121f;
+  box-shadow: 0 -10px 24px -16px #000;
+}
+.ladder-pinned .ladder-row {
+  border-bottom: 0;
+}
+.ladder-note {
+  margin-top: 8px;
+}
+.profile-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* --- rifts -------------------------------------------------------------- */
+
+.rift {
+  margin-top: 20px;
+  padding: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: #0d0d19;
+}
+.rift-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+.rift-meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+}
+.rift-meta small {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+.rift-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rift-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.rift-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: #0a0a14;
+}
+.rift-door {
+  align-items: center;
+  min-height: 32px;
+}
+.rift-door-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rift-world {
+  margin-top: 6px;
+}
+.rift-call {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.rift-down {
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.rift-down:last-child {
+  border-bottom: 0;
+}
+
+/* --- combat ------------------------------------------------------------- */
+
+.combat-arts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.combat-arts .ui-group-head-row {
+  border-bottom: 0;
+}
+.ability-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ability-cell .ability-btn {
+  width: 100%;
+  padding-right: 36px;
+}
+.ability-info {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #16162a;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ability-info:hover {
+  color: var(--ink);
+  border-color: #3a3a5e;
+}
+.ability-info:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ability-detail {
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: #0b0b16;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.ability-detail p {
+  margin: 0;
+}
+.ability-detail p + p {
+  margin-top: 4px;
+}
+.combat-log-head {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0 6px;
+  background: #07070d;
+}
+
+@media (max-width: 720px) {
+  .combat-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    padding: 8px;
+    border-top: 1px solid var(--line);
+    background: linear-gradient(180deg, #0b0b14e6, #0b0b14);
+    backdrop-filter: blur(6px);
+  }
+  .combat-basic {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rift {
+    padding: 10px;
+  }
+}
+
+/* --- settings ----------------------------------------------------------- */
+
+.toggle {
+  min-height: 44px;
+}

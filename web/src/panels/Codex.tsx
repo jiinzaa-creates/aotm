@@ -1,24 +1,86 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Chip, Empty, Panel, Sigil } from '../ui.tsx';
-import { ELEMENT_COLORS, RARITY_COLORS, TREE_COLORS } from '../glyphs.tsx';
+import {
+  Chip,
+  Empty,
+  Group,
+  Panel,
+  RarityChip,
+  SearchInput,
+  Segmented,
+  Sigil,
+  SortSelect,
+  Toolbar,
+  makeMatcher,
+  rarityColor,
+  rarityRank,
+  useCollapse,
+  useUiPref,
+} from '../ui.tsx';
+import { ELEMENT_COLORS, TREE_COLORS } from '../glyphs.tsx';
 import { http } from '../api.ts';
 import type { Codex } from '../types.ts';
 
-const TABS = [
+type TabId = 'worlds' | 'bestiary' | 'abilities' | 'items' | 'recipes' | 'quests' | 'factions';
+
+const TABS: { id: TabId; label: string }[] = [
   { id: 'worlds', label: 'Worlds' },
   { id: 'bestiary', label: 'Bestiary' },
-  { id: 'abilities', label: 'Arts' },
+  { id: 'abilities', label: 'Abilities' },
   { id: 'items', label: 'Items' },
   { id: 'recipes', label: 'Recipes' },
   { id: 'quests', label: 'Quests' },
-] as const;
+  { id: 'factions', label: 'Factions' },
+];
 
-export default function CodexPanel({ boot }: PanelProps) {
+const SORTS: Record<TabId, { id: string; label: string }[]> = {
+  worlds: [
+    { id: 'tier', label: 'Tier' },
+    { id: 'power', label: 'Power gate' },
+    { id: 'name', label: 'Name' },
+  ],
+  bestiary: [
+    { id: 'level', label: 'Level' },
+    { id: 'name', label: 'Name' },
+    { id: 'boss', label: 'Bosses first' },
+  ],
+  abilities: [
+    { id: 'tree', label: 'Tree' },
+    { id: 'rarity', label: 'Rarity' },
+    { id: 'power', label: 'Power' },
+    { id: 'level', label: 'Level' },
+    { id: 'name', label: 'Name' },
+  ],
+  items: [
+    { id: 'tier', label: 'Tier' },
+    { id: 'name', label: 'Name' },
+    { id: 'kind', label: 'Kind' },
+  ],
+  recipes: [
+    { id: 'level', label: 'Level' },
+    { id: 'gold', label: 'Gold' },
+    { id: 'name', label: 'Name' },
+  ],
+  quests: [
+    { id: 'level', label: 'Level' },
+    { id: 'world', label: 'World' },
+    { id: 'name', label: 'Name' },
+  ],
+  factions: [
+    { id: 'alignment', label: 'Alignment' },
+    { id: 'name', label: 'Name' },
+    { id: 'ranks', label: 'Rank count' },
+  ],
+};
+
+export default function CodexPanel({ boot, game }: PanelProps) {
   const [codex, setCodex] = useState<Codex | null>(null);
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('worlds');
-  const [search, setSearch] = useState('');
+  const [tab, setTab] = useUiPref<TabId>('codex.tab', 'worlds');
+  const [search, setSearch] = useUiPref<string>('codex.search', '');
+  const [sorts, setSorts] = useUiPref<Record<string, string>>('codex.sort', {});
   const [error, setError] = useState('');
+  const { isOpen, toggle } = useCollapse('codex', { reference: false });
+  const state = game.state;
 
   useEffect(() => {
     http<Codex>('/api/codex')
@@ -26,27 +88,102 @@ export default function CodexPanel({ boot }: PanelProps) {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Codex unavailable.'));
   }, []);
 
-  const needle = search.trim().toLowerCase();
-  const match = (text: string) => !needle || text.toLowerCase().includes(needle);
+  const sort = sorts[tab] ?? SORTS[tab][0]!.id;
+  const match = useMemo(() => makeMatcher(search), [search]);
 
-  const worlds = useMemo(
-    () => (codex?.worlds ?? []).filter((w) => match(w.name) || match(w.tagline) || match(w.lore)),
-    [codex, needle],
-  );
-  const bestiary = useMemo(
-    () => (codex?.bestiary ?? []).filter((e) => match(e.name) || match(e.archetype) || match(e.lore)),
-    [codex, needle],
-  );
-  const abilities = useMemo(
-    () => (codex?.abilities ?? []).filter((a) => match(a.name) || match(a.tree) || match(a.description)),
-    [codex, needle],
-  );
-  const items = useMemo(
-    () => (codex?.items ?? []).filter((i) => match(i.name) || match(i.kind) || match(i.desc)),
-    [codex, needle],
-  );
-  const recipes = useMemo(() => (codex?.recipes ?? []).filter((r) => match(r.name)), [codex, needle]);
-  const quests = useMemo(() => (codex?.quests ?? []).filter((q) => match(q.name) || match(q.text)), [codex, needle]);
+  const learned = useMemo(() => new Set((state?.abilities.known ?? []).map((a) => a.id)), [state]);
+  const carried = useMemo(() => new Set((state?.inventory.items ?? []).map((item) => item.templateId)), [state]);
+
+  const itemName = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const item of codex?.items ?? []) names.set(item.id, item.name);
+    return (id: string) => names.get(id) ?? id;
+  }, [codex]);
+
+  const worlds = useMemo(() => {
+    const rows = (codex?.worlds ?? []).filter((w) =>
+      match(w.name, w.tagline, w.lore, ...w.hazards, ...w.locations.map((l) => l.name)),
+    );
+    return rows.sort((a, b) =>
+      sort === 'name'
+        ? a.name.localeCompare(b.name)
+        : sort === 'power'
+          ? a.minPower - b.minPower
+          : a.tier - b.tier || a.name.localeCompare(b.name),
+    );
+  }, [codex, match, sort]);
+
+  const bestiary = useMemo(() => {
+    const rows = (codex?.bestiary ?? []).filter((e) => match(e.name, e.archetype, e.lore));
+    return rows.sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      if (sort === 'boss') return Number(b.isBoss) - Number(a.isBoss) || a.level - b.level;
+      return a.level - b.level || a.name.localeCompare(b.name);
+    });
+  }, [codex, match, sort]);
+
+  const abilities = useMemo(() => {
+    const rows = (codex?.abilities ?? []).filter((a) => match(a.name, a.tree, a.category, a.description));
+    return rows.sort((a, b) => {
+      if (sort === 'tree') return a.tree.localeCompare(b.tree) || a.name.localeCompare(b.name);
+      if (sort === 'rarity') return rarityRank(b.rarity) - rarityRank(a.rarity) || a.name.localeCompare(b.name);
+      if (sort === 'power') return b.power - a.power;
+      if (sort === 'level') return a.minLevel - b.minLevel;
+      return a.name.localeCompare(b.name);
+    });
+  }, [codex, match, sort]);
+
+  const items = useMemo(() => {
+    const rows = (codex?.items ?? []).filter((i) => match(i.name, i.kind, i.slot, i.desc));
+    return rows.sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      if (sort === 'kind') return a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name);
+      return a.tier - b.tier || a.name.localeCompare(b.name);
+    });
+  }, [codex, match, sort]);
+
+  const recipes = useMemo(() => {
+    const rows = (codex?.recipes ?? []).filter((r) =>
+      match(r.name, r.description, itemName(r.output), ...r.materials.map((m) => itemName(m.id))),
+    );
+    return rows.sort((a, b) => {
+      if (sort === 'gold') return a.gold - b.gold;
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      return a.minLevel - b.minLevel || a.name.localeCompare(b.name);
+    });
+  }, [codex, match, sort, itemName]);
+
+  const quests = useMemo(() => {
+    const rows = (codex?.quests ?? []).filter((q) => match(q.name, q.text, q.world, q.giverName));
+    return rows.sort((a, b) => {
+      if (sort === 'world') return a.world.localeCompare(b.world) || a.name.localeCompare(b.name);
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      return a.minLevel - b.minLevel || a.name.localeCompare(b.name);
+    });
+  }, [codex, match, sort]);
+
+  const factions = useMemo(() => {
+    const rows = (codex?.factions ?? []).filter((f) =>
+      match(f.name, f.alignment, f.description, ...f.ranks.map((r) => `${r.name} ${r.perk}`)),
+    );
+    return rows.sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      if (sort === 'ranks') return b.ranks.length - a.ranks.length;
+      return a.alignment.localeCompare(b.alignment) || a.name.localeCompare(b.name);
+    });
+  }, [codex, match, sort]);
+
+  const counts: Record<TabId, number> = {
+    worlds: codex?.worlds.length ?? 0,
+    bestiary: codex?.bestiary.length ?? 0,
+    abilities: codex?.abilities.length ?? 0,
+    items: codex?.items.length ?? 0,
+    recipes: codex?.recipes.length ?? 0,
+    quests: codex?.quests.length ?? 0,
+    factions: codex?.factions.length ?? 0,
+  };
+
+  const clearSearch = () => setSearch('');
 
   return (
     <div className="codex-panel">
@@ -59,56 +196,126 @@ export default function CodexPanel({ boot }: PanelProps) {
             server enforces — the codex is not a marketing page.
           </p>
         </div>
-        <input
-          className="codex-search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="search the codex"
-        />
       </header>
 
       {error && <p className="error-banner">{error}</p>}
 
-      <div className="segmented">
-        {TABS.map((option) => (
-          <button key={option.id} className={tab === option.id ? 'active' : ''} onClick={() => setTab(option.id)}>
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Codex sections"
+        small={false}
+        value={tab}
+        onChange={setTab}
+        options={TABS.map((entry) => ({ ...entry, count: counts[entry.id] }))}
+      />
+
+      <Toolbar
+        right={
+          <SortSelect
+            value={sort}
+            onChange={(next) => setSorts((prev) => ({ ...prev, [tab]: next }))}
+            options={SORTS[tab]}
+          />
+        }
+      >
+        <SearchInput value={search} onChange={setSearch} placeholder={`search ${tab}`} />
+        {search && <span className="fineprint">{search.trim() ? 'filtered' : ''}</span>}
+      </Toolbar>
 
       {!codex && !error && <Empty>Opening the archive…</Empty>}
 
       {codex && tab === 'worlds' && (
-        <div className="codex-worlds">
-          {worlds.map((world) => (
-            <Panel key={world.id} title={world.name} kicker={`tier ${world.tier} · power ${world.minPower}`}>
-              <p className="lede">{world.tagline}</p>
-              <p className="fineprint">{world.lore}</p>
-              <div className="chips">
-                {world.hazards.map((hazard) => (
-                  <Chip key={hazard} color="#ff8a5c">
-                    {hazard}
-                  </Chip>
-                ))}
+        <>
+          {worlds.length === 0 ? (
+            <Empty
+              action={
+                <button className="btn small" onClick={clearSearch}>
+                  Clear search
+                </button>
+              }
+            >
+              No world matches “{search}”.
+            </Empty>
+          ) : (
+            <div className="codex-worlds">
+              {worlds.map((world) => (
+                <Panel
+                  key={world.id}
+                  title={world.name}
+                  kicker={`tier ${world.tier} · needs power ${world.minPower} · ${world.locations.length} locations`}
+                >
+                  <p className="lede">{world.tagline}</p>
+                  <p className="fineprint">{world.lore}</p>
+                  {world.hazards.length > 0 && (
+                    <div className="chips mt">
+                      {world.hazards.map((hazard) => (
+                        <Chip key={hazard} color="#ff8a5c">
+                          {hazard}
+                        </Chip>
+                      ))}
+                    </div>
+                  )}
+                  <ul className="place-list">
+                    {world.locations.map((place) => (
+                      <li key={place.id}>
+                        <span className="mono">danger {place.danger}</span>
+                        <strong>{place.name}</strong>
+                        <span className="fineprint">{place.kind}</span>
+                        <p>{place.description}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              ))}
+            </div>
+          )}
+
+          <Group
+            label="Rarities and experience curve"
+            open={isOpen('reference')}
+            onToggle={() => toggle('reference')}
+            count={(codex.rarities.length ?? 0) + (codex.xpCurve.length ?? 0)}
+          >
+            <div className="rules-grid">
+              <div>
+                <h4>Rarities</h4>
+                <p className="fineprint">Higher rarity means more affixes and a larger value multiplier.</p>
+                <div className="chips mt">
+                  {codex.rarities.map((rarity) => (
+                    <Chip key={rarity.id} color={rarityColor(rarity.id)}>
+                      {rarity.name} · {rarity.affixes} affixes
+                    </Chip>
+                  ))}
+                </div>
               </div>
-              <ul className="place-list">
-                {world.locations.map((place) => (
-                  <li key={place.id}>
-                    <span className="mono">{place.danger}</span>
-                    <strong>{place.name}</strong>
-                    <span className="fineprint">{place.kind}</span>
-                    <p>{place.description}</p>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          ))}
-        </div>
+              <div>
+                <h4>Experience</h4>
+                <p className="fineprint">Total experience needed at each level, from the same curve the server uses.</p>
+                <div className="chips mt">
+                  {codex.xpCurve.map((step) => (
+                    <Chip key={step.level}>
+                      L{step.level} · {step.xp.toLocaleString()}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </Group>
+        </>
       )}
 
       {codex && tab === 'bestiary' && (
         <div className="codex-grid">
+          {bestiary.length === 0 && (
+            <Empty
+              action={
+                <button className="btn small" onClick={clearSearch}>
+                  Clear search
+                </button>
+              }
+            >
+              No creature matches “{search}”.
+            </Empty>
+          )}
           {bestiary.map((enemy) => (
             <article key={enemy.id} className="codex-card">
               <Sigil icon={enemy.icon} size={40} color={enemy.isBoss ? 'var(--danger)' : 'var(--accent)'} />
@@ -121,14 +328,14 @@ export default function CodexPanel({ boot }: PanelProps) {
                 </p>
                 <p>{enemy.lore}</p>
                 <div className="chips">
-                  {enemy.weak.map((e) => (
-                    <Chip key={`w-${e}`} color={ELEMENT_COLORS[e]}>
-                      weak {e}
+                  {enemy.weak.map((element) => (
+                    <Chip key={`w-${element}`} color={ELEMENT_COLORS[element]}>
+                      weak {element}
                     </Chip>
                   ))}
-                  {enemy.resist.map((e) => (
-                    <Chip key={`r-${e}`} color="#6b7280">
-                      resists {e}
+                  {enemy.resist.map((element) => (
+                    <Chip key={`r-${element}`} color="#6b7280">
+                      resists {element}
                     </Chip>
                   ))}
                 </div>
@@ -140,33 +347,72 @@ export default function CodexPanel({ boot }: PanelProps) {
 
       {codex && tab === 'abilities' && (
         <div className="codex-grid">
-          {abilities.map((ability) => (
-            <article key={ability.id} className="codex-card" style={{ borderColor: `${TREE_COLORS[ability.tree]}44` }}>
-              <Sigil icon={ability.icon} size={40} color={TREE_COLORS[ability.tree]} />
-              <div>
-                <h3>{ability.name}</h3>
-                <p className="fineprint">
-                  {ability.tree} · {ability.category} ·{' '}
-                  <span style={{ color: RARITY_COLORS[ability.rarity] }}>{ability.rarity}</span> · level{' '}
-                  {ability.minLevel}
-                  {ability.questOnly ? ' · quest only' : ''}
-                </p>
-                <p>{ability.description}</p>
-              </div>
-            </article>
-          ))}
+          {abilities.length === 0 && (
+            <Empty
+              action={
+                <button className="btn small" onClick={clearSearch}>
+                  Clear search
+                </button>
+              }
+            >
+              No art matches “{search}”.
+            </Empty>
+          )}
+          {abilities.map((ability) => {
+            const cost = ability.cost.energy ? `${ability.cost.energy} energy` : `${ability.cost.stamina ?? 0} stamina`;
+            return (
+              <article
+                key={ability.id}
+                className="codex-card"
+                style={{ borderColor: `${TREE_COLORS[ability.tree]}44` }}
+              >
+                <Sigil icon={ability.icon} size={40} color={TREE_COLORS[ability.tree]} />
+                <div>
+                  <h3>
+                    {ability.name}
+                    {learned.has(ability.id) && <Chip color="var(--good)">known</Chip>}
+                  </h3>
+                  <p className="fineprint">
+                    {ability.tree} · {ability.category} · element {ability.element}
+                  </p>
+                  <div className="chips">
+                    <RarityChip rarity={ability.rarity} />
+                    <Chip>level {ability.minLevel}</Chip>
+                    <Chip>{cost}</Chip>
+                    <Chip>{ability.cooldown ? `${ability.cooldown} cooldown` : 'no cooldown'}</Chip>
+                    {ability.power > 0 && <Chip color="var(--accent)">power {ability.power}</Chip>}
+                    {ability.questOnly && <Chip color="var(--gold)">quest only</Chip>}
+                  </div>
+                  <p className="mt">{ability.description}</p>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
       {codex && tab === 'items' && (
         <div className="codex-items">
+          {items.length === 0 && (
+            <Empty
+              action={
+                <button className="btn small" onClick={clearSearch}>
+                  Clear search
+                </button>
+              }
+            >
+              No item matches “{search}”.
+            </Empty>
+          )}
           {items.map((item) => (
             <div key={item.id} className="codex-item">
               <Sigil icon={item.icon} size={28} color="var(--accent)" />
               <span className="item-name">{item.name}</span>
               <span className="fineprint">
-                t{item.tier} · {item.kind} · {item.slot} · lvl {item.minLevel}
+                tier {item.tier} · {item.kind} · {item.slot} · level {item.minLevel}
               </span>
+              {carried.has(item.id) && <Chip color="var(--good)">carried</Chip>}
+              <span className="fineprint codex-item-desc">{item.desc}</span>
             </div>
           ))}
         </div>
@@ -174,18 +420,29 @@ export default function CodexPanel({ boot }: PanelProps) {
 
       {codex && tab === 'recipes' && (
         <div className="codex-grid">
+          {recipes.length === 0 && (
+            <Empty
+              action={
+                <button className="btn small" onClick={clearSearch}>
+                  Clear search
+                </button>
+              }
+            >
+              No recipe matches “{search}”.
+            </Empty>
+          )}
           {recipes.map((recipe) => (
             <article key={recipe.id} className="codex-card">
               <div>
                 <h3>{recipe.name}</h3>
                 <p className="fineprint">
-                  level {recipe.minLevel} · {recipe.gold} gold
+                  level {recipe.minLevel} · {recipe.gold} gold · makes {itemName(recipe.output)} ×{recipe.qty}
                 </p>
                 <p>{recipe.description}</p>
                 <div className="chips">
                   {recipe.materials.map((material) => (
-                    <Chip key={material.id}>
-                      {material.id} ×{material.qty}
+                    <Chip key={material.id} title={material.id}>
+                      {itemName(material.id)} ×{material.qty}
                     </Chip>
                   ))}
                 </div>
@@ -197,6 +454,17 @@ export default function CodexPanel({ boot }: PanelProps) {
 
       {codex && tab === 'quests' && (
         <div className="codex-grid">
+          {quests.length === 0 && (
+            <Empty
+              action={
+                <button className="btn small" onClick={clearSearch}>
+                  Clear search
+                </button>
+              }
+            >
+              No quest matches “{search}”.
+            </Empty>
+          )}
           {quests.map((quest) => (
             <article key={quest.id} className="codex-card">
               <div>
@@ -209,6 +477,46 @@ export default function CodexPanel({ boot }: PanelProps) {
             </article>
           ))}
         </div>
+      )}
+
+      {codex && tab === 'factions' && (
+        <div className="codex-grid">
+          {factions.length === 0 && (
+            <Empty
+              action={
+                <button className="btn small" onClick={clearSearch}>
+                  Clear search
+                </button>
+              }
+            >
+              No faction matches “{search}”.
+            </Empty>
+          )}
+          {factions.map((faction) => (
+            <article key={faction.id} className="codex-card">
+              <div>
+                <h3>
+                  {faction.name} <Chip>{faction.alignment}</Chip>
+                </h3>
+                <p>{faction.description}</p>
+                <div className="chips">
+                  {faction.ranks.map((rank) => (
+                    <Chip key={rank.name} title={rank.perk}>
+                      {rank.name} · {rank.rep} rep
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {codex && (
+        <p className="fineprint mt">
+          {TABS.find((entry) => entry.id === tab)?.label}: {search ? 'filtered view' : 'full index'} · {counts[tab]}{' '}
+          entries.
+        </p>
       )}
     </div>
   );

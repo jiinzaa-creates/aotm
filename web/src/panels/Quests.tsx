@@ -1,9 +1,197 @@
+import { useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Chip, Empty, Panel, ProgressRow } from '../ui.tsx';
+import {
+  Chip,
+  Empty,
+  FilterChips,
+  Group,
+  Panel,
+  ProgressRow,
+  SearchInput,
+  SortSelect,
+  Toolbar,
+  makeMatcher,
+  useCollapse,
+  useCounts,
+  useUiPref,
+} from '../ui.tsx';
+import { http } from '../api.ts';
+import type { Codex, QuestOffer, QuestView } from '../types.ts';
+import './Quests.css';
 
-export default function QuestsPanel({ game }: PanelProps) {
+const ACTIVE_FILTERS = [
+  { id: 'all', label: 'All active' },
+  { id: 'ready', label: 'Ready to claim' },
+  { id: 'repeatable', label: 'Repeatable' },
+] as const;
+type ActiveFilter = (typeof ACTIVE_FILTERS)[number]['id'];
+
+const OFFER_FILTERS = [
+  { id: 'all', label: 'All offers' },
+  { id: 'acceptable', label: 'Acceptable' },
+  { id: 'locked', label: 'Locked' },
+  { id: 'repeatable', label: 'Repeatable' },
+] as const;
+type OfferFilter = (typeof OFFER_FILTERS)[number]['id'];
+
+const ACTIVE_SORTS = [
+  { id: 'progress', label: 'Progress' },
+  { id: 'world', label: 'World' },
+  { id: 'name', label: 'Name' },
+] as const;
+type ActiveSort = (typeof ACTIVE_SORTS)[number]['id'];
+
+const OFFER_SORTS = [
+  { id: 'level', label: 'Level' },
+  { id: 'reward', label: 'Reward' },
+  { id: 'name', label: 'Name' },
+] as const;
+type OfferSort = (typeof OFFER_SORTS)[number]['id'];
+
+function progressOf(quest: QuestView): number {
+  const done = quest.objectives.reduce((sum, objective) => sum + objective.done, 0);
+  const total = quest.objectives.reduce((sum, objective) => sum + objective.count, 0);
+  return total > 0 ? done / total : 0;
+}
+
+function worldLabel(id: string, boot: PanelProps['boot']): string {
+  if (!id) return 'Anywhere';
+  const found = boot.worlds.find((world) => world.id === id);
+  if (found) return found.name;
+  return id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' ');
+}
+
+/** Reward chips share one component, so active and offer cards word rewards the same way. */
+function RewardChips({
+  rewards,
+  resolve,
+}: {
+  rewards: QuestView['rewards'];
+  resolve: (kind: 'item' | 'ability', id: string) => string;
+}) {
+  return (
+    <div className="reward-chips">
+      <Chip color="var(--gold)">{rewards.xp.toLocaleString()} XP</Chip>
+      <Chip color="var(--gold)">{rewards.gold.toLocaleString()} gold</Chip>
+      {rewards.item && <Chip color="var(--epic)">item: {resolve('item', rewards.item)}</Chip>}
+      {rewards.ability && <Chip color="var(--energy)">technique: {resolve('ability', rewards.ability)}</Chip>}
+      {rewards.title && <Chip color="var(--gold)">title: {rewards.title}</Chip>}
+      {rewards.reputation ? <Chip color="var(--accent)">+{rewards.reputation.toLocaleString()} reputation</Chip> : null}
+    </div>
+  );
+}
+
+export default function QuestsPanel({ game, boot }: PanelProps) {
   const state = game.state!;
   const { active, available, counts } = state.quests;
+
+  const [search, setSearch] = useUiPref('quests.search', '');
+  const [world, setWorld] = useUiPref('quests.world', 'all');
+  const [activeFilter, setActiveFilter] = useUiPref<ActiveFilter>('quests.activeFilter', 'all');
+  const [offerFilter, setOfferFilter] = useUiPref<OfferFilter>('quests.offerFilter', 'all');
+  const [activeSort, setActiveSort] = useUiPref<ActiveSort>('quests.activeSort', 'progress');
+  const [offerSort, setOfferSort] = useUiPref<OfferSort>('quests.offerSort', 'level');
+  const worldGroups = useCollapse('quests.worlds', {});
+
+  const [codex, setCodex] = useState<Codex | null>(null);
+  useEffect(() => {
+    let alive = true;
+    http<Codex>('/api/codex')
+      .then((data) => {
+        if (alive) setCodex(data);
+      })
+      .catch(() => {
+        /* names fall back to raw ids */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const nameMaps = useMemo(() => {
+    const items = new Map<string, string>();
+    const abilities = new Map<string, string>();
+    for (const item of codex?.items ?? []) {
+      items.set(item.id.toLowerCase(), item.name);
+      items.set(item.name.toLowerCase(), item.name);
+    }
+    for (const ability of codex?.abilities ?? []) {
+      abilities.set(ability.id.toLowerCase(), ability.name);
+      abilities.set(ability.name.toLowerCase(), ability.name);
+    }
+    return { items, abilities };
+  }, [codex]);
+
+  const resolve = (kind: 'item' | 'ability', id: string) => {
+    const map = kind === 'item' ? nameMaps.items : nameMaps.abilities;
+    return map.get(id.toLowerCase()) ?? id;
+  };
+
+  const worldCounts = useCounts(active, (quest) => [quest.world || 'anywhere']);
+  const worldOptions = [
+    { id: 'all', label: 'All worlds', count: active.length },
+    ...Object.keys(worldCounts).map((id) => ({ id, label: worldLabel(id, boot), count: worldCounts[id] })),
+  ];
+
+  const filteredActive = useMemo(() => {
+    const match = makeMatcher(search);
+    const rows = active.filter((quest) => {
+      if (world !== 'all' && (quest.world || 'anywhere') !== world) return false;
+      if (activeFilter === 'ready' && quest.status !== 'complete') return false;
+      if (activeFilter === 'repeatable' && !quest.repeatable) return false;
+      return (
+        match(quest.name, quest.giverName, quest.text, ...quest.objectives.map((objective) => objective.text)) || false
+      );
+    });
+    return rows.sort((a, b) => {
+      const ready = Number(b.status === 'complete') - Number(a.status === 'complete');
+      if (ready !== 0) return ready;
+      if (activeSort === 'name') return a.name.localeCompare(b.name);
+      if (activeSort === 'world') return worldLabel(a.world, boot).localeCompare(worldLabel(b.world, boot));
+      return progressOf(b) - progressOf(a) || a.name.localeCompare(b.name);
+    });
+  }, [active, search, world, activeFilter, activeSort, boot]);
+
+  const activeSections = useMemo(() => {
+    const map = new Map<string, QuestView[]>();
+    for (const quest of filteredActive) {
+      const key = quest.world || 'anywhere';
+      const list = map.get(key);
+      if (list) list.push(quest);
+      else map.set(key, [quest]);
+    }
+    return [...map.entries()].sort((a, b) => worldLabel(a[0], boot).localeCompare(worldLabel(b[0], boot)));
+  }, [filteredActive, boot]);
+
+  const offerCounts = {
+    all: available.length,
+    acceptable: available.filter((quest) => !quest.locked).length,
+    locked: available.filter((quest) => Boolean(quest.locked)).length,
+    repeatable: available.filter((quest) => quest.repeatable).length,
+  };
+
+  const filteredOffers = useMemo(() => {
+    const match = makeMatcher(search);
+    return available
+      .filter((quest: QuestOffer) => {
+        if (offerFilter === 'acceptable' && quest.locked) return false;
+        if (offerFilter === 'locked' && !quest.locked) return false;
+        if (offerFilter === 'repeatable' && !quest.repeatable) return false;
+        return match(quest.name, quest.giverName, quest.text, quest.locked, ...quest.objectives.map((o) => o.text));
+      })
+      .sort((a, b) => {
+        if (offerSort === 'name') return a.name.localeCompare(b.name);
+        if (offerSort === 'reward') return b.rewards.xp - a.rewards.xp || a.name.localeCompare(b.name);
+        return a.minLevel - b.minLevel || a.name.localeCompare(b.name);
+      });
+  }, [available, offerFilter, offerSort, search]);
+
+  const clearAll = () => {
+    setSearch('');
+    setWorld('all');
+    setActiveFilter('all');
+    setOfferFilter('all');
+  };
 
   return (
     <div className="quests-panel">
@@ -18,69 +206,137 @@ export default function QuestsPanel({ game }: PanelProps) {
         </div>
       </header>
 
+      <Toolbar>
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="search quests, givers, objectives"
+          label="Search quests"
+        />
+      </Toolbar>
+
       <div className="quest-columns">
-        <Panel title="Active" kicker="in progress">
-          {active.length === 0 && (
-            <Empty>No accepted quests. Talk to a quest giver — they are marked in the People panel.</Empty>
-          )}
-          <div className="quest-list">
-            {active.map((quest) => (
-              <article key={quest.id} className={`quest-card ${quest.status}`}>
-                <header>
-                  <div>
-                    <h3>{quest.name}</h3>
-                    <p className="fineprint">
-                      {quest.giverName} · {quest.repeatable ? 'repeatable' : 'one-time'}
-                    </p>
-                  </div>
-                  <Chip color={quest.status === 'complete' ? 'var(--good)' : 'var(--accent)'}>
-                    {quest.status === 'complete' ? 'ready to claim' : 'active'}
-                  </Chip>
-                </header>
-                <p className="quest-text">{quest.text}</p>
-                <div className="objective-list">
-                  {quest.objectives.map((objective) => (
-                    <ProgressRow
-                      key={objective.id}
-                      label={objective.text}
-                      value={objective.done}
-                      max={objective.count}
-                      color={objective.done >= objective.count ? 'var(--good)' : 'var(--accent)'}
-                    />
+        <Panel
+          title="Active"
+          kicker={`${filteredActive.length} shown of ${active.length}`}
+          actions={<SortSelect value={activeSort} onChange={setActiveSort} options={ACTIVE_SORTS} label="Sort" />}
+        >
+          <div className="ui-toolbar">
+            <FilterChips
+              value={activeFilter}
+              onChange={setActiveFilter}
+              options={ACTIVE_FILTERS.map((option) => ({
+                ...option,
+                count:
+                  option.id === 'all'
+                    ? active.length
+                    : option.id === 'ready'
+                      ? active.filter((quest) => quest.status === 'complete').length
+                      : active.filter((quest) => quest.repeatable).length,
+              }))}
+              label="Filter active quests"
+            />
+            <FilterChips value={world} onChange={setWorld} options={worldOptions} label="Filter by world" />
+          </div>
+
+          {filteredActive.length === 0 ? (
+            <Empty
+              action={
+                <button className="btn small ghost" onClick={clearAll}>
+                  Clear filters
+                </button>
+              }
+            >
+              {active.length === 0
+                ? 'No accepted quests. Talk to a quest giver — the People panel marks who has work.'
+                : 'No active quest matches these filters. Clear them to see every quest you carry.'}
+            </Empty>
+          ) : (
+            activeSections.map(([key, quests]) => (
+              <Group
+                key={key}
+                label={worldLabel(key, boot)}
+                count={quests.length}
+                open={worldGroups.isOpen(key)}
+                onToggle={() => worldGroups.toggle(key)}
+              >
+                <div className="quest-list">
+                  {quests.map((quest) => (
+                    <article key={quest.id} className={`quest-card ${quest.status}`}>
+                      <header>
+                        <div>
+                          <h3>{quest.name}</h3>
+                          <p className="fineprint">
+                            {quest.giverName} · {worldLabel(quest.world, boot)} ·{' '}
+                            {quest.repeatable ? 'repeatable' : 'one-time'}
+                          </p>
+                        </div>
+                        <Chip color={quest.status === 'complete' ? 'var(--good)' : 'var(--accent)'}>
+                          {quest.status === 'complete' ? 'ready to claim' : `${Math.round(progressOf(quest) * 100)}%`}
+                        </Chip>
+                      </header>
+                      <p className="quest-text">{quest.text}</p>
+                      <div className="objective-list">
+                        {quest.objectives.map((objective) => (
+                          <ProgressRow
+                            key={objective.id}
+                            label={objective.text}
+                            value={objective.done}
+                            max={objective.count}
+                            color={objective.done >= objective.count ? 'var(--good)' : 'var(--accent)'}
+                          />
+                        ))}
+                      </div>
+                      <footer>
+                        <RewardChips rewards={quest.rewards} resolve={resolve} />
+                        {quest.status === 'complete' && (
+                          <button
+                            className="btn primary small"
+                            disabled={game.busy}
+                            onClick={() => game.act('/api/quests/claim', { questId: quest.id })}
+                          >
+                            Claim rewards
+                          </button>
+                        )}
+                      </footer>
+                      {quest.status === 'complete' && <p className="quest-completion">{quest.completion}</p>}
+                    </article>
                   ))}
                 </div>
-                <footer>
-                  <div className="reward-chips">
-                    <Chip color="var(--gold)">{quest.rewards.xp} XP</Chip>
-                    <Chip color="var(--gold)">{quest.rewards.gold} gold</Chip>
-                    {quest.rewards.item && <Chip color="var(--epic)">item</Chip>}
-                    {quest.rewards.ability && <Chip color="var(--energy)">technique</Chip>}
-                    {quest.rewards.title && <Chip color="var(--gold)">{quest.rewards.title}</Chip>}
-                  </div>
-                  {quest.status === 'complete' && (
-                    <button
-                      className="btn primary small"
-                      disabled={game.busy}
-                      onClick={() => game.act('/api/quests/claim', { questId: quest.id })}
-                    >
-                      Claim rewards
-                    </button>
-                  )}
-                </footer>
-                {quest.status === 'complete' && <p className="quest-completion">{quest.completion}</p>}
-              </article>
-            ))}
-          </div>
+              </Group>
+            ))
+          )}
         </Panel>
 
-        <Panel title="Available here" kicker={state.location.name}>
-          {available.length === 0 ? (
-            <Empty>
-              Nobody here has work for you right now. Travel to another town, or finish what you already carry.
+        <Panel
+          title="Available here"
+          kicker={state.location.name}
+          actions={<SortSelect value={offerSort} onChange={setOfferSort} options={OFFER_SORTS} label="Sort" />}
+        >
+          <div className="ui-toolbar">
+            <FilterChips
+              value={offerFilter}
+              onChange={setOfferFilter}
+              options={OFFER_FILTERS.map((option) => ({ ...option, count: offerCounts[option.id] }))}
+              label="Filter offers"
+            />
+          </div>
+
+          {filteredOffers.length === 0 ? (
+            <Empty
+              action={
+                <button className="btn small ghost" onClick={clearAll}>
+                  Clear filters
+                </button>
+              }
+            >
+              {available.length === 0
+                ? 'Nobody here has work for you right now. Travel to another town, or finish what you already carry.'
+                : 'No offer matches these filters. Clear them to see every giver in this place.'}
             </Empty>
           ) : (
             <div className="quest-list">
-              {available.map((quest) => (
+              {filteredOffers.map((quest) => (
                 <article key={quest.id} className={`quest-card offer ${quest.locked ? 'locked' : ''}`}>
                   <header>
                     <div>
@@ -104,14 +360,7 @@ export default function QuestsPanel({ game }: PanelProps) {
                     ))}
                   </ul>
                   <footer>
-                    <div className="reward-chips">
-                      <Chip color="var(--gold)">{quest.rewards.xp} XP</Chip>
-                      <Chip color="var(--gold)">{quest.rewards.gold} gold</Chip>
-                      {quest.rewards.ability && <Chip color="var(--energy)">technique</Chip>}
-                      {quest.rewards.reputation ? (
-                        <Chip color="var(--accent)">+{quest.rewards.reputation} reputation</Chip>
-                      ) : null}
-                    </div>
+                    <RewardChips rewards={quest.rewards} resolve={resolve} />
                     <button
                       className="btn small"
                       disabled={game.busy || Boolean(quest.locked)}
@@ -120,10 +369,12 @@ export default function QuestsPanel({ game }: PanelProps) {
                       Accept
                     </button>
                   </footer>
+                  {quest.locked && <p className="quest-completion">{quest.locked}</p>}
                 </article>
               ))}
             </div>
           )}
+          {!codex && <p className="fineprint mt">Resolving reward names…</p>}
         </Panel>
       </div>
     </div>

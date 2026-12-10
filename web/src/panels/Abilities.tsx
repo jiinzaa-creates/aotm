@@ -1,8 +1,26 @@
-import { useState } from 'react';
+import { useMemo } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Bar, Chip, Empty, Panel, Sigil } from '../ui.tsx';
-import { Glyph } from '../glyphs.tsx';
-import { ELEMENT_COLORS, RARITY_COLORS, TREE_COLORS } from '../glyphs.tsx';
+import {
+  Bar,
+  Chip,
+  Empty,
+  FilterChips,
+  Group,
+  Panel,
+  RARITY_ORDER,
+  RarityChip,
+  SearchInput,
+  Segmented,
+  SortSelect,
+  Toolbar,
+  makeMatcher,
+  useCollapse,
+  useCounts,
+  useUiPref,
+} from '../ui.tsx';
+import { ELEMENT_COLORS, Glyph, RARITY_COLORS, TREE_COLORS } from '../glyphs.tsx';
+import './Abilities.css';
+import type { AbilityView, TrainerOffer } from '../types.ts';
 
 const TREE_LABELS: Record<string, string> = {
   martial: 'Martial Arts',
@@ -12,123 +30,345 @@ const TREE_LABELS: Record<string, string> = {
   divine: 'Divine & Cosmic',
   tech: 'Technology',
 };
+const TREES = Object.keys(TREE_LABELS);
+
+const SORTS = [
+  { id: 'power', label: 'Power' },
+  { id: 'mastery', label: 'Mastery' },
+  { id: 'rarity', label: 'Rarity' },
+  { id: 'cooldown', label: 'Cooldown' },
+  { id: 'name', label: 'Name' },
+] as const;
+type SortId = (typeof SORTS)[number]['id'];
+
+const GROUP_MODES = [
+  { id: 'tree', label: 'By tree' },
+  { id: 'flat', label: 'One list' },
+] as const;
+type GroupMode = (typeof GROUP_MODES)[number]['id'];
+
+const OFFER_FILTERS = [
+  { id: 'all', label: 'All offers' },
+  { id: 'learnable', label: 'Learnable' },
+  { id: 'locked', label: 'Locked' },
+  { id: 'known', label: 'Known' },
+] as const;
+type OfferFilter = (typeof OFFER_FILTERS)[number]['id'];
+
+const RARITY_RANK: Record<string, number> = Object.fromEntries(RARITY_ORDER.map((id, index) => [id, index]));
+
+function compareBy(sort: SortId): (a: AbilityView, b: AbilityView) => number {
+  if (sort === 'power') return (a, b) => b.power - a.power || a.name.localeCompare(b.name);
+  if (sort === 'mastery') return (a, b) => b.mastery - a.mastery || a.name.localeCompare(b.name);
+  if (sort === 'rarity')
+    return (a, b) => (RARITY_RANK[b.rarity] ?? -1) - (RARITY_RANK[a.rarity] ?? -1) || a.name.localeCompare(b.name);
+  if (sort === 'cooldown') return (a, b) => a.cooldown - b.cooldown || a.name.localeCompare(b.name);
+  return (a, b) => a.name.localeCompare(b.name);
+}
+
+function costLine(cost: { energy?: number; stamina?: number }): string {
+  const parts: string[] = [];
+  if (cost.energy) parts.push(`${cost.energy} energy`);
+  if (cost.stamina) parts.push(`${cost.stamina} stamina`);
+  return parts.length ? parts.join(' + ') : 'no cost';
+}
+
+function AbilityCard({ ability }: { ability: AbilityView }) {
+  const treeColor = TREE_COLORS[ability.tree] ?? 'var(--accent)';
+  const masteryMax = Math.max(10, ability.mastery);
+  return (
+    <article className="ability-card" style={{ borderColor: `${treeColor}44` }}>
+      <div className="ability-card-head">
+        <span className="sigil" style={{ color: treeColor, width: 44, height: 44 }}>
+          <Glyph name={ability.icon} size={27} />
+        </span>
+        <div>
+          <h3>{ability.name}</h3>
+          <p className="fineprint">
+            {TREE_LABELS[ability.tree] ?? ability.tree} · {ability.category}
+          </p>
+        </div>
+        <div className="ability-tags">
+          <RarityChip rarity={ability.rarity} />
+          <Chip color={ELEMENT_COLORS[ability.element]}>{ability.element}</Chip>
+        </div>
+      </div>
+      <p className="ability-desc">{ability.description}</p>
+      <div className="ability-stats">
+        <span>
+          <strong className="mono">{ability.power > 0 ? ability.power : '—'}</strong> power
+        </span>
+        <span>
+          <strong className="mono">{costLine(ability.cost)}</strong>
+        </span>
+        <span>
+          <strong className="mono">{ability.cooldown || '—'}</strong> rounds cooldown
+        </span>
+        {ability.ready ? (
+          <Chip color="var(--good)">ready</Chip>
+        ) : (
+          <Chip color="var(--danger)">
+            cooling · {ability.cooldownLeft} {ability.cooldownLeft === 1 ? 'round' : 'rounds'} left
+          </Chip>
+        )}
+      </div>
+      <Bar
+        value={ability.mastery}
+        max={masteryMax}
+        color={treeColor}
+        label="Mastery"
+        thin
+        right={`${ability.mastery} / ${masteryMax}`}
+      />
+    </article>
+  );
+}
+
+function OfferRow({
+  offer,
+  gold,
+  affinity,
+  busy,
+  onLearn,
+}: {
+  offer: TrainerOffer;
+  gold: number;
+  affinity: string;
+  busy: boolean;
+  onLearn: () => void;
+}) {
+  const shortfall = Math.max(0, offer.cost - gold);
+  const affordable = shortfall === 0;
+  return (
+    <div className={`offer ${offer.known ? 'known' : offer.locked ? 'locked' : ''}`}>
+      <div className="offer-head">
+        <strong style={{ color: TREE_COLORS[offer.tree] ?? 'var(--accent)' }}>{offer.name}</strong>
+        <span className="offer-tags">
+          <RarityChip rarity={offer.rarity} />
+          <span className="fineprint">
+            {TREE_LABELS[offer.tree] ?? offer.tree} · level {offer.minLevel}
+          </span>
+          {offer.tree === affinity && <Chip color={TREE_COLORS[offer.tree]}>your affinity</Chip>}
+        </span>
+      </div>
+      <p className="fineprint">{offer.description}</p>
+      <div className="offer-foot">
+        {offer.known ? (
+          <Chip color="var(--good)">known · mastery {offer.mastery}</Chip>
+        ) : offer.locked ? (
+          <Chip color="#6b7280">{offer.locked}</Chip>
+        ) : (
+          <button className="btn small" disabled={busy || !affordable} onClick={onLearn}>
+            Learn · {offer.cost} gold
+          </button>
+        )}
+        {!offer.known && !offer.locked && !affordable && (
+          <Chip color="var(--danger)">need {shortfall.toLocaleString()} more gold</Chip>
+        )}
+        <span className="fineprint">{offer.trainer}</span>
+      </div>
+    </div>
+  );
+}
 
 export default function AbilitiesPanel({ game }: PanelProps) {
   const state = game.state!;
-  const [tree, setTree] = useState<string>('all');
-  const known = state.abilities.known.filter((a) => tree === 'all' || a.tree === tree);
+  const [search, setSearch] = useUiPref('abilities.search', '');
+  const [tree, setTree] = useUiPref<string>('abilities.tree', 'all');
+  const [sort, setSort] = useUiPref<SortId>('abilities.sort', 'power');
+  const [groupMode, setGroupMode] = useUiPref<GroupMode>('abilities.group', 'tree');
+  const [offerFilter, setOfferFilter] = useUiPref<OfferFilter>('abilities.offers', 'all');
+  const groups = useCollapse('abilities.known', {});
+
+  const known = state.abilities.known;
   const trainers = state.abilities.trainers;
-  const trainersHere = [...new Set(trainers.map((t) => t.trainer))];
+  const affinity = state.character.affinity;
+  const gold = state.character.gold;
+  const treeCounts = useCounts(known, (ability) => [ability.tree]);
+
+  const filtered = useMemo(() => {
+    const match = makeMatcher(search);
+    return [...known]
+      .filter(
+        (ability) =>
+          (tree === 'all' || ability.tree === tree) &&
+          match(ability.name, ability.category, ability.rarity, ability.element, ability.description),
+      )
+      .sort(compareBy(sort));
+  }, [known, search, tree, sort]);
+
+  const treeOptions = [
+    { id: 'all', label: 'All trees', count: known.length },
+    ...TREES.map((key) => ({ id: key, label: TREE_LABELS[key], count: treeCounts[key] ?? 0 })),
+  ];
+
+  const sections =
+    groupMode === 'flat'
+      ? [{ id: 'flat', label: 'All arts', rows: filtered }]
+      : TREES.map((key) => ({ id: key, label: TREE_LABELS[key], rows: filtered.filter((a) => a.tree === key) })).filter(
+          (section) => section.rows.length > 0,
+        );
+
+  const knownAll = trainers.length > 0 && trainers.every((offer) => offer.known);
+  // Offers start folded once nothing is left to learn here.
+  const offerGroups = useCollapse('abilities.offers', { offers: !knownAll });
+  const offerCounts = {
+    all: trainers.length,
+    learnable: trainers.filter((o) => !o.known && !o.locked).length,
+    locked: trainers.filter((o) => !o.known && Boolean(o.locked)).length,
+    known: trainers.filter((o) => o.known).length,
+  };
+  const offers = useMemo(() => {
+    const match = makeMatcher(search);
+    return [...trainers]
+      .filter((offer) => {
+        if (offerFilter === 'learnable' && (offer.known || offer.locked)) return false;
+        if (offerFilter === 'locked' && (offer.known || !offer.locked)) return false;
+        if (offerFilter === 'known' && !offer.known) return false;
+        return match(offer.name, offer.trainer, offer.tree, offer.description, offer.rarity);
+      })
+      .sort((a, b) => a.minLevel - b.minLevel || a.cost - b.cost || a.name.localeCompare(b.name));
+  }, [trainers, offerFilter, search]);
+
+  const trainersHere = [...new Set(trainers.map((offer) => offer.trainer))];
+  const offersOpen = offerGroups.isOpen('offers');
 
   return (
     <div className="abilities-panel">
-      <Panel
-        title="Known arts"
-        kicker={`${state.abilities.known.length} techniques · mastery rises with use`}
-        actions={
-          <div className="segmented small">
-            <button className={tree === 'all' ? 'active' : ''} onClick={() => setTree('all')}>
-              All
-            </button>
-            {Object.keys(TREE_LABELS).map((key) => (
-              <button key={key} className={tree === key ? 'active' : ''} onClick={() => setTree(key)}>
-                {TREE_LABELS[key]}
-              </button>
-            ))}
-          </div>
-        }
-      >
-        {known.length === 0 && (
-          <Empty>No techniques in this tree yet. Trainers teach; quests grant; manuals reveal.</Empty>
-        )}
-        <div className="ability-cards">
-          {known.map((ability) => (
-            <article
-              key={ability.id}
-              className="ability-card"
-              style={{ borderColor: `${TREE_COLORS[ability.tree]}44` }}
-            >
-              <div className="ability-card-head">
-                <Sigil icon={ability.icon} size={44} color={TREE_COLORS[ability.tree]} />
-                <div>
-                  <h3>{ability.name}</h3>
-                  <p className="fineprint">
-                    {TREE_LABELS[ability.tree] ?? ability.tree} · {ability.category} · {ability.rarity}
-                  </p>
-                </div>
-                <Chip color={ELEMENT_COLORS[ability.element]}>{ability.element}</Chip>
-              </div>
-              <p className="ability-desc">{ability.description}</p>
-              <div className="ability-stats">
-                <span>
-                  <strong className="mono">{ability.power > 0 ? ability.power : '—'}</strong> power
-                </span>
-                <span>
-                  <strong className="mono">
-                    {ability.cost.energy ? `${ability.cost.energy} energy` : `${ability.cost.stamina ?? 0} stamina`}
-                  </strong>
-                </span>
-                <span>
-                  <strong className="mono">{ability.cooldown || '—'}</strong> cooldown
-                </span>
-                {!ability.ready && <Chip color="var(--danger)">cooling: {ability.cooldownLeft}</Chip>}
-              </div>
-              <Bar
-                value={ability.mastery}
-                max={10}
-                color={TREE_COLORS[ability.tree]}
-                label="Mastery"
-                thin
-                right={`${ability.mastery} / 10`}
-              />
-            </article>
-          ))}
+      <header className="panel-headline">
+        <div>
+          <p className="kicker">the arts you carry</p>
+          <h1 className="display">Abilities</h1>
+          <p className="lede">
+            {known.length} techniques known · mastery rises with use. Species affinity discounts training in one tree by
+            25%; your affinity is <strong style={{ color: TREE_COLORS[affinity] }}>{affinity}</strong>.
+          </p>
         </div>
+      </header>
+
+      <Panel title="Known arts" kicker={`${filtered.length} of ${known.length} shown`}>
+        <Toolbar right={<SortSelect value={sort} onChange={setSort} options={SORTS} label="Sort" />}>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="search arts, elements, categories"
+            label="Search arts and trainers"
+          />
+          <Segmented value={groupMode} onChange={setGroupMode} options={GROUP_MODES} label="Grouping" />
+        </Toolbar>
+
+        <div className="ui-toolbar">
+          <FilterChips value={tree} onChange={setTree} options={treeOptions} label="Filter by tree" />
+        </div>
+
+        {filtered.length === 0 ? (
+          <Empty
+            action={
+              <button
+                className="btn small ghost"
+                onClick={() => {
+                  setSearch('');
+                  setTree('all');
+                }}
+              >
+                Clear filters
+              </button>
+            }
+          >
+            {known.length === 0
+              ? 'No techniques yet. Trainers teach, quests grant, and manuals reveal.'
+              : 'No art matches this search and tree. Clear the filters to see every art you carry.'}
+          </Empty>
+        ) : (
+          sections.map((section) => (
+            <Group
+              key={section.id}
+              label={section.label}
+              count={section.rows.length}
+              open={groupMode === 'flat' ? true : groups.isOpen(section.id)}
+              onToggle={() => groups.toggle(section.id)}
+            >
+              <div className="ability-cards">
+                {section.rows.map((ability) => (
+                  <AbilityCard key={ability.id} ability={ability} />
+                ))}
+              </div>
+            </Group>
+          ))
+        )}
       </Panel>
 
       <Panel
         title="Trainers here"
         kicker={trainersHere.length ? trainersHere.join(' · ') : 'no instructors at this location'}
       >
-        {trainers.length === 0 && (
+        {trainers.length === 0 ? (
           <Empty>
             The Hall of Instructors in the Crossroads teaches every tree. Faction trainers and hidden masters teach the
             rest.
           </Empty>
-        )}
-        <div className="trainer-list">
-          {trainers.map((offer) => (
-            <div key={offer.abilityId} className={`offer ${offer.known ? 'known' : offer.locked ? 'locked' : ''}`}>
-              <div className="offer-head">
-                <strong style={{ color: TREE_COLORS[offer.tree] }}>{offer.name}</strong>
-                <span className="fineprint">
-                  {offer.tree} · rarity {offer.rarity} · level {offer.minLevel}
-                </span>
-              </div>
-              <p className="fineprint">{offer.description}</p>
-              <div className="offer-foot">
-                {offer.known ? (
-                  <Chip color="#7ff5b0">known · mastery {offer.mastery}</Chip>
-                ) : offer.locked ? (
-                  <Chip color="#6b7280">{offer.locked}</Chip>
-                ) : (
+        ) : (
+          <>
+            <Toolbar
+              right={
+                <button
+                  className="btn small ghost"
+                  onClick={() => offerGroups.toggle('offers')}
+                  aria-expanded={offersOpen}
+                >
+                  {offersOpen ? 'Collapse offers' : `Show ${offers.length} offer(s)`}
+                </button>
+              }
+            >
+              <FilterChips
+                value={offerFilter}
+                onChange={setOfferFilter}
+                options={OFFER_FILTERS.map((option) => ({
+                  ...option,
+                  count: offerCounts[option.id],
+                }))}
+                label="Filter trainer offers"
+              />
+            </Toolbar>
+
+            {offers.length === 0 ? (
+              <Empty
+                action={
                   <button
-                    className="btn small"
-                    disabled={game.busy || state.character.gold < offer.cost}
-                    onClick={() => game.act('/api/abilities/learn', { abilityId: offer.abilityId })}
+                    className="btn small ghost"
+                    onClick={() => {
+                      setOfferFilter('all');
+                      setSearch('');
+                    }}
                   >
-                    Learn · {offer.cost} gold
+                    Clear filters
                   </button>
-                )}
-                <span className="fineprint">{offer.trainer}</span>
+                }
+              >
+                No offer matches this filter. Choose All offers to see everything these trainers teach.
+              </Empty>
+            ) : offersOpen ? (
+              <div className="trainer-list">
+                {offers.map((offer) => (
+                  <OfferRow
+                    key={offer.abilityId}
+                    offer={offer}
+                    gold={gold}
+                    affinity={affinity}
+                    busy={game.busy}
+                    onLearn={() => game.act('/api/abilities/learn', { abilityId: offer.abilityId })}
+                  />
+                ))}
               </div>
-            </div>
-          ))}
-        </div>
-        <p className="fineprint mt">
-          Species affinity discounts training in one tree by 25%. Your affinity:{' '}
-          <strong style={{ color: TREE_COLORS[state.character.affinity] }}>{state.character.affinity}</strong>.
-        </p>
+            ) : (
+              <Empty>Offers are folded. Show offers to compare prices and levels.</Empty>
+            )}
+            <p className="fineprint mt">
+              Learn prices come from the server. Your affinity tree costs 25% less where the trainer applies the
+              discount.
+            </p>
+          </>
+        )}
       </Panel>
 
       <Panel title="How mastery works" kicker="rules of the road" className="span-2">
@@ -142,7 +382,8 @@ export default function AbilitiesPanel({ game }: PanelProps) {
           <div>
             <h4>Costs</h4>
             <p>
-              Energy regenerates in combat; stamina governs heavy, evade and flee. Managing both is most of the fight.
+              Energy regenerates in combat; stamina governs heavy, evade and flee. An art can cost both, and the card
+              shows the full price.
             </p>
           </div>
           <div>
@@ -162,17 +403,17 @@ export default function AbilitiesPanel({ game }: PanelProps) {
         <div className="chips mt">
           {Object.entries(TREE_COLORS).map(([key, color]) => (
             <Chip key={key} color={color}>
-              <Glyph name="aura" size={12} /> {TREE_LABELS[key]}
+              <Glyph name="aura" size={12} /> {TREE_LABELS[key] ?? key}
             </Chip>
           ))}
-          {Object.entries(RARITY_COLORS)
-            .slice(0, 6)
-            .map(([key, color]) => (
-              <Chip key={key} color={color}>
-                {key}
-              </Chip>
-            ))}
+          {RARITY_ORDER.map((key) => (
+            <RarityChip key={key} rarity={key} />
+          ))}
         </div>
+        <p className="fineprint mt">
+          Element colours: {Object.keys(ELEMENT_COLORS).length} elements, each with its own chip. Rarity colours:{' '}
+          {Object.keys(RARITY_COLORS).length} rarities, each named as well as coloured.
+        </p>
       </Panel>
     </div>
   );
