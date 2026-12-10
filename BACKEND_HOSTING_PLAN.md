@@ -61,27 +61,34 @@ change: the container serves the client and the API from one host, cookies stay 
 The hub is per instance: two instances without `HUB_MODE=remote` and Redis will not see each other's
 players. That is the first thing to change before scaling, not a database size.
 
-## 6. The work a Pages-hosted client still needs (not done)
+## 6. Serving a Pages-hosted client (implemented)
 
-Pages on `*.github.io` is a **different site** from any backend. The server sets
-`HttpOnly; SameSite=Lax` cookies (`server/http.ts`) and sends no CORS headers, so a login from Pages
-fails today. Two honest ways forward:
+Pages on `*.github.io` is a different site from the backend, so three things are configured together.
+The server code is in place; the values are deployment settings.
 
-1. **Same-site subdomains (preferred).** Put Pages on `game.example.com` (custom domain) and the API
-   on `api.example.com`. Both are `example.com`, so a `Lax` cookie is still sent. Requires:
-   `Access-Control-Allow-Origin: https://game.example.com`,
-   `Access-Control-Allow-Credentials: true`, an `OPTIONS` answer, and the Pages origin in
-   `ALLOWED_ORIGINS`. The cookie stays `Lax`, which keeps its CSRF protection.
-2. **Bearer token for the Pages origin.** `SameSite=None; Secure` plus CORS is the textbook answer,
-   but it makes the cookie cross-site and needs every CSRF defence re-checked. A token in a header,
-   stored in memory with a refresh path, is the safer long-term shape and is a real feature, not a
-   config flag.
+| Setting                   | Value for a Pages client     | What it does                                                                                                                                                        |
+| ------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CROSS_SITE_ORIGINS`      | `https://<owner>.github.io`  | exact origins that get `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Credentials: true` and a `204` preflight on `/api/*`, and that may open `/ws` |
+| `SESSION_COOKIE_SAMESITE` | `none`                       | the session cookie becomes `SameSite=None; Secure`, because a browser does not send a `Lax` cookie from another site                                                |
+| `ALLOWED_ORIGINS`         | unchanged (proxy host names) | still the list of hosts a reverse proxy may forward                                                                                                                 |
 
-Either way the socket needs the same treatment: the hub checks `Origin` (`server/hub.ts`), so the
-Pages origin must be allowed there too.
+**The cookie's protection is kept two ways, not lost:**
 
-Do **not** flip the cookie flags to `SameSite=None` on their own. Without the CORS allow-list and a
-re-checked CSRF story, that weakens every deployment to fix one.
+1. `HttpOnly` never changes, so script cannot read the token.
+2. The browser's `SameSite` guard is replaced by the server's own: with `SESSION_COOKIE_SAMESITE=none`
+   a write must carry an `Origin` header naming an origin on the list, or it is refused with 403. A
+   plain cross-site form post cannot fake `Origin`, so it fails. `SameSite=None` without
+   `CROSS_SITE_ORIGINS` is a boot error, and the socket handshake applies the same list, which closes
+   WebSocket hijacking.
+
+This is implemented in `server/origins.ts` (one rule for the API and the socket), `server/http.ts`
+(CORS, preflight, cookie flags) and the upgrade handler in `server/hub.ts`/`server/gateway.ts`.
+Tests: `tests/cors.test.ts` (13 assertions, including a refused socket) and the config cases in
+`tests/infra.test.ts`.
+
+If you would rather avoid cross-site cookies, the same origin covers it: host the client at
+`game.example.com` (Pages custom domain) and the API at `api.example.com`. Both are `example.com`, so
+the cookie can stay `Lax`, and only the CORS list is needed.
 
 ## 7. What must never move to the browser
 

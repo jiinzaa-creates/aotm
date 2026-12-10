@@ -39,12 +39,15 @@ for publishing: the deploy action uses the run's own OIDC token.
 1. Repository → **Settings → Pages**.
 2. **Build and deployment → Source: GitHub Actions**. (Do not pick "Deploy from a branch"; the
    workflow uploads an artifact instead.)
-3. Repository → **Settings → Secrets and variables → Actions → Variables → New repository
+3. On the game server, set `CROSS_SITE_ORIGINS=https://<owner>.github.io` and
+   `SESSION_COOKIE_SAMESITE=none`, so the page can call the API and open the socket with a session
+   cookie. The boot log warns if the list is set but the cookie is still `Lax`.
+4. Repository → **Settings → Secrets and variables → Actions → Variables → New repository
    variable**:
    - `VITE_API_BASE` = `https://<game-server-host>` (no trailing slash). Leave it empty when the
      same server will serve the page (topology A).
    - Optional `VITE_WS_URL` if the socket lives on another host or path.
-4. Push to `main`. The first successful run prints the URL in the deploy job summary.
+5. Push to `main`. The first successful run prints the URL in the deploy job summary.
 
 The first run may pause with "github-pages environment is waiting for review" if an environment
 protection rule was added. Approve it, or remove the rule.

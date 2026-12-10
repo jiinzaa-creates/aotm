@@ -21,6 +21,7 @@ import { WORLDS } from './content/worlds.ts';
 import { busChannel, hubBus, startBus, stopBus } from './bus.ts';
 import { shardForWorld } from './shard.ts';
 import { logger, recordSocket } from './logger.ts';
+import { requestOrigin, socketOriginAllowed } from './origins.ts';
 
 interface Client {
   ws: WebSocket;
@@ -293,6 +294,14 @@ function start(): void {
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
     if (url.pathname !== '/ws') {
+      socket.destroy();
+      return;
+    }
+    // Same rule as the embedded hub: another site's page may not open a socket
+    // with this browser's session cookie.
+    if (!socketOriginAllowed(req)) {
+      logger.warn('socket_origin_rejected', { origin: requestOrigin(req) });
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
     }

@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { ConfigError, loadConfig, parseList } from '../server/config.ts';
+import { ConfigError, configWarnings, loadConfig, parseList } from '../server/config.ts';
 import { ValidationError, HttpError, errorPayload, isAppError } from '../server/errors.ts';
 import { schema, validateBody } from '../server/validate.ts';
 import { redact } from '../server/logger.ts';
@@ -90,6 +90,43 @@ test('postgres configuration validates the URL, replica pairing and pool bounds'
   assert.throws(
     () => loadConfig({ DATABASE_URL: 'postgres://db.example/db', DATABASE_STATEMENT_TIMEOUT_MS: '100' }),
     /DATABASE_STATEMENT_TIMEOUT_MS must be between 1000 and 60000/,
+  );
+});
+
+test('a client on another site is configured deliberately', () => {
+  const client = loadConfig({
+    CROSS_SITE_ORIGINS: 'https://client.example, https://second.example',
+    SESSION_COOKIE_SAMESITE: 'none',
+  });
+  assert.deepEqual(client.crossSiteOrigins, ['https://client.example', 'https://second.example']);
+  assert.equal(client.cookieSameSite, 'none', 'SameSite is opt-in, once the allow-list exists');
+
+  assert.equal(loadConfig({}).cookieSameSite, 'lax', 'the default keeps the browser guard');
+  assert.throws(
+    () => loadConfig({ SESSION_COOKIE_SAMESITE: 'none' }),
+    /SESSION_COOKIE_SAMESITE=none needs CROSS_SITE_ORIGINS/,
+    'SameSite=None without an allow-list would remove the only guard',
+  );
+  assert.throws(() => loadConfig({ CROSS_SITE_ORIGINS: 'https://client.example/app' }), /bare origin/);
+  assert.throws(() => loadConfig({ CROSS_SITE_ORIGINS: 'client.example' }), /not a URL/);
+  assert.throws(
+    () => loadConfig({ NODE_ENV: 'production', CROSS_SITE_ORIGINS: 'http://client.example' }),
+    /must use https in production/,
+  );
+});
+
+test('an allow-listed origin with a Lax cookie warns at boot', () => {
+  const warnings = configWarnings(loadConfig({ CROSS_SITE_ORIGINS: 'https://client.example' }));
+  assert.ok(
+    warnings.some((warning) => /SameSite=Lax/.test(warning)),
+    'a browser on another site will not send a Lax cookie, which is worth saying out loud',
+  );
+  const crossSite = configWarnings(
+    loadConfig({ CROSS_SITE_ORIGINS: 'https://client.example', SESSION_COOKIE_SAMESITE: 'none' }),
+  );
+  assert.ok(
+    crossSite.some((warning) => /Secure is only added in production/.test(warning)),
+    'SameSite=None needs Secure, which this environment does not add',
   );
 });
 

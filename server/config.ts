@@ -8,6 +8,12 @@ import { LOG_LEVELS, type LogLevel } from './logger.ts';
 
 export type NodeEnv = 'development' | 'test' | 'production';
 export type HubMode = 'embedded' | 'remote';
+/**
+ * `lax` keeps the browser's own cross-site write protection. `none` is for a
+ * client hosted on another site (for example GitHub Pages) and hands that job to
+ * the server's origin allow-list, so it is opt-in and needs `CROSS_SITE_ORIGINS`.
+ */
+export type SameSiteMode = 'lax' | 'none';
 
 export interface RateLimitConfig {
   limit: number;
@@ -38,6 +44,8 @@ export interface Config {
   gameHttpUrl: string;
   distDir: string;
   allowedOrigins: string[];
+  crossSiteOrigins: string[];
+  cookieSameSite: SameSiteMode;
   logLevel: LogLevel;
   maxBodyBytes: number;
   sessionTtlHours: number;
@@ -213,6 +221,35 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     }
   }
 
+  // A client on another site: full origins only. `new URL` normalises, so an
+  // entry that is not already its own origin (a path, a trailing slash, a user
+  // name, a query) is a mistake worth stopping at boot.
+  const crossSiteOrigins = parseList(raw(env, 'CROSS_SITE_ORIGINS'));
+  for (const entry of crossSiteOrigins) {
+    let parsed: URL;
+    try {
+      parsed = new URL(entry);
+    } catch {
+      problems.push(`CROSS_SITE_ORIGINS entry "${entry}" is not a URL such as https://game.example.com.`);
+      continue;
+    }
+    if (parsed.origin !== entry) {
+      problems.push(
+        `CROSS_SITE_ORIGINS entry "${entry}" must be a bare origin such as https://game.example.com (no path, trailing slash, query or credentials).`,
+      );
+    }
+    if (parsed.protocol !== 'https:' && nodeEnv === 'production') {
+      problems.push(`CROSS_SITE_ORIGINS entry "${entry}" must use https in production.`);
+    }
+  }
+
+  const cookieSameSite = readEnum<SameSiteMode>(env, 'SESSION_COOKIE_SAMESITE', ['lax', 'none'], 'lax', problems);
+  // `SameSite=None` without an allow-list would drop the browser's CSRF guard
+  // and replace it with nothing.
+  if (cookieSameSite === 'none' && crossSiteOrigins.length === 0) {
+    problems.push('SESSION_COOKIE_SAMESITE=none needs CROSS_SITE_ORIGINS, which is the guard that replaces it.');
+  }
+
   const limits = {
     user: { limit: readInt(env, 'RATE_LIMIT_USER', 240, 1, 100_000, problems), windowMs: 60_000 },
     ip: { limit: readInt(env, 'RATE_LIMIT_IP', 600, 1, 100_000, problems), windowMs: 60_000 },
@@ -248,6 +285,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     gameHttpUrl,
     distDir,
     allowedOrigins,
+    crossSiteOrigins,
+    cookieSameSite,
     logLevel,
     maxBodyBytes,
     sessionTtlHours,
@@ -259,6 +298,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 /** Non-fatal advice surfaced at boot. */
 export function configWarnings(config: Config): string[] {
   const warnings: string[] = [];
+  if (config.crossSiteOrigins.length > 0 && config.cookieSameSite === 'lax') {
+    warnings.push(
+      'CROSS_SITE_ORIGINS is set but the session cookie is SameSite=Lax: a browser on another site will not send it. Set SESSION_COOKIE_SAMESITE=none to serve a client from that origin.',
+    );
+  }
+  if (config.cookieSameSite === 'none' && !config.isProduction) {
+    warnings.push(
+      'SESSION_COOKIE_SAMESITE=none needs a Secure cookie; Secure is only added in production, so a browser over http will drop this cookie.',
+    );
+  }
   if (config.isProduction && config.allowedOrigins.length === 0) {
     warnings.push(
       'ALLOWED_ORIGINS is empty; cross-origin POSTs are only accepted from the request Host. Set it when a reverse proxy rewrites Host.',

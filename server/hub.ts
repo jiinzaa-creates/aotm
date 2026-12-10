@@ -16,6 +16,7 @@ import { readSession } from './auth.ts';
 import { all, run } from './db.ts';
 import { config } from './config.ts';
 import { HttpError } from './http.ts';
+import { requestOrigin, socketOriginAllowed } from './origins.ts';
 import { busChannel, publishBus } from './bus.ts';
 import { loadCharacterByUser } from './game/character.ts';
 import { LOCATION_BY_ID } from './content/worlds.ts';
@@ -379,6 +380,14 @@ export function attachHub(server: Server): void {
   server.on('upgrade', (req: IncomingMessage, socket, head) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
     if (url.pathname !== '/ws') {
+      socket.destroy();
+      return;
+    }
+    // A socket carries the session cookie, so a page on another site must not be
+    // able to open one for a visitor. Only an allowed origin passes.
+    if (!socketOriginAllowed(req)) {
+      logger.warn('socket_origin_rejected', { origin: requestOrigin(req) });
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
     }

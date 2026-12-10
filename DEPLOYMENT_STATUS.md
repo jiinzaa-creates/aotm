@@ -54,8 +54,9 @@ Both were invisible until the page ran on Pages as a project site.
 
 - Any gameplay. No server is reachable, so registration, characters, combat, parties and raids were
   not exercised on the live URL.
-- Login from the Pages origin against a real server. It would fail today: the server has no CORS
-  headers and its cookie is `SameSite=Lax` for a different site (see `BACKEND_HOSTING_PLAN.md` §6).
+- Login from the Pages origin against a _real hosted_ server. The server side is now in place and
+  tested (`CROSS_SITE_ORIGINS` + `SESSION_COOKIE_SAMESITE=none`, `tests/cors.test.ts`), but no server
+  is deployed to answer it. A real browser exchange with a live server has not happened.
 - Mobile layout on the live URL. The page was checked at one window size.
 - A custom domain.
 

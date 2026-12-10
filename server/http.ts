@@ -10,6 +10,7 @@ import { readSession, type SessionInfo } from './auth.ts';
 import { now } from './core.ts';
 import { config } from './config.ts';
 import { HttpError, RateLimitError, errorPayload, isAppError } from './errors.ts';
+import { isCrossSiteOrigin, requestOrigin, writeOriginAllowed } from './origins.ts';
 import { logger, logError, recordRequest } from './logger.ts';
 
 export { HttpError } from './errors.ts';
@@ -153,36 +154,41 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 /**
- * CSRF guard. The browser tells us where the request came from; the host headers
- * tell us where it arrived. They must agree. Behind a reverse proxy the Host is
- * rewritten, so the forwarded host is accepted as well — browsers cannot forge
- * X-Forwarded-* on a cross-site request, and SameSite cookies back this up.
+ * CSRF guard for writes. The browser tells us where the request came from; the
+ * host headers tell us where it arrived. They must agree, or the origin must be
+ * one the owner listed in CROSS_SITE_ORIGINS for a client on another site.
+ * `server/origins.ts` holds the rule; this is only the refusal.
  */
-function assertSameOrigin(req: IncomingMessage): void {
+function assertWriteOrigin(req: IncomingMessage): void {
   if (req.method === 'GET' || req.method === 'HEAD') return;
-  const origin = req.headers.origin;
-  if (!origin) return;
-  const forwardedHost = String(req.headers['x-forwarded-host'] ?? '')
-    .split(',')[0]
-    .trim();
-  const hosts = [req.headers.host, forwardedHost, ...config.allowedOrigins].filter((value): value is string =>
-    Boolean(value),
-  );
-  const originHost = (() => {
-    try {
-      return new URL(origin).host;
-    } catch {
-      throw new HttpError(403, 'Invalid Origin header.', 'csrf');
-    }
-  })();
-  if (hosts.length === 0) return;
-  const matches = hosts.some(
-    (candidate) => candidate === originHost || candidate.split(':')[0] === originHost.split(':')[0],
-  );
-  if (!matches) {
-    logger.warn('csrf_rejected', { origin, host: req.headers.host ?? null, forwardedHost: forwardedHost || null });
-    throw new HttpError(403, 'Cross-origin request rejected.', 'csrf');
-  }
+  if (writeOriginAllowed(req)) return;
+  logger.warn('csrf_rejected', {
+    origin: requestOrigin(req),
+    host: req.headers.host ?? null,
+    forwardedHost: String(req.headers['x-forwarded-host'] ?? '') || null,
+  });
+  throw new HttpError(403, 'Cross-origin request rejected.', 'csrf');
+}
+
+/**
+ * The cookie's protection, in one place.
+ *
+ * The default is `SameSite=Lax`, which stops another site from using a player's
+ * cookie to post on their behalf. `SameSite=None` is only for a client hosted on
+ * another site: it is opt-in, needs an origin allow-list, and always carries
+ * `Secure`. `HttpOnly` never changes — script cannot read the token either way.
+ */
+function sessionCookie(name: string, value: string, maxAgeSec?: number): string {
+  const crossSite = config.cookieSameSite === 'none';
+  const parts = [
+    `${name}=${encodeURIComponent(value)}`,
+    'Path=/',
+    'HttpOnly',
+    `SameSite=${crossSite ? 'None' : 'Lax'}`,
+  ];
+  if (maxAgeSec !== undefined) parts.push(`Max-Age=${maxAgeSec}`);
+  if (config.isProduction || crossSite) parts.push('Secure');
+  return parts.join('; ');
 }
 
 export function makeRouter(routes: RouteDef[]) {
@@ -200,13 +206,17 @@ export function makeRouter(routes: RouteDef[]) {
     const token = cookies[SESSION_COOKIE] ?? null;
 
     const found = compiled.find((r) => r.method === method && match(r.path, url.pathname) !== null);
+    // A client on another site gets an exact answer, never `*`: credentials are
+    // allowed, so the origin must be spelled out and the response varies by it.
+    const corsOrigin = isCrossSiteOrigin(requestOrigin(req)) ? requestOrigin(req) : null;
     const headers: Record<string, string> = {
       ...SECURITY_HEADERS,
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
       'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
       'X-Request-Id': requestId,
-      Vary: 'Accept-Encoding',
+      Vary: 'Accept-Encoding, Origin',
+      ...(corsOrigin ? { 'Access-Control-Allow-Origin': corsOrigin, 'Access-Control-Allow-Credentials': 'true' } : {}),
     };
 
     let statusSent = 0;
@@ -241,6 +251,22 @@ export function makeRouter(routes: RouteDef[]) {
       });
     };
 
+    // Preflight. Only an allowed origin gets an answer, and only the methods and
+    // headers the client actually sends are offered.
+    if ((req.method ?? 'GET').toUpperCase() === 'OPTIONS') {
+      if (!corsOrigin) {
+        send(403, { error: { message: 'Cross-origin request rejected.', code: 'csrf' } });
+        logRequest(null);
+        return true;
+      }
+      headers['Access-Control-Allow-Methods'] = 'GET, POST, DELETE, OPTIONS';
+      headers['Access-Control-Allow-Headers'] = 'Content-Type';
+      headers['Access-Control-Max-Age'] = '600';
+      send(204, null);
+      logRequest(null);
+      return true;
+    }
+
     if (!found) {
       send(404, { error: { message: 'Unknown endpoint.', code: 'not_found' } });
       logRequest(null);
@@ -260,22 +286,17 @@ export function makeRouter(routes: RouteDef[]) {
       requestId,
       json: send,
       cookie: (name, value, maxAgeSec) => {
-        const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
-        if (maxAgeSec !== undefined) parts.push(`Max-Age=${maxAgeSec}`);
-        if (config.isProduction) parts.push('Secure');
         const prev = res.getHeader('Set-Cookie');
         const list = prev ? (Array.isArray(prev) ? prev : [String(prev)]) : [];
-        res.setHeader('Set-Cookie', [...list, parts.join('; ')]);
+        res.setHeader('Set-Cookie', [...list, sessionCookie(name, value, maxAgeSec)]);
       },
       clearCookie: (name) => {
-        const parts = [`${name}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
-        if (config.isProduction) parts.push('Secure');
-        res.setHeader('Set-Cookie', parts.join('; '));
+        res.setHeader('Set-Cookie', sessionCookie(name, '', 0));
       },
     };
 
     try {
-      assertSameOrigin(req);
+      assertWriteOrigin(req);
       ctx.body = await readBody(req);
       if (!found.public) {
         if (!ctx.session) throw new HttpError(401, 'Not signed in.', 'unauthenticated');

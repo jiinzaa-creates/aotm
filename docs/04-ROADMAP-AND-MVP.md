@@ -98,6 +98,8 @@ MVP is not done.
 
 | 49 | Client live on GitHub Pages | ✅ <https://jiinzaa-creates.github.io/aotm/>: Pages enabled (workflow build), `deploy.yml` gates, builds for the project path, publishes and verifies the live URL. The repository went public so the free plan could publish. Two live-only bugs were found and fixed: same-origin API calls lost the `/aotm/` prefix, and an HTML body crashed the JSON parse. The game is not playable yet: the server has no public host. See [MILESTONE-49-REPORT.md](MILESTONE-49-REPORT.md) |
 
+| 50 | A Pages client can hold a session | ✅ the server accepts a listed origin with credentials on `/api` (exact CORS origin, `204` preflight, `Vary: Origin`) and on the socket, and keeps the cookie's protection: `HttpOnly` everywhere, `SameSite=Lax` by default, and when a Pages client needs `SameSite=None; Secure` the server refuses a write with no `Origin` instead of trusting it. `SESSION_COOKIE_SAMESITE=none` without `CROSS_SITE_ORIGINS` fails at boot. `tests/cors.test.ts` boots both shapes; 271 tests pass. See [MILESTONE-50-REPORT.md](docs/MILESTONE-50-REPORT.md) |
+
 Planned: a party-aware probe with roles (a healer and a tank), hosting the game server, the M28 external pentest and a custom domain.
 
 ---

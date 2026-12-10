@@ -476,6 +476,14 @@ R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the 
 | R230 | The client is served from a public URL with its assets and deep links | ✅ | `.github/workflows/deploy.yml` builds with `VITE_BASE_PATH` from `configure-pages`, publishes the artifact with `actions/deploy-pages@v4`, and runs `scripts/verify-pages.mjs` on the live URL; `404.html` and `.nojekyll` are written at build time | live at <https://jiinzaa-creates.github.io/aotm/>; deploy runs for 532abd3, ba2031a and 4405840 all `success`; `verify-pages` passed with 6 requests; browser network log: document, CSS, JS and icon 200, deep link serves the shell |
 | R231 | A static host never breaks the client's API layer | ✅ | `web/src/env.ts` keeps the build's base path on same-origin calls (`/aotm/api/…`, `/aotm/ws`); `web/src/api.ts` parses a body only when it is JSON and otherwise reports the HTTP status | the live page asks `/aotm/api/bootstrap` (404, no server) and shows `Request failed (404)` instead of a parse error; the container build at `/` is unchanged; 256 tests pass |
 
+### 6.32 A Pages client can hold a session (M50)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R232 | A client on another site reaches the API and the socket with credentials | ✅ | `server/origins.ts` holds one allow-list (`CROSS_SITE_ORIGINS`); `server/http.ts` answers `Access-Control-Allow-Origin: <origin>` with `Access-Control-Allow-Credentials: true` and a `204` preflight; `server/hub.ts` and `server/gateway.ts` refuse an upgrade from any other origin | `tests/cors.test.ts`: allowed origin gets preflight `204`, CORS headers and socket `101`; a stranger gets `403` on the preflight, the write and the socket |
+| R233 | The session cookie keeps its protection | ✅ | `HttpOnly` always; `SameSite=Lax` by default; `SameSite=None; Secure` only when `SESSION_COOKIE_SAMESITE=none` and `CROSS_SITE_ORIGINS` is set. With `None`, a write that carries no `Origin` is refused, so the allow-list replaces the browser guard | `tests/cors.test.ts`: cookie flags per mode, a no-`Origin` write gets `403` only in the cross-site shape, and the default shape still accepts it; `tests/infra.test.ts` rejects `SameSite=None` without a list and both bad-origin shapes |
+| R234 | A bad cross-site configuration stops the boot | ✅ | `server/config.ts` validates bare `https` origins (no path, query, credentials, trailing slash) and refuses `SameSite=None` with an empty list; `configWarnings` names a list with a `Lax` cookie and `None` outside production | `tests/infra.test.ts`: `bare origin`, `not a URL`, `must use https in production`, `needs CROSS_SITE_ORIGINS`, and both warnings |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica
