@@ -1389,7 +1389,7 @@ export const BOSSES: BossDef[] = [
     name: 'The Spire Tyrant',
     archetype: 'sentinel',
     level: 22,
-    hp: 4000,
+    hp: 4400,
     attack: 108,
     defense: 48,
     agility: 24,

@@ -310,7 +310,7 @@ test('a four-player raid runs scripted mechanics and locks every participant', {
   assert.ok(row, 'the shared raid row exists');
   assert.equal(row.kind, 'boss');
   assert.equal(row.enemy_id, 'spire-tyrant');
-  assert.equal(row.max_hp, 10_000, 'four-player raid health is sized for the party');
+  assert.equal(row.max_hp, 11_000, 'four-player raid health is sized for the party');
 
   for (const client of [aria, bram, cass, dane]) {
     const state = await api(client, '/api/state');

@@ -448,6 +448,13 @@ R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the 
 | R222 | The same seed and fight count replay the same sweep | ✅ | `scripts/balance.mjs`: a Mulberry32 generator replaces `Math.random` before any engine module loads, and every roll in the game reads it (`core.ts`, loot, affixes, character creation). `--seed <n>` picks a sequence and the default is 1; the sweep prints `seed 1 · 20 fights per encounter …`. The probe sets `LOG_LEVEL=warn`, so no timestamped engine line splits two runs | two sweeps at the default seed `diff` empty — byte-identical output, `20/20 bosses inside the band`, exit 0 both times. Seed 7 moves the numbers (Moonfall Oni last phase 95% → 90%) and still reads 20/20 |
 | R223 | CI proves the sweep repeats before it trusts it | ✅ | `.github/workflows/ci.yml`: the balance step runs `npm run balance:band` twice under `set -o pipefail`, keeps the first log and `diff`s the second against it, so a difference fails the build and a failing band is never hidden by the pipe | the workflow lists the two runs and the `diff`; the same command run locally prints no difference. Seeds 1, 7, 13, 42 and 99 each read `20/20 bosses inside the band` |
 
+### 6.28 Margin for the tightest encounters (M46)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R224 | A shared boss does not sit on its band floor | ✅ | `server/content/crossboss.ts`: The Ninefold Echo pool 84,000 → 76,000 and its reward steps 8,100/25,000 → 7,300/22,500, keeping the same share of the pool, so one prepared character takes 11% instead of 8%. It stays larger than the single-world Ninefold Abbot at 70,000 | `npm run balance:band -- --seed 1` (and seeds 7, 13, 42, 99) prints `11% of the pool` for the cross boss, three points above the floor; every seed reads 20/20 |
+| R225 | A raid does not sit on an edge, and the reason is recorded | ✅ | `server/content/raids.ts`: the Spire Tyrant's Floor Collapse 18% → 14% and Last Bell 25% → 18% of maximum health, with the descriptions updated; `server/content/enemies.ts`: its health 4,000 → 4,400 (an 11,000 pool) to keep the fight off the round floor. Attack stayed 108: cutting it to 96 and 84 moved the weakest member only to 10–13%, because `applyRaidMechanics()` takes a share of maximum health for a quake | five seeds: 14–15 rounds, weakest member 16–21%, 100% wins, 20/20 inside the band; `tests/raid.test.ts` asserts the 11,000 pool |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica

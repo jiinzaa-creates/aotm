@@ -57,7 +57,7 @@ export const CROSS_BOSSES: CrossBossDef[] = [
     bossId: 'nine-echo-abbot',
     name: 'The Ninefold Echo',
     tagline: 'One answer, repeated in every room that kept a copy of it.',
-    maxHp: 84_000,
+    maxHp: 76_000,
     respawnMinutes: 35,
     rendezvous: [
       { worldId: 'ninefold-peaks', locationId: 'thunder-basin' },
@@ -66,8 +66,8 @@ export const CROSS_BOSSES: CrossBossDef[] = [
     ],
     rewardTiers: [
       { minDamage: 1, gold: 900, xp: 3000, rarityBonus: 0.25 },
-      { minDamage: 8_100, gold: 2800, xp: 10_000, item: 'thunder-wraps', rarityBonus: 0.8 },
-      { minDamage: 25_000, gold: 7000, xp: 24_000, item: 'spirit-weave-robe', rarityBonus: 1.5 },
+      { minDamage: 7_300, gold: 2800, xp: 10_000, item: 'thunder-wraps', rarityBonus: 0.8 },
+      { minDamage: 22_500, gold: 7000, xp: 24_000, item: 'spirit-weave-robe', rarityBonus: 1.5 },
     ],
     callToArms: 'The Ninefold Echo is answering from three worlds. Every hit lands on the same wound.',
     colors: ['#c4a6ff', '#1b1730'],

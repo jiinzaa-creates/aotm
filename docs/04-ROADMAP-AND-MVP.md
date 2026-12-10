@@ -90,6 +90,8 @@ MVP is not done.
 
 | 45 | A reproducible band | ✅ the probe replaces `Math.random` with a seeded generator before the engine loads, so the same seed and fight count replay the same numbers and verdicts; `--seed <n>` picks another sequence and the default is 1. CI runs the sweep twice and `diff`s the output, so the gate cannot flake on its own dice. Two sweeps at seed 1 are byte-identical; seeds 7, 13, 42 and 99 all read 20/20. See [MILESTONE-31-REPORT.md](MILESTONE-31-REPORT.md) |
 
+| 46 | Margin for the tightest encounters | ✅ The Ninefold Echo pool 84,000 → 76,000 (reward steps 8,100/25,000 → 7,300/22,500), so a character takes 11% instead of 8% of it. The Spire Tyrant's two quakes drop from 18%/25% to 14%/18% and its health rises 4,000 → 4,400 (an 11,000 pool), so the weakest member ends at 16–21% instead of 8–14% and the fight stays at 14–15 rounds. Its attack stayed 108; an attack cut did not move the figure, because both quakes take a share of maximum health. Five seeds read 20/20. See [MILESTONE-46-REPORT.md](MILESTONE-46-REPORT.md) |
+
 Planned: a band that must hold at two seeds, a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
