@@ -9,6 +9,12 @@
  *                                         characters in a ready party; the shared
  *                                         bosses are measured by damage share
  *
+ * The dice are seeded. Every roll in the game goes through `Math.random`, so the
+ * probe replaces it with a seeded generator before it imports the engine: the
+ * same seed and the same fight count replay the same numbers and the same
+ * verdicts, which is what makes the band safe to use as a CI gate.
+ * `--seed <n>` picks another sequence; the default is 1.
+ *
  * Builds throwaway characters, gives them gear for their level and a few
  * healing draughts, then fights in a temporary database and reports what a
  * player would see: rounds to kill, damage taken, the lowest health reached
@@ -38,14 +44,42 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const first = process.argv[2] ?? 'graft-mother';
+const argv = process.argv.slice(2);
+const seedAt = argv.indexOf('--seed');
+const seed = seedAt >= 0 ? Number(argv[seedAt + 1]) : 1;
+if (!Number.isInteger(seed)) {
+  console.error('Usage: --seed <integer>');
+  process.exit(2);
+}
+if (seedAt >= 0) argv.splice(seedAt, 2);
+
+const first = argv[0] ?? 'graft-mother';
 const bandMode = first === '--band';
 const bossId = bandMode ? 'graft-mother' : first;
-const fights = Math.max(1, Number(process.argv[3] ?? (bandMode ? 20 : 100)));
+const fights = Math.max(1, Number(argv[1] ?? (bandMode ? 20 : 100)));
+
+/** Mulberry32: small, fast and fixed, so a seed replays the same sequence. */
+function seededRandom(start) {
+  let state = start >>> 0;
+  return function random() {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Before any engine module loads: the content, loot and combat code rolls
+// through `Math.random`, so this one line makes the whole sweep replayable.
+Math.random = seededRandom(seed);
 
 const dir = mkdtempSync(join(tmpdir(), 'aotm-balance-'));
 process.env.NODE_ENV = 'test';
 process.env.MULTIVERSE_DB = join(dir, 'balance.db');
+// Keep the report readable and replayable: engine info lines carry a timestamp,
+// so two runs would differ by that line alone.
+process.env.LOG_LEVEL ??= 'warn';
 
 const { run, one, closeDb } = await import('../server/db.ts');
 const { startLocationBoss, startRaid, performAction, combatView } = await import('../server/game/combat.ts');
@@ -857,6 +891,7 @@ function singleBoss(id, count) {
 function bandBosses(count) {
   const rows = [];
   const skipped = [];
+  console.log(`seed ${seed} · ${count} fights per encounter · one prepared character per boss unless noted`);
   for (const boss of BOSSES.filter((b) => b.level <= MAX_BOSS_LEVEL)) {
     if (RAIDS.some((entry) => entry.bossId === boss.id)) continue;
     const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === boss.id);

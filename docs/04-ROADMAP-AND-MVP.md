@@ -88,7 +88,9 @@ MVP is not done.
 
 | 44 | The band is a CI gate | ✅ `npm run balance:band` now exits 1 when any boss sits outside its band and names the boss with the numbers that failed; an encounter the sweep cannot measure fails too. The band runs in `.github/workflows/ci.yml` after the tests and inside `npm run verify`, so a green build means the band held. Both paths proven: the full sweep exits 0 at 20/20, and a deliberately wrong health value exits 1. See [MILESTONE-30-REPORT.md](MILESTONE-30-REPORT.md) |
 
-Planned: a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 45 | A reproducible band | ✅ the probe replaces `Math.random` with a seeded generator before the engine loads, so the same seed and fight count replay the same numbers and verdicts; `--seed <n>` picks another sequence and the default is 1. CI runs the sweep twice and `diff`s the output, so the gate cannot flake on its own dice. Two sweeps at seed 1 are byte-identical; seeds 7, 13, 42 and 99 all read 20/20. See [MILESTONE-31-REPORT.md](MILESTONE-31-REPORT.md) |
+
+Planned: a band that must hold at two seeds, a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
 

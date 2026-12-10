@@ -441,6 +441,13 @@ R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the 
 | R220 | A boss outside the band fails the command | ✅ | `scripts/balance.mjs`: after the summary, every failing row prints `Outside the band: <name> — <reason>` with its win rate, rounds, last phase or pool share, and the run sets `process.exitCode = 1`. A skipped encounter prints `Unmeasured: …` and also fails, so nothing leaves the sweep quietly | the full sweep exits 0 with `20/20 bosses inside the band`; with The Eternity Sovereign raised from 5,700 to 20,000 health the same command prints `Outside the band: The Eternity Sovereign — long, too hard, last phase rare (0% wins, 35 rounds, last phase 0%)` and exits 1, and the value is restored |
 | R221 | CI runs the band, so it cannot drift silently | ✅ | `.github/workflows/ci.yml` runs `npm run balance:band` after `npm test` and before the build; `npm run verify` (typecheck, lint, tests, band) carries the same check for a local run, so the local gate and CI are one set | the workflow file lists the step; the local `npm run verify` script ends with the band. `npm run balance:band` records the run time in the M44 report |
 
+### 6.27 A reproducible band (M45)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R222 | The same seed and fight count replay the same sweep | ✅ | `scripts/balance.mjs`: a Mulberry32 generator replaces `Math.random` before any engine module loads, and every roll in the game reads it (`core.ts`, loot, affixes, character creation). `--seed <n>` picks a sequence and the default is 1; the sweep prints `seed 1 · 20 fights per encounter …`. The probe sets `LOG_LEVEL=warn`, so no timestamped engine line splits two runs | two sweeps at the default seed `diff` empty — byte-identical output, `20/20 bosses inside the band`, exit 0 both times. Seed 7 moves the numbers (Moonfall Oni last phase 95% → 90%) and still reads 20/20 |
+| R223 | CI proves the sweep repeats before it trusts it | ✅ | `.github/workflows/ci.yml`: the balance step runs `npm run balance:band` twice under `set -o pipefail`, keeps the first log and `diff`s the second against it, so a difference fails the build and a failing band is never hidden by the pipe | the workflow lists the two runs and the `diff`; the same command run locally prints no difference. Seeds 1, 7, 13, 42 and 99 each read `20/20 bosses inside the band` |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica

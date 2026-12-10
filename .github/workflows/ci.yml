@@ -28,8 +28,15 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
-      # The band is a gate, not a report: a boss outside it fails the run.
-      - run: npm run balance:band
+      # The band is a gate, not a report: a boss outside it fails the run. The
+      # probe seeds its dice, so two sweeps must print the same lines.
+      - name: Balance band
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run balance:band | tee /tmp/band-1.log
+          npm run balance:band > /tmp/band-2.log
+          diff /tmp/band-1.log /tmp/band-2.log
       - run: npm run build
       - name: Write the release manifest
         run: npm run release -- --skip-build
