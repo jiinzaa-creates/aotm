@@ -1,5 +1,9 @@
 /** Typed-ish HTTP + WebSocket client for the game server. */
 import type { ApiErrorBody } from '../../shared/api.ts';
+import { apiUrl, remoteServer, socketUrl } from './env.ts';
+
+/** A page left waiting on a dead backend should say so, not spin forever. */
+const REQUEST_TIMEOUT_MS = 15_000;
 
 export class ApiError extends Error {
   status: number;
@@ -12,10 +16,14 @@ export class ApiError extends Error {
 }
 
 export async function http<T = unknown>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-    credentials: 'same-origin',
+    // Same origin keeps the cookie scoped tightly. A Pages build points at the
+    // game server's own origin, which needs `include` for the session cookie to
+    // travel; the server must then answer with CORS credentials enabled.
+    credentials: remoteServer ? 'include' : 'same-origin',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
@@ -41,8 +49,7 @@ export function connectGameSocket(handlers: SocketHandlers): { close: () => void
   const connect = () => {
     if (closed) return;
     handlers.onStatus('connecting');
-    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    socket = new WebSocket(`${protocol}//${location.host}/ws`);
+    socket = new WebSocket(socketUrl());
 
     socket.onopen = () => {
       retry = 0;

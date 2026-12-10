@@ -1,0 +1,84 @@
+name: deploy
+
+# Publishes the browser client to GitHub Pages.
+#
+# GitHub Pages serves files only: no Node, no database, no WebSocket. The client
+# therefore talks to the game server at `VITE_API_BASE` (a repository variable),
+# and this workflow builds the page with that URL burned in. When the variable is
+# empty the client expects the server to serve it, as the container does.
+#
+# The same gate as `ci.yml` runs first, so a content change that breaks the balance
+# band cannot reach players.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Work out the Pages base path
+        id: pages
+        uses: actions/configure-pages@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: Balance band
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run balance:band | tee /tmp/band-1.log
+          npm run balance:band > /tmp/band-2.log
+          diff /tmp/band-1.log /tmp/band-2.log
+          npm run balance:band -- --seed 7 | tee /tmp/band-7.log
+      - name: Build the client for the Pages path
+        env:
+          # `/aotm` for a project site, empty for a user site or a custom domain.
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          # Where the game server answers. Set it in Settings → Variables.
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
+        run: npm run build
+      - name: Write the release manifest
+        run: npm run release -- --skip-build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      # A published URL is not proof of a working page: fetch it and the files it
+      # names, and fail the run when one is missing.
+      - name: Check the published page
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: node scripts/verify-pages.mjs "${{ steps.deployment.outputs.page_url }}"
