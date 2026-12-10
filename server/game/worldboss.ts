@@ -96,7 +96,7 @@ export function recordContribution(
   // not move damage that another world already earned.
   run(
     `INSERT INTO boss_damage (boss_instance, char_id, damage, world_id, updated_at) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(boss_instance, char_id) DO UPDATE SET damage = damage + excluded.damage, updated_at = excluded.updated_at`,
+     ON CONFLICT(boss_instance, char_id) DO UPDATE SET damage = boss_damage.damage + excluded.damage, updated_at = excluded.updated_at`,
     worldBossId,
     charId,
     applied,
