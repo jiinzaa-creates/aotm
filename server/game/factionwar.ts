@@ -251,7 +251,7 @@ function addPoints(char: Character, war: WarRow, points: number, source: 'kill' 
     `INSERT INTO faction_war_contributions (war_id, char_id, faction_id, points, updated_at)
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(war_id, char_id) DO UPDATE SET faction_id = excluded.faction_id,
-       points = points + excluded.points, updated_at = excluded.updated_at`,
+       points = faction_war_contributions.points + excluded.points, updated_at = excluded.updated_at`,
     war.id,
     char.id,
     char.faction,
