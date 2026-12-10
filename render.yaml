@@ -20,6 +20,8 @@ services:
     plan: free
     region: ohio
     branch: main
+    # --include=dev matters: NODE_ENV=production below makes npm ci skip devDependencies,
+    # and vite and typescript live there. Without it the build stops at tsc/vite.
     buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build
     startCommand: GIT_COMMIT=$RENDER_GIT_COMMIT npm start
     healthCheckPath: /api/health/ready

@@ -1,6 +1,8 @@
 # Render release guide
 
-**Status: not live.** This guide is prepared, not applied. Nothing here has run on Render.
+**Status: not live.** The Blueprint exists and the build passes. The first deploy (`ff5ec63`) built, then
+stopped at boot with `Error [PostgresError]: getaddrinfo ENOTFOUND`: the `DATABASE_URL` it got names a host
+Render cannot resolve. Fix that value (§2, Step 1) and redeploy. Nothing serves players yet.
 
 One **Render web service** runs this repository's server and serves the built client. Supabase is the
 Postgres database. That is the whole production architecture, and it costs $0.
@@ -38,11 +40,22 @@ yours. Everything else is already in the repository.
 1. Supabase → project `lmfadecrcxxgavdmjssx` → **Project Settings → Database**.
 2. If a password was ever pasted into a chat, click **Reset database password** first and keep the new
    one.
-3. Copy the **Session pooler** string: port `5432`, and a host like `aws-0-us-east-2.pooler.supabase.com`.
-   Copy the host the dashboard shows; the number in it can differ.
+3. Copy the **Session pooler** string: port `5432`. For this project the host is
+   `aws-1-us-east-2.pooler.supabase.com` (checked on 2026-12-10: the `aws-0` name of the same region
+   answers "tenant/user not found"). Copy the host the dashboard shows; the number in it can differ.
 4. Add `?sslmode=require` to the end if it is missing. Supabase refuses a plain connection.
 
-The direct host `db.<ref>.supabase.co` is IPv6-only and will time out. Use the pooler.
+The direct host `db.<ref>.supabase.co` is IPv6-only. Render's free plan is IPv4 only, so a deploy that
+uses it dies at boot with `getaddrinfo ENOTFOUND`. Use the pooler.
+
+Check the string before you paste it into Render. The script masks the password, resolves the host over
+IPv4, and asks the pooler whether it knows your project:
+
+```bash
+node scripts/check-database-url.mjs 'postgresql://postgres.lmfadecrcxxgavdmjssx:<password>@aws-1-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require'
+```
+
+`VERDICT  this value should work on Render` means paste it. Any `FAIL` line names the fault.
 
 ### Step 2 — deploy the Blueprint
 
@@ -53,8 +66,9 @@ The direct host `db.<ref>.supabase.co` is IPv6-only and will time out. Use the p
 5. It asks for `DATABASE_URL`: paste the string from Step 1.
 6. Click **Deploy Blueprint**.
 
-The build runs `npm ci`, builds the client, writes `dist/release.json`, then boots the server. The first
-deploy takes 3–6 minutes.
+The build runs `npm ci --include=dev` (vite and typescript are dev dependencies, and `NODE_ENV=production`
+would otherwise drop them), builds the client, writes `dist/release.json`, then boots the server. The
+first deploy takes 3–6 minutes.
 
 ## 3. What you should see
 
@@ -91,6 +105,7 @@ where those get their first real test.
 | Symptom                                                 | Cause                                           | Fix                                                                            |
 | ------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------ |
 | `ConfigError: DATABASE_URL is not a valid Postgres URL` | the value has quotes, or a `psql '...'` wrapper | paste the bare `postgresql://user:pass@host:5432/postgres?sslmode=require`     |
+| `Error [PostgresError]: getaddrinfo ENOTFOUND`          | the host in `DATABASE_URL` has no IPv4 record   | use the session-pooler host, never `db.<ref>.supabase.co`; run the checker     |
 | `database.migrations_applied` never appears, logs stop  | TLS or IPv6 problem                             | use the **session pooler** host and `?sslmode=require`                         |
 | Health check fails, `server_ready` never logs           | boot error                                      | read the last lines of the log; `server/config.ts` lists every problem at once |
 | `dbKind` says `sqlite`                                  | `DATABASE_URL` is missing or was not saved      | add it in Render → Environment, then redeploy                                  |

@@ -71,17 +71,17 @@ the server's own credentials. See `FINAL_DEPLOYMENT_ARCHITECTURE.md` §4.
 
 ## 4. Render
 
-| Step              | Setting                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------- |
-| Service type      | **Web Service** (not a Static Site: this serves files _and_ runs the game loop)                                 |
-| Source            | the repository `jiinzaa-creates/aotm`, branch `main`, Blueprint path `render.yaml`                              |
-| Plan              | **free** — no card, 750 instance hours a month, 512 MB, 0.1 CPU                                                 |
-| Region            | Ohio, next to Supabase `us-east-2`                                                                              |
-| Build command     | `npm ci --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build` |
-| Start command     | `GIT_COMMIT=$RENDER_GIT_COMMIT npm start`                                                                       |
-| Health check path | `/api/health/ready`                                                                                             |
-| Environment       | `NODE_VERSION=24`, `NODE_ENV=production`, `LOG_LEVEL=info`, and `DATABASE_URL` (secret)                         |
-| Port              | Render sets `PORT`; the server reads it and binds `HOST=0.0.0.0`                                                |
+| Step              | Setting                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Service type      | **Web Service** (not a Static Site: this serves files _and_ runs the game loop)                                               |
+| Source            | the repository `jiinzaa-creates/aotm`, branch `main`, Blueprint path `render.yaml`                                            |
+| Plan              | **free** — no card, 750 instance hours a month, 512 MB, 0.1 CPU                                                               |
+| Region            | Ohio, next to Supabase `us-east-2`                                                                                            |
+| Build command     | `npm ci --include=dev --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build` |
+| Start command     | `GIT_COMMIT=$RENDER_GIT_COMMIT npm start`                                                                                     |
+| Health check path | `/api/health/ready`                                                                                                           |
+| Environment       | `NODE_VERSION=24`, `NODE_ENV=production`, `LOG_LEVEL=info`, and `DATABASE_URL` (secret)                                       |
+| Port              | Render sets `PORT`; the server reads it and binds `HOST=0.0.0.0`                                                              |
 
 A free service sleeps after 15 minutes without traffic and wakes in about a minute. A running fight
 holds a socket open, and socket messages count as traffic, so an active session stays awake.

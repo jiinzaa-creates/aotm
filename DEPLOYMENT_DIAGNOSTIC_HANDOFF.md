@@ -62,18 +62,22 @@ Not tested: Supabase itself, TLS to a hosted database, and the Render platform.
 
 ## 5. Render status
 
-| Item                | Value                                                                                                           |
-| ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Service             | **does not exist**                                                                                              |
-| Type needed         | Web Service (not a Static Site)                                                                                 |
-| Repository / branch | `jiinzaa-creates/aotm` / `main`, Blueprint path `render.yaml`                                                   |
-| Plan                | free (no card)                                                                                                  |
-| Region              | Ohio (next to Supabase `us-east-2`)                                                                             |
-| Build command       | `npm ci --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build` |
-| Start command       | `GIT_COMMIT=$RENDER_GIT_COMMIT npm start`                                                                       |
-| Health check        | `/api/health/ready`                                                                                             |
-| Environment         | `NODE_VERSION=24`, `NODE_ENV=production`, `LOG_LEVEL=info`, `DATABASE_URL` (secret, asked for at creation)      |
-| Missing permission  | a Render account signed in with GitHub; no card needed                                                          |
+| Item                | Value                                                                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Service             | `aotm` exists (Blueprint sync), plan free, **not live**                                                                                               |
+| Type needed         | Web Service (not a Static Site)                                                                                                                       |
+| Repository / branch | `jiinzaa-creates/aotm` / `main`, Blueprint path `render.yaml`                                                                                         |
+| Plan                | free (no card)                                                                                                                                        |
+| Region              | Ohio (next to Supabase `us-east-2`)                                                                                                                   |
+| Build command       | `npm ci --include=dev --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build`                         |
+| Start command       | `GIT_COMMIT=$RENDER_GIT_COMMIT npm start`                                                                                                             |
+| Health check        | `/api/health/ready`                                                                                                                                   |
+| Environment         | `NODE_VERSION=24`, `NODE_ENV=production`, `LOG_LEVEL=info`, `DATABASE_URL` (secret, asked for at creation)                                            |
+| Missing permission  | a Render account signed in with GitHub; no card needed                                                                                                |
+| Current failure     | deploy of `ff5ec63` built, then exited 1 at boot: `Error [PostgresError]: getaddrinfo ENOTFOUND`. No `database.migrations_applied`, no `server_ready` |
+| Cause               | the `DATABASE_URL` in Render names a host it cannot resolve. The direct `db.<ref>.supabase.co` has no IPv4 record; Render free is IPv4 only           |
+| Correct host        | `aws-1-us-east-2.pooler.supabase.com`, user `postgres.lmfadecrcxxgavdmjssx`, port `5432`, `?sslmode=require`                                          |
+| Readiness now       | `GET https://aotm.onrender.com/api/health/ready` timed out from this machine (the service is not up)                                                  |
 
 ## 6. Supabase status
 
@@ -118,8 +122,9 @@ Full detail: `CLOUDFLARE_REMOVAL_REPORT.md`.
    → _Database password_ → **Reset database password**. Copy the new password now; the dashboard does not
    show it again. Do this because an old password was pasted into a chat.
 2. **Copy the session-pooler URL.** Same page → _Connection string_ → tab **Session pooler** → copy.
-   It looks like `postgresql://postgres.lmfadecrcxxgavdmjssx:<password>@aws-0-us-east-2.pooler.supabase.com:5432/postgres`.
-   Append `?sslmode=require` if it is absent.
+   For this project it reads `postgresql://postgres.lmfadecrcxxgavdmjssx:<password>@aws-1-us-east-2.pooler.supabase.com:5432/postgres`.
+   Append `?sslmode=require` if it is absent. Check it before pasting it anywhere:
+   `node scripts/check-database-url.mjs '<the URL>'` prints a verdict and masks the password.
 3. **Create the Render service.** Open <https://dashboard.render.com/blueprint/new?repo=https://github.com/jiinzaa-creates/aotm>,
    sign in with GitHub, allow Render to read the repository, keep branch `main` and Blueprint path
    `render.yaml`, confirm the one service `aotm` on plan **free** in **Ohio**, paste the URL from step 2

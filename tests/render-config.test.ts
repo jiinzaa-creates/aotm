@@ -16,7 +16,8 @@ test('the blueprint stays on the free plan', () => {
 });
 
 test('the build writes the manifest the server reports, and the start command is production', () => {
-  assert.match(blueprint, /npm ci /);
+  // `NODE_ENV=production` below makes `npm ci` skip devDependencies, and vite and typescript live there.
+  assert.match(blueprint, /npm ci --include=dev /);
   assert.match(blueprint, /npm run build/);
   assert.match(blueprint, /npm run release -- --skip-build/);
   assert.match(blueprint, /startCommand: .*npm start/);
