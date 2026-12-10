@@ -111,6 +111,7 @@ export interface CharacterRow {
   attribute_points: number;
   titles_json: string;
   profession_json: string;
+  respec_used: number;
   created_at: number;
   last_seen: number;
 }
@@ -145,6 +146,8 @@ export interface Character {
   attributePoints: number;
   titles: string[];
   professions: Record<string, number>;
+  /** True once the one free attribute respec has been spent. */
+  respecUsed: boolean;
 }
 
 /* ------------------------------------------------------------------ items --- */

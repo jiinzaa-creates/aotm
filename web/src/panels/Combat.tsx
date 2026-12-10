@@ -32,12 +32,20 @@ interface FloatFx {
 
 let fxSeq = 1;
 
+/** What the victory screen needs to offer the same fight again. */
+export interface CombatFightInfo {
+  kind: string;
+  enemyId: string;
+  enemyName: string;
+  locationId: string;
+}
+
 export default function CombatStage({
   game,
   onFinished,
 }: {
   game: GameApi;
-  onFinished: (outcome: string, rewards: CombatRewards | null) => void;
+  onFinished: (outcome: string, rewards: CombatRewards | null, fight: CombatFightInfo) => void;
 }) {
   const state = game.state!;
   const encounter = state.encounter as CombatView;
@@ -53,6 +61,11 @@ export default function CombatStage({
     tech: true,
   });
   const logRef = useRef<HTMLDivElement>(null);
+  const lastAction = useRef<{ action: string; extra: Record<string, unknown> } | null>(null);
+  // Off at the start of every fight, by design: a loop that attacks for you is
+  // never in charge after the fight it was switched on for ends.
+  const [auto, setAuto] = useState(false);
+  const [autoBelow] = useUiPref<number>('combat.autoBelow', 30);
 
   const toggleDetail = (id: string) =>
     setExpanded((prev) => (prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id]));
@@ -81,7 +94,8 @@ export default function CombatStage({
   }, [state.abilities.known]);
 
   const fire = useCallback(
-    async (action: string, extra: Record<string, unknown> = {}) => {
+    async (action: string, extra: Record<string, unknown> = {}, remember = true) => {
+      if (remember) lastAction.current = { action, extra };
       const res = await game.act('/api/combat/action', { action, ...extra });
       if (!res) return;
       const damage = (res.damage as { target: 'player' | 'enemy'; amount: number; kind: string }[] | undefined) ?? [];
@@ -93,20 +107,47 @@ export default function CombatStage({
         }, 1100);
       }
       if (res.outcome && res.outcome !== 'ongoing') {
-        onFinished(String(res.outcome), (res.rewards as CombatRewards | null) ?? null);
+        setAuto(false);
+        onFinished(String(res.outcome), (res.rewards as CombatRewards | null) ?? null, {
+          kind: encounter.kind,
+          enemyId: encounter.enemy.contentId,
+          enemyName: encounter.enemy.name,
+          locationId: state.location.id,
+        });
       }
       requestAnimationFrame(() => {
         if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
       });
     },
-    [game, onFinished],
+    [encounter.enemy.contentId, encounter.enemy.name, encounter.kind, game, onFinished, setAuto, state.location.id],
   );
+
+  // Auto-attack is a client loop of ordinary attack actions: the server still
+  // resolves every round and the enemy still answers. It stops on victory,
+  // defeat, switching it off, or falling below the chosen health percentage.
+  useEffect(() => {
+    if (!auto) return;
+    const pct = (encounter.player.hp / Math.max(1, encounter.player.maxHp)) * 100;
+    if (pct < autoBelow) {
+      setAuto(false);
+      game.toast(`Auto-attack stopped at ${Math.round(pct)}% health.`, 'bad');
+      return;
+    }
+    if (game.busy) return;
+    const timer = window.setTimeout(() => void fire('attack', {}, false), 700);
+    return () => window.clearTimeout(timer);
+  }, [auto, autoBelow, encounter.player.hp, encounter.player.maxHp, encounter.round, game, fire, setAuto]);
 
   useEffect(() => {
     const keys: Record<string, string> = { '1': 'attack', '2': 'heavy', '3': 'guard', '4': 'evade' };
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (event.key.toLowerCase() === 'r' && lastAction.current && !game.busy) {
+        event.preventDefault();
+        void fire(lastAction.current.action, lastAction.current.extra);
+        return;
+      }
       const action = keys[event.key];
       if (!action || game.busy) return;
       event.preventDefault();
@@ -277,6 +318,24 @@ export default function CombatStage({
               <small>12 stamina · may fail</small>
             </button>
           )}
+          <button
+            className="btn ghost"
+            disabled={game.busy || !lastAction.current}
+            onClick={() => lastAction.current && fire(lastAction.current.action, lastAction.current.extra)}
+            title="Repeat the last action (R)"
+          >
+            Repeat
+            <small>R · last action</small>
+          </button>
+          <button
+            className={`btn ${auto ? 'primary' : 'ghost'}`}
+            aria-pressed={auto}
+            onClick={() => setAuto(!auto)}
+            title={`Basic attack every round until off, victory, defeat or below ${autoBelow}% health`}
+          >
+            {auto ? 'Auto on' : 'Auto'}
+            <small>stop below {autoBelow}% · basic attack</small>
+          </button>
         </div>
 
         <div className="combat-switch">
@@ -358,31 +417,57 @@ export default function CombatStage({
         ) : (
           <div className="ability-grid">
             {state.consumables.length === 0 && <Empty>No draughts left. You will have to be good at this.</Empty>}
-            {state.consumables.map((item) => (
-              <button
-                key={item.id}
-                className="ability-btn"
-                disabled={game.busy}
-                onClick={() => fire('item', { itemId: item.id })}
-              >
-                <span className="ability-icon">
-                  <Glyph name="potion" size={20} />
-                </span>
-                <span className="ability-meta">
-                  <strong>
-                    {item.name} ×{item.qty}
-                  </strong>
-                  <small>
-                    {[
-                      item.effect?.heal ? `heals ${item.effect.heal}` : '',
-                      item.effect?.energy ? `restores ${item.effect.energy} energy` : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' + ')}
-                  </small>
-                </span>
-              </button>
-            ))}
+            {state.consumables.map((item) => {
+              const effect = item.effect ?? {};
+              const canHeal = Boolean(effect.heal) && player.hp < player.maxHp;
+              const canEnergy = Boolean(effect.energy) && player.energy < player.maxEnergy;
+              const canStamina = Boolean(effect.stamina) && player.stamina < player.maxStamina;
+              const canCure = Boolean(effect.cure) && player.statuses.some((status) => status.kind !== 'buff');
+              const usable = canHeal || canEnergy || canStamina || canCure || Boolean(effect.xp);
+              const notes: string[] = [];
+              if (effect.heal) {
+                notes.push(
+                  canHeal
+                    ? `heals ${effect.heal} · ${Math.ceil((player.maxHp - player.hp) / effect.heal)} to full`
+                    : 'at full health',
+                );
+              }
+              if (effect.energy) {
+                notes.push(
+                  canEnergy
+                    ? `+${effect.energy} energy · ${Math.ceil((player.maxEnergy - player.energy) / effect.energy)} to full`
+                    : 'energy is full',
+                );
+              }
+              if (effect.stamina) {
+                notes.push(
+                  canStamina
+                    ? `+${effect.stamina} stamina · ${Math.ceil((player.maxStamina - player.stamina) / effect.stamina)} to full`
+                    : 'stamina is full',
+                );
+              }
+              if (effect.cure) notes.push(canCure ? 'clears every affliction' : 'nothing to clear');
+              if (effect.xp) notes.push(`+${effect.xp} XP`);
+              return (
+                <button
+                  key={item.id}
+                  className="ability-btn"
+                  disabled={game.busy || !usable}
+                  title={usable ? item.name : `Cannot use: ${notes.join(' · ')}`}
+                  onClick={() => fire('item', { itemId: item.id })}
+                >
+                  <span className="ability-icon">
+                    <Glyph name="potion" size={20} />
+                  </span>
+                  <span className="ability-meta">
+                    <strong>
+                      {item.name} ×{item.qty}
+                    </strong>
+                    <small>{notes.join(' · ') || 'no effect'}</small>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

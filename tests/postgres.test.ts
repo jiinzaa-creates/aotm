@@ -152,12 +152,12 @@ test(
 
     let charId = '';
 
-    await t.test('health reports Postgres, migration 0022 and a bounded pool', async () => {
+    await t.test('health reports Postgres, migration 0023 and a bounded pool', async () => {
       const health = await api('/api/health');
       assert.equal(health.status, 200, JSON.stringify(health.body));
       assert.equal(health.body.db, 'ok');
       assert.equal(health.body.ready, true);
-      assert.equal(health.body.migrations.current, '0022');
+      assert.equal(health.body.migrations.current, '0023');
       assert.equal(health.body.migrations.pending, 0);
       const metrics = await api('/api/metrics');
       assert.equal(metrics.body.database.kind, 'postgres');
@@ -202,7 +202,7 @@ test(
         );
         assert.match(role.rows[0]!.column_default, /'player'/);
         const version = await db.query<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-        assert.equal(version.rows[0]!.value, '22');
+        assert.equal(version.rows[0]!.value, '23');
         const windows = await db.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'world_windows'",
         );
@@ -336,7 +336,7 @@ test(
         encoding: 'utf8',
       });
       assert.equal(status.status, 0, status.stderr);
-      assert.match(status.stdout, /"current": "0022"/);
+      assert.match(status.stdout, /"current": "0023"/);
       assert.match(status.stdout, /"engine": "postgres"/);
 
       const rollback = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'rollback'], {
@@ -345,9 +345,9 @@ test(
         encoding: 'utf8',
       });
       assert.equal(rollback.status, 0, rollback.stderr);
-      assert.match(rollback.stdout, /rolled back 0022/);
+      assert.match(rollback.stdout, /rolled back 0023/);
 
-      // Rolling back 0022 restores the event multiplier ceiling and keeps the
+      // Rolling back 0023 drops the respec flag and keeps the
       // world calendar, the guestbook, the house-name column, the contribution
       // world column, the housing tables, the season cap and the cosmetics.
       const afterQuestRollback = client();
@@ -356,23 +356,23 @@ test(
         const windows = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'world_windows'",
         );
-        assert.equal(Number(windows.rows[0]!.n), 1, '0021 survives a 0022 rollback');
+        assert.equal(Number(windows.rows[0]!.n), 1, '0021 survives a 0023 rollback');
         const guestbook = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'house_guestbook'",
         );
-        assert.equal(Number(guestbook.rows[0]!.n), 1, '0020 survives a 0022 rollback');
+        assert.equal(Number(guestbook.rows[0]!.n), 1, '0020 survives a 0023 rollback');
         const houseName = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'houses' AND column_name = 'name'",
         );
-        assert.equal(Number(houseName.rows[0]!.n), 1, 'the house-name column survives a 0022 rollback');
+        assert.equal(Number(houseName.rows[0]!.n), 1, 'the house-name column survives a 0023 rollback');
         const crossWorld = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'boss_damage' AND column_name = 'world_id'",
         );
-        assert.equal(Number(crossWorld.rows[0]!.n), 1, '0019 survives a 0022 rollback');
+        assert.equal(Number(crossWorld.rows[0]!.n), 1, '0019 survives a 0023 rollback');
         const housing = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('houses', 'house_furniture_owned', 'house_furniture_placed', 'house_storage')",
         );
-        assert.equal(Number(housing.rows[0]!.n), 4, '0018 survives a 0022 rollback');
+        assert.equal(Number(housing.rows[0]!.n), 4, '0018 survives a 0023 rollback');
         const cap = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'season_progress' AND column_name IN ('day_start', 'day_points')",
         );
@@ -396,13 +396,17 @@ test(
         await afterQuestRollback.query(
           "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-war-rollback', 'war', 'Double war contribution', 2, 1, 2, 1)",
         );
-        await assert.rejects(
-          afterQuestRollback.query(
-            "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-big-rollback', 'xp', 'Big boost', 11, 1, 2, 1)",
-          ),
-          /check constraint/i,
-          'the old multiplier ceiling is back after the rollback',
+        await afterQuestRollback.query(
+          "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-big-rollback', 'xp', 'Big boost', 11, 1, 2, 1)",
         );
+        const respec = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'characters' AND column_name = 'respec_used'",
+        );
+        assert.equal(Number(respec.rows[0]!.n), 0, 'the respec flag is gone after its rollback');
+        const version = await afterQuestRollback.query<{ value: string }>(
+          "SELECT value FROM meta WHERE key = 'schema_version'",
+        );
+        assert.equal(version.rows[0]!.value, '22', 'the schema version moves back with the rollback');
         // 0013 is still applied, so the quest channel survives a 0014 rollback.
         await afterQuestRollback.query(
           "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-quest-rollback', 'quest', 'Double quest gold', 2, 1, 2, 1)",
@@ -431,7 +435,22 @@ test(
         const result = await reapplied.query<{ version: string }>('SELECT version FROM schema_migrations');
         assert.deepEqual(
           result.rows.map((row) => row.version),
-          ['0010', '0011', '0012', '0013', '0014', '0015', '0016', '0017', '0018', '0019', '0020', '0021', '0022'],
+          [
+            '0010',
+            '0011',
+            '0012',
+            '0013',
+            '0014',
+            '0015',
+            '0016',
+            '0017',
+            '0018',
+            '0019',
+            '0020',
+            '0021',
+            '0022',
+            '0023',
+          ],
         );
         const cosmetics = await reapplied.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('cosmetic_owned', 'cosmetic_equipped')",

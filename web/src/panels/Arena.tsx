@@ -86,6 +86,18 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
     return () => window.clearInterval(timer);
   }, []);
 
+  // Escape closes the bout summary; during a match the number keys pick a move.
+  useEffect(() => {
+    if (!settled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setSettled(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settled]);
+
   async function run(key: string, path: string, body: unknown): Promise<Record<string, unknown> | null> {
     setPending(key);
     try {
@@ -217,6 +229,11 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
     const sortedAbilities = [...(match.you.abilities ?? [])].sort((a, b) => Number(b.ready) - Number(a.ready));
     return (
       <div className="party-panel">
+        <ArenaHotkeys
+          match={match}
+          disabled={Boolean(pending)}
+          onAction={(action) => void run(`hotkey:${action}`, '/api/arena/action', { matchId: match.id, action })}
+        />
         <header className="panel-headline">
           <div>
             <p className="kicker">{match.mode === 'live' ? 'live bout' : 'defense challenge'}</p>
@@ -379,22 +396,29 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
                 <Empty>No healing draughts in your bag. Guard and evade instead.</Empty>
               ) : (
                 <div className="arena-abilities arena-scroll">
-                  {potions.map((potion) => (
-                    <button
-                      key={potion.inventoryId}
-                      className="btn tiny"
-                      disabled={Boolean(pending) || waiting}
-                      onClick={() =>
-                        void run(`item:${potion.inventoryId}`, '/api/arena/action', {
-                          matchId: match.id,
-                          action: 'item',
-                          itemId: potion.inventoryId,
-                        })
-                      }
-                    >
-                      {potion.name} ×{potion.qty} · +{potion.effect?.heal ?? 0}
-                    </button>
-                  ))}
+                  {potions.map((potion) => {
+                    const atFull = match.you.hp >= match.you.maxHp;
+                    const missing = Math.max(0, match.you.maxHp - match.you.hp);
+                    const heal = potion.effect?.heal ?? 0;
+                    const toFull = heal > 0 ? Math.ceil(missing / heal) : 0;
+                    return (
+                      <button
+                        key={potion.inventoryId}
+                        className="btn tiny"
+                        disabled={Boolean(pending) || waiting || atFull}
+                        title={atFull ? 'Already at full health; the draught would be wasted.' : `${toFull} to full`}
+                        onClick={() =>
+                          void run(`item:${potion.inventoryId}`, '/api/arena/action', {
+                            matchId: match.id,
+                            action: 'item',
+                            itemId: potion.inventoryId,
+                          })
+                        }
+                      >
+                        {potion.name} ×{potion.qty} · {atFull ? 'full health' : `heals ${Math.min(heal, missing)}`}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </Group>
@@ -764,4 +788,35 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
       )}
     </div>
   );
+}
+
+/** Number keys pick the four basic moves during an active bout. */
+function ArenaHotkeys({
+  match,
+  disabled,
+  onAction,
+}: {
+  match: ArenaMatchView;
+  disabled: boolean;
+  onAction: (action: 'attack' | 'heavy' | 'guard' | 'evade') => void;
+}) {
+  useEffect(() => {
+    const keys: Record<string, 'attack' | 'heavy' | 'guard' | 'evade'> = {
+      '1': 'attack',
+      '2': 'heavy',
+      '3': 'guard',
+      '4': 'evade',
+    };
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      const action = keys[event.key];
+      if (!action || disabled || match.waiting) return;
+      event.preventDefault();
+      onAction(action);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [disabled, match.waiting, onAction]);
+  return null;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { Glyph, RARITY_COLORS } from './glyphs.tsx';
 import type { ItemView } from './types.ts';
 import './ui.css';
@@ -88,13 +88,31 @@ export function useUiPref<T>(key: string, initial: T): [T, Dispatch<SetStateActi
       return initial;
     }
   });
+  const first = useRef(true);
   useEffect(() => {
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(value));
     } catch {
       /* private mode or a full store: the panel still works for this session */
     }
-  }, [storageKey, value]);
+    // The same key can be read by two places at once (the quest pin is written
+    // in Quests and read by the shell's tracker), so a change is announced to
+    // every hook on this page. The first render is not an announcement.
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    window.dispatchEvent(new CustomEvent('aotm:ui-pref', { detail: { key, value } }));
+  }, [key, storageKey, value]);
+  useEffect(() => {
+    const onPref = (event: Event) => {
+      const detail = (event as CustomEvent<{ key: string; value: unknown }>).detail;
+      if (!detail || detail.key !== key) return;
+      setValue(detail.value as T);
+    };
+    window.addEventListener('aotm:ui-pref', onPref);
+    return () => window.removeEventListener('aotm:ui-pref', onPref);
+  }, [key]);
   return [value, setValue];
 }
 
@@ -522,6 +540,151 @@ export function ItemCard({
       {item.qty > 1 && compact && <span className="item-qty">×{item.qty}</span>}
     </button>
   );
+}
+
+/**
+ * Quantity chooser for a stack of consumables.
+ *
+ * The default is smart: when a heal would leave you short it offers the exact
+ * number of units that reaches full, so one click is enough; at full health it
+ * offers one. Every other count is one click away, and a large batch asks first.
+ */
+export function QtyUse({
+  owned,
+  useful,
+  preview,
+  busy = false,
+  disabledReason,
+  xp = false,
+  confirmLabel = 'Use',
+  onUse,
+}: {
+  owned: number;
+  /** Units that still do something; pass Infinity when every unit is useful (XP). */
+  useful: number;
+  preview: (qty: number, stopAtFull: boolean) => string;
+  busy?: boolean;
+  disabledReason?: string;
+  xp?: boolean;
+  confirmLabel?: string;
+  onUse: (qty: number, stopAtFull: boolean) => void;
+}) {
+  const cap = Math.max(1, Math.min(owned, 999));
+  const full = Math.max(1, Math.min(Number.isFinite(useful) ? useful : cap, cap));
+  const smartFull = full < cap;
+  const [qty, setQty] = useState(() => (smartFull ? full : 1));
+  const [stopAtFull, setStopAtFull] = useState(smartFull);
+  const [confirm, setConfirm] = useState(false);
+
+  useEffect(() => {
+    const nextCap = Math.max(1, Math.min(owned, 999));
+    const nextFull = Math.max(1, Math.min(Number.isFinite(useful) ? useful : nextCap, nextCap));
+    setQty(nextFull < nextCap ? nextFull : 1);
+    setStopAtFull(nextFull < nextCap);
+  }, [owned, useful]);
+
+  const clamped = Math.max(1, Math.min(qty, cap));
+  const needsConfirm = clamped > 10 || (clamped === owned && owned > 10) || (xp && clamped >= 5);
+  const pick = (next: number, stop: boolean) => {
+    setQty(Math.max(1, Math.min(next, cap)));
+    setStopAtFull(stop);
+  };
+  const commit = () => {
+    if (disabledReason) return;
+    if (needsConfirm) setConfirm(true);
+    else onUse(clamped, stopAtFull);
+  };
+
+  return (
+    <div className="ui-qty">
+      <div className="ui-qty-chips" role="group" aria-label="How many to use">
+        {[1, 5, 10]
+          .filter((n) => n <= cap)
+          .map((n) => (
+            <button
+              key={n}
+              type="button"
+              className={`ui-chip ${clamped === n && !stopAtFull ? 'active' : ''}`}
+              aria-pressed={clamped === n && !stopAtFull}
+              onClick={() => pick(n, false)}
+            >
+              ×{n}
+            </button>
+          ))}
+        {full < cap && (
+          <button
+            type="button"
+            className={`ui-chip ${clamped === full && stopAtFull ? 'active' : ''}`}
+            aria-pressed={clamped === full && stopAtFull}
+            onClick={() => pick(full, true)}
+          >
+            To full ({full})
+          </button>
+        )}
+        <button
+          type="button"
+          className={`ui-chip ${clamped === cap && !stopAtFull ? 'active' : ''}`}
+          aria-pressed={clamped === cap && !stopAtFull}
+          onClick={() => pick(cap, false)}
+        >
+          All ({cap})
+        </button>
+      </div>
+
+      <div className="ui-qty-row">
+        <div className="ui-qty-stepper">
+          <button type="button" aria-label="One fewer" onClick={() => pick(clamped - 1, false)}>
+            −
+          </button>
+          <input
+            type="number"
+            min={1}
+            max={cap}
+            value={clamped}
+            aria-label={`Amount, maximum ${cap}`}
+            onChange={(event) => pickNumber(Number(event.target.value), cap, setQty, setStopAtFull)}
+          />
+          <button type="button" aria-label="One more" onClick={() => pick(clamped + 1, false)}>
+            +
+          </button>
+        </div>
+        <span className="ui-qty-cap fineprint">of {owned} in the bag</span>
+        <button className="btn small" disabled={busy || Boolean(disabledReason)} onClick={commit}>
+          {confirmLabel} {clamped === 1 && !xp ? '' : clamped}
+        </button>
+      </div>
+      <p className="ui-qty-preview fineprint" aria-live="polite">
+        {disabledReason ?? preview(clamped, stopAtFull)}
+        {needsConfirm && !disabledReason && ' · asks for confirmation'}
+      </p>
+
+      <ConfirmDialog
+        open={confirm}
+        title={`${confirmLabel} ${clamped}?`}
+        confirmLabel={`${confirmLabel} ${clamped}`}
+        busy={busy}
+        danger={false}
+        onClose={() => setConfirm(false)}
+        onConfirm={() => {
+          setConfirm(false);
+          onUse(clamped, stopAtFull);
+        }}
+      >
+        {preview(clamped, stopAtFull)}
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+function pickNumber(
+  raw: number,
+  cap: number,
+  setQty: (next: number) => void,
+  setStopAtFull: (next: boolean) => void,
+): void {
+  if (!Number.isFinite(raw)) return;
+  setQty(Math.max(1, Math.min(Math.floor(raw), cap)));
+  setStopAtFull(false);
 }
 
 export function ProgressRow({

@@ -269,6 +269,46 @@ test('the arena is server-authoritative and seasonal', async (t) => {
     assert.equal(mirrored.ratingDelta, -finished.ratingDelta);
   });
 
+  await t.test('a potion at full health is refused without consuming it or the round', async () => {
+    const gale = await registerCharacter('Gale');
+    const hale = await registerCharacter('Hale');
+    const defense = await api(hale, '/api/arena/defense', { tactics: 'balanced' });
+    assert.equal(defense.status, 200, JSON.stringify(defense.body));
+    const started = await api(gale, '/api/arena/async', {});
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const match = started.body.match;
+    assert.equal(match.you.hp, match.you.maxHp, 'the challenger starts at full health');
+
+    const view = (await api(gale, '/api/state')).body;
+    const potion = view.inventory.items.find((item: any) => item.kind === 'consumable' && item.effect?.heal);
+    assert.ok(potion, 'the starting kit carries a healing draught');
+    const refused = await api(gale, '/api/arena/action', {
+      matchId: match.id,
+      action: 'item',
+      itemId: potion.inventoryId,
+    });
+    assert.equal(refused.status, 400, JSON.stringify(refused.body));
+    assert.equal(refused.body.error.code, 'no_effect', 'the full-health refusal is named');
+
+    const after = (await api(gale, '/api/state')).body;
+    const held = after.inventory.items.find((item: any) => item.inventoryId === potion.inventoryId);
+    assert.equal(held?.qty, potion.qty, 'the draught was not consumed');
+    const still = await arena(gale);
+    assert.equal(still.activeMatch.round, match.round, 'the round did not advance');
+    assert.equal(still.activeMatch.you.hp, still.activeMatch.you.maxHp, 'nothing was healed from a full pool');
+
+    await api(gale, '/api/arena/forfeit', { matchId: match.id });
+
+    // Remove the extra defense team so later bouts still pair against the
+    // opponent the rest of the suite expects.
+    const cleanup = db();
+    cleanup.prepare('DELETE FROM pvp_defense_teams WHERE char_id = ?').run(hale.charId);
+    cleanup
+      .prepare('DELETE FROM pvp_matches WHERE attacker_char_id = ? OR defender_char_id = ?')
+      .run(gale.charId, gale.charId);
+    cleanup.close();
+  });
+
   await t.test('repeated pairs lose value and the fifth bout pays nothing', async () => {
     for (let bout = 2; bout <= 4; bout++) {
       const started = await api(alice, '/api/arena/async', {});

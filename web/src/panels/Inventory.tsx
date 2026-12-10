@@ -7,6 +7,7 @@ import {
   FilterChips,
   Group,
   Panel,
+  QtyUse,
   RarityChip,
   SearchInput,
   Segmented,
@@ -226,6 +227,63 @@ export default function InventoryPanel({ game }: PanelProps) {
 
   const equippedSame = selected ? (state.inventory.equipped[selected.slot] ?? null) : null;
   const implemented = (item: ItemView) => isEquipment(item);
+  // What using the selected consumable would do right now. The quantity chooser
+  // uses this for its smart default and its live preview.
+  const hpDeficit = Math.max(0, state.character.maxHp - state.character.hp);
+  const energyDeficit = Math.max(0, state.character.maxEnergy - state.character.energy);
+  const staminaDeficit = Math.max(0, state.character.maxStamina - state.character.stamina);
+  const heal = selected?.kind === 'consumable' ? (selected.effect?.heal ?? 0) : 0;
+  const energyGain = selected?.kind === 'consumable' ? (selected.effect?.energy ?? 0) : 0;
+  const staminaGain = selected?.kind === 'consumable' ? (selected.effect?.stamina ?? 0) : 0;
+  const xpGain = selected?.kind === 'consumable' ? (selected.effect?.xp ?? 0) : 0;
+  const cure = selected?.kind === 'consumable' ? Boolean(selected.effect?.cure) : false;
+  const restores = Boolean(heal || energyGain || staminaGain);
+  const usefulUnits = restores
+    ? Math.max(
+        heal ? Math.ceil(hpDeficit / heal) : 0,
+        energyGain ? Math.ceil(energyDeficit / energyGain) : 0,
+        staminaGain ? Math.ceil(staminaDeficit / staminaGain) : 0,
+      )
+    : cure
+      ? 1
+      : xpGain
+        ? Number.POSITIVE_INFINITY
+        : 0;
+  const useBlocked =
+    selected?.kind !== 'consumable'
+      ? ''
+      : selected.minLevel > state.character.level
+        ? `Requires level ${selected.minLevel}.`
+        : usefulUnits === 0
+          ? heal
+            ? 'You are already at full health.'
+            : energyGain
+              ? 'Your energy is already full.'
+              : staminaGain
+                ? 'Your stamina is already full.'
+                : cure
+                  ? 'There is nothing to cure outside a fight.'
+                  : 'Nothing would change.'
+          : '';
+  const usePreview = (qty: number, stopAtFull: boolean): string => {
+    const units = stopAtFull && Number.isFinite(usefulUnits) ? Math.min(qty, Math.max(1, usefulUnits)) : qty;
+    const parts: string[] = [];
+    const healed = Math.min(heal * units, hpDeficit);
+    const energised = Math.min(energyGain * units, energyDeficit);
+    const rested = Math.min(staminaGain * units, staminaDeficit);
+    if (healed > 0) parts.push(`${healed} health`);
+    if (energised > 0) parts.push(`${energised} energy`);
+    if (rested > 0) parts.push(`${rested} stamina`);
+    if (xpGain) {
+      const gained = xpGain * units;
+      const levelUp = state.character.xp + gained >= state.character.xpNeeded;
+      parts.push(`+${gained} XP${levelUp ? ' · levels up' : ''}`);
+    }
+    if (cure && restores) parts.push('cures afflictions');
+    if (parts.length === 0) parts.push('nothing would change');
+    return `${units} × ${selected?.name ?? 'item'} — ${parts.join(', ')}`;
+  };
+
   const enhanceCost = selected ? 40 * selected.tier * (selected.upgrade + 1) : 0;
   const enhanceDust = selected ? 1 + Math.floor(selected.upgrade / 2) + selected.tier : 0;
   const enhanceChance = selected ? Math.max(35, Math.round((0.95 - selected.upgrade * 0.06) * 100)) : 0;
@@ -526,9 +584,17 @@ export default function InventoryPanel({ game }: PanelProps) {
                   ))}
                 </ul>
               )}
-              {selected.effect?.heal && <p className="fineprint">Restores {selected.effect.heal} health.</p>}
-              {selected.effect?.energy && <p className="fineprint">Restores {selected.effect.energy} energy.</p>}
-              {selected.effect?.xp && <p className="fineprint">Grants {selected.effect.xp} experience.</p>}
+              {selected.effect?.heal && <p className="fineprint">Restores {selected.effect.heal} health per unit.</p>}
+              {selected.effect?.energy && (
+                <p className="fineprint">Restores {selected.effect.energy} energy per unit.</p>
+              )}
+              {selected.effect?.stamina && (
+                <p className="fineprint">Restores {selected.effect.stamina} stamina per unit.</p>
+              )}
+              {selected.effect?.cure && (
+                <p className="fineprint">Cures every affliction during a fight. Nothing to cure outside one.</p>
+              )}
+              {selected.effect?.xp && <p className="fineprint">Grants {selected.effect.xp} experience per unit.</p>}
               {selected.effect?.teaches && <p className="fineprint">Teaches a technique when studied.</p>}
             </div>
 
@@ -552,14 +618,27 @@ export default function InventoryPanel({ game }: PanelProps) {
                   Unequip
                 </button>
               )}
-              {(selected.kind === 'consumable' || selected.kind === 'manual') && (
+              {selected.kind === 'manual' && (
                 <button
                   className="btn"
                   disabled={game.busy}
                   onClick={() => game.act('/api/inventory/use', { itemId: selected.inventoryId })}
                 >
-                  {selected.kind === 'manual' ? 'Study manual' : 'Use'}
+                  Study manual
                 </button>
+              )}
+              {selected.kind === 'consumable' && (
+                <QtyUse
+                  owned={selected.qty}
+                  useful={usefulUnits}
+                  preview={usePreview}
+                  busy={game.busy}
+                  disabledReason={useBlocked || undefined}
+                  xp={Boolean(xpGain)}
+                  onUse={(qty, stopAtFull) =>
+                    game.act('/api/inventory/use', { itemId: selected.inventoryId, qty, stopAtFull })
+                  }
+                />
               )}
               {implemented(selected) && (
                 <>

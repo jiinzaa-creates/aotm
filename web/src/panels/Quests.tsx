@@ -91,6 +91,7 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
   const [offerFilter, setOfferFilter] = useUiPref<OfferFilter>('quests.offerFilter', 'all');
   const [activeSort, setActiveSort] = useUiPref<ActiveSort>('quests.activeSort', 'progress');
   const [offerSort, setOfferSort] = useUiPref<OfferSort>('quests.offerSort', 'level');
+  const [pinned, setPinned] = useUiPref<string | null>('quests.pinned', null);
   const worldGroups = useCollapse('quests.worlds', {});
 
   const [codex, setCodex] = useState<Codex | null>(null);
@@ -289,6 +290,16 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
                       </div>
                       <footer>
                         <RewardChips rewards={quest.rewards} resolve={resolve} />
+                        <button
+                          className={`btn tiny ghost ${pinned === quest.id ? 'active' : ''}`}
+                          aria-pressed={pinned === quest.id}
+                          title={
+                            pinned === quest.id ? 'Remove from the tracker' : 'Keep this quest on the side tracker'
+                          }
+                          onClick={() => setPinned(pinned === quest.id ? null : quest.id)}
+                        >
+                          {pinned === quest.id ? 'Pinned' : 'Pin to tracker'}
+                        </button>
                         {quest.status === 'complete' && (
                           <button
                             className="btn primary small"

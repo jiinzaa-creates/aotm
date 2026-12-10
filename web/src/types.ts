@@ -34,7 +34,7 @@ export interface ItemView {
   minLevel: number;
   icon: string;
   desc: string;
-  effect?: { heal?: number; energy?: number; teaches?: string; xp?: number };
+  effect?: { heal?: number; energy?: number; stamina?: number; cure?: string; teaches?: string; xp?: number };
   qty: number;
   equipped: boolean;
   slotLabel: string;
@@ -84,6 +84,11 @@ export interface CharacterView {
   maxEnergy: number;
   stamina: number;
   maxStamina: number;
+  /** One stamina point arrives every this many milliseconds outside a fight. */
+  staminaRegenMs: number;
+  staminaNextInMs: number;
+  /** Free once, then 50 × level; `refund` is what the sheet gives back. */
+  respec: { free: boolean; cost: number; refund: number };
   attack: number;
   spellPower: number;
   defense: number;
@@ -127,7 +132,7 @@ export interface LocationView {
   resting: boolean;
   worldId: string;
   worldName: string;
-  exits: { id: string; name: string; kind: string; worldId: string; danger: number }[];
+  exits: { id: string; name: string; kind: string; worldId: string; danger: number; staminaCost: number }[];
   portals: {
     id: string;
     to: string;
@@ -135,6 +140,7 @@ export interface LocationView {
     name: string;
     flavor: string;
     toll: number;
+    staminaCost: number;
     locked: string | null;
   }[];
   npcs: NpcView[];
@@ -371,7 +377,13 @@ export interface GameState {
   factionWar: FactionWarView;
   raids: RaidView[];
   market: { listings: MarketListing[]; mine: MarketListing[] };
-  consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
+  consumables: {
+    id: string;
+    name: string;
+    qty: number;
+    minLevel: number;
+    effect?: { heal?: number; energy?: number; stamina?: number; cure?: string; teaches?: string; xp?: number };
+  }[];
   chat: { id: number; channel: string; author: string; text: string; at: number }[];
   onlineCount: number;
   events: LiveEventView[];

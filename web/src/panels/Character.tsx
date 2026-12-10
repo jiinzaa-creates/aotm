@@ -4,6 +4,7 @@ import { ATTR_LABELS } from '../game-types.ts';
 import {
   Bar,
   Chip,
+  ConfirmDialog,
   Empty,
   Group,
   Panel,
@@ -45,6 +46,7 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
   // Spending is staged first and sent on one press, so a stray click cannot cost a point.
   const [plan, setPlan] = useState<Record<string, number>>({});
   const [spending, setSpending] = useState(false);
+  const [respecOpen, setRespecOpen] = useState(false);
   const points = character.attributePoints;
   const planned = Object.values(plan).reduce((sum, amount) => sum + amount, 0);
   const left = Math.max(0, points - planned);
@@ -274,6 +276,46 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
               );
             })}
           </div>
+          <div className="attr-plan">
+            <span className="fineprint">
+              {character.respec.refund === 0
+                ? 'No allocated points to refund yet.'
+                : `${character.respec.refund} point(s) can be refunded. ` +
+                  (character.respec.free
+                    ? 'The first respec is free.'
+                    : `This one costs ${character.respec.cost} gold.`)}
+            </span>
+            <span className="attr-plan-actions">
+              <button
+                className="btn small ghost"
+                disabled={
+                  locked ||
+                  character.respec.refund === 0 ||
+                  (!character.respec.free && character.gold < character.respec.cost)
+                }
+                title={character.respec.free ? 'Free, once per character' : `Costs ${character.respec.cost} gold`}
+                onClick={() => setRespecOpen(true)}
+              >
+                Respec attributes
+              </button>
+            </span>
+          </div>
+          <ConfirmDialog
+            open={respecOpen}
+            title="Refund every attribute point?"
+            confirmLabel={character.respec.free ? 'Respec free' : `Pay ${character.respec.cost} gold`}
+            busy={game.busy}
+            danger={!character.respec.free}
+            onClose={() => setRespecOpen(false)}
+            onConfirm={() => {
+              setRespecOpen(false);
+              void game.act('/api/character/respec', {});
+            }}
+          >
+            All {character.respec.refund} allocated point(s) return to the pool. Your level, experience and equipment
+            stay exactly as they are.{' '}
+            {character.respec.free ? 'This first respec is free.' : `This respec costs ${character.respec.cost} gold.`}
+          </ConfirmDialog>
         </Panel>
 
         <div className="character-groups">
@@ -304,6 +346,10 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
               label="Stamina"
               right={`${character.stamina} / ${character.maxStamina}`}
             />
+            <p className="fineprint">
+              Stamina returns 1 point every {Math.max(1, Math.round(character.staminaRegenMs / 60_000))} min while you
+              are not in a fight. Travel costs 4 stamina plus the destination's danger.
+            </p>
           </Group>
 
           <Group label="Offence" open={sections.isOpen('offence')} onToggle={() => sections.toggle('offence')}>

@@ -1142,16 +1142,25 @@ export function inventoryConsumables(charId: string): {
   id: string;
   name: string;
   qty: number;
+  templateId: string;
   effect?: ItemInstance['effect'];
 }[] {
-  const rows = all<{ id: string; item_json: string; qty: number }>(
-    'SELECT id, item_json, qty FROM inventory WHERE char_id = ? AND listed = 0 AND slot IS NULL',
+  const rows = all<{ id: string; item_json: string; qty: number; template_id: string }>(
+    'SELECT id, item_json, qty, template_id FROM inventory WHERE char_id = ? AND listed = 0 AND slot IS NULL',
     charId,
   );
-  const out: { id: string; name: string; qty: number; effect?: ItemInstance['effect'] }[] = [];
+  const out: {
+    id: string;
+    name: string;
+    qty: number;
+    templateId: string;
+    effect?: ItemInstance['effect'];
+  }[] = [];
   for (const r of rows) {
     const item = parseItem(r.item_json);
-    if (item.kind === 'consumable') out.push({ id: r.id, name: item.name, qty: r.qty, effect: item.effect });
+    if (item.kind === 'consumable') {
+      out.push({ id: r.id, name: item.name, qty: r.qty, templateId: r.template_id, effect: item.effect });
+    }
   }
   return out;
 }

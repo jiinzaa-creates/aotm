@@ -22,6 +22,7 @@ import { generateItem } from './loot.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { startWildEncounter } from './combat.ts';
 import { track } from './telemetry.ts';
+import { travelStaminaCost } from './stamina.ts';
 import { QUEST_BY_ID } from '../content/quests.ts';
 import { assertWorldOpen } from './cadence.ts';
 
@@ -81,6 +82,12 @@ export function travel(charId: string, toId: string): TravelResult {
       );
     }
 
+    // The stamina check comes before the toll, so a step nobody can pay for in
+    // stamina never takes gold first.
+    const staminaCost = travelStaminaCost(to.danger);
+    if (char.stamina < staminaCost)
+      throw new HttpError(400, 'You are too exhausted to travel. Rest first.', 'no_stamina');
+
     let toll = 0;
     if (portal) {
       const req = portal.requirement;
@@ -111,9 +118,6 @@ export function travel(charId: string, toId: string): TravelResult {
       if (toll > 0) spendGold(char, toll);
     }
 
-    const staminaCost = 4 + Math.max(0, to.danger);
-    if (char.stamina < staminaCost)
-      throw new HttpError(400, 'You are too exhausted to travel. Rest first.', 'no_stamina');
     char.stamina -= staminaCost;
     char.locationId = to.id;
     char.worldId = to.worldId;

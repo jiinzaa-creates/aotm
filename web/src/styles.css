@@ -4158,3 +4158,39 @@ html.reduce-motion .orbit-ring {
     display: none;
   }
 }
+
+/* --- pinned quest tracker ------------------------------------------------ */
+
+.quest-tracker {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+}
+
+.quest-tracker.ready {
+  border-color: var(--good);
+  animation: tracker-pulse 2.2s ease-in-out infinite;
+}
+
+.tracker-flag {
+  color: var(--good);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@keyframes tracker-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(127, 245, 176, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(127, 245, 176, 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quest-tracker.ready {
+    animation: none;
+  }
+}

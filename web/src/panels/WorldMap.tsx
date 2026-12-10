@@ -119,41 +119,48 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
       <div className="map-columns">
         <Panel title="Local routes" kicker={`from ${location.name} · ${exits.length} exits · ${portals.length} gates`}>
           <div className="route-list">
-            {exits.map((exit) => (
-              <button
-                key={exit.id}
-                className="route"
-                disabled={game.busy}
-                onClick={() => game.act('/api/travel', { locationId: exit.id })}
-              >
-                <span>
-                  <strong>{exit.name}</strong>
-                  <small>
-                    exit · {exit.kind} · danger {exit.danger}
-                  </small>
-                </span>
-                <span className="route-go">→</span>
-              </button>
-            ))}
+            {exits.map((exit) => {
+              const tired = character.stamina < exit.staminaCost;
+              return (
+                <button
+                  key={exit.id}
+                  className="route"
+                  disabled={game.busy || tired}
+                  title={tired ? `Needs ${exit.staminaCost} stamina; you have ${character.stamina}` : undefined}
+                  onClick={() => game.act('/api/travel', { locationId: exit.id })}
+                >
+                  <span>
+                    <strong>{exit.name}</strong>
+                    <small>
+                      exit · {exit.kind} · danger {exit.danger} · {exit.staminaCost} stamina
+                      {tired ? ' · too tired' : ''}
+                    </small>
+                  </span>
+                  <span className="route-go">→</span>
+                </button>
+              );
+            })}
             {portals.map((portal) => {
               const short = portal.toll > character.gold;
+              const tired = character.stamina < portal.staminaCost;
               return (
                 <button
                   key={portal.id}
                   className={`route portal ${portal.locked ? 'locked' : ''}`}
-                  disabled={game.busy || Boolean(portal.locked) || short}
+                  disabled={game.busy || Boolean(portal.locked) || short || tired}
                   title={portal.flavor}
                   onClick={() => game.act('/api/travel', { locationId: portal.to })}
                 >
                   <span>
                     <strong>{portal.name}</strong>
                     <small>
-                      gate · {portal.toName}
+                      gate · {portal.toName} · {portal.staminaCost} stamina
                       {portal.locked
                         ? ` · ${portal.locked}`
                         : portal.toll
                           ? ` · toll ${portal.toll} gold${short ? ` · you are ${portal.toll - character.gold} gold short` : ''}`
                           : ' · free passage'}
+                      {tired ? ' · too tired' : ''}
                     </small>
                   </span>
                   <span className="route-go">✦</span>
@@ -249,8 +256,9 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
 
         <div className="world-grid">
           {worlds.map(({ meta, here, locked, gate, closed, door }) => {
+            const tired = door ? character.stamina < door.staminaCost : false;
             const canTravel = Boolean(
-              door && !door.locked && !locked && !here && !closed && character.gold >= door.toll,
+              door && !door.locked && !locked && !here && !closed && character.gold >= door.toll && !tired,
             );
             const needPower = Math.max(0, meta.minPower - character.power);
             const shortGold = door ? Math.max(0, door.toll - character.gold) : 0;
@@ -260,7 +268,9 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
                 ? (door.locked ??
                   (shortGold > 0
                     ? `The toll is ${door.toll} gold. You are ${shortGold} gold short.`
-                    : `${door.toName} is open. The toll is ${door.toll} gold.`))
+                    : tired
+                      ? `The step costs ${door.staminaCost} stamina; you have ${character.stamina}. Rest first.`
+                      : `${door.toName} is open. The toll is ${door.toll} gold and ${door.staminaCost} stamina.`))
                 : 'No door stands here. The doors into this world open in Nexus Plaza.';
             const style = meta.image
               ? { backgroundImage: `url(${meta.image})` }

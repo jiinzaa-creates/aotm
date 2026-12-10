@@ -53,6 +53,48 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
   const bothItems = consumables.filter((item) => item.effect?.heal && item.effect?.energy);
   const otherItems = consumables.filter((item) => !item.effect?.heal && !item.effect?.energy);
 
+  // One tap uses the right number: enough draughts to reach full, one tonic, or
+  // one unit when there is nothing to recover. A full resource needs no click.
+  const quickPlan = (item: (typeof consumables)[number]) => {
+    const effect = item.effect ?? {};
+    const missingHp = Math.max(0, character.maxHp - character.hp);
+    const missingEnergy = Math.max(0, character.maxEnergy - character.energy);
+    const missingStamina = Math.max(0, character.maxStamina - character.stamina);
+    if (effect.heal && missingHp > 0) {
+      return { qty: Math.min(item.qty, Math.ceil(missingHp / effect.heal)), stopAtFull: true, why: '' };
+    }
+    if (effect.energy && missingEnergy > 0) {
+      return { qty: Math.min(item.qty, Math.ceil(missingEnergy / effect.energy)), stopAtFull: true, why: '' };
+    }
+    if (effect.stamina && missingStamina > 0) {
+      return { qty: Math.min(item.qty, Math.ceil(missingStamina / effect.stamina)), stopAtFull: true, why: '' };
+    }
+    if (effect.xp) return { qty: 1, stopAtFull: false, why: '' };
+    if (item.minLevel > character.level) {
+      return { qty: 1, stopAtFull: true, why: `Requires level ${item.minLevel}` };
+    }
+    if (effect.cure) return { qty: 1, stopAtFull: true, why: 'Cures afflictions during a fight only' };
+    if (effect.heal) return { qty: 1, stopAtFull: true, why: 'Already at full health' };
+    if (effect.energy) return { qty: 1, stopAtFull: true, why: 'Energy is already full' };
+    if (effect.stamina) return { qty: 1, stopAtFull: true, why: 'Stamina is already full' };
+    return { qty: 1, stopAtFull: true, why: 'Nothing would change right now' };
+  };
+  const effectLine = (item: (typeof consumables)[number]): string => {
+    const effect = item.effect ?? {};
+    const bits: string[] = [];
+    if (effect.heal) bits.push(`heals ${effect.heal}`);
+    if (effect.energy) bits.push(`+${effect.energy} energy`);
+    if (effect.stamina) bits.push(`+${effect.stamina} stamina`);
+    if (effect.cure) bits.push('cures afflictions in a fight');
+    if (effect.xp) bits.push(`+${effect.xp} XP`);
+    return bits.join(' · ') || 'no listed effect';
+  };
+  const useQuick = (item: (typeof consumables)[number]) => {
+    const plan = quickPlan(item);
+    if (plan.why) return;
+    void game.act('/api/inventory/use', { itemId: item.id, qty: plan.qty, stopAtFull: plan.stopAtFull });
+  };
+
   const bag = state.inventory.items;
   const shownBag = bagAll ? bag : bag.slice(0, 12);
 
@@ -275,41 +317,48 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
           }
         >
           <div className="route-list">
-            {location.exits.map((exit) => (
-              <button
-                key={exit.id}
-                className="route"
-                disabled={game.busy}
-                onClick={() => game.act('/api/travel', { locationId: exit.id })}
-              >
-                <span>
-                  <strong>{exit.name}</strong>
-                  <small>
-                    exit · {exit.kind} · danger {exit.danger}
-                  </small>
-                </span>
-                <span className="route-go">→</span>
-              </button>
-            ))}
+            {location.exits.map((exit) => {
+              const tired = character.stamina < exit.staminaCost;
+              return (
+                <button
+                  key={exit.id}
+                  className="route"
+                  disabled={game.busy || tired}
+                  title={tired ? `Needs ${exit.staminaCost} stamina; you have ${character.stamina}` : undefined}
+                  onClick={() => game.act('/api/travel', { locationId: exit.id })}
+                >
+                  <span>
+                    <strong>{exit.name}</strong>
+                    <small>
+                      exit · {exit.kind} · danger {exit.danger} · {exit.staminaCost} stamina
+                      {tired ? ' · too tired' : ''}
+                    </small>
+                  </span>
+                  <span className="route-go">→</span>
+                </button>
+              );
+            })}
             {location.portals.map((portal) => {
               const short = portal.toll > character.gold;
+              const tired = character.stamina < portal.staminaCost;
               return (
                 <button
                   key={portal.id}
                   className={`route portal ${portal.locked ? 'locked' : ''}`}
-                  disabled={game.busy || Boolean(portal.locked) || short}
+                  disabled={game.busy || Boolean(portal.locked) || short || tired}
                   title={portal.flavor}
                   onClick={() => game.act('/api/travel', { locationId: portal.to })}
                 >
                   <span>
                     <strong>{portal.name}</strong>
                     <small>
-                      gate · {portal.toName}
+                      gate · {portal.toName} · {portal.staminaCost} stamina
                       {portal.locked
                         ? ` · ${portal.locked}`
                         : portal.toll
                           ? ` · toll ${portal.toll} gold${short ? ` · you are ${portal.toll - character.gold} gold short` : ''}`
                           : ' · free passage'}
+                      {tired ? ' · too tired' : ''}
                     </small>
                   </span>
                   <span className="route-go">✦</span>
@@ -373,26 +422,29 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
                 onToggle={() => toggle(bucket.id)}
               >
                 <div className="quick-items">
-                  {bucket.items.map((item) => (
-                    <button
-                      key={item.id}
-                      className="quick-item"
-                      disabled={game.busy}
-                      onClick={() => game.act('/api/inventory/use', { itemId: item.id })}
-                    >
-                      <Glyph name="potion" size={18} />
-                      <span>
-                        <strong>
-                          {item.name} ×{item.qty}
-                        </strong>
-                        <small>
-                          {item.effect?.heal ? `heals ${item.effect.heal}` : ''}
-                          {item.effect?.heal && item.effect?.energy ? ' · ' : ''}
-                          {item.effect?.energy ? `restores ${item.effect.energy} energy` : ''}
-                        </small>
-                      </span>
-                    </button>
-                  ))}
+                  {bucket.items.map((item) => {
+                    const plan = quickPlan(item);
+                    return (
+                      <button
+                        key={item.id}
+                        className="quick-item"
+                        disabled={game.busy || Boolean(plan.why)}
+                        title={plan.why || 'Use the amount that reaches full'}
+                        onClick={() => useQuick(item)}
+                      >
+                        <Glyph name="potion" size={18} />
+                        <span>
+                          <strong>
+                            {item.name} ×{item.qty}
+                          </strong>
+                          <small>
+                            {effectLine(item)}
+                            {plan.why ? ` · ${plan.why}` : plan.qty > 1 ? ` · one tap uses ${plan.qty}` : ''}
+                          </small>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </Group>
             ),
@@ -405,22 +457,29 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
               onToggle={() => toggle('other')}
             >
               <div className="quick-items">
-                {otherItems.map((item) => (
-                  <button
-                    key={item.id}
-                    className="quick-item"
-                    disabled={game.busy}
-                    onClick={() => game.act('/api/inventory/use', { itemId: item.id })}
-                  >
-                    <Glyph name="potion" size={18} />
-                    <span>
-                      <strong>
-                        {item.name} ×{item.qty}
-                      </strong>
-                      <small>no listed effect</small>
-                    </span>
-                  </button>
-                ))}
+                {otherItems.map((item) => {
+                  const plan = quickPlan(item);
+                  return (
+                    <button
+                      key={item.id}
+                      className="quick-item"
+                      disabled={game.busy || Boolean(plan.why)}
+                      title={plan.why || 'Use one'}
+                      onClick={() => useQuick(item)}
+                    >
+                      <Glyph name="potion" size={18} />
+                      <span>
+                        <strong>
+                          {item.name} ×{item.qty}
+                        </strong>
+                        <small>
+                          {effectLine(item)}
+                          {plan.why ? ` · ${plan.why}` : ''}
+                        </small>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </Group>
           )}

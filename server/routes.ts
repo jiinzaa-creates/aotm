@@ -35,6 +35,7 @@ import {
   loadCharacter,
   loadCharacterByUser,
   refreshDerived,
+  respec,
   saveCharacter,
 } from './game/character.ts';
 import { createCharacter } from './game/creation.ts';
@@ -1480,9 +1481,41 @@ export const routes: RouteDef[] = [
     path: '/api/inventory/use',
     handler: (ctx) => {
       const char = activeChar(ctx);
-      const body = (ctx.body ?? {}) as { itemId?: string };
-      const result = useConsumableOutOfCombat(char.id, str(body.itemId, 'Item', 64));
-      return { state: buildState(char.id), message: result.message };
+      rateLimit(`use:${char.id}`, 60, 60_000);
+      const body = (ctx.body ?? {}) as { itemId?: string; qty?: number; stopAtFull?: boolean };
+      let qty = 1;
+      if (body.qty !== undefined) {
+        const asked = Number(body.qty);
+        if (!Number.isFinite(asked) || !Number.isInteger(asked) || asked < 1 || asked > 999) {
+          throw new HttpError(400, 'Quantity must be a whole number from 1 to 999.', 'bad_qty');
+        }
+        qty = asked;
+      }
+      const result = useConsumableOutOfCombat(char.id, str(body.itemId, 'Item', 64), {
+        qty,
+        stopAtFull: body.stopAtFull !== false,
+      });
+      return {
+        state: buildState(char.id),
+        message: result.message,
+        use: result.use,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/character/respec',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`respec:${char.id}`, 6, 60_000);
+      const result = respec(char.id);
+      return {
+        state: buildState(char.id),
+        message: result.message,
+        refund: result.refund,
+        cost: result.cost,
+        free: result.free,
+      };
     },
   },
   {

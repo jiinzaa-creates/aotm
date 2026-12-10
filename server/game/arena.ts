@@ -653,6 +653,11 @@ function usePotion(state: MatchState, actor: Fighter, itemId: string | undefined
   if (item.kind !== 'consumable' || !item.effect?.heal) {
     throw new HttpError(400, 'That is not a healing consumable.', 'not_consumable');
   }
+  // Drinking at full health would waste the draught. Refuse before the item is
+  // removed, so a refused action leaves the bag and the round untouched.
+  if (actor.hp >= actor.maxHp) {
+    throw new HttpError(400, 'You are already at full health.', 'no_effect');
+  }
   if (!removeItem(actor.charId, itemId)) throw new HttpError(409, 'That item just moved.', 'no_item');
   const healed = Math.min(actor.maxHp - actor.hp, item.effect.heal);
   actor.hp += healed;
@@ -700,6 +705,11 @@ function performFighterAction(state: MatchState, actor: Fighter, target: Fighter
 
 /* ------------------------------------------------------------ defense AI -- */
 
+// Known asymmetry, recorded rather than rebalanced: the defense AI heals from a
+// reserve counter (`defender.potions`) that is not backed by any inventory row,
+// and it returns a guard as its action after drinking, so it heals and guards in
+// the same round while a player's item action uses the whole turn. Changing that
+// is a balance decision for a later batch, not a QoL fix.
 function chooseAiAction(state: MatchState, defender: Fighter): ArenaActionInput {
   const tactics = defender.tactics ?? 'balanced';
   const policy = ARENA_POLICY[tactics];
@@ -1246,6 +1256,9 @@ export function submitArenaAction(char: Character, matchId: string, input: Arena
       const row = matchRow(matchId)!;
       if (row.status !== 'active') throw new HttpError(409, 'That match is already over.', 'match_over');
       const state = JSON.parse(row.state_json) as MatchState;
+      // The player's action is checked before the defense AI spends its reserve
+      // or sets a guard, so a refused action cannot leave the AI's choice behind.
+      validateAction(state.attacker, input);
       const defenderInput = chooseAiAction(state, state.defender);
       advanceRound(row, state, { attacker: input, defender: defenderInput });
       if (finishIfDead(row, state)) {
@@ -1312,12 +1325,19 @@ function validateAction(fighter: Fighter, input: ArenaActionInput): void {
   }
   if (input.action === 'item') {
     if (!input.itemId) throw new HttpError(400, 'Choose a potion.', 'bad_input');
-    const row = one<{ id: string }>(
-      'SELECT id FROM inventory WHERE id = ? AND char_id = ? AND listed = 0',
+    const row = one<{ id: string; item_json: string }>(
+      'SELECT id, item_json FROM inventory WHERE id = ? AND char_id = ? AND listed = 0',
       input.itemId,
       fighter.charId,
     );
     if (!row) throw new HttpError(404, 'That item is not in your bag.', 'no_item');
+    const item = parseItem(row.item_json);
+    if (item.kind !== 'consumable' || !item.effect?.heal) {
+      throw new HttpError(400, 'That is not a healing consumable.', 'not_consumable');
+    }
+    // Checked at submit time, before the defense AI drinks or guards: a full
+    // pool refuses the action, so neither the draught nor the round is spent.
+    if (fighter.hp >= fighter.maxHp) throw new HttpError(400, 'You are already at full health.', 'no_effect');
   }
 }
 

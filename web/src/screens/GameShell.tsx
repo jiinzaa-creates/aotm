@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useGame } from '../useGame.ts';
 import type { PanelProps, TabId } from '../game-types.ts';
 import type { Bootstrap, CombatRewards, GameState, MeResponse } from '../types.ts';
-import { Bar, Chip, Modal, Sigil } from '../ui.tsx';
+import { Bar, Chip, Modal, Sigil, useUiPref } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
 import ChatRoom from '../components/ChatRoom.tsx';
 import ExplorePanel from '../panels/Explore.tsx';
-import CombatStage from '../panels/Combat.tsx';
+import CombatStage, { type CombatFightInfo } from '../panels/Combat.tsx';
 import CharacterPanel from '../panels/Character.tsx';
 import InventoryPanel from '../panels/Inventory.tsx';
 import AbilitiesPanel from '../panels/Abilities.tsx';
@@ -118,8 +118,11 @@ export default function GameShell({
   const game = useGame(initial);
   const [tab, setTab] = useState<TabId>(() => tabFromHash() ?? 'world');
   const [finished, setFinished] = useState<{ outcome: string; rewards: CombatRewards | null } | null>(null);
+  const [lastFight, setLastFight] = useState<CombatFightInfo | null>(null);
+  const [pinnedQuestId] = useUiPref<string | null>('quests.pinned', null);
 
   const state = game.state!;
+  const pinnedQuest = pinnedQuestId ? (state.quests.active.find((q) => q.id === pinnedQuestId) ?? null) : null;
   const inCombat = Boolean(state.encounter);
 
   useEffect(() => {
@@ -150,10 +153,46 @@ export default function GameShell({
     items: group.items.filter((item) => item.id !== 'admin' || me.user.role === 'admin'),
   })).filter((group) => group.items.length > 0);
 
-  const onCombatFinished = useCallback((outcome: string, rewards: CombatRewards | null) => {
+  const onCombatFinished = useCallback((outcome: string, rewards: CombatRewards | null, fight: CombatFightInfo) => {
     setFinished({ outcome, rewards });
+    setLastFight(fight);
     if (outcome === 'victory') setTab('world');
   }, []);
+
+  // The modal offers the same enemy at the same place. A wild enemy or a
+  // location boss can be fought again; a world boss and a raid cannot.
+  const fightAgain = Boolean(
+    finished?.outcome === 'victory' &&
+    lastFight &&
+    (lastFight.kind === 'wild' || lastFight.kind === 'boss') &&
+    lastFight.locationId === state.location.id,
+  );
+  const repeatFight = useCallback(() => {
+    if (!lastFight) return;
+    setFinished(null);
+    if (lastFight.kind === 'wild') void game.act('/api/combat/start', { enemyId: lastFight.enemyId });
+    else if (lastFight.kind === 'boss') void game.act('/api/combat/boss', {});
+  }, [game, lastFight]);
+
+  useEffect(() => {
+    if (!finished) return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      // A focused button already handles Enter itself; acting twice would start
+      // two fights from one key press.
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(target.tagName)) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setFinished(null);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        if (fightAgain) repeatFight();
+        else setFinished(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [finished, fightAgain, repeatFight]);
 
   const panelProps: PanelProps = {
     game,
@@ -359,6 +398,30 @@ export default function GameShell({
             )}
           </section>
 
+          {pinnedQuest && !inCombat && (
+            <section className={`side-card quest-tracker ${pinnedQuest.status === 'complete' ? 'ready' : ''}`}>
+              <div className="row-between">
+                <p className="kicker">pinned quest</p>
+                {pinnedQuest.status === 'complete' && <span className="tracker-flag">claim now</span>}
+              </div>
+              <strong>{pinnedQuest.name}</strong>
+              {pinnedQuest.objectives.map((objective) => (
+                <Bar
+                  key={objective.id}
+                  value={objective.done}
+                  max={objective.count}
+                  color={objective.done >= objective.count ? 'var(--good)' : 'var(--accent)'}
+                  label={objective.text}
+                  right={`${objective.done}/${objective.count}`}
+                  thin
+                />
+              ))}
+              <button className="btn tiny" onClick={() => setTab('quests')}>
+                {pinnedQuest.status === 'complete' ? 'Claim it' : 'Open quests'}
+              </button>
+            </section>
+          )}
+
           {state.worldBoss && !inCombat && (
             <section className="side-card worldboss-card">
               <p className="kicker">
@@ -479,8 +542,15 @@ export default function GameShell({
               <p className="lede">You broke away. The enemy is still there, and so is your pride.</p>
             )}
             <div className="button-row">
-              <button className="btn primary" onClick={() => setFinished(null)}>
+              {fightAgain && (
+                <button className="btn primary" onClick={repeatFight} title="Fight the same enemy here (Enter)">
+                  Fight again
+                  <small>Enter</small>
+                </button>
+              )}
+              <button className={fightAgain ? 'btn' : 'btn primary'} onClick={() => setFinished(null)}>
                 Continue
+                <small>Esc</small>
               </button>
               <button
                 className="btn ghost"

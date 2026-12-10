@@ -217,6 +217,22 @@ test('items equip, consume, stack, craft and trade as their own instances', asyn
   assert.equal(healed.body.state.character.hp, 95, 'the minor draught restores its full 90 health from 5');
   assert.equal(potionCount(healed.body.state), potionsBefore - 1);
 
+  // A draught above the character's level is refused, exactly like gear.
+  await api(bob, `/api/admin/characters/${alice.charId}/items`, {
+    templateId: 'greater-potion',
+    rarity: 'common',
+    qty: 1,
+  });
+  setHp(alice.charId, 10);
+  state = await stateFor(alice);
+  const greater = state.inventory.items.find((item: any) => item.templateId === 'greater-potion');
+  const tooLow = await api(alice, '/api/inventory/use', { itemId: greater.inventoryId });
+  expectError(tooLow, 400, 'low_level', 'a level-five draught at level one');
+  assert.ok(
+    (await stateFor(alice)).inventory.items.some((item: any) => item.templateId === 'greater-potion'),
+    'the refused draught stays in the bag',
+  );
+
   // The combat path must not waste a draught either.
   const maxHp = (await stateFor(alice)).character.maxHp;
   setHp(alice.charId, maxHp);
@@ -506,6 +522,245 @@ test('items equip, consume, stack, craft and trade as their own instances', asyn
       crafted.body.state.inventory.items.some((item: any) => item.templateId === 'aether-pendant'),
       'the forged pendant is in the bag',
     );
+  });
+
+  // ----------------------------------------------------- bulk consumables ---
+  await t.test('bulk use stops at full, clamps to the bag and refuses nothing', async () => {
+    await api(bob, `/api/admin/characters/${alice.charId}/items`, {
+      templateId: 'minor-potion',
+      rarity: 'common',
+      qty: 6,
+    });
+    const first = await stateFor(alice);
+    const potion = first.inventory.items.find((item: any) => item.templateId === 'minor-potion');
+    assert.ok(potion, 'six draughts are one stack');
+    assert.equal(potion.qty, 6);
+
+    // 100 missing health with a 90-point draught needs exactly two units.
+    setHp(alice.charId, first.character.maxHp - 100);
+    const stopped = await api(alice, '/api/inventory/use', {
+      itemId: potion.inventoryId,
+      qty: 5,
+      stopAtFull: true,
+    });
+    assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+    assert.equal(stopped.body.use.used, 2, 'two units reach full');
+    assert.equal(stopped.body.use.healed, 100, 'only the missing health is healed');
+    assert.equal(stopped.body.use.remaining, 4, 'the rest of the stack stays in the bag');
+    assert.equal(stopped.body.use.stoppedAtFull, true);
+
+    // Overheal is opt-in: without stopAtFull all three requested units are used.
+    setHp(alice.charId, (await stateFor(alice)).character.maxHp - 10);
+    const overheal = await api(alice, '/api/inventory/use', {
+      itemId: potion.inventoryId,
+      qty: 3,
+      stopAtFull: false,
+    });
+    assert.equal(overheal.status, 200, JSON.stringify(overheal.body));
+    assert.equal(overheal.body.use.used, 3, 'overheal is used when asked for');
+    assert.equal(overheal.body.use.healed, 10, 'the extra healing is wasted');
+    assert.equal(overheal.body.use.remaining, 1);
+
+    // A batch that would do nothing refuses and consumes nothing.
+    const full = await api(alice, '/api/inventory/use', { itemId: potion.inventoryId, qty: 1 });
+    expectError(full, 400, 'no_effect', 'full health refuses the draught');
+    assert.equal(potionCount(await stateFor(alice)), 1, 'the refused draught was not consumed');
+
+    // A request larger than the stack uses what is owned.
+    setHp(alice.charId, (await stateFor(alice)).character.maxHp - 50);
+    const clamp = await api(alice, '/api/inventory/use', { itemId: potion.inventoryId, qty: 999 });
+    assert.equal(clamp.status, 200, JSON.stringify(clamp.body));
+    assert.equal(clamp.body.use.used, 1);
+    assert.equal(clamp.body.use.remaining, 0);
+
+    // A fight in progress owns the item action: the bag refuses.
+    await api(bob, `/api/admin/characters/${alice.charId}/items`, {
+      templateId: 'minor-potion',
+      rarity: 'common',
+      qty: 2,
+    });
+    const fightState = await stateFor(alice);
+    const fightPotion = fightState.inventory.items.find((item: any) => item.templateId === 'minor-potion');
+    const move = db();
+    move
+      .prepare("UPDATE characters SET world_id = 'crossroads', location_id = 'duel-ring' WHERE id = ?")
+      .run(alice.charId);
+    move.close();
+    const started = await api(alice, '/api/combat/start', { enemyId: 'training-construct' });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const guarded = await api(alice, '/api/inventory/use', { itemId: fightPotion.inventoryId, qty: 1 });
+    expectError(guarded, 409, 'in_encounter', 'the bag refuses during a fight');
+    assert.equal(potionCount(await stateFor(alice)), 2, 'the fight left the bag untouched');
+    const cleanupFight = db();
+    cleanupFight.prepare('DELETE FROM encounters WHERE char_id = ?').run(alice.charId);
+    cleanupFight.close();
+
+    // Experience is granted one unit at a time and summed.
+    await api(bob, `/api/admin/characters/${alice.charId}/items`, {
+      templateId: 'insight-tonic',
+      rarity: 'common',
+      qty: 3,
+    });
+    const xpState = await stateFor(alice);
+    const tonic = xpState.inventory.items.find((item: any) => item.templateId === 'insight-tonic');
+    const xpUsed = await api(alice, '/api/inventory/use', { itemId: tonic.inventoryId, qty: 3 });
+    assert.equal(xpUsed.status, 200, JSON.stringify(xpUsed.body));
+    assert.equal(xpUsed.body.use.used, 3);
+    assert.ok(xpUsed.body.use.xpGained > 0, 'the batch grants experience');
+    assert.equal(
+      xpUsed.body.state.inventory.items.some((item: any) => item.templateId === 'insight-tonic'),
+      false,
+      'all three tonics left the bag',
+    );
+
+    // A manual always consumes exactly one, even when a larger count is sent.
+    await api(bob, `/api/admin/characters/${alice.charId}/xp`, { amount: 400_000 });
+    await api(bob, `/api/admin/characters/${alice.charId}/items`, {
+      templateId: 'manual-spirit-bomb',
+      rarity: 'common',
+      qty: 4,
+    });
+    const manualState = await stateFor(alice);
+    const manual = manualState.inventory.items.find((item: any) => item.templateId === 'manual-spirit-bomb');
+    const studied = await api(alice, '/api/inventory/use', { itemId: manual.inventoryId, qty: 5 });
+    assert.equal(studied.status, 200, JSON.stringify(studied.body));
+    assert.equal(studied.body.use.used, 1, 'a manual is always a single study');
+    // Manuals are distinct rows, never a stack, so one study consumes its row.
+    assert.equal(studied.body.use.remaining, 0);
+    assert.equal(
+      studied.body.state.inventory.items.filter((item: any) => item.templateId === 'manual-spirit-bomb').length,
+      3,
+      'the other three manuals are still in the bag',
+    );
+    assert.ok(
+      studied.body.state.abilities.known.some((ability: any) => ability.id === 'spirit-bomb'),
+      'the technique was learned',
+    );
+  });
+
+  // ------------------------------------------------------------- respec ---
+  await t.test('respec returns points once free, then for 50 × level', async () => {
+    await api(bob, `/api/admin/characters/${alice.charId}/gold`, { amount: 5000 });
+    await api(alice, '/api/character/allocate', { attr: 'end', amount: 3 });
+    const before = await stateFor(alice);
+    assert.equal(before.character.respec.free, true, 'the first respec is free');
+    const refund = before.character.respec.refund;
+    assert.ok(refund >= 3, 'the allocation is refundable');
+    const level = before.character.level;
+    const gold = before.character.gold;
+    const points = before.character.attributePoints;
+
+    const free = await api(alice, '/api/character/respec', {});
+    assert.equal(free.status, 200, JSON.stringify(free.body));
+    assert.equal(free.body.free, true);
+    assert.equal(free.body.cost, 0, 'the first respec costs nothing');
+    assert.equal(free.body.refund, refund, 'every allocated point returns');
+    assert.equal(free.body.state.character.attributePoints, points + refund, 'points are conserved');
+    assert.equal(free.body.state.character.level, level, 'level is untouched');
+    assert.equal(free.body.state.character.gold, gold, 'no gold was spent');
+    assert.deepEqual(
+      Object.values(free.body.state.character.attrs),
+      [5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+      'every attribute is back at its base',
+    );
+    assert.equal(free.body.state.character.respec.free, false, 'the free respec is spent');
+
+    await api(alice, '/api/character/allocate', { attr: 'str', amount: 2 });
+    const paidBefore = await stateFor(alice);
+    const paid = await api(alice, '/api/character/respec', {});
+    assert.equal(paid.status, 200, JSON.stringify(paid.body));
+    assert.equal(paid.body.free, false);
+    assert.equal(paid.body.cost, 50 * level, 'a later respec costs 50 × level');
+    assert.equal(paid.body.state.character.gold, paidBefore.character.gold - 50 * level, 'the cost is paid once');
+    assert.equal(
+      paid.body.state.character.attributePoints,
+      paidBefore.character.attributePoints + 2,
+      'the two allocated points return',
+    );
+    assert.equal(paid.body.state.character.level, paidBefore.character.level, 'level is still untouched');
+  });
+
+  // -------------------------------------------------------------- stamina ---
+  await t.test('stamina recovers outside a fight at one point every two minutes', async () => {
+    const max = (await stateFor(alice)).character.maxStamina;
+    const clock = db();
+    clock
+      .prepare('UPDATE characters SET stamina = 0, last_seen = ? WHERE id = ?')
+      .run(Date.now() - 5 * 60_000, alice.charId);
+    clock.close();
+
+    const fiveMinutes = await stateFor(alice);
+    assert.equal(fiveMinutes.character.stamina, 2, 'five minutes of absence returns two points');
+    assert.equal(fiveMinutes.character.staminaRegenMs, 120_000, 'the rate is two minutes per point');
+    const immediately = await stateFor(alice);
+    assert.equal(immediately.character.stamina, 2, 'a partial tick does not pay twice');
+
+    const capClock = db();
+    capClock
+      .prepare('UPDATE characters SET stamina = ?, last_seen = ? WHERE id = ?')
+      .run(max - 1, Date.now() - 10 * 60_000, alice.charId);
+    capClock.close();
+    const capped = await stateFor(alice);
+    assert.equal(capped.character.stamina, max, 'recovery never passes the maximum');
+  });
+
+  // ------------------------------------------------- combat-only remedies ---
+  await t.test('an antidote cures in combat and an energy tonic restores energy', async () => {
+    for (const templateId of ['antidote', 'energy-tonic']) {
+      const granted = await api(bob, `/api/admin/characters/${alice.charId}/items`, {
+        templateId,
+        rarity: 'common',
+        qty: 1,
+      });
+      assert.equal(granted.status, 200, JSON.stringify(granted.body));
+    }
+    const setup = db();
+    setup
+      .prepare(
+        "UPDATE characters SET world_id = 'crossroads', location_id = 'whispering-hedge', energy = 0 WHERE id = ?",
+      )
+      .run(alice.charId);
+    setup.close();
+    const started = await api(alice, '/api/combat/start', { enemyId: 'hedge-stalker' });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+
+    const view = await stateFor(alice);
+    const tonic = view.consumables.find((item: any) => item.name === 'Energy Tonic');
+    assert.ok(tonic, 'the energy tonic is listed for combat');
+    assert.equal(tonic.effect.energy, 90, 'its effect reaches the client');
+    const drunk = await api(alice, '/api/combat/action', { action: 'item', itemId: tonic.id });
+    assert.equal(drunk.status, 200, JSON.stringify(drunk.body));
+    assert.ok(drunk.body.combat.player.energy > 0, 'the tonic restores energy in a fight');
+
+    // Put a poison on the encounter, then let the antidote clear it.
+    const poison = db();
+    const row = poison.prepare('SELECT state_json FROM encounters WHERE char_id = ?').get(alice.charId) as any;
+    assert.ok(row, 'the encounter is still open');
+    const encounter = JSON.parse(row.state_json);
+    encounter.playerStatuses = [
+      { id: 'poison', name: 'Poison', kind: 'dot', rounds: 3, stacks: 1, damage: 1, description: 'Venom.' },
+    ];
+    poison
+      .prepare('UPDATE encounters SET state_json = ? WHERE char_id = ?')
+      .run(JSON.stringify(encounter), alice.charId);
+    poison.close();
+    const withPoison = await stateFor(alice);
+    const antidote = withPoison.consumables.find((item: any) => item.name === 'Cleansing Antidote');
+    assert.ok(antidote, 'the antidote is listed for combat');
+    const cured = await api(alice, '/api/combat/action', { action: 'item', itemId: antidote.id });
+    assert.equal(cured.status, 200, JSON.stringify(cured.body));
+    assert.ok(
+      cured.body.combat.log.some((line: string) => /burns away every affliction/.test(line)),
+      'the antidote names what it did',
+    );
+    assert.equal(
+      cured.body.combat.player.statuses.some((status: any) => status.kind !== 'buff'),
+      false,
+      'no affliction survives the antidote',
+    );
+    const cleanup = db();
+    cleanup.prepare('DELETE FROM encounters WHERE char_id = ?').run(alice.charId);
+    cleanup.close();
   });
 
   t.diagnostic(`item flows exercised for ${alice.name}; database ${DB_PATH}`);

@@ -1,12 +1,14 @@
 /** Assembles the authoritative world state DTO the client renders. */
-import { all } from '../db.ts';
+import { all, one } from '../db.ts';
 import { ABILITY_BY_ID } from '../content/abilities.ts';
 import { BACKGROUNDS_BY_ID, BLOODLINES, ORIGINS_BY_ID, PHYSIQUES, SPECIES_BY_ID, TALENTS } from '../content/species.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
 import { ENEMY_BY_ID, WORLD_BOSSES } from '../content/enemies.ts';
 import { LOCATION_BY_ID, NPC_BY_ID, PORTALS_FROM, WORLD_BY_ID } from '../content/worlds.ts';
+import { QUEST_BY_ID } from '../content/quests.ts';
 import type { Character, Element, StatusInstance } from '../core.ts';
-import { derivedFor, knownAbilityIds, loadCharacterOrThrow } from './character.ts';
+import { derivedFor, knownAbilityIds, loadCharacterOrThrow, refundablePoints, respecCost } from './character.ts';
+import { applyOutOfCombatStaminaRegen, travelStaminaCost, type StaminaRecovery } from './stamina.ts';
 import { xpToNext } from './formulas.ts';
 import { activeEventViews, type EventView } from './events.ts';
 import { activeQuestViews, availableQuests, questCounts } from './quests.ts';
@@ -44,6 +46,11 @@ export interface CharacterView {
   maxEnergy: number;
   stamina: number;
   maxStamina: number;
+  /** One stamina point arrives every this many milliseconds outside a fight. */
+  staminaRegenMs: number;
+  staminaNextInMs: number;
+  /** The respec the character sheet offers: free once, then 50 × level. */
+  respec: { free: boolean; cost: number; refund: number };
   attack: number;
   spellPower: number;
   defense: number;
@@ -78,7 +85,7 @@ export interface LocationView {
   resting: boolean;
   worldId: string;
   worldName: string;
-  exits: { id: string; name: string; kind: string; worldId: string; danger: number }[];
+  exits: { id: string; name: string; kind: string; worldId: string; danger: number; staminaCost: number }[];
   portals: {
     id: string;
     to: string;
@@ -86,6 +93,7 @@ export interface LocationView {
     name: string;
     flavor: string;
     toll: number;
+    staminaCost: number;
     locked: string | null;
   }[];
   npcs: { id: string; name: string; title: string; role: string; greeting: string; quests: string[] }[];
@@ -150,7 +158,10 @@ export interface GameState {
   cosmetics: { equipped: ReturnType<typeof equippedCosmetics> };
 }
 
-export function buildCharacterView(char: Character): CharacterView {
+export function buildCharacterView(
+  char: Character,
+  recovery: StaminaRecovery = { regenerated: 0, nextInMs: 120_000, rateMs: 120_000 },
+): CharacterView {
   const stats = derivedFor(char);
   const species = SPECIES_BY_ID.get(char.species);
   const talent = TALENTS.find((t) => t.id === char.talent);
@@ -181,6 +192,13 @@ export function buildCharacterView(char: Character): CharacterView {
     maxEnergy: stats.maxEnergy,
     stamina: Math.round(char.stamina),
     maxStamina: stats.maxStamina,
+    staminaRegenMs: recovery.rateMs,
+    staminaNextInMs: recovery.nextInMs,
+    respec: {
+      free: !char.respecUsed,
+      cost: respecCost(char),
+      refund: refundablePoints(char),
+    },
     attack: stats.attack,
     spellPower: stats.spellPower,
     defense: stats.defense,
@@ -213,18 +231,39 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
   const world = WORLD_BY_ID.get(location.worldId);
 
   const portals = (PORTALS_FROM.get(location.id) ?? []).map((p) => {
-    const targetWorldId = LOCATION_BY_ID.get(p.to)?.worldId ?? '';
-    const targetWorld = WORLD_BY_ID.get(targetWorldId);
+    const target = LOCATION_BY_ID.get(p.to);
+    const targetWorld = WORLD_BY_ID.get(target?.worldId ?? '');
     let locked: string | null = null;
     const neededPower = Math.max(p.requirement.minPower ?? 0, targetWorld?.minPower ?? 0);
-    if (neededPower > char.power) locked = `Requires power ${neededPower}`;
+    if (neededPower > char.power) {
+      locked = `Requires power ${neededPower} (you have ${char.power})`;
+    } else if (p.requirement.minLevel && char.level < p.requirement.minLevel) {
+      locked = `Requires level ${p.requirement.minLevel}`;
+    } else if (p.requirement.item) {
+      const held = one<{ total: number | null }>(
+        'SELECT SUM(qty) AS total FROM inventory WHERE char_id = ? AND listed = 0 AND template_id = ?',
+        char.id,
+        p.requirement.item,
+      );
+      if ((held?.total ?? 0) < 1) locked = `Requires ${ITEM_BY_ID.get(p.requirement.item)?.name ?? p.requirement.item}`;
+    } else if (p.requirement.quest) {
+      const done = one<{ status: string }>(
+        'SELECT status FROM quests WHERE char_id = ? AND quest_id = ?',
+        char.id,
+        p.requirement.quest,
+      );
+      if (!done || done.status === 'active') {
+        locked = `Requires ${QUEST_BY_ID.get(p.requirement.quest)?.name ?? p.requirement.quest}`;
+      }
+    }
     return {
       id: p.id,
       to: p.to,
-      toName: LOCATION_BY_ID.get(p.to)?.name ?? p.to,
+      toName: target?.name ?? p.to,
       name: p.name,
       flavor: p.flavor,
       toll: p.toll,
+      staminaCost: travelStaminaCost(target?.danger ?? 0),
       locked,
     };
   });
@@ -261,6 +300,7 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
         kind: exit?.kind ?? 'wild',
         worldId: exit?.worldId ?? location.worldId,
         danger: exit?.danger ?? 0,
+        staminaCost: travelStaminaCost(exit?.danger ?? 0),
       };
     }),
     portals,
@@ -287,6 +327,9 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
 
 export function buildState(charId: string): GameState {
   const char = loadCharacterOrThrow(charId);
+  // Reading the state is also the moment free recovery happens: a character who
+  // has been away regains stamina before the panel is rendered.
+  const recovery = applyOutOfCombatStaminaRegen(char);
   const stats = derivedFor(char);
   const { items, equipped } = inventoryView(charId);
   const known = knownAbilityIds(charId);
@@ -334,7 +377,7 @@ export function buildState(charId: string): GameState {
   const worldLocations = world?.locations ?? [];
 
   return {
-    character: buildCharacterView(char),
+    character: buildCharacterView(char, recovery),
     location,
     world: {
       id: world?.id ?? char.worldId,
@@ -370,9 +413,15 @@ export function buildState(charId: string): GameState {
     factionWar: factionWarState(char),
     raids: raidViewsFor(char, partyForChar(charId)),
     market: { listings: marketListings(), mine: myListings(charId) },
-    consumables: inventoryConsumables(charId)
-      .filter((c) => !c.effect?.xp)
-      .map((c) => ({ id: c.id, name: c.name, qty: c.qty, effect: { heal: c.effect?.heal, energy: c.effect?.energy } })),
+    // Every consumable effect is sent as data, so the client can label an
+    // antidote or an insight tonic. Nothing is filtered out of the list.
+    consumables: inventoryConsumables(charId).map((c) => ({
+      id: c.id,
+      name: c.name,
+      qty: c.qty,
+      minLevel: ITEM_BY_ID.get(c.templateId)?.minLevel ?? 1,
+      effect: c.effect,
+    })),
     chat: chatRows.map((r) => ({ id: r.id, channel: r.channel, author: r.author_name, text: r.text, at: r.at })),
     onlineCount: nearby.length,
     events: activeEventViews(char.worldId),

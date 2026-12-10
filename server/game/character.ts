@@ -1,5 +1,5 @@
 /** Character persistence and derived-stat assembly. */
-import { all, one, run } from '../db.ts';
+import { all, audit, one, run, tx } from '../db.ts';
 import {
   ATTR_KEYS,
   uid,
@@ -52,6 +52,7 @@ export function characterFromRow(row: CharacterRow): Character {
     attributePoints: row.attribute_points,
     titles: safeJson<string[]>(row.titles_json, []),
     professions: safeJson<Record<string, number>>(row.profession_json, {}),
+    respecUsed: Boolean(row.respec_used),
   };
 }
 
@@ -96,7 +97,7 @@ export function saveCharacter(char: Character): void {
        level = ?, xp = ?, gold = ?, power = ?, attr_json = ?, hp = ?, energy = ?, stamina = ?,
        world_id = ?, location_id = ?, faction = ?, faction_rank = ?, faction_rep = ?,
        prestige = ?, skill_points = ?, attribute_points = ?, titles_json = ?, profession_json = ?,
-       last_seen = ?
+       respec_used = ?, last_seen = ?
      WHERE id = ?`,
     char.level,
     Math.max(0, Math.floor(char.xp)),
@@ -116,9 +117,63 @@ export function saveCharacter(char: Character): void {
     char.attributePoints,
     JSON.stringify(char.titles),
     JSON.stringify(char.professions),
+    char.respecUsed ? 1 : 0,
     Date.now(),
     char.id,
   );
+}
+
+/** A respec always starts from the base attribute value. */
+export const ATTR_BASE = 5;
+/** The first respec is free; every later one costs this much per level. */
+export const RESPEC_GOLD_PER_LEVEL = 50;
+
+export function respecCost(char: Character): number {
+  return RESPEC_GOLD_PER_LEVEL * char.level;
+}
+
+/** Attribute points poured into the sheet, which a respec gives back. */
+export function refundablePoints(char: Character): number {
+  return ATTR_KEYS.reduce((sum, key) => sum + Math.max(0, char.attrs[key] - ATTR_BASE), 0);
+}
+
+/**
+ * Returns every allocated attribute point to the pool. The first respec on a
+ * character is free, later ones cost 50 × level. Level, experience and gear are
+ * not touched: only the attribute spread is unwound.
+ */
+export function respec(charId: string): {
+  character: Character;
+  refund: number;
+  cost: number;
+  free: boolean;
+  message: string;
+} {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const refund = refundablePoints(char);
+    if (refund <= 0) {
+      throw new HttpError(400, 'You have no allocated attribute points to refund.', 'nothing_to_refund');
+    }
+    const free = !char.respecUsed;
+    const cost = free ? 0 : respecCost(char);
+    if (cost > 0) spendGold(char, cost);
+    for (const key of ATTR_KEYS) char.attrs[key] = ATTR_BASE;
+    char.attributePoints += refund;
+    char.respecUsed = true;
+    refreshDerived(char);
+    saveCharacter(char);
+    audit(charId, 'respec', { refund, cost, free });
+    return {
+      character: char,
+      refund,
+      cost,
+      free,
+      message: free
+        ? `Your first respec is free. ${refund} attribute point${refund === 1 ? '' : 's'} returned.`
+        : `Respec paid for with ${cost} gold. ${refund} attribute point${refund === 1 ? '' : 's'} returned.`,
+    };
+  });
 }
 
 export function parseItem(json: string): ItemInstance {

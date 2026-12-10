@@ -464,15 +464,46 @@ export function myListings(charId: string): MarketListing[] {
   }));
 }
 
+export interface ConsumableUseSummary {
+  requested: number;
+  used: number;
+  remaining: number;
+  healed: number;
+  energyRestored: number;
+  staminaRestored: number;
+  xpGained: number;
+  levelUps: number;
+  stoppedAtFull: boolean;
+  cured: boolean;
+}
+
+/**
+ * Uses one or more units of a carried consumable.
+ *
+ * `qty` is clamped to what is owned, and `stopAtFull` (the default) shortens the
+ * batch to the units that still do something: one draught at 10 health short of
+ * full is used, the other four stay in the bag. A batch that would do nothing
+ * at all refuses and consumes none. Manuals always use exactly one.
+ */
 export function useConsumableOutOfCombat(
   charId: string,
   inventoryId: string,
-): { character: Character; message: string } {
+  options: { qty?: number; stopAtFull?: boolean } = {},
+): { character: Character; message: string; use: ConsumableUseSummary } {
   return tx(() => {
+    // A draught cannot be drunk in the middle of a turn-based fight: combat has
+    // its own item action, and using the bag would skip the enemy's answer.
+    const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
+    if (inFight) {
+      throw new HttpError(409, 'Finish the fight before using an item from your bag.', 'in_encounter');
+    }
     const char = loadCharacterOrThrow(charId);
     const row = ownedRow(charId, inventoryId);
     const item = parseItem(row.item_json);
     if (item.kind === 'manual') {
+      if (char.level < item.minLevel) {
+        throw new HttpError(400, `Requires level ${item.minLevel}.`, 'low_level');
+      }
       const teaches = item.effect?.teaches;
       if (!teaches) throw new HttpError(400, 'That manual teaches nothing.', 'bad_item');
       const existing = one<{ ability_id: string }>(
@@ -489,41 +520,114 @@ export function useConsumableOutOfCombat(
         teaches,
         Date.now(),
       );
-      return { character: char, message: `You study ${item.name}. The technique is yours.` };
+      return {
+        character: char,
+        message: `You study ${item.name}. The technique is yours.`,
+        use: {
+          requested: 1,
+          used: 1,
+          remaining: Math.max(0, row.qty - 1),
+          healed: 0,
+          energyRestored: 0,
+          staminaRestored: 0,
+          xpGained: 0,
+          levelUps: 0,
+          stoppedAtFull: false,
+          cured: false,
+        },
+      };
     }
     if (item.kind !== 'consumable') throw new HttpError(400, 'That item cannot be used.', 'bad_item');
+    if (char.level < item.minLevel) {
+      throw new HttpError(400, `Requires level ${item.minLevel}.`, 'low_level');
+    }
+
     const stats = derivedFor(char);
     const effect = item.effect ?? {};
-    const healed = effect.heal ? Math.min(effect.heal, Math.max(0, stats.maxHp - char.hp)) : 0;
-    const gainedEnergy = effect.energy ? Math.min(effect.energy, Math.max(0, stats.maxEnergy - char.energy)) : 0;
-    const gainedStamina = effect.stamina ? Math.min(effect.stamina, Math.max(0, stats.maxStamina - char.stamina)) : 0;
+    const owned = row.qty;
+    const asked = Math.max(1, Math.min(999, Math.floor(Number(options.qty ?? 1) || 1)));
+    const requested = Math.min(asked, owned);
+    const stopAtFull = options.stopAtFull !== false;
+    const healDeficit = Math.max(0, stats.maxHp - char.hp);
+    const energyDeficit = Math.max(0, stats.maxEnergy - char.energy);
+    const staminaDeficit = Math.max(0, stats.maxStamina - char.stamina);
 
-    // Never consume a draught that would do nothing. The old path removed the
-    // item and reported success, which looked exactly like a broken item.
-    if (healed === 0 && gainedEnergy === 0 && gainedStamina === 0 && !effect.xp) {
+    // How many units still do something. A cure outside a fight does nothing,
+    // and experience has no ceiling, so an insight tonic is useful by itself.
+    let useful = requested;
+    const restoresResource = Boolean(effect.heal || effect.energy || effect.stamina);
+    if (restoresResource) {
+      const unitsToFull = Math.max(
+        effect.heal ? Math.ceil(healDeficit / effect.heal) : 0,
+        effect.energy ? Math.ceil(energyDeficit / effect.energy) : 0,
+        effect.stamina ? Math.ceil(staminaDeficit / effect.stamina) : 0,
+      );
+      useful = stopAtFull ? Math.min(requested, unitsToFull) : requested;
+    } else if (effect.cure) {
+      useful = Math.min(requested, 1);
+    } else if (!effect.xp) {
+      useful = 0;
+    }
+    if (effect.cure && !restoresResource && !effect.xp) useful = 0;
+
+    if (useful === 0) {
       const reason = effect.heal
         ? 'You are already at full health.'
         : effect.energy
           ? 'Your energy is already full.'
-          : effect.cure
-            ? 'There is nothing afflicting you outside a fight.'
-            : 'Nothing would change.';
+          : effect.stamina
+            ? 'Your stamina is already full.'
+            : effect.cure
+              ? 'There is nothing afflicting you outside a fight.'
+              : 'Nothing would change.';
       throw new HttpError(400, `${reason} The item was not used.`, 'no_effect');
     }
 
+    const used = useful;
+    const healed = effect.heal ? Math.min(effect.heal * used, healDeficit) : 0;
+    const gainedEnergy = effect.energy ? Math.min(effect.energy * used, energyDeficit) : 0;
+    const gainedStamina = effect.stamina ? Math.min(effect.stamina * used, staminaDeficit) : 0;
     char.hp += healed;
     char.energy += gainedEnergy;
     char.stamina += gainedStamina;
-    const level = effect.xp ? grantXp(char, effect.xp) : null;
-    removeItem(charId, row.id, 1);
+
+    // Experience is granted one unit at a time, so each unit rounds and levels
+    // exactly as a separate tonic would. The totals reported are the sums.
+    let xpGained = 0;
+    let levelUps = 0;
+    if (effect.xp) {
+      for (let index = 0; index < used; index++) {
+        const level = grantXp(char, effect.xp);
+        xpGained += level.xpGained;
+        levelUps += level.levelUps;
+      }
+    }
+    const cured = Boolean(effect.cure);
+    removeItem(charId, row.id, used);
     saveCharacter(char);
 
     const parts: string[] = [];
     if (healed > 0) parts.push(`${Math.round(healed)} health`);
     if (gainedEnergy > 0) parts.push(`${Math.round(gainedEnergy)} energy`);
     if (gainedStamina > 0) parts.push(`${Math.round(gainedStamina)} stamina`);
-    if (level) parts.push(`${level.xpGained} experience`);
-    return { character: char, message: `You use ${item.name} — ${parts.join(', ')}.` };
+    if (xpGained > 0) parts.push(`${xpGained} experience`);
+    const amount = used === 1 ? item.name : `${used} × ${item.name}`;
+    return {
+      character: char,
+      message: `You use ${amount} — ${parts.join(', ')}.`,
+      use: {
+        requested,
+        used,
+        remaining: owned - used,
+        healed: Math.round(healed),
+        energyRestored: Math.round(gainedEnergy),
+        staminaRestored: Math.round(gainedStamina),
+        xpGained,
+        levelUps,
+        stoppedAtFull: restoresResource && used < requested,
+        cured,
+      },
+    };
   });
 }
 

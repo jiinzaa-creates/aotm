@@ -130,6 +130,7 @@ export function createCharacter(userId: string, input: CreateInput): Character {
     attributePoints: 0,
     titles: [],
     professions: profession,
+    respecUsed: false,
   };
   const stats = deriveStats(char, emptyBonuses());
   char.hp = stats.maxHp;
