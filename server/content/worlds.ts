@@ -940,7 +940,7 @@ export const WORLDS: WorldDef[] = [
         ['the-rows', 'bell-vault'],
         [],
         [],
-        [],
+        ['wren-halloway', 'merchant-sef'],
         { resting: true },
       ),
       loc(
@@ -982,7 +982,7 @@ export const WORLDS: WorldDef[] = [
       ),
     ],
     hazards: [],
-    factions: [],
+    factions: ['row-keepers'],
     image: '/art/world-bells.jpg',
   },
 ];
@@ -1283,6 +1283,26 @@ export const NPCS: NpcDef[] = [
     greeting:
       'Everything here was someone’s. Now it is priced. Those are different sentences and I charge for the difference.',
     stock: ['minor-potion', 'greater-potion', 'spirit-ember', 'insight-tonic', 'aether-pendant'],
+  },
+  {
+    id: 'wren-halloway',
+    name: 'Wren Halloway',
+    role: 'quest',
+    locationId: 'orchard-yard',
+    title: 'Apprentice to the Keeper',
+    greeting:
+      'Mind the ladder, it leans where it likes. If a bell rings when you look at it, look somewhere else and tell me which row.',
+    quests: ['rows-arrival', 'rows-wights', 'rows-iron', 'rows-borers', 'rows-vault', 'rows-mother'],
+  },
+  {
+    id: 'merchant-sef',
+    name: 'Copper Sef',
+    role: 'merchant',
+    locationId: 'orchard-yard',
+    title: 'Bell-Founder, Yard Stall',
+    greeting:
+      'I cast bells that have never rung and buy bells that have. The second kind costs more. Ask yourself why before you sell me one.',
+    stock: ['minor-potion', 'greater-potion', 'antidote', 'spirit-ember', 'insight-tonic'],
   },
 ];
 

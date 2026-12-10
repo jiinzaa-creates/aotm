@@ -470,6 +470,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 18,
     trainer: 'instructor-ki',
     icon: 'bomb',
+    lore: 'Every hand that ever lent it strength is still in there, arguing about the shape.',
   }),
 
   /* -------------------------------------------------------------- arcane --- */

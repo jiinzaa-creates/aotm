@@ -39,7 +39,7 @@ test('the world graph reaches the agreed minimum size', () => {
   assert.ok(ABILITIES.length >= 30, `expected at least 30 abilities, saw ${ABILITIES.length}`);
   assert.ok(ITEM_TEMPLATES.length >= 45, `expected at least 45 item templates, saw ${ITEM_TEMPLATES.length}`);
   assert.ok(QUESTS.length >= 15, `expected at least 15 quests, saw ${QUESTS.length}`);
-  assert.equal(FACTIONS.length, 9);
+  assert.equal(FACTIONS.length, 10, 'nine factions plus the Row-Keepers');
   assert.ok(PORTALS.length >= 15, `expected at least 15 portals, saw ${PORTALS.length}`);
   assert.ok(RECIPES.length >= 4);
 });
@@ -217,9 +217,9 @@ test('every art up to level ten carries lore', () => {
   }
 });
 
-test('every art up to level sixteen carries lore', () => {
-  const band = ABILITIES.filter((ability) => ability.minLevel <= 16);
-  assert.ok(band.length >= 25, `expected at least 25 arts up to level sixteen, saw ${band.length}`);
+test('every art up to level eighteen carries lore', () => {
+  const band = ABILITIES.filter((ability) => ability.minLevel <= 18);
+  assert.ok(band.length >= 25, `expected at least 25 arts up to level eighteen, saw ${band.length}`);
   for (const ability of band) {
     assert.ok((ability.lore ?? '').trim().length > 20, `${ability.id} has no lore`);
   }
@@ -275,6 +275,101 @@ test('the Glass Coast ids from before the opening are unchanged', () => {
   assert.equal(QUESTS.find((quest) => quest.id === 'wrecker-hoard')!.name, 'The Wreckmaster’s Hoard');
   assert.equal(LOCATION_BY_ID.get('mirror-harbour')!.worldId, 'glass-coast');
   assert.equal(WORLD_BY_ID.get('glass-coast')!.minPower, 300);
+});
+
+test('The Bell Orchard carries the Row-Keepers chain', () => {
+  const orchard = QUESTS.filter((quest) => quest.world === 'bell-orchard');
+  assert.ok(orchard.length >= 6, `expected at least 6 Bell Orchard quests, saw ${orchard.length}`);
+
+  const keepers = FACTIONS.find((faction) => faction.id === 'row-keepers');
+  assert.ok(keepers, 'the Row-Keepers exist');
+  assert.equal(keepers!.name, 'The Row-Keepers');
+  assert.equal(keepers!.alignment, 'balance');
+  assert.equal(keepers!.color, '#d9b26a');
+  assert.deepEqual(keepers!.rivals, []);
+  assert.deepEqual(
+    keepers!.ranks.map((rank) => [rank.name, rank.rep]),
+    [
+      ['Pruner', 0],
+      ['Grafter', 100],
+      ['Bell-Taker', 300],
+      ['Row-Warden', 800],
+      ['Keeper of the First Row', 2000],
+    ],
+    'the keepers use the standard five ranks',
+  );
+  assert.ok(WORLD_BY_ID.get('bell-orchard')!.factions.includes('row-keepers'), 'the orchard lists the keepers');
+
+  const wren = NPCS.find((npc) => npc.id === 'wren-halloway');
+  assert.ok(wren, 'Wren Halloway exists');
+  assert.equal(wren!.locationId, 'orchard-yard');
+  assert.equal(wren!.role, 'quest');
+  assert.ok(LOCATION_BY_ID.get('orchard-yard')!.npcs.includes('wren-halloway'), 'Wren stands in the Orchard Yard');
+  assert.deepEqual(
+    wren!.quests,
+    orchard.map((quest) => quest.id),
+    'Wren offers the whole chain',
+  );
+
+  const sef = NPCS.find((npc) => npc.id === 'merchant-sef');
+  assert.ok(sef, 'Copper Sef exists');
+  assert.equal(sef!.locationId, 'orchard-yard');
+  assert.equal(sef!.role, 'merchant');
+  assert.ok(LOCATION_BY_ID.get('orchard-yard')!.npcs.includes('merchant-sef'), 'Sef stands in the Orchard Yard');
+  assert.deepEqual(sef!.stock, ['minor-potion', 'greater-potion', 'antidote', 'spirit-ember', 'insight-tonic']);
+  for (const templateId of sef!.stock!) {
+    assert.ok(
+      ITEM_TEMPLATES.some((item) => item.id === templateId),
+      `Sef stocks real item ${templateId}`,
+    );
+  }
+
+  // One chain, one order, no cycle.
+  const chain = ['rows-arrival', 'rows-wights', 'rows-iron', 'rows-borers', 'rows-vault', 'rows-mother'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['rows-arrival'], ['rows-wights'], ['rows-iron'], ['rows-borers'], ['rows-vault']],
+    'the chain runs in one order',
+  );
+  let expectedRep = 0;
+  const types = new Set<string>();
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'wren-halloway', `${id} is given by Wren`);
+    assert.equal(quest.giverName, 'Wren Halloway');
+    assert.equal(quest.faction, 'row-keepers', `${id} counts for the keepers`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable, so its prerequisite keeps its row`);
+    assert.ok(!quest.prereq.includes(id), `${id} does not require itself`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    for (const objective of quest.objectives) {
+      types.add(objective.type);
+      if (objective.type === 'kill' || objective.type === 'boss') {
+        assert.ok(
+          ENEMIES.some((enemy) => enemy.id === objective.target) || BOSSES.some((boss) => boss.id === objective.target),
+          `${id} target ${objective.target} exists`,
+        );
+      }
+      if (objective.type === 'visit') {
+        assert.ok(LOCATION_BY_ID.has(objective.target), `${id} visits ${objective.target}`);
+      }
+    }
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.deepEqual([...types].sort(), ['boss', 'gather', 'kill', 'visit'], 'the chain uses the shipped vocabulary');
+  assert.equal(expectedRep, 275, 'the whole chain is worth 275 reputation');
+
+  const mother = QUESTS.find((quest) => quest.id === 'rows-mother')!;
+  const hoard = QUESTS.find((quest) => quest.id === 'wrecker-hoard')!;
+  assert.deepEqual(
+    mother.objectives.map((objective) => objective.type),
+    hoard.objectives.map((objective) => objective.type),
+    'the finale mirrors the Wreckmaster hoard shape',
+  );
+  assert.equal(mother.rewards.title, 'Bell-Taker');
+  assert.equal(LOCATION_BY_ID.get('graft-heart')!.boss, 'graft-mother');
 });
 
 test('no coined franchise term reaches a player-facing string', () => {

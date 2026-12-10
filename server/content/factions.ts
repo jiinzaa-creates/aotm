@@ -141,6 +141,22 @@ export const FACTIONS: FactionDef[] = [
       { name: 'Keeper of the Second Book', rep: 2000, perk: 'Title: Keeper of the Second Book.' },
     ],
   },
+  {
+    id: 'row-keepers',
+    name: 'The Row-Keepers',
+    alignment: 'balance',
+    description:
+      'Pruners, grafters and bell-takers. They walk the rows so the rows do not walk anywhere else, and they hold that a voice kept is a debt kept.',
+    color: '#d9b26a',
+    rivals: [],
+    ranks: [
+      { name: 'Pruner', rep: 0, perk: 'The yard well answers you in copper.' },
+      { name: 'Grafter', rep: 100, perk: 'Orchard merchants sell at 5% off.' },
+      { name: 'Bell-Taker', rep: 300, perk: 'Free resting in the Orchard Yard.' },
+      { name: 'Row-Warden', rep: 800, perk: 'The vault shelves may be read.' },
+      { name: 'Keeper of the First Row', rep: 2000, perk: 'Title: Keeper of the First Row.' },
+    ],
+  },
 ];
 
 export const FACTION_BY_ID = new Map(FACTIONS.map((f) => [f.id, f]));

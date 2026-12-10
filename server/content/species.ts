@@ -358,6 +358,13 @@ export const ORIGINS: OriginDef[] = [
     perk: '+1 Perception',
     gold: 25,
   },
+  {
+    id: 'bell-orchard',
+    name: 'The Bell Orchard',
+    description: 'You grew up where the fruit rings when it is looked at, and learned to prune by ear.',
+    perk: '+1 Endurance',
+    gold: 25,
+  },
 ];
 
 export const ORIGINS_BY_ID = new Map(ORIGINS.map((o) => [o.id, o]));
