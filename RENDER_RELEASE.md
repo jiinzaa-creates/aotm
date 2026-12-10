@@ -1,42 +1,32 @@
-# Render: the free interim host
+# Render release guide
 
 **Status: not live.** This guide is prepared, not applied. Nothing here has run on Render.
 
-The chosen backend is Cloudflare Containers with Supabase Postgres (`BACKEND_HOSTING_PLAN.md`). This
-file describes an **interim** host: a Render free web service that runs the same server against the same
-database, so a game can be played for $0 while Cloudflare stays unpaid. It is the shortest path from
-this repository to a page a stranger can open and play, and it costs nothing.
+One **Render web service** runs this repository's server and serves the built client. Supabase is the
+Postgres database. That is the whole production architecture, and it costs $0.
 
-## Why this file is back
+## Why one Render service
 
-`render.yaml` was deleted when we chose Cloudflare Containers and Supabase. This file brought it back,
-and you should know the plain reason.
+The project moved through three hosts before this one: GitHub Pages, then Firebase Hosting for the
+client, then Cloudflare Containers for the server. Pages and Firebase could only serve files, so the game
+needed a second host, a second set of credentials, cross-site cookies and CORS. Cloudflare could run the
+server, but Containers need the Workers Paid plan, which costs money.
 
-Cloudflare Containers do not run on the free plan. They need the Workers Paid plan, which is $5 a
-month. You said no money. The game server also needs a place that keeps a Node process, a WebSocket and
-a database connection alive. A Render free web service does that for $0. That is the only reason
-`render.yaml` exists again.
-
-This is **not** a change of backend. Supabase stays the database, and Cloudflare stays the chosen
-server host. `wrangler.jsonc`, `cloudflare/worker.mjs` and `.github/workflows/cloudflare.yml` are
-unchanged: the commit that added this file touched none of them. Nothing was removed from them.
-
-If you confirm the paid plan, or pick another host, say so. I will delete `render.yaml`, this guide and
-`tests/render-config.test.ts`, and write the steps for that host instead.
+M55 removed Cloudflare and the two static hosts. One process now serves the page, the API and the socket
+on one origin. That removes CORS, removes `SameSite=None`, and removes every token except the database
+password.
 
 ## 1. What will run
 
 ```
-player ──HTTPS──▶ aotm.onrender.com
+player ──HTTPS──▶ <name>.onrender.com
                     │  /            the built client (dist/)
                     │  /api/*       the game server
                     │  /ws          the socket
                     └──TLS──▶ Supabase Postgres
 ```
 
-One process, one origin. The page and the server share a host, so the session cookie stays
-`SameSite=Lax`, no CORS is needed, and `CROSS_SITE_ORIGINS` stays empty. `render.yaml` describes the
-service; Render reads it when you make a Blueprint.
+`render.yaml` describes the service. Render reads it when you make a Blueprint.
 
 ## 2. The two things only you can do
 
@@ -48,7 +38,8 @@ yours. Everything else is already in the repository.
 1. Supabase → project `lmfadecrcxxgavdmjssx` → **Project Settings → Database**.
 2. If a password was ever pasted into a chat, click **Reset database password** first and keep the new
    one.
-3. Copy the **Session pooler** string: port `5432`, and a host like `aws-0-us-east-2.pooler.supabase.com`. Copy the host the dashboard shows; the number in it can differ.
+3. Copy the **Session pooler** string: port `5432`, and a host like `aws-0-us-east-2.pooler.supabase.com`.
+   Copy the host the dashboard shows; the number in it can differ.
 4. Add `?sslmode=require` to the end if it is missing. Supabase refuses a plain connection.
 
 The direct host `db.<ref>.supabase.co` is IPv6-only and will time out. Use the pooler.
@@ -62,8 +53,8 @@ The direct host `db.<ref>.supabase.co` is IPv6-only and will time out. Use the p
 5. It asks for `DATABASE_URL`: paste the string from Step 1.
 6. Click **Deploy Blueprint**.
 
-The build runs `npm ci`, builds the client, writes `dist/release.json`, then boots the server. The
-first deploy takes 3–6 minutes.
+The build runs `npm ci`, builds the client, writes `dist/release.json`, then boots the server. The first
+deploy takes 3–6 minutes.
 
 ## 3. What you should see
 
@@ -97,14 +88,14 @@ where those get their first real test.
 
 ## 4. When something fails
 
-| Symptom                                                 | Cause                                             | Fix                                                                            |
-| ------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `ConfigError: DATABASE_URL is not a valid Postgres URL` | the value has quotes, or a `psql '...'` wrapper   | paste the bare `postgresql://user:pass@host:5432/postgres?sslmode=require`     |
-| `database.migrations_applied` never appears, logs stop  | TLS or IPv6 problem                               | use the **session pooler** host and `?sslmode=require`                         |
-| Health check fails, `server_ready` never logs           | boot error                                        | read the last lines of the log; `server/config.ts` lists every problem at once |
-| Page loads, every call answers 404                      | the page came from another host (Pages, Firebase) | open the `onrender.com` URL instead                                            |
-| `The doors are closed`                                  | the client was built with a wrong `VITE_API_BASE` | on Render, do not set it: same origin needs no value                           |
-| The build fails at `npm ci`                             | `NODE_VERSION` is not applied                     | keep `NODE_VERSION: 24` in `render.yaml`; the server runs TypeScript directly  |
+| Symptom                                                 | Cause                                           | Fix                                                                            |
+| ------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `ConfigError: DATABASE_URL is not a valid Postgres URL` | the value has quotes, or a `psql '...'` wrapper | paste the bare `postgresql://user:pass@host:5432/postgres?sslmode=require`     |
+| `database.migrations_applied` never appears, logs stop  | TLS or IPv6 problem                             | use the **session pooler** host and `?sslmode=require`                         |
+| Health check fails, `server_ready` never logs           | boot error                                      | read the last lines of the log; `server/config.ts` lists every problem at once |
+| `dbKind` says `sqlite`                                  | `DATABASE_URL` is missing or was not saved      | add it in Render → Environment, then redeploy                                  |
+| `The doors are closed`                                  | the page came from another host, with no server | open the `onrender.com` URL instead                                            |
+| The build fails at `npm ci`                             | `NODE_VERSION` is not applied                   | keep `NODE_VERSION: 24` in `render.yaml`; the server runs TypeScript directly  |
 
 ## 5. What the free plan means for players
 
@@ -115,16 +106,15 @@ where those get their first real test.
 - The workspace gets **750 instance hours a month**. A month is at most 744 hours, so one always-on
   service just fits. Do not add a second free service to the same workspace.
 - 512 MB of memory and 0.1 CPU. This server needs much less.
-- The filesystem is wiped on every deploy and every wake. That is fine here: all state is in
-  Postgres. Never let `DATABASE_URL` go missing, or the server falls back to SQLite and loses data.
+- The filesystem is wiped on every deploy and every wake. That is fine here: all state is in Postgres.
+  Never let `DATABASE_URL` go missing, or the server falls back to SQLite and loses data.
 
 ## 6. After the first deploy
 
-- Each push to `main` runs `ci.yml`. Render redeploys when `render.yaml` or the code changes; the
-  service is on the Blueprint, so a push also rebuilds it.
+- Each push to `main` runs `ci.yml`, the full gate. Render redeploys from the Blueprint when the code
+  changes.
 - To redeploy by hand: Render → the service → **Manual Deploy → Deploy latest commit**.
-- The older hosts are still in the repository and still idle: GitHub Pages (frozen) and Firebase
-  Hosting (`deploy.yml`, needs three values nobody has set). Neither is needed for this host. Neither
-  `deploy.yml` nor `cloudflare.yml` runs on a push: both wait for a manual run until their settings exist.
-- `cloudflare.yml` needs the Workers Paid plan. When that plan is paid for, Cloudflare takes over from
-  this interim host; delete `render.yaml`, this guide and `tests/render-config.test.ts` then.
+- To confirm what is live: `npm run probe -- <url>` prints the version, the content version and the
+  commit; `npm run release -- --verify <url>` compares that commit with a local build.
+- A second Render service on the same repository, with its own database URL, is a staging environment.
+  Nothing else needs to change.

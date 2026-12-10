@@ -473,7 +473,7 @@ R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the 
 
 | # | Requirement | Status | Implementation | Test |
 |---|---|---|---|---|
-| R230 | The client is served from a public URL with its assets and deep links | ✅ (host moved) | `.github/workflows/deploy.yml` builds at `/` and publishes `dist/` with `FirebaseExtended/action-hosting-deploy@v0`, then runs `scripts/verify-pages.mjs` on `https://<project>.web.app/`; `firebase.json` rewrites an unknown path to the shell. The GitHub Pages path is **retired** in M54 | the Pages deploys of 532abd3, ba2031a and 4405840 passed, and `verify-pages` passed with 6 requests; the Firebase deploy has not run: it has no `push` trigger until the three values exist, and a manual run stops at `Check the deploy settings are set` |
+| R230 | The client is served from a public URL with its assets and deep links | ✅ (host moved) | `.github/workflows/deploy.yml` builds at `/` and publishes `dist/` with `FirebaseExtended/action-hosting-deploy@v0`, then runs `scripts/verify-pages.mjs` on `https://<project>.web.app/`; `firebase.json` rewrites an unknown path to the shell. M55 removed the separate client host: the server serves `dist/` from its own origin, so the page, the API and the socket share one URL | a production build served `/`, `/api/bootstrap` and a deep link at 200, and `probe`, `smoke` and `release -- --verify` passed against it; the Render service has not been created |
 | R231 | A static host never breaks the client's API layer | ✅ | `web/src/env.ts` keeps the build's base path on same-origin calls (`/aotm/api/…`, `/aotm/ws`); `web/src/api.ts` parses a body only when it is JSON and otherwise reports the HTTP status | the live page asks `/aotm/api/bootstrap` (404, no server) and shows `Request failed (404)` instead of a parse error; the container build at `/` is unchanged; 256 tests pass |
 
 ### 6.32 A Pages client can hold a session (M50)
@@ -488,13 +488,13 @@ R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the 
 
 | # | Requirement | Status | Implementation | Test |
 |---|---|---|---|---|
-| R235 | The world can be started from one config file, with a database and HTTPS | ➖ | Withdrawn: the hosting blueprint was removed when Supabase + Cloudflare became the one backend. The requirement now lives in `wrangler.jsonc` with `cloudflare/worker.mjs` (R236) | `npm run cloudflare:check` in CI: the dry run parses the config, bundles the Worker and resolves the container (see R236) |
+| R235 | The world can be started from one config file, with a database and HTTPS | ✅ | [`render.yaml`](render.yaml): one free web service, Node 24, build and start command, `/api/health/ready`, and `DATABASE_URL` asked for in the dashboard | `tests/render-config.test.ts` in `npm test`; a production boot on embedded Postgres printed `server_ready` with `"dbKind":"postgres"` |
 
-### 6.34 Supabase + Cloudflare backend (M52)
+### 6.34 Supabase + one Render web service (M55; the M52 Cloudflare path is removed)
 
 | # | Requirement | Status | Implementation | Test |
 |---|---|---|---|---|
-| R236 | The game server runs as one Cloudflare container behind one Worker | ✅ | `cloudflare/worker.mjs`: `GameServer extends Container` with `defaultPort 8787`, `sleepAfter '30m'`, `enableInternet`, and `envVars` from the Worker environment; the default export sends every request to `GAME_SERVER.idFromName('world')`. `wrangler.jsonc`: `max_instances: 1`, image `./Dockerfile`, Durable Object binding and export | `npm run cloudflare:check`: dry run bundles the Worker (54.09 KiB, 13.45 KiB gzip), lists the binding and the variables, and resolves the container to `aotm-gameserver` from `./Dockerfile`; `node --check` on the Worker passes |
+| R236 | The game server runs as one process that also serves the client | ✅ | `render.yaml` (free web service, `NODE_VERSION=24`, `npm start`, health check) and `server/index.ts`, which serves `/api`, `/ws` and `dist/` on one origin. No Cloudflare file remains | a production boot against a real Postgres cluster: migrations `0010`–`0021` applied, `server_ready` reported `"db":"ok"` and `"dbKind":"postgres"`, `probe` and `smoke` passed |
 | R237 | The database is Supabase Postgres over TLS | ✅ | `DATABASE_URL` is a Worker secret (session pooler, port 5432, `?sslmode=require`); `server/config.ts` warns when a `supabase.co`/`neon.tech` host has no `sslmode`; the Supabase project is Postgres 17.12 in `us-east-2` (`ACTIVE_HEALTHY`) | `pg` 8 with `sslmode=require` gives `ssl: {}`, without it `ssl: false`; `tests/infra.test.ts` covers the warning and its two silent cases. No live connection: the password is not in the repository |
 
 ## 7. Known limitations recorded at MVP

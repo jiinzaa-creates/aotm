@@ -25,10 +25,9 @@ value that lets a preview hostname reach the Vite dev server.
 
 - **Locally:** prefix the command, e.g.
   `VITE_BASE_PATH=/aotm/ VITE_API_BASE=https://game.example.com npm run build`.
-- **CI/deploy:** repository **Variables** (`Settings → Secrets and variables → Actions → Variables`),
-  read by `deploy.yml`. They are not secrets; the bundle is public.
-- **Nowhere else.** A repository name in a file is a bug; the deploy takes the base path from
-  `actions/configure-pages`.
+- **CI:** they are not set. `ci.yml` builds with the defaults, which is the production shape.
+- **Nowhere else.** A published client that lives on another host sets them at its own build; the release
+  in `render.yaml` leaves them empty on purpose.
 
 ## 2. Server values
 
@@ -53,8 +52,8 @@ risky combinations (for example an empty `ALLOWED_ORIGINS` behind a proxy).
 - Server secrets (`DATABASE_URL` with a password, `INTERNAL_TOKEN`, `METRICS_TOKEN`) go in the
   platform's environment for staging and production, and in `.env` locally.
 - They never go in a `VITE_*` value: every `VITE_*` value is in the published JavaScript.
-- The deploy workflow needs no application secret. Publishing uses the run's own OIDC token, and
-  `permissions` are limited to `contents: read`, `pages: write`, `id-token: write`.
+- No workflow needs an application secret. `ci.yml` runs with `permissions: contents: read`, and the
+  Render service takes its one secret (`DATABASE_URL`) from the Render dashboard.
 - A leaked value is rotated at the provider, then in the platform's environment. Rotating is cheaper
   than auditing: treat any secret that reached a log as burnt.
 
@@ -62,7 +61,7 @@ risky combinations (for example an empty `ALLOWED_ORIGINS` behind a proxy).
 
 |                 | development                       | staging                             | production                         |
 | --------------- | --------------------------------- | ----------------------------------- | ---------------------------------- |
-| Client          | Vite dev server, proxy to `:8787` | Pages preview or a container        | Pages, or the container's `dist/`  |
+| Client          | Vite dev server, proxy to `:8787` | the same build on a second service  | the server's own `dist/`           |
 | `VITE_API_BASE` | empty                             | staging server origin               | production server origin           |
 | Server          | `node server/index.ts`            | one instance, `NODE_ENV=production` | one or more instances behind HTTPS |
 | Data            | `./data/multiverse.db`            | separate Postgres database          | Postgres, backed up                |

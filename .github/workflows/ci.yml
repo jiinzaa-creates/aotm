@@ -39,15 +39,9 @@ jobs:
           npm run balance:band > /tmp/band-2.log
           diff /tmp/band-1.log /tmp/band-2.log
           npm run balance:band -- --seed 7 | tee /tmp/band-7.log
+      # The same build the Render web service runs, so a broken client cannot
+      # reach a deploy. `tests/render-config.test.ts` guards the service file.
       - run: npm run build
-      # `wrangler.jsonc` and `cloudflare/worker.mjs` are the backend's only
-      # description, so a broken one must fail here. The dry run bundles the
-      # Worker and resolves the container: it needs no Docker, account or plan.
-      - name: Cloudflare dry run
-        env:
-          CI: true
-          WRANGLER_SEND_METRICS: 'false'
-        run: npm run cloudflare:check
       - name: Write the release manifest
         run: npm run release -- --skip-build
       - uses: actions/upload-artifact@v4

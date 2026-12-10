@@ -10,10 +10,10 @@ origin. [render.yaml](render.yaml) describes it and [RENDER_RELEASE.md](RENDER_R
 steps, which need one value only the owner can supply. Nothing is deployed yet, so the older page at
 <https://jiinzaa-creates.github.io/aotm/> loads and then reports `Request failed (404)`.
 
-**Other hosts:** the same build can be published alone to Firebase Hosting ([firebase.json](firebase.json),
-[FIREBASE_HOSTING_SETUP.md](FIREBASE_HOSTING_SETUP.md)), and Cloudflare Containers can run the server
-([wrangler.jsonc](wrangler.jsonc), `BACKEND_HOSTING_PLAN.md`). Both are idle: the first needs three
-values, the second needs a paid plan.
+**No other host is configured.** Cloudflare, Firebase Hosting and GitHub Pages were removed in M55, so
+there is one origin, one deploy and one credential (the database password).
+[CLOUDFLARE_REMOVAL_REPORT.md](CLOUDFLARE_REMOVAL_REPORT.md) lists what left and why;
+[FINAL_DEPLOYMENT_ARCHITECTURE.md](FINAL_DEPLOYMENT_ARCHITECTURE.md) describes what is left.
 
 **Status:** Milestones 1–25 are implemented and verified, from the playable core through parties,
 guilds, the seasonal PvP arena, the faction war for territory, four-player raids, the operator
@@ -88,8 +88,6 @@ npm run seed:dev     # creates demo_warden / multiverse-demo-1 (development only
 | `npm run beta:report`                 | Closed-beta report as text: onboarding funnel, balance sweep and daily active accounts (default 14 days)                                                                                                                                                                                                                                                                                   |
 | `npm run release`                     | Build the client, write `dist/release.json`; `--verify <url>` checks a deployed target against it                                                                                                                                                                                                                                                                                          |
 | `npm run restore -- <snapshot>`       | Verify a SQLite snapshot, keep a pre-restore copy and replace the live database                                                                                                                                                                                                                                                                                                            |
-| `npm run cloudflare:check`            | Bundle the Cloudflare Worker and resolve its container without Docker, an account or a paid plan                                                                                                                                                                                                                                                                                           |
-| `npm run deploy:cloudflare`           | Build the container image and publish the Worker (needs Cloudflare credentials and Workers Paid)                                                                                                                                                                                                                                                                                           |
 | `node scripts/verify-pages.mjs <url>` | Check a published GitHub Pages build: the page, every asset it names, `404.html` and `release.json`; exit 1 on a missing file                                                                                                                                                                                                                                                              |
 | `npm run probe -- <url>`              | Uptime probe for schedulers: readiness and identity, exit 1 on failure                                                                                                                                                                                                                                                                                                                     |
 

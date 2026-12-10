@@ -32,17 +32,13 @@ Topology A (one origin, the container serves the page):
 - [ ] Migrations applied (boot does it; check the log line).
 - [ ] Rolling deploy finished; no instance left on the old image.
 
-Topology B (Pages client + remote API):
-
-- [ ] The repository variable `VITE_API_BASE` points at the live server.
-- [ ] `deploy.yml` run on `main` is green, including the "Check the published page" step.
-- [ ] The Pages origin is in the server's `ALLOWED_ORIGINS` and the hub's origin allow-list.
+Topology B (a client on another host) is no longer used. The server serves the page itself, so there is
+no second deploy, no `VITE_API_BASE` to set and no CORS origin to allow.
 
 ## 4. Verify after the deploy
 
 - [ ] `npm run probe -- https://<host>` reports the expected commit and content version.
 - [ ] `npm run release -- --verify https://<host>` passes.
-- [ ] Pages only: `node scripts/verify-pages.mjs https://<pages-url>` passes.
 - [ ] Open the page: it reaches the login screen (not "The doors are closed").
 - [ ] Register a throwaway account, create a character, walk one exploration round, fight once,
       open inventory, open the map, log out and back in.

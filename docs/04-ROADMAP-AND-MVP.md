@@ -104,7 +104,9 @@ MVP is not done.
 
 | 52 | Supabase + Cloudflare backend | ✅ `cloudflare/worker.mjs` (one Worker, one Durable Object `world`, one container) and `wrangler.jsonc` (`max_instances: 1`, image `./Dockerfile`, Pages origin with `SESSION_COOKIE_SAMESITE=none`); `npm run cloudflare:check` bundles the Worker and resolves the container with no Docker or account. Supabase project `lmfadecrcxxgavdmjssx` (Postgres 17, `us-east-2`) is the database; the boot now warns when a hosted URL has no `sslmode`. **Not deployed:** Cloudflare API access fails with code 6003, Containers need Workers Paid, and the database password must be set. See [MILESTONE-52-REPORT.md](MILESTONE-52-REPORT.md) |
 
-Planned: applying the deploy (Cloudflare credentials, Workers Paid, the database password), a party-aware probe with roles (a healer and a tank), the M28 external pentest and a custom domain.
+| 55 | Cloudflare removed; one Render service | ✅ `wrangler.jsonc`, `cloudflare/worker.mjs`, `scripts/wrangler-config.mjs`, the Cloudflare workflow, its test, its two npm scripts and two dev dependencies are gone; `firebase.json`, `deploy.yml`, `FIREBASE_HOSTING_SETUP.md` and `GITHUB_PAGES_SETUP.md` are gone with them. `render.yaml` describes the only host: one free web service that serves the client and the API on one origin, with Supabase as the database, and `tests/render-config.test.ts` guards it. Nothing is deployed: it needs a Render sign-in and the database password. See [CLOUDFLARE_REMOVAL_REPORT.md](CLOUDFLARE_REMOVAL_REPORT.md) |
+
+Planned: applying the deploy (a Render service and the database password), a party-aware probe with roles (a healer and a tank), the M28 external pentest and a custom domain.
 
 ---
 
