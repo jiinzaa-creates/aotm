@@ -13,6 +13,7 @@ Last checked: 2026-12-10, after the first live deploy.
 | Does the client reach a game server?   | **No** — `/aotm/api/bootstrap` answers 404, because no server is hosted. The page shows "The doors are closed / Request failed (404)" |
 | Is the game playable?                  | **No.** The client is live; the world is not                                                                                          |
 | Is a backend hosted anywhere public?   | **No**                                                                                                                                |
+| Is there a one-click backend config?   | **Yes** — `render.yaml` (web service + Postgres + HTTPS + cross-site session), not applied                                            |
 | Is a custom domain configured?         | **No**; the default Pages URL is used                                                                                                 |
 
 ## 2. How it became live

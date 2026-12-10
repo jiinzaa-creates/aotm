@@ -6,8 +6,10 @@ WebSocket multiplayer. The database is the only source of truth — the browser 
 loot, currency, experience or position.
 
 **Client:** <https://jiinzaa-creates.github.io/aotm/> — the browser client is live on GitHub Pages.
-There is no public game server yet, so the page loads and then reports `Request failed (404)`; the
-world needs a host (see [BACKEND_HOSTING_PLAN.md](BACKEND_HOSTING_PLAN.md)).
+There is no public game server yet, so the page loads and then reports `Request failed (404)`. The
+world starts with one click once a host is applied: [render.yaml](render.yaml) describes the server,
+its Postgres and HTTPS (see [BACKEND_HOSTING_PLAN.md](BACKEND_HOSTING_PLAN.md)). Nothing is deployed
+from it.
 
 **Status:** Milestones 1–25 are implemented and verified, from the playable core through parties,
 guilds, the seasonal PvP arena, the faction war for territory, four-player raids, the operator

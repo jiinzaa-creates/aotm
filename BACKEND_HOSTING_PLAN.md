@@ -37,18 +37,51 @@ change: the container serves the client and the API from one host, cookies stay 
   database expiry and the cold start. Fine to show the game; not fine for a world players invest in.
 - **Pages frontend + remote backend (topology B)** only when a custom domain is in place, see §6.
 
-## 4. Deploy steps (topology A)
+## 4. The Render blueprint in this repository
 
-1. Create the service from the repository. Build: `docker build` (the `Dockerfile` is present) or
-   `npm ci && npm run build`, start `npm run start`.
-2. Set the environment: `NODE_ENV=production`, `PORT` (the platform's value), `LOG_LEVEL=info`,
-   `DATABASE_URL` (or `MULTIVERSE_DB=/data/multiverse.db` with a volume), `ALLOWED_ORIGINS` if a
-   proxy rewrites the host, `GIT_COMMIT` from the build.
-3. Create the database, then `npm run db:migrate` on the service (boot also migrates).
-4. Turn on HTTPS at the provider; the server adds HSTS itself in production.
-5. Verify, in this order: `npm run probe -- https://host`, `npm run smoke -- https://host`,
-   `npm run release -- --verify https://host`, then open the page and log in.
-6. Schedule `npm run backup` (paid Render jobs or a Fly machine cron) and copy snapshots off the box.
+`render.yaml` describes the whole deployment, so the world starts with one click:
+**Render → New → Blueprint → this repository**. It creates:
+
+| Resource           | Setting                                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Web service `aotm` | Docker build from `Dockerfile`, plan `starter` (~$7/month, does not sleep), one instance, region `oregon`, health check `/api/health` |
+| Postgres `aotm-db` | Postgres 16, plan `0.1c-256mb` (~$6/month), database `aotm`, user `aotm`, same region                                                 |
+| HTTPS              | Render terminates TLS and gives `https://aotm.onrender.com`; the server adds HSTS itself in production                                |
+| Wiring             | `DATABASE_URL` from the database; `ALLOWED_ORIGINS` from `RENDER_EXTERNAL_HOSTNAME`; `GIT_COMMIT` from `RENDER_GIT_COMMIT`            |
+| Cross-site session | `CROSS_SITE_ORIGINS=https://jiinzaa-creates.github.io` and `SESSION_COOKIE_SAMESITE=none`, so the live Pages client can log in        |
+| Ops                | `METRICS_TOKEN` generated; `BACKUP_MAX_AGE_HOURS=26`                                                                                  |
+
+Migrations run at boot, so the first deploy creates the schema. Nothing else is manual.
+
+**This is not deployed.** The file is configuration; no Render account, service or database exists
+for this project yet, and no card has been used.
+
+### After the one click
+
+1. Copy the service URL (`https://aotm.onrender.com`).
+2. GitHub → Settings → Secrets and variables → Actions → Variables → `VITE_API_BASE` = that URL.
+   The next push rebuilds the Pages client against it.
+3. If the service name differs from `aotm`, change `CROSS_SITE_ORIGINS` on the server only if the
+   _client's_ origin changed; the server's own name is already wired.
+4. Verify in this order: `npm run probe -- https://aotm.onrender.com`,
+   `npm run smoke -- https://aotm.onrender.com`, `npm run release -- --verify https://aotm.onrender.com`,
+   then register on the live Pages URL.
+5. Set up a nightly `npm run backup` (a paid Render cron job) and copy snapshots off the box. Render's
+   own Postgres backups are the first line; this is the second.
+
+### Free instead of paid
+
+Set `plan: free` on both resources for a demo. Consequences, from Render's own documentation: the web
+service sleeps after 15 idle minutes and wakes in about a minute, which drops every WebSocket; the
+free Postgres **expires 30 days after creation**; free services cannot use a persistent disk, which is
+why this blueprint uses Postgres rather than SQLite on a disk.
+
+### Fly.io as the alternative
+
+The `Dockerfile` works unchanged on Fly. The differences: create a Postgres (Fly attaches one, or use
+Neon/Supabase), set the same environment variables with `fly secrets set`, and add a `fly.toml` with
+`[http_service] internal_port = 8787` plus a health check on `/api/health`. Fly's free plan is a $5
+monthly usage budget, not a free machine, and it needs a card.
 
 ## 5. Cost and scale
 

@@ -484,6 +484,12 @@ R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the 
 | R233 | The session cookie keeps its protection | ✅ | `HttpOnly` always; `SameSite=Lax` by default; `SameSite=None; Secure` only when `SESSION_COOKIE_SAMESITE=none` and `CROSS_SITE_ORIGINS` is set. With `None`, a write that carries no `Origin` is refused, so the allow-list replaces the browser guard | `tests/cors.test.ts`: cookie flags per mode, a no-`Origin` write gets `403` only in the cross-site shape, and the default shape still accepts it; `tests/infra.test.ts` rejects `SameSite=None` without a list and both bad-origin shapes |
 | R234 | A bad cross-site configuration stops the boot | ✅ | `server/config.ts` validates bare `https` origins (no path, query, credentials, trailing slash) and refuses `SameSite=None` with an empty list; `configWarnings` names a list with a `Lax` cookie and `None` outside production | `tests/infra.test.ts`: `bare origin`, `not a URL`, `must use https in production`, `needs CROSS_SITE_ORIGINS`, and both warnings |
 
+### 6.33 One-click backend config (M51)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R235 | The world can be started from one file, with a database and HTTPS | ✅ | `render.yaml` at the root: web service from `Dockerfile` (plan `starter`, region `oregon`, `healthCheckPath: /api/health`, `autoDeployTrigger: commit`), Postgres 16 on `0.1c-256mb`, `DATABASE_URL` from the database, `ALLOWED_ORIGINS` from `RENDER_EXTERNAL_HOSTNAME`, `GIT_COMMIT` from `RENDER_GIT_COMMIT`, `METRICS_TOKEN` generated, and `CROSS_SITE_ORIGINS`/`SESSION_COOKIE_SAMESITE=none` for the live Pages client. Fields checked against Render's Blueprint reference | server booted with those values: `/api/health` 200 with `migrations applied 21, pending 0`; preflight `204` from the Pages origin with credentials, `403` from a stranger; `/api/version` reports `GIT_COMMIT`; the empty-`ALLOWED_ORIGINS` warning disappeared once set. `prettier --check render.yaml` clean |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica

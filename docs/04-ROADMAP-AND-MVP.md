@@ -100,7 +100,9 @@ MVP is not done.
 
 | 50 | A Pages client can hold a session | ✅ the server accepts a listed origin with credentials on `/api` (exact CORS origin, `204` preflight, `Vary: Origin`) and on the socket, and keeps the cookie's protection: `HttpOnly` everywhere, `SameSite=Lax` by default, and when a Pages client needs `SameSite=None; Secure` the server refuses a write with no `Origin` instead of trusting it. `SESSION_COOKIE_SAMESITE=none` without `CROSS_SITE_ORIGINS` fails at boot. `tests/cors.test.ts` boots both shapes; 271 tests pass. See [MILESTONE-50-REPORT.md](docs/MILESTONE-50-REPORT.md) |
 
-Planned: a party-aware probe with roles (a healer and a tank), hosting the game server, the M28 external pentest and a custom domain.
+| 51 | One-click backend config | ✅ `render.yaml`: one Docker web service (`starter`, health check `/api/health`) and one Postgres 16 (`0.1c-256mb`) with HTTPS, `DATABASE_URL`, `ALLOWED_ORIGINS`, `GIT_COMMIT`, and the Pages origin with `SESSION_COOKIE_SAMESITE=none`. Fields checked against Render's Blueprint reference; the server booted locally with those values (health 200, migrations 21/0, preflight 204 for the Pages origin, 403 for a stranger). **Not deployed.** See [MILESTONE-51-REPORT.md](MILESTONE-51-REPORT.md) |
+
+Planned: applying the deploy (a provider account and a card), a party-aware probe with roles (a healer and a tank), the M28 external pentest and a custom domain.
 
 ---
 
