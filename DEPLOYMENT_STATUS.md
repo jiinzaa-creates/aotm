@@ -4,17 +4,18 @@ Last checked: 2026-12-10, after the first live deploy.
 
 ## 1. Summary
 
-| Question                               | Answer                                                                                                                                |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Is the client on a public URL?         | **Yes** — <https://jiinzaa-creates.github.io/aotm/>                                                                                   |
-| Is GitHub Pages enabled?               | **Yes** — build type `workflow`, HTTPS enforced                                                                                       |
-| Does the deploy workflow run and pass? | **Yes** — runs 48455957793 (532abd3) and the two after it; each finished `success`                                                    |
-| Does the page load with its assets?    | **Yes, in a browser** — document, CSS, JS and icon all 200, the shell renders                                                         |
-| Does the client reach a game server?   | **No** — `/aotm/api/bootstrap` answers 404, because no server is hosted. The page shows "The doors are closed / Request failed (404)" |
-| Is the game playable?                  | **No.** The client is live; the world is not                                                                                          |
-| Is a backend hosted anywhere public?   | **No**                                                                                                                                |
-| Is there a one-click backend config?   | **Yes** — `render.yaml` (web service + Postgres + HTTPS + cross-site session), not applied                                            |
-| Is a custom domain configured?         | **No**; the default Pages URL is used                                                                                                 |
+| Question                               | Answer                                                                                                                                                                                        |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is the client on a public URL?         | **Yes** — <https://jiinzaa-creates.github.io/aotm/>                                                                                                                                           |
+| Is GitHub Pages enabled?               | **Yes** — build type `workflow`, HTTPS enforced                                                                                                                                               |
+| Does the deploy workflow run and pass? | **Yes** — runs 48455957793 (532abd3) and the two after it; each finished `success`                                                                                                            |
+| Does the page load with its assets?    | **Yes, in a browser** — document, CSS, JS and icon all 200, the shell renders                                                                                                                 |
+| Does the client reach a game server?   | **No** — `/aotm/api/bootstrap` answers 404, because no server is hosted. The page shows "The doors are closed / Request failed (404)"                                                         |
+| Is the game playable?                  | **No.** The client is live; the world is not                                                                                                                                                  |
+| Is a backend hosted anywhere public?   | **No**                                                                                                                                                                                        |
+| Is there a backend config?             | **Yes** — Cloudflare Containers (`wrangler.jsonc`, `cloudflare/worker.mjs`) with Supabase Postgres; validated by `npm run cloudflare:check`, not applied. `render.yaml` is kept as a fallback |
+| Supabase                               | project `lmfadecrcxxgavdmjssx` exists and is healthy (Postgres 17, `us-east-2`); no connection has been made from this repository                                                             |
+| Is a custom domain configured?         | **No**; the default Pages URL is used                                                                                                                                                         |
 
 ## 2. How it became live
 

@@ -1,129 +1,110 @@
 # Backend hosting plan
 
-GitHub Pages cannot run any of this. The plan below covers the part Pages cannot host, and it is a
-plan: **no backend is deployed today** (see `DEPLOYMENT_STATUS.md`).
+The backend is **Cloudflare (compute) + Supabase (Postgres)**. GitHub Pages serves the client; the
+Worker hands every request and socket to one container that runs the game server, and that server keeps
+the world in Supabase.
 
-## 1. What the server needs
+**Nothing is deployed.** No Cloudflare service exists for this project, and no connection to the
+Supabase database has been made from this repository.
 
-| Need                                    | Why                                                                                           | Evidence in the code                            |
-| --------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| A long-lived Node 24 process            | game state lives in memory per instance; timers sweep arenas, faction wars, events, telemetry | `server/index.ts`, `sweepArenas`, `sweepEvents` |
-| WebSocket support                       | `/ws` carries chat, party, presence and pushes                                                | `server/hub.ts`, `attachHub`                    |
-| A database                              | accounts, characters, items, guilds, loot                                                     | `server/db.ts` (Postgres or SQLite)             |
-| Persistent disk **or** managed Postgres | SQLite needs a volume; Postgres needs a host                                                  | `MULTIVERSE_DB`, `DATABASE_URL`                 |
-| HTTPS                                   | session cookies, `wss://`, mixed-content rules                                                | `server/http.ts` (HSTS in production)           |
-| Outbound long connections               | optional gateway + Redis bus                                                                  | `server/gateway.ts`, `server/bus.ts`            |
-| ~512 MB RAM, 0.5 vCPU                   | measured: the full 520-fight balance sweep runs in-process in ~4 s on one core                | `scripts/balance.mjs`                           |
+## 1. The shape
 
-## 2. Options, with current published limits
+```
+player ──HTTPS──▶ GitHub Pages (client, live)
+      │
+      └──HTTPS/WSS──▶ Cloudflare Worker `aotm` ──▶ Durable Object `GameServer` (one instance)
+                                                   └─ Container: this repo's Dockerfile
+                                                        ├─ /api, /ws   (authoritative game)
+                                                        └──TLS 5432──▶ Supabase Postgres 17
+```
 
-Checked 2026-12-10 against the providers' own pages.
+Why one container: the hub, the timers (world bosses, arenas, events, telemetry) and the sockets all
+live in one process. `max_instances: 1` and a single Durable Object name (`world`) keep it that way.
 
-| Provider                                  | Free tier                                                                               | WebSocket | Data                                                | Catch                                                                                                                                                        |
-| ----------------------------------------- | --------------------------------------------------------------------------------------- | --------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Render**                                | 750 instance hours/month; free web services                                             | yes       | free Postgres                                       | spins down after 15 idle minutes and wakes in ~1 minute; free services have **no persistent disk**; free Postgres **expires after 30 days**                  |
-| **Railway**                               | $5 of usage per month; 1 project, up to 3 services, 0.5 GB RAM each, 1 volume of 0.5 GB | yes       | Postgres/Redis as services                          | services sleep after 5–10 idle minutes; sleep is triggered by _outbound_ inactivity, so an open WebSocket or an idle DB connection can keep a service billed |
-| **Fly.io**                                | Free plan includes **$5 of usage per month**, up to 3 Machines, card required           | yes       | a Developer Postgres paid from that $5, or a volume | $5 is a budget, not a guarantee: a small machine plus a volume fits, a Postgres cluster does not                                                             |
-| **Cloudways / Kamatera (managed or VPS)** | none free                                                                               | yes       | self-managed Postgres                               | paid, but a whole server you control; the `Dockerfile` fits as-is                                                                                            |
+## 2. What is in the repository
 
-## 3. Recommendation
+| File                        | Purpose                                                                                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cloudflare/worker.mjs`     | The Worker and the `GameServer` container class. Forwards every request (including WebSocket upgrades) to the one container and passes the environment through `envVars` |
+| `wrangler.jsonc`            | Worker name `aotm`, container from `./Dockerfile`, `max_instances: 1`, the Durable Object binding, and the plain `vars`                                                  |
+| `Dockerfile`                | Already present: Node 24, builds the client, runs `server/index.ts` on `PORT` (8787)                                                                                     |
+| `npm run cloudflare:check`  | `wrangler deploy --dry-run --containers-rollout=none`: validates the config and bundles the Worker without Docker, an account or a plan                                  |
+| `npm run deploy:cloudflare` | `wrangler deploy`: builds the image and publishes both Worker and container                                                                                              |
 
-**Topology A (one origin) on a paid-simple host is the honest production choice.** It needs no code
-change: the container serves the client and the API from one host, cookies stay `SameSite=Lax`.
+## 3. Supabase
 
-- **Cheapest that behaves**: Render web service at $7/month (never spins down) with a paid Postgres,
-  or Fly.io with a volume for SQLite at roughly $2–5/month of usage.
-- **Free, for a demo only**: Render free web service plus its free Postgres, accepting the 30-day
-  database expiry and the cold start. Fine to show the game; not fine for a world players invest in.
-- **Pages frontend + remote backend (topology B)** only when a custom domain is in place, see §6.
+A project already exists on the connected account:
 
-## 4. The Render blueprint in this repository
+| Item        | Value                                                                         |
+| ----------- | ----------------------------------------------------------------------------- |
+| Project ref | `lmfadecrcxxgavdmjssx`                                                        |
+| Postgres    | 17.12, region `us-east-2`, status `ACTIVE_HEALTHY`                            |
+| Direct host | `db.lmfadecrcxxgavdmjssx.supabase.co:5432` (IPv6-only for direct connections) |
 
-`render.yaml` describes the whole deployment, so the world starts with one click:
-**Render → New → Blueprint → this repository**. It creates:
+Connection string to use, from **Supabase → Project Settings → Database → Connection string**:
 
-| Resource           | Setting                                                                                                                               |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Web service `aotm` | Docker build from `Dockerfile`, plan `starter` (~$7/month, does not sleep), one instance, region `oregon`, health check `/api/health` |
-| Postgres `aotm-db` | Postgres 16, plan `0.1c-256mb` (~$6/month), database `aotm`, user `aotm`, same region                                                 |
-| HTTPS              | Render terminates TLS and gives `https://aotm.onrender.com`; the server adds HSTS itself in production                                |
-| Wiring             | `DATABASE_URL` from the database; `ALLOWED_ORIGINS` from `RENDER_EXTERNAL_HOSTNAME`; `GIT_COMMIT` from `RENDER_GIT_COMMIT`            |
-| Cross-site session | `CROSS_SITE_ORIGINS=https://jiinzaa-creates.github.io` and `SESSION_COOKIE_SAMESITE=none`, so the live Pages client can log in        |
-| Ops                | `METRICS_TOKEN` generated; `BACKUP_MAX_AGE_HOURS=26`                                                                                  |
+- **Session pooler** (port `5432`) — the one to use. It is IPv4, so a container can reach it without an
+  IPv6 path, and it keeps one server connection per client, which suits this server's long-lived pool.
+- **Transaction pooler** (port `6543`) — smaller connection counts, but the server sends
+  `statement_timeout` as a startup option (`server/pg-worker.mjs`), which a transaction pooler forwards
+  inconsistently. Not chosen.
+- Keep `?sslmode=require` on the string. `pg` 8 turns that into a TLS connection (checked: with the
+  parameter the client's `ssl` is `{}`, without it `ssl` is `false`).
+- `DATABASE_POOL_MAX` (default 10) must stay under the project's pooler limit; 10 is fine on the
+  smallest Supabase plan.
 
-Migrations run at boot, so the first deploy creates the schema. Nothing else is manual.
+Migrations run at boot, so the first container start creates all 21 tables.
 
-**This is not deployed.** The file is configuration; no Render account, service or database exists
-for this project yet, and no card has been used.
+The password is **not** in this repository and no tool here can read it. It is the one value a person
+has to copy.
 
-### After the one click
+## 4. Cloudflare
 
-1. Copy the service URL (`https://aotm.onrender.com`).
-2. GitHub → Settings → Secrets and variables → Actions → Variables → `VITE_API_BASE` = that URL.
-   The next push rebuilds the Pages client against it.
-3. If the service name differs from `aotm`, change `CROSS_SITE_ORIGINS` on the server only if the
-   _client's_ origin changed; the server's own name is already wired.
-4. Verify in this order: `npm run probe -- https://aotm.onrender.com`,
-   `npm run smoke -- https://aotm.onrender.com`, `npm run release -- --verify https://aotm.onrender.com`,
-   then register on the live Pages URL.
-5. Set up a nightly `npm run backup` (a paid Render cron job) and copy snapshots off the box. Render's
-   own Postgres backups are the first line; this is the second.
+| Step                   | Command / setting                                                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Plan                   | Workers **Paid**: Containers are not on the free plan                                                                      |
+| Log in                 | `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) for CI                                         |
+| Database secret        | `npx wrangler secret put DATABASE_URL` → paste the Supabase session-pooler string                                          |
+| Worker host            | After the first deploy the Worker answers at `https://aotm.<account>.workers.dev`; put that host in `vars.ALLOWED_ORIGINS` |
+| Deploy                 | `npm run deploy:cloudflare`                                                                                                |
+| Check the config first | `npm run cloudflare:check`                                                                                                 |
 
-### Free instead of paid
+`vars` already set: `CROSS_SITE_ORIGINS=https://jiinzaa-creates.github.io` and
+`SESSION_COOKIE_SAMESITE=none`, so the live Pages client can log in (see §6 of the older notes in
+`ENVIRONMENT_CONFIGURATION.md`).
 
-Set `plan: free` on both resources for a demo. Consequences, from Render's own documentation: the web
-service sleeps after 15 idle minutes and wakes in about a minute, which drops every WebSocket; the
-free Postgres **expires 30 days after creation**; free services cannot use a persistent disk, which is
-why this blueprint uses Postgres rather than SQLite on a disk.
+Container behaviour to know:
 
-### Fly.io as the alternative
+- `sleepAfter = '30m'`: after 30 minutes without a request or socket, the container stops and the world
+  freezes; the next request starts it again (a few seconds) and the database is untouched.
+- Usage is billed per second of container time while it runs, so an idle world should be allowed to
+  sleep.
+- The Worker is a doorman only. It has no game logic, no secrets in its code, and no way to change a
+  character.
 
-The `Dockerfile` works unchanged on Fly. The differences: create a Postgres (Fly attaches one, or use
-Neon/Supabase), set the same environment variables with `fly secrets set`, and add a `fly.toml` with
-`[http_service] internal_port = 8787` plus a health check on `/api/health`. Fly's free plan is a $5
-monthly usage budget, not a free machine, and it needs a card.
+## 5. Blockers, exactly
 
-## 5. Cost and scale
+1. **Cloudflare credentials.** The connected Cloudflare app answers
+   `Invalid format for X-Auth-Key header` (error 6003) on `GET /accounts`, so the account, its plan and
+   its Workers cannot be read or deployed from here. Reconnect Cloudflare in Freebuff, or set a
+   `CLOUDFLARE_API_TOKEN` project secret.
+2. **Workers Paid.** Containers require it. That is a billing action on the account.
+3. **Supabase database password.** Needed for `DATABASE_URL`. Copy the session-pooler string from the
+   dashboard and run `npx wrangler secret put DATABASE_URL`.
+4. **One more variable.** After the first deploy, set `ALLOWED_ORIGINS` to the Worker's host and the
+   `VITE_API_BASE` repository variable to the Worker's URL so the Pages client calls it.
 
-| Stage            | Shape                                                                           | Rough cost                                 |
-| ---------------- | ------------------------------------------------------------------------------- | ------------------------------------------ |
-| Demo             | 1 instance, free Postgres                                                       | $0, with cold starts and a 30-day database |
-| Small live world | 1 instance, 512 MB, paid Postgres, nightly backup                               | $7 + $6–15/month                           |
-| Busy             | 2+ instances, `HUB_MODE=remote`, a gateway per process, Redis, managed Postgres | $40+/month                                 |
+## 6. Cost
 
-The hub is per instance: two instances without `HUB_MODE=remote` and Redis will not see each other's
-players. That is the first thing to change before scaling, not a database size.
+| Piece                   | Cost                                                                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cloudflare Workers Paid | $5/month, includes Containers usage allowances; a small always-on container fits inside the included amounts or just above                                                     |
+| Supabase                | free tier is enough for one small world; the database pauses after 7 days of inactivity on free, so a paid plan or a nightly probe is needed for a world people expect to find |
+| GitHub Pages            | free                                                                                                                                                                           |
 
-## 6. Serving a Pages-hosted client (implemented)
-
-Pages on `*.github.io` is a different site from the backend, so three things are configured together.
-The server code is in place; the values are deployment settings.
-
-| Setting                   | Value for a Pages client     | What it does                                                                                                                                                        |
-| ------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CROSS_SITE_ORIGINS`      | `https://<owner>.github.io`  | exact origins that get `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Credentials: true` and a `204` preflight on `/api/*`, and that may open `/ws` |
-| `SESSION_COOKIE_SAMESITE` | `none`                       | the session cookie becomes `SameSite=None; Secure`, because a browser does not send a `Lax` cookie from another site                                                |
-| `ALLOWED_ORIGINS`         | unchanged (proxy host names) | still the list of hosts a reverse proxy may forward                                                                                                                 |
-
-**The cookie's protection is kept two ways, not lost:**
-
-1. `HttpOnly` never changes, so script cannot read the token.
-2. The browser's `SameSite` guard is replaced by the server's own: with `SESSION_COOKIE_SAMESITE=none`
-   a write must carry an `Origin` header naming an origin on the list, or it is refused with 403. A
-   plain cross-site form post cannot fake `Origin`, so it fails. `SameSite=None` without
-   `CROSS_SITE_ORIGINS` is a boot error, and the socket handshake applies the same list, which closes
-   WebSocket hijacking.
-
-This is implemented in `server/origins.ts` (one rule for the API and the socket), `server/http.ts`
-(CORS, preflight, cookie flags) and the upgrade handler in `server/hub.ts`/`server/gateway.ts`.
-Tests: `tests/cors.test.ts` (13 assertions, including a refused socket) and the config cases in
-`tests/infra.test.ts`.
-
-If you would rather avoid cross-site cookies, the same origin covers it: host the client at
-`game.example.com` (Pages custom domain) and the API at `api.example.com`. Both are `example.com`, so
-the cookie can stay `Lax`, and only the CORS list is needed.
+The Render blueprint from milestone 51 is kept as a fallback (`render.yaml`) and is not the chosen host.
 
 ## 7. What must never move to the browser
 
 Fight resolution, loot rolls, currency, trades, market fills, guild permissions and world-boss damage
-all stay server-side. The Pages client is a view: it may predict nothing that the server would refuse.
+stay in the container. The Worker forwards; it never decides.

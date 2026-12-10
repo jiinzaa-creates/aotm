@@ -102,7 +102,9 @@ MVP is not done.
 
 | 51 | One-click backend config | ✅ `render.yaml`: one Docker web service (`starter`, health check `/api/health`) and one Postgres 16 (`0.1c-256mb`) with HTTPS, `DATABASE_URL`, `ALLOWED_ORIGINS`, `GIT_COMMIT`, and the Pages origin with `SESSION_COOKIE_SAMESITE=none`. Fields checked against Render's Blueprint reference; the server booted locally with those values (health 200, migrations 21/0, preflight 204 for the Pages origin, 403 for a stranger). **Not deployed.** See [MILESTONE-51-REPORT.md](MILESTONE-51-REPORT.md) |
 
-Planned: applying the deploy (a provider account and a card), a party-aware probe with roles (a healer and a tank), the M28 external pentest and a custom domain.
+| 52 | Supabase + Cloudflare backend | ✅ `cloudflare/worker.mjs` (one Worker, one Durable Object `world`, one container) and `wrangler.jsonc` (`max_instances: 1`, image `./Dockerfile`, Pages origin with `SESSION_COOKIE_SAMESITE=none`); `npm run cloudflare:check` bundles the Worker and resolves the container with no Docker or account. Supabase project `lmfadecrcxxgavdmjssx` (Postgres 17, `us-east-2`) is the database; the boot now warns when a hosted URL has no `sslmode`. **Not deployed:** Cloudflare API access fails with code 6003, Containers need Workers Paid, and the database password must be set. See [MILESTONE-52-REPORT.md](MILESTONE-52-REPORT.md) |
+
+Planned: applying the deploy (Cloudflare credentials, Workers Paid, the database password), a party-aware probe with roles (a healer and a tank), the M28 external pentest and a custom domain.
 
 ---
 

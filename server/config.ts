@@ -321,6 +321,23 @@ export function configWarnings(config: Config): string[] {
   ) {
     warnings.push(`MULTIVERSE_DB is unset; using the default path inside the working directory (${config.dbPath}).`);
   }
+  // A managed Postgres (Supabase, Neon, Render) refuses an unencrypted connection,
+  // and the pooler in front of it may too. Saying so at boot beats a timeout.
+  if (config.databaseUrl) {
+    const host = (() => {
+      try {
+        return new URL(config.databaseUrl).hostname;
+      } catch {
+        return '';
+      }
+    })();
+    const managed = /(^|\.)(supabase\.co|supabase\.com|neon\.tech|render\.com)$/i.test(host);
+    if (managed && !/[?&]sslmode=/.test(config.databaseUrl)) {
+      warnings.push(
+        `DATABASE_URL points at ${host} without sslmode; a hosted Postgres usually requires TLS. Add ?sslmode=require to the connection string.`,
+      );
+    }
+  }
   if (config.isProduction && !config.databaseUrl) {
     warnings.push('DATABASE_URL is unset; SQLite is a single-node development backend, not a production HA store.');
   }

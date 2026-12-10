@@ -50,6 +50,20 @@ player ──HTTPS──▶ Node server ──▶ Postgres or SQLite volume
 - `Dockerfile` and `docker-compose.yml` already describe this; `npm run start` does it without Docker.
 - GitHub Pages is not involved. A static mirror (Pages) can still exist as a landing page.
 
+### B0. Supabase + Cloudflare (the chosen backend)
+
+```
+player ──HTTPS──▶ Pages (client)
+      └──HTTPS/WSS──▶ Cloudflare Worker ──▶ one container (this repo's Dockerfile)
+                                              └──TLS──▶ Supabase Postgres 17
+```
+
+`cloudflare/worker.mjs` and `wrangler.jsonc` describe the Worker, the container and the Durable Object
+that keeps exactly one instance. The database is Supabase project `lmfadecrcxxgavdmjssx` (Postgres 17,
+`us-east-2`) reached through its session pooler with `?sslmode=require`.
+Containers need the Workers Paid plan. Nothing is deployed; `BACKEND_HOSTING_PLAN.md` §5 lists the
+exact blockers.
+
 ### B. Pages client + remote API (implemented, one server change short)
 
 ```

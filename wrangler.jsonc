@@ -1,0 +1,57 @@
+/**
+ * Cloudflare Workers configuration: the game server as a Container.
+ *
+ *   npx wrangler deploy            build the image from ./Dockerfile and publish
+ *   npx wrangler secret put DATABASE_URL
+ *
+ * Containers need the Workers Paid plan. Nothing here is deployed.
+ *
+ * The database is Supabase Postgres. Use the connection string from
+ * Supabase → Project Settings → Database → "Session pooler" (port 5432) and keep
+ * `?sslmode=require` on it: Supabase rejects an unencrypted connection. The
+ * direct host, `db.<ref>.supabase.co`, is IPv6-only, which a container cannot
+ * always reach; the pooler is IPv4.
+ *
+ * Set the plain values below before the first deploy:
+ *   GAME_HOST        the Worker's host, e.g. aotm.<account>.workers.dev
+ *   CLIENT_ORIGIN    the client's origin, e.g. https://jiinzaa-creates.github.io
+ */
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "aotm",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-10",
+  "observability": {
+    "enabled": true,
+  },
+  "vars": {
+    "LOG_LEVEL": "info",
+    // Replace with https://aotm.<your-subdomain>.workers.dev once the Worker exists.
+    "ALLOWED_ORIGINS": "",
+    // The Pages client is another site, so it must be named here exactly.
+    "CROSS_SITE_ORIGINS": "https://jiinzaa-creates.github.io",
+    "SESSION_COOKIE_SAMESITE": "none",
+  },
+  "containers": [
+    {
+      "class_name": "GameServer",
+      "image": "./Dockerfile",
+      "max_instances": 1,
+      "instance_type": "basic",
+    },
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GAME_SERVER",
+        "class_name": "GameServer",
+      },
+    ],
+  },
+  "exports": {
+    "GameServer": {
+      "type": "durable-object",
+      "storage": "sqlite",
+    },
+  },
+}

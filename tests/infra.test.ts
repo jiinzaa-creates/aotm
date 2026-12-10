@@ -115,6 +115,20 @@ test('a client on another site is configured deliberately', () => {
   );
 });
 
+test('a hosted Postgres without TLS is called out at boot', () => {
+  const plain = configWarnings(loadConfig({ DATABASE_URL: 'postgres://app:secret@db.abc.supabase.co:5432/postgres' }));
+  assert.ok(
+    plain.some((warning) => /sslmode=require/.test(warning)),
+    'a managed database usually refuses a plain connection',
+  );
+  const tls = configWarnings(
+    loadConfig({ DATABASE_URL: 'postgres://app:secret@db.abc.supabase.co:5432/postgres?sslmode=require' }),
+  );
+  assert.ok(!tls.some((warning) => /sslmode=require/.test(warning)), 'a TLS connection is not flagged');
+  const local = configWarnings(loadConfig({ DATABASE_URL: 'postgres://app:secret@127.0.0.1:5432/game' }));
+  assert.ok(!local.some((warning) => /sslmode=require/.test(warning)), 'a local database is not flagged');
+});
+
 test('an allow-listed origin with a Lax cookie warns at boot', () => {
   const warnings = configWarnings(loadConfig({ CROSS_SITE_ORIGINS: 'https://client.example' }));
   assert.ok(
