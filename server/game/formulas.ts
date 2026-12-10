@@ -42,7 +42,7 @@ export interface DerivedStats {
   speed: number;
   /** Energy recovered at the end of each combat round (willpower). */
   energyRegen: number;
-  /** Share of damage over time that willpower turns aside, 0–0.4. */
+  /** Share of damage over time that willpower turns aside. No ceiling; the factor floors at zero. */
   dotResist: number;
   gearScore: number;
   power: number;
@@ -80,28 +80,33 @@ export function partyEnemyHp(baseHp: number, size: number): number {
 
 /**
  * Charisma is the market attribute: it lowers what a merchant asks and raises what a
- * vendor pays. Both are capped, so a social build gets a better deal, never a loop.
- * One point is 1% off a purchase (cap 30%) and 0.5% more on a sale (cap 15%).
+ * vendor pays. Both scale with no ceiling. One point is 1% off a purchase and 0.5%
+ * more on a sale. The discount is unbounded, so the asking price falls to the
+ * one-gold floor; a sale never pays more than that same merchant asks (see
+ * `saleCeilingFor`), which is what keeps a buy-and-sell-back loop unprofitable
+ * without putting a ceiling back on the attribute.
  */
 export function charismaBuyFactor(cha: number): number {
-  return 1 - clamp(cha * 0.01, 0, 0.3);
+  return 1 - Math.max(0, cha * 0.01);
 }
 
 export function charismaSellFactor(cha: number): number {
-  return 1 + clamp(cha * 0.005, 0, 0.15);
+  return 1 + Math.max(0, cha * 0.005);
 }
 
 /**
  * Willpower is resolve under fire. It refills energy each combat round (3% of the
- * maximum, plus 0.2% per point, cap 10%) and turns aside damage over time (1% per
- * point, cap 40%). It shares no lever with another attribute.
+ * maximum, plus 0.2% per point) and turns aside damage over time (1% per point).
+ * Neither has a ceiling; the damage-taken factor floors at zero, so resolve stops
+ * at ignoring damage over time and never turns into healing. It shares no lever
+ * with another attribute.
  */
 export function willpowerEnergyShare(wil: number): number {
-  return clamp(0.03 + wil * 0.002, 0.03, 0.1);
+  return 0.03 + Math.max(0, wil) * 0.002;
 }
 
 export function willpowerDotFactor(wil: number): number {
-  return 1 - clamp(wil * 0.01, 0, 0.4);
+  return Math.max(0, 1 - Math.max(0, wil) * 0.01);
 }
 
 export function deriveStats(char: Character, bonuses: ItemBonuses, masteryBonus = 0): DerivedStats {
@@ -112,8 +117,10 @@ export function deriveStats(char: Character, bonuses: ItemBonuses, masteryBonus 
   const attack = Math.round(6 + char.level * 1.2 + attrs.str * 1.6 + attrs.dex * 0.6 + bonuses.attack);
   const spellPower = Math.round(5 + char.level * 1.2 + attrs.int * 1.7 + attrs.wis * 0.8 + bonuses.power);
   const defense = Math.round(4 + char.level * 0.8 + attrs.vit * 0.9 + bonuses.defense);
-  const crit = clamp(0.04 + attrs.per * 0.006 + bonuses.crit, 0, 0.55);
-  const evasion = clamp(0.03 + attrs.agi * 0.005 + bonuses.evasion, 0, 0.4);
+  // Crit and evasion have no ceiling: perception and agility keep paying. A value
+  // at or above 1 means the roll always succeeds, and the floor keeps it positive.
+  const crit = Math.max(0, 0.04 + attrs.per * 0.006 + bonuses.crit);
+  const evasion = Math.max(0, 0.03 + attrs.agi * 0.005 + bonuses.evasion);
   const speed = attrs.agi * 1.2 + attrs.dex * 0.4;
   const attrSum = ATTR_KEYS.reduce((s, k) => s + attrs[k], 0);
   const power = Math.round(char.level * 10 + attrSum * 2 + bonuses.gearScore + masteryBonus);

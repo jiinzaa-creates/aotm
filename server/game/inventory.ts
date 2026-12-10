@@ -18,6 +18,7 @@ import {
 } from './character.ts';
 import { generateItem } from './loot.ts';
 import { charismaSellFactor, sellValue } from './formulas.ts';
+import { saleCeilingFor } from './shop.ts';
 import { grantXp } from './progression.ts';
 
 export const EQUIP_SLOTS: Slot[] = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
@@ -45,13 +46,15 @@ export interface ItemView extends ItemInstance {
 /** `cha` is the viewer's charisma: a silver tongue gets a better price from a vendor. */
 export function itemView(row: InventoryRow, cha = 0): ItemView {
   const item = parseItem(row.item_json);
+  const bonus = Math.round(sellValue(item) * charismaSellFactor(cha));
+  const ceiling = saleCeilingFor(item.templateId, cha);
   return {
     ...item,
     inventoryId: row.id,
     qty: row.qty,
     equipped: Boolean(row.slot),
     slotLabel: SLOT_LABELS[row.slot ?? item.slot] ?? 'Misc',
-    value: Math.round(sellValue(item) * charismaSellFactor(cha)),
+    value: ceiling === null ? bonus : Math.min(bonus, ceiling),
     rarityColor: RARITY_BY_ID.get(item.rarity)?.color ?? '#9aa4b2',
   };
 }
@@ -129,7 +132,13 @@ export function sell(charId: string, inventoryId: string): { character: Characte
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before selling it.', 'equipped');
     const item = parseItem(row.item_json);
-    const unit = Math.round(sellValue(item) * charismaSellFactor(derivedFor(char).attrs.cha));
+    const cha = derivedFor(char).attrs.cha;
+    // The charisma bonus scales with no ceiling, so the sale is held at or below
+    // what a merchant asks for the same item: buying at the one-gold floor and
+    // selling back must never profit.
+    const ceiling = saleCeilingFor(item.templateId, cha);
+    const bonus = Math.round(sellValue(item) * charismaSellFactor(cha));
+    const unit = ceiling === null ? bonus : Math.min(bonus, ceiling);
     const value = unit * Math.max(1, row.qty);
     run('DELETE FROM inventory WHERE id = ?', row.id);
     grantGold(char, value);

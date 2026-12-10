@@ -17,7 +17,7 @@ import type {
   StatusDef,
   StatusInstance,
 } from '../core.ts';
-import { chance, clamp, pick, rollFloat, uid } from '../core.ts';
+import { chance, pick, rollFloat, uid } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { track } from './telemetry.ts';
 import {
@@ -252,10 +252,18 @@ function rollDamage(input: DamageInput): { amount: number; crit: boolean } {
   const raw = (input.power * (1 + input.scaling * 0.035) + input.base * input.coeff) * input.attackMult;
   const afterDef = raw * mitigation(input.defense);
   const afterElement = afterDef * elementMultiplier(input.element, input.weak, input.resist);
-  const crit = chance(clamp(input.critChance, 0, 0.75));
+  const crit = chance(input.critChance);
   const critMult = crit ? 1.75 : 1;
   const variance = rollFloat(0.9, 1.1) * (input.variance ?? 1);
   return { amount: Math.max(1, Math.round(afterElement * critMult * variance * input.damageTakenMult)), crit };
+}
+
+/**
+ * The chance a flee attempt breaks away. Agility scales with no ceiling, so a
+ * quick character simply always gets away and a slow one can fail every time.
+ */
+export function escapeChanceFor(agility: number, enemyAgility: number): number {
+  return 0.45 + agility * 0.01 - enemyAgility * 0.004;
 }
 
 /** Names the weapon's element when the enemy is weak to it or resistant. */
@@ -507,7 +515,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
 
     switch (input.action) {
       case 'attack': {
-        if (!chance(clamp(0.93 + (stats.attrs.dex - enemyStats.agility) * 0.004, 0.65, 0.99))) {
+        if (!chance(0.93 + (stats.attrs.dex - enemyStats.agility) * 0.004)) {
           logs.push({ text: `${enemyStats.name} turns the strike aside.`, kind: 'action' });
           break;
         }
@@ -537,7 +545,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
       case 'heavy': {
         if (char.stamina < HEAVY_COST) throw new HttpError(400, 'Not enough stamina for a heavy attack.', 'no_stamina');
         char.stamina -= HEAVY_COST;
-        if (!chance(clamp(0.84 + stats.attrs.dex * 0.004, 0.5, 0.96))) {
+        if (!chance(0.84 + stats.attrs.dex * 0.004)) {
           logs.push({ text: 'Your heavy attack goes wide. ' + enemyStats.name + ' steps aside.', kind: 'action' });
           break;
         }
@@ -580,7 +588,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         if (state.kind !== 'wild') throw new HttpError(400, 'You cannot flee this fight.', 'no_flee');
         if (char.stamina < 12) throw new HttpError(400, 'Not enough stamina to run.', 'no_stamina');
         char.stamina -= 12;
-        const escapeChance = clamp(0.45 + stats.attrs.agi * 0.01 - enemyStats.agility * 0.004, 0.15, 0.9);
+        const escapeChance = escapeChanceFor(stats.attrs.agi, enemyStats.agility);
         if (chance(escapeChance)) {
           logs.push({ text: 'You break away, disappearing into the terrain.', kind: 'system' });
           run('DELETE FROM encounters WHERE char_id = ?', charId);
@@ -682,7 +690,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         if (ability.selfStatus) applyStatus(state.playerStatuses as TimedStatus[], ability.selfStatus, logs, 'You');
 
         if (ability.power > 0) {
-          if (!chance(clamp(0.92 + (stats.attrs.dex - enemyStats.agility) * 0.004, 0.6, 0.99))) {
+          if (!chance(0.92 + (stats.attrs.dex - enemyStats.agility) * 0.004)) {
             logs.push({ text: `${enemyStats.name} slips the technique.`, kind: 'action' });
           } else {
             const res = rollDamage({
@@ -904,7 +912,7 @@ function enemyTurn(
     }
   }
 
-  const evasionTotal = clamp(stats.evasion + playerMods.evasionAdd + (state.evading ? 0.5 : 0), 0, 0.85);
+  const evasionTotal = Math.max(0, stats.evasion + playerMods.evasionAdd + (state.evading ? 0.5 : 0));
   if (chance(evasionTotal)) {
     logs.push({ text: `${label} You evade it cleanly.`, kind: 'action' });
     return;

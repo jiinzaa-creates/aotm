@@ -570,12 +570,13 @@ function strike(
 ): void {
   const rng = rngFor(`${attacker.charId}:${state.round}:${opts.label}:${defender.hp}`);
   const evadeBonus = defender.evade ? 0.25 : 0;
-  const hitChance = clamp(0.93 - defender.evasion - evadeBonus, 0.2, 0.97);
+  // Evasion is uncapped: a high enough value means nothing lands. No floor and no ceiling.
+  const hitChance = 0.93 - defender.evasion - evadeBonus;
   if (rng() > hitChance) {
     state.log.push({ text: `${attacker.name} ${opts.label}, but ${defender.name} slips aside.`, kind: 'action' });
     return;
   }
-  const crit = Boolean(opts.crit) && rng() < clamp(attacker.crit, 0, 0.55);
+  const crit = Boolean(opts.crit) && rng() < attacker.crit;
   const defense = Math.max(0, defender.defense) * (defender.guard ? 1.6 : 1);
   const mitigation = 100 / (100 + defense * 1.6);
   const damage = Math.max(

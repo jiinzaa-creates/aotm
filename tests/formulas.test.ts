@@ -17,6 +17,8 @@ import {
   willpowerEnergyShare,
   xpToNext,
 } from '../server/game/formulas.ts';
+import { escapeChanceFor } from '../server/game/combat.ts';
+import { saleCeilingFor, unitPriceFor } from '../server/game/shop.ts';
 import { generateItem, rollRarity } from '../server/game/loot.ts';
 import { RARITY_BY_ID } from '../server/content/items.ts';
 import type { Attributes, Character, Element, ItemInstance } from '../server/core.ts';
@@ -119,23 +121,30 @@ test('upgrades and sale values scale monotonically', () => {
   assert.ok(sellValue(item({ tier: 0, upgrade: 0 })) >= 4, 'sale value has a floor');
 });
 
-test('charisma and willpower have capped, monotonic effects', () => {
-  // Charisma: 1% off a purchase per point (cap 30%), 0.5% more on a sale (cap 15%).
+test('charisma and willpower scale with no ceiling', () => {
+  // Charisma: 1% off a purchase per point, 0.5% more on a sale, uncapped.
   assert.equal(charismaBuyFactor(0), 1);
   assert.equal(Number(charismaBuyFactor(10).toFixed(2)), 0.9);
-  assert.equal(Number(charismaBuyFactor(100).toFixed(2)), 0.7, 'the discount stops at 30%');
+  assert.equal(Number(charismaBuyFactor(30).toFixed(2)), 0.7, 'thirty points is the old ceiling, not a wall');
+  assert.equal(Number(charismaBuyFactor(100).toFixed(2)), 0, 'one hundred charisma is a free purchase');
+  assert.ok(charismaBuyFactor(120) < 0, 'the discount keeps growing past one hundred');
   assert.ok(charismaBuyFactor(20) < charismaBuyFactor(19), 'more charisma is never worse');
   assert.equal(charismaSellFactor(0), 1);
   assert.equal(Number(charismaSellFactor(10).toFixed(2)), 1.05);
-  assert.equal(Number(charismaSellFactor(100).toFixed(2)), 1.15, 'the sale bonus stops at 15%');
+  assert.equal(Number(charismaSellFactor(100).toFixed(2)), 1.5, 'the sale bonus passes the old 15%');
+  assert.ok(charismaSellFactor(200) > charismaSellFactor(100), 'and keeps growing');
 
-  // Willpower: 3% of max energy per round at 0, 10% from 35, DoT cut 1% per point to 40%.
+  // Willpower: 3% of max energy per round at 0, plus 0.2% per point, uncapped;
+  // DoT cut 1% per point, and the factor floors at zero rather than healing.
   assert.equal(willpowerEnergyShare(0), 0.03);
   assert.equal(Number(willpowerEnergyShare(10).toFixed(2)), 0.05);
-  assert.equal(willpowerEnergyShare(100), 0.1, 'the regeneration stops at 10% of the maximum');
+  assert.equal(Number(willpowerEnergyShare(100).toFixed(2)), 0.23, 'regeneration passes the old 10%');
+  assert.ok(willpowerEnergyShare(200) > willpowerEnergyShare(100), 'and keeps growing');
   assert.equal(willpowerDotFactor(0), 1);
   assert.equal(Number(willpowerDotFactor(10).toFixed(2)), 0.9);
-  assert.equal(Number(willpowerDotFactor(100).toFixed(2)), 0.6, 'damage over time stops being cut by 40%');
+  assert.equal(Number(willpowerDotFactor(40).toFixed(2)), 0.6, 'forty points is the old ceiling, not a wall');
+  assert.equal(willpowerDotFactor(100), 0, 'one hundred willpower ignores damage over time');
+  assert.equal(willpowerDotFactor(400), 0, 'the factor floors at zero and never turns into healing');
 });
 
 test('derived stats carry willpower resolve and borrow no other lever', () => {
@@ -143,11 +152,61 @@ test('derived stats carry willpower resolve and borrow no other lever', () => {
   const low = deriveStats({ ...char, attrs: { ...BASE, wil: 0 } }, emptyBonuses());
   const high = deriveStats({ ...char, attrs: { ...BASE, wil: 40 } }, emptyBonuses());
   assert.equal(low.energyRegen, Math.round(low.maxEnergy * 0.03));
-  assert.equal(high.energyRegen, Math.round(high.maxEnergy * 0.1));
+  assert.equal(high.energyRegen, Math.round(high.maxEnergy * (0.03 + 40 * 0.002)));
   assert.equal(high.dotResist, 0.4);
   assert.equal(high.maxHp, low.maxHp, 'willpower does not borrow vitality health');
   assert.equal(high.maxEnergy, low.maxEnergy, 'willpower does not borrow wisdom energy');
   assert.equal(high.attack, low.attack, 'willpower does not borrow strength attack');
+});
+
+test('crit and evasion pass their old ceilings', () => {
+  const char = { level: 1 } as Character;
+  const plain = deriveStats({ ...char, attrs: BASE }, emptyBonuses());
+  assert.ok(plain.crit <= 0.55 && plain.evasion <= 0.4, 'normal values stay where they were');
+
+  const sharp = deriveStats({ ...char, attrs: { ...BASE, per: 200 } }, emptyBonuses());
+  assert.ok(sharp.crit > 0.55, `perception 200 gives ${sharp.crit} crit`);
+  assert.ok(sharp.crit > 1, 'above one simply always crits');
+
+  const quick = deriveStats({ ...char, attrs: { ...BASE, agi: 200 } }, emptyBonuses());
+  assert.ok(quick.evasion > 0.4, `agility 200 gives ${quick.evasion} evasion`);
+  assert.ok(quick.evasion > 1, 'above one simply always evades');
+
+  const gear = { ...emptyBonuses(), crit: 0.9, evasion: 0.9 };
+  const armed = deriveStats({ ...char, attrs: BASE }, gear);
+  assert.ok(armed.crit > 0.55 && armed.evasion > 0.4, 'gear crit and evasion are uncapped too');
+});
+
+test('escape chance has no ceiling and no floor', () => {
+  assert.ok(escapeChanceFor(100, 0) > 0.9, 'a fast character always gets away');
+  assert.ok(escapeChanceFor(0, 500) < 0.15, 'a slow one against a fast enemy can fail every time');
+  assert.equal(Number(escapeChanceFor(20, 100).toFixed(2)), 0.25, 'agility still scales the chance');
+});
+
+test('merchant prices floor at one gold and buying back cannot profit', () => {
+  assert.equal(unitPriceFor('minor-potion', 200), 1, 'the asking price floors at one gold');
+  assert.equal(saleCeilingFor('minor-potion', 200), 1, 'and the vendor pays no more than that');
+
+  for (const templateId of ['minor-potion', 'greater-potion', 'iron-ore', 'star-metal', 'scrap-sword']) {
+    for (const cha of [0, 30, 100, 400]) {
+      const price = unitPriceFor(templateId, cha);
+      assert.ok(price >= 1, `${templateId} at charisma ${cha} keeps the one-gold floor`);
+      const ceiling = saleCeilingFor(templateId, cha);
+      if (ceiling !== null) {
+        assert.ok(ceiling <= price, `${templateId} at charisma ${cha} never sells above the asking price`);
+      }
+    }
+  }
+
+  // The loop: buy at the floor, sell the same item back.
+  const bought = item({ templateId: 'minor-potion', tier: 1 });
+  const cha = 200;
+  const asking = unitPriceFor(bought.templateId, cha);
+  const ceiling = saleCeilingFor(bought.templateId, cha)!;
+  const sale = Math.min(Math.round(sellValue(bought) * charismaSellFactor(cha)), ceiling);
+  assert.equal(asking, 1);
+  assert.ok(sale <= asking, `a sale of ${sale} must not beat the asking price of ${asking}`);
+  assert.ok(sellValue(bought) * charismaSellFactor(cha) > asking, 'the bonus alone would have beaten it');
 });
 
 test('rarity rolls only produce real rarities and favour the common band', () => {

@@ -33,6 +33,21 @@ export function unitPriceFor(templateId: string, cha = 0): number {
   return Math.max(1, Math.round(priceFor(templateId) * charismaBuyFactor(cha)));
 }
 
+/**
+ * The most a vendor pays for an item: the cheapest asking price any merchant sets
+ * for the same template, or null when no merchant stocks it. Selling never beats
+ * buying back, so uncapped charisma cannot turn the one-gold floor into a loop.
+ */
+export function saleCeilingFor(templateId: string, cha = 0): number | null {
+  if (!ITEM_BY_ID.has(templateId)) return null;
+  let stocked = false;
+  for (const npc of NPC_BY_ID.values()) {
+    if (npc.role !== 'merchant') continue;
+    if ((npc.stock ?? []).includes(templateId)) stocked = true;
+  }
+  return stocked ? unitPriceFor(templateId, cha) : null;
+}
+
 export function shopFor(
   npcId: string,
   char?: Character,

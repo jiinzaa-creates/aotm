@@ -464,19 +464,19 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     );
     assert.ok(plainEntry, 'the trader stocks potions');
 
-    // Both attributes at their cap, written straight into the character row.
+    // Both attributes far past the old ceilings, written straight into the row.
     const handle = new DatabaseSync(DB_PATH);
     const row = handle.prepare('SELECT id, attr_json FROM characters WHERE name = ?').get(characterName) as {
       id: string;
       attr_json: string;
     };
-    const attrs = { ...JSON.parse(row.attr_json), cha: 30, wil: 40 };
+    const attrs = { ...JSON.parse(row.attr_json), cha: 100, wil: 140 };
     handle.prepare('UPDATE characters SET attr_json = ? WHERE id = ?').run(JSON.stringify(attrs), row.id);
     handle.close();
 
     const silverTongue = (await api('/api/state')).body.character;
     assert.ok(silverTongue.energyRegen > plainState.energyRegen, 'willpower refills more energy each round');
-    assert.equal(silverTongue.dotResist, 0.4, 'forty willpower turns aside 40% of damage over time');
+    assert.equal(silverTongue.dotResist, 1, 'willpower past the old ceiling ignores damage over time');
     assert.equal(silverTongue.maxHp, plainState.maxHp, 'willpower did not borrow vitality health');
 
     const better = (await api('/api/merchant/trader-orsa')).body.items.find(
@@ -493,7 +493,12 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
       (item: { templateId: string }) => item.templateId === 'minor-potion',
     );
     assert.ok(potion, 'the bought potion is in the bag');
-    assert.equal(potion.value, Math.round(sellValue(potion) * 1.15), 'the sale value shows the charisma bonus');
+    assert.equal(
+      potion.value,
+      Math.min(Math.round(sellValue(potion) * 1.5), better.price),
+      'the sale value shows the uncapped charisma bonus but never beats the asking price',
+    );
+    assert.ok(potion.value <= better.price, 'buying at the floor and selling back cannot profit');
     const goldBeforeSale = (await api('/api/state')).body.character.gold;
     const sale = await api('/api/inventory/sell', { itemId: potion.inventoryId });
     assert.equal(sale.status, 200, JSON.stringify(sale.body));

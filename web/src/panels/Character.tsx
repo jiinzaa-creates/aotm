@@ -8,14 +8,14 @@ import { Glyph, TREE_COLORS } from '../glyphs.tsx';
 const ATTR_EFFECTS: Record<string, string> = {
   str: 'attack +1.6',
   dex: 'attack +0.6 · speed +0.4 · hit chance',
-  agi: 'speed +1.2 · evasion +0.5% · escape',
+  agi: 'speed +1.2 · evasion +0.5% · escape — no cap',
   vit: 'health +12 · defence +0.9',
   int: 'spell power +1.7',
   wis: 'energy +3 · spell power +0.8',
-  per: 'crit +0.6% · gathering luck',
+  per: 'crit +0.6% · gathering luck — no cap',
   end: 'stamina +4',
-  cha: 'merchant prices −1% · sale value +0.5%',
-  wil: 'energy per round +0.2% · damage over time −1%',
+  cha: 'merchant prices −1% · sale value +0.5% — no cap',
+  wil: 'energy per round +0.2% · damage over time −1% — no cap',
 };
 
 /** The server accepts at most 10 points per request, so a larger plan is sent in pieces. */
