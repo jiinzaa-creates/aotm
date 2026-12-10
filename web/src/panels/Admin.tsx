@@ -730,7 +730,6 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
                               <input
                                 type="number"
                                 min={1}
-                                max={99}
                                 value={itemQty}
                                 aria-label="Item quantity"
                                 onChange={(event) => setItemQty(event.target.value)}
@@ -1106,8 +1105,8 @@ function CharacterCustomizer({
     let mastery: number | undefined;
     if (action === 'learn') {
       mastery = numberValue(`ability.${entry.id}`) ?? entry.mastery;
-      if (!Number.isInteger(mastery) || mastery < 0 || mastery > 10) {
-        setError('Mastery must be a whole number from 0 to 10.');
+      if (!Number.isInteger(mastery) || mastery < 0) {
+        setError('Mastery must be a whole number of at least 0.');
         return;
       }
     }
@@ -1235,8 +1234,8 @@ function CharacterCustomizer({
         </label>
         <label className="admin-field">
           <span>Potential</span>
-          <input type="number" min={0.5} max={3} step={0.01} value={form.potential} onChange={set('potential')} />
-          <small className="admin-range">0.5–3.0 · multiplies all experience with the talent.</small>
+          <input type="number" min={0.5} step={0.01} value={form.potential} onChange={set('potential')} />
+          <small className="admin-range">0.5 or more · multiplies all experience with the talent.</small>
         </label>
       </div>
 
@@ -1244,8 +1243,8 @@ function CharacterCustomizer({
       <div className="admin-custom-grid">
         <label className="admin-field">
           <span>Level</span>
-          <input type="number" min={1} max={100} value={form.level} onChange={set('level')} />
-          <small className="admin-range">1–100 · does not grant titles or refill health.</small>
+          <input type="number" min={1} value={form.level} onChange={set('level')} />
+          <small className="admin-range">1 or more · does not grant titles or refill health.</small>
         </label>
         <label className="admin-field">
           <span>Experience</span>
@@ -1254,12 +1253,12 @@ function CharacterCustomizer({
         </label>
         <label className="admin-field">
           <span>Skill points</span>
-          <input type="number" min={0} max={9999} value={form.skillPoints} onChange={set('skillPoints')} />
+          <input type="number" min={0} value={form.skillPoints} onChange={set('skillPoints')} />
           <small className="admin-range">Spendable on trainers.</small>
         </label>
         <label className="admin-field">
           <span>Attribute points</span>
-          <input type="number" min={0} max={9999} value={form.attributePoints} onChange={set('attributePoints')} />
+          <input type="number" min={0} value={form.attributePoints} onChange={set('attributePoints')} />
           <small className="admin-range">Spendable on the character sheet.</small>
         </label>
         <label className="admin-field">
@@ -1274,13 +1273,7 @@ function CharacterCustomizer({
         {data.catalog.attributes.map((attr) => (
           <label key={attr.key} className="admin-field">
             <span>{attr.label}</span>
-            <input
-              type="number"
-              min={1}
-              max={99}
-              value={form[`attr.${attr.key}`] ?? '1'}
-              onChange={set(`attr.${attr.key}`)}
-            />
+            <input type="number" min={1} value={form[`attr.${attr.key}`] ?? '1'} onChange={set(`attr.${attr.key}`)} />
             <small className="admin-range">{attr.key}</small>
           </label>
         ))}
@@ -1291,8 +1284,8 @@ function CharacterCustomizer({
         {data.catalog.professions.map((key) => (
           <label key={key} className="admin-field">
             <span>{key}</span>
-            <input type="number" min={0} max={999} value={form[`pro.${key}`] ?? '0'} onChange={set(`pro.${key}`)} />
-            <small className="admin-range">0–999 ranks</small>
+            <input type="number" min={0} value={form[`pro.${key}`] ?? '0'} onChange={set(`pro.${key}`)} />
+            <small className="admin-range">0 or more ranks</small>
           </label>
         ))}
         <label className="admin-field">
@@ -1311,8 +1304,8 @@ function CharacterCustomizer({
         </label>
         <label className="admin-field">
           <span>Faction reputation</span>
-          <input type="number" min={0} max={100000} value={form.factionRep} onChange={set('factionRep')} />
-          <small className="admin-range">0–100,000</small>
+          <input type="number" min={0} value={form.factionRep} onChange={set('factionRep')} />
+          <small className="admin-range">0 or more</small>
         </label>
         <label className="admin-field">
           <span>Faction rank</span>
@@ -1378,7 +1371,6 @@ function CharacterCustomizer({
                 <input
                   type="number"
                   min={0}
-                  max={10}
                   aria-label={`${entry.name} mastery`}
                   value={form[`ability.${entry.id}`] ?? String(entry.mastery)}
                   onChange={set(`ability.${entry.id}`)}
@@ -1400,7 +1392,7 @@ function CharacterCustomizer({
           ))}
         </div>
         <p className="fineprint admin-custom-note">
-          Teaching an art does not spend skill points; mastery 0–10 feeds the power rating immediately. Forgetting
+          Teaching an art does not spend skill points; mastery 0 or more feeds the power rating immediately. Forgetting
           removes the art from the character, not from the content registry.
         </p>
       </div>
@@ -1560,12 +1552,11 @@ function EventManager({ game, boot }: { game: GameApi; boot: PanelProps['boot'] 
             <input
               type="number"
               min={1.1}
-              max={10}
               step={0.1}
               value={multiplier}
               onChange={(event) => setMultiplier(event.target.value)}
             />
-            <small className="admin-range">2 = double. 1.1–10 per event.</small>
+            <small className="admin-range">2 = double. At least 1.1 per event.</small>
           </label>
           <label className="admin-field">
             <span>Scope</span>
@@ -1581,24 +1572,12 @@ function EventManager({ game, boot }: { game: GameApi; boot: PanelProps['boot'] 
           </label>
           <label className="admin-field">
             <span>Duration (minutes)</span>
-            <input
-              type="number"
-              min={5}
-              max={10080}
-              value={duration}
-              onChange={(event) => setDuration(event.target.value)}
-            />
-            <small className="admin-range">5 minutes to one week.</small>
+            <input type="number" min={5} value={duration} onChange={(event) => setDuration(event.target.value)} />
+            <small className="admin-range">At least 5 minutes.</small>
           </label>
           <label className="admin-field">
             <span>Starts in (minutes)</span>
-            <input
-              type="number"
-              min={0}
-              max={10080}
-              value={startsIn}
-              onChange={(event) => setStartsIn(event.target.value)}
-            />
+            <input type="number" min={0} value={startsIn} onChange={(event) => setStartsIn(event.target.value)} />
             <small className="admin-range">0 starts it now; anything else schedules it.</small>
           </label>
           <label className="admin-field admin-event-note">

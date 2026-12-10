@@ -300,9 +300,6 @@ export function adjustGold(actorCharId: string, charId: string, amount: number):
   if (!Number.isSafeInteger(amount) || amount === 0) {
     throw new HttpError(400, 'Amount must be a non-zero whole number.', 'bad_gold_amount');
   }
-  if (Math.abs(amount) > 1_000_000) {
-    throw new HttpError(400, 'A single adjustment is limited to 1,000,000 gold.', 'bad_gold_amount');
-  }
   const char = targetCharacter(charId);
   return tx(() => {
     const before = one<{ gold: number }>('SELECT gold FROM characters WHERE id = ?', charId)!.gold;
@@ -347,9 +344,6 @@ export interface XpGrantResult {
 export function grantAdminXp(actorCharId: string, charId: string, amount: number): XpGrantResult {
   if (!Number.isSafeInteger(amount) || amount <= 0) {
     throw new HttpError(400, 'Experience must be a positive whole number.', 'bad_xp_amount');
-  }
-  if (amount > 1_000_000) {
-    throw new HttpError(400, 'A single grant is limited to 1,000,000 experience.', 'bad_xp_amount');
   }
   const char = targetCharacter(charId);
   const levelBefore = char.level;
@@ -407,8 +401,8 @@ export function grantAdminItem(
   if (!template) throw new HttpError(404, 'That item template does not exist.', 'item_not_found');
   const rarityDef = RARITY_BY_ID.get(rarity as RarityId);
   if (!rarityDef) throw new HttpError(400, 'Unknown rarity.', 'bad_rarity');
-  if (!Number.isSafeInteger(qty) || qty < 1 || qty > 99) {
-    throw new HttpError(400, 'Quantity must be between 1 and 99.', 'bad_item_qty');
+  if (!Number.isSafeInteger(qty) || qty < 1) {
+    throw new HttpError(400, 'Quantity must be a whole number of at least 1.', 'bad_item_qty');
   }
   const char = targetCharacter(charId);
   const stackable = template.kind === 'material' || template.kind === 'consumable';
@@ -518,6 +512,11 @@ export function banPlayer(
   if (!note) throw new HttpError(400, 'A ban needs a short reason.', 'ban_reason_required');
   const now = Date.now();
   const bannedUntil = hours === null ? null : now + Math.round(hours) * 3_600_000;
+  // banned_until is BIGINT milliseconds: a duration that cannot be stored as a
+  // safe integer is refused here rather than silently capped.
+  if (bannedUntil !== null && !Number.isSafeInteger(bannedUntil)) {
+    throw new HttpError(400, 'That ban duration is too long to store.', 'bad_ban_duration');
+  }
   if (bannedUntil !== null && bannedUntil <= now) {
     throw new HttpError(400, 'Ban duration must be at least one hour.', 'bad_ban_duration');
   }
@@ -874,16 +873,16 @@ export function updateCharacterProfile(
 
   let potential = char.potential;
   if (patch.potential !== undefined) {
-    if (!Number.isFinite(patch.potential) || patch.potential < 0.5 || patch.potential > 3) {
-      throw new HttpError(400, 'Potential must be between 0.5 and 3.0.', 'bad_potential');
+    if (!Number.isFinite(patch.potential) || patch.potential < 0.5) {
+      throw new HttpError(400, 'Potential must be at least 0.5.', 'bad_potential');
     }
     potential = Number(patch.potential.toFixed(3));
     mark('potential', potential !== char.potential);
   }
 
   const level = patch.level ?? char.level;
-  if (!Number.isInteger(level) || level < 1 || level > 100) {
-    throw new HttpError(400, 'Level must be a whole number between 1 and 100.', 'bad_level');
+  if (!Number.isSafeInteger(level) || level < 1) {
+    throw new HttpError(400, 'Level must be a whole number of at least 1.', 'bad_level');
   }
   mark('level', level !== char.level);
 
@@ -903,8 +902,8 @@ export function updateCharacterProfile(
     for (const key of ATTR_KEYS) {
       const value = patch.attrs[key];
       if (value === undefined) continue;
-      if (!Number.isInteger(value) || value < 1 || value > 99) {
-        throw new HttpError(400, `${ATTR_LABELS[key]} must be a whole number between 1 and 99.`, 'bad_attribute');
+      if (!Number.isSafeInteger(value) || value < 1) {
+        throw new HttpError(400, `${ATTR_LABELS[key]} must be a whole number of at least 1.`, 'bad_attribute');
       }
       attrs[key] = value;
     }
@@ -922,7 +921,7 @@ export function updateCharacterProfile(
     ['attribute points', attributePoints],
     ['prestige', prestige],
   ] as const) {
-    if (!Number.isInteger(value) || value < 0 || value > 1_000_000) {
+    if (!Number.isSafeInteger(value) || value < 0) {
       throw new HttpError(400, `Invalid ${label}.`, 'bad_points');
     }
   }
@@ -935,8 +934,8 @@ export function updateCharacterProfile(
     for (const key of PROFESSION_KEYS) {
       const value = patch.professions[key];
       if (value === undefined) continue;
-      if (!Number.isInteger(value) || value < 0 || value > 999) {
-        throw new HttpError(400, 'Profession ranks must be whole numbers between 0 and 999.', 'bad_profession');
+      if (!Number.isSafeInteger(value) || value < 0) {
+        throw new HttpError(400, 'Profession ranks must be whole numbers of at least 0.', 'bad_profession');
       }
       professions[key] = value;
     }
@@ -962,8 +961,8 @@ export function updateCharacterProfile(
     mark('faction', faction !== char.faction);
   }
   if (faction) {
-    if (!Number.isInteger(factionRep) || factionRep < 0 || factionRep > 100_000) {
-      throw new HttpError(400, 'Faction reputation must be between 0 and 100,000.', 'bad_faction_rep');
+    if (!Number.isSafeInteger(factionRep) || factionRep < 0) {
+      throw new HttpError(400, 'Faction reputation must be a whole number of at least 0.', 'bad_faction_rep');
     }
     const ranks = FACTION_BY_ID.get(faction)!.ranks.length - 1;
     if (patch.factionRank === undefined && (patch.faction !== undefined || patch.factionRep !== undefined)) {
@@ -1053,8 +1052,8 @@ export function setAbilityKnowledge(
   const char = loadCharacterOrThrow(charId);
   const def = ABILITY_BY_ID.get(abilityId);
   if (!def) throw new HttpError(404, 'That ability does not exist.', 'ability_not_found');
-  if (mastery !== undefined && (!Number.isInteger(mastery) || mastery < 0 || mastery > 10)) {
-    throw new HttpError(400, 'Mastery must be a whole number between 0 and 10.', 'bad_mastery');
+  if (mastery !== undefined && (!Number.isSafeInteger(mastery) || mastery < 0)) {
+    throw new HttpError(400, 'Mastery must be a whole number of at least 0.', 'bad_mastery');
   }
   const existing = one<{ mastery: number }>(
     'SELECT mastery FROM abilities WHERE char_id = ? AND ability_id = ?',

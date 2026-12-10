@@ -170,7 +170,7 @@ import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } 
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
 import { crossBossAtLocation, crossBossViews, crossBossWorldNames } from './game/crossboss.ts';
-import { MAX_HOLD_HOURS, cadenceView, holdWorld, openWorldNow, resetWorldWindow } from './game/cadence.ts';
+import { cadenceView, holdWorld, openWorldNow, resetWorldWindow } from './game/cadence.ts';
 import { announce, forceDisconnect, onlineCount, broadcastAll, sendToChar } from './hub.ts';
 import { applyPresenceUpdate, handleClientMessage } from './hub.ts';
 import { requireInternal } from './internal.ts';
@@ -241,31 +241,38 @@ const contentPatchSchema = schema.object({
   patch: schema.record(schema.number()),
 });
 
+/**
+ * The upper bound for an operator value. There is no gameplay ceiling any more,
+ * so the only limit is the largest integer JavaScript and the database columns
+ * (BIGINT in Postgres, 64-bit INTEGER in SQLite) can hold exactly.
+ */
+const UNBOUNDED = Number.MAX_SAFE_INTEGER;
+
 const adminGoldSchema = schema.object({
-  amount: schema.int({ min: -1_000_000, max: 1_000_000 }),
+  amount: schema.int({ min: -UNBOUNDED, max: UNBOUNDED }),
 });
 
 const adminXpSchema = schema.object({
-  amount: schema.int({ min: 1, max: 1_000_000 }),
+  amount: schema.int({ min: 1, max: UNBOUNDED }),
 });
 
 const adminItemSchema = schema.object({
   templateId: schema.string({ min: 1, max: 64 }),
-  qty: schema.int({ min: 1, max: 99 }).default(1),
+  qty: schema.int({ min: 1, max: UNBOUNDED }).default(1),
   rarity: schema.string({ min: 1, max: 32 }).default('uncommon'),
 });
 
 const adminAttrsSchema = schema.object({
-  str: schema.int({ min: 1, max: 99 }).optional(),
-  dex: schema.int({ min: 1, max: 99 }).optional(),
-  agi: schema.int({ min: 1, max: 99 }).optional(),
-  vit: schema.int({ min: 1, max: 99 }).optional(),
-  int: schema.int({ min: 1, max: 99 }).optional(),
-  wis: schema.int({ min: 1, max: 99 }).optional(),
-  per: schema.int({ min: 1, max: 99 }).optional(),
-  cha: schema.int({ min: 1, max: 99 }).optional(),
-  wil: schema.int({ min: 1, max: 99 }).optional(),
-  end: schema.int({ min: 1, max: 99 }).optional(),
+  str: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  dex: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  agi: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  vit: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  int: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  wis: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  per: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  cha: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  wil: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  end: schema.int({ min: 1, max: UNBOUNDED }).optional(),
 });
 
 const adminProfileSchema = schema.object({
@@ -277,30 +284,30 @@ const adminProfileSchema = schema.object({
   talent: schema.string({ min: 1, max: 64 }).optional(),
   physique: schema.string({ min: 1, max: 64 }).optional(),
   bloodline: schema.string({ min: 1, max: 64 }).optional(),
-  potential: schema.number({ min: 0.5, max: 3 }).optional(),
-  level: schema.int({ min: 1, max: 100 }).optional(),
-  xp: schema.int({ min: 0, max: 10_000_000 }).optional(),
+  potential: schema.number({ min: 0.5 }).optional(),
+  level: schema.int({ min: 1, max: UNBOUNDED }).optional(),
+  xp: schema.int({ min: 0, max: UNBOUNDED }).optional(),
   attrs: adminAttrsSchema.optional(),
-  skillPoints: schema.int({ min: 0, max: 9999 }).optional(),
-  attributePoints: schema.int({ min: 0, max: 9999 }).optional(),
-  prestige: schema.int({ min: 0, max: 1_000_000_000 }).optional(),
+  skillPoints: schema.int({ min: 0, max: UNBOUNDED }).optional(),
+  attributePoints: schema.int({ min: 0, max: UNBOUNDED }).optional(),
+  prestige: schema.int({ min: 0, max: UNBOUNDED }).optional(),
   professions: schema
     .object({
-      gathering: schema.int({ min: 0, max: 999 }).optional(),
-      smithing: schema.int({ min: 0, max: 999 }).optional(),
-      alchemy: schema.int({ min: 0, max: 999 }).optional(),
+      gathering: schema.int({ min: 0, max: UNBOUNDED }).optional(),
+      smithing: schema.int({ min: 0, max: UNBOUNDED }).optional(),
+      alchemy: schema.int({ min: 0, max: UNBOUNDED }).optional(),
     })
     .optional(),
   titles: schema.array(schema.string({ max: 80 }), { max: 40 }).optional(),
   faction: schema.string({ max: 64 }).optional(),
   factionRank: schema.int({ min: 0, max: 4 }).optional(),
-  factionRep: schema.int({ min: 0, max: 100_000 }).optional(),
+  factionRep: schema.int({ min: 0, max: UNBOUNDED }).optional(),
 });
 
 const adminAbilitySchema = schema.object({
   abilityId: schema.string({ min: 1, max: 64 }),
   action: schema.enum(['learn', 'forget'] as const).default('learn'),
-  mastery: schema.int({ min: 0, max: 10 }).optional(),
+  mastery: schema.int({ min: 0, max: UNBOUNDED }).optional(),
 });
 
 const adminRoleSchema = schema.object({
@@ -309,17 +316,17 @@ const adminRoleSchema = schema.object({
 
 const adminBanSchema = schema.object({
   reason: schema.string({ min: 3, max: 160 }),
-  hours: schema.int({ min: 1, max: 87_600 }).optional(),
+  hours: schema.int({ min: 1, max: UNBOUNDED }).optional(),
 });
 
 const adminEventSchema = schema.object({
   kind: schema.string({ min: 1, max: 16 }),
   label: schema.string({ min: 3, max: 60 }),
   note: schema.string({ max: 200 }).optional(),
-  multiplier: schema.number({ min: 1.1, max: 10 }),
+  multiplier: schema.number({ min: 1.1 }),
   worldId: schema.string({ min: 1, max: 64 }).optional(),
-  durationMinutes: schema.int({ min: 5, max: 10_080 }),
-  startsInMinutes: schema.int({ min: 0, max: 10_080 }).optional(),
+  durationMinutes: schema.int({ min: 5, max: UNBOUNDED }),
+  startsInMinutes: schema.int({ min: 0, max: UNBOUNDED }).optional(),
 });
 
 const lootRollSchema = schema.object({
@@ -359,7 +366,7 @@ const guestbookNoteSchema = schema.object<{ note: string }>({
   note: schema.string({ min: 1, max: MAX_GUESTBOOK_NOTE }),
 });
 const worldHoldSchema = schema.object<{ hours: number }>({
-  hours: schema.int({ min: 1, max: MAX_HOLD_HOURS }),
+  hours: schema.int({ min: 1, max: UNBOUNDED }),
 });
 
 const guildCreateSchema = schema.object({

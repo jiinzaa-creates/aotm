@@ -275,6 +275,11 @@ test('operators can manage players and run live events', async (t) => {
     'bad_gold_amount',
     'zero gold',
   );
+  // There is no 1,000,000 ceiling on an operator adjustment any more.
+  const bigGold = await api(admin, `/api/admin/characters/${player.charId}/gold`, { amount: 1_500_000 });
+  assert.equal(bigGold.status, 200, JSON.stringify(bigGold.body));
+  assert.equal(bigGold.body.result.delta, 1_500_000);
+  assert.equal(bigGold.body.result.after, 1_500_000);
 
   // Experience is exact: the admin number is not touched by talents or events.
   const xpGrant = await api(admin, `/api/admin/characters/${player.charId}/xp`, { amount: 10 });
@@ -320,6 +325,24 @@ test('operators can manage players and run live events', async (t) => {
     400,
     'bad_rarity',
     'unknown rarity',
+  );
+  // A stackable grant is not capped at 99 units.
+  const bigStack = await api(admin, `/api/admin/characters/${player.charId}/items`, {
+    templateId: 'minor-potion',
+    rarity: 'common',
+    qty: 250,
+  });
+  assert.equal(bigStack.status, 200, JSON.stringify(bigStack.body));
+  assert.equal(bigStack.body.result.qty, 250);
+  expectError(
+    await api(admin, `/api/admin/characters/${player.charId}/items`, {
+      templateId: 'minor-potion',
+      rarity: 'common',
+      qty: 0,
+    }),
+    400,
+    'invalid_input',
+    'zero quantity',
   );
 
   // The character editor reads the sheet and the authored catalogs in one call.
@@ -426,11 +449,16 @@ test('operators can manage players and run live events', async (t) => {
     'xp_out_of_range',
     'xp above level',
   );
+  // Attributes above 99 are written as sent; only the whole-number floor remains.
+  const bigAttr = await api(admin, `/api/admin/characters/${player.charId}/customization`, { attrs: { str: 500 } });
+  assert.equal(bigAttr.status, 200, JSON.stringify(bigAttr.body));
+  assert.equal(bigAttr.body.customization.attrs.str, 500);
+  assert.equal((await api(player, '/api/state')).body.character.attrs.str, 500);
   expectError(
-    await api(admin, `/api/admin/characters/${player.charId}/customization`, { attrs: { str: 500 } }),
+    await api(admin, `/api/admin/characters/${player.charId}/customization`, { attrs: { str: 0 } }),
     400,
     'invalid_input',
-    'attribute out of range',
+    'attribute below one',
   );
   expectError(
     await api(admin, `/api/admin/characters/${player.charId}/customization`, { faction: 'not-a-faction' }),
@@ -482,16 +510,28 @@ test('operators can manage players and run live events', async (t) => {
     'ability_not_found',
     'unknown art',
   );
+  // Mastery has no ceiling; a negative value is still refused.
+  const bigMastery = await api(admin, `/api/admin/characters/${player.charId}/abilities`, {
+    abilityId: 'emberbolt',
+    action: 'learn',
+    mastery: 25,
+  });
+  assert.equal(bigMastery.status, 200, JSON.stringify(bigMastery.body));
+  assert.equal(bigMastery.body.result.mastery, 25);
   expectError(
     await api(admin, `/api/admin/characters/${player.charId}/abilities`, {
       abilityId: 'emberbolt',
       action: 'learn',
-      mastery: 11,
+      mastery: -1,
     }),
     400,
     'invalid_input',
-    'mastery above ten',
+    'negative mastery',
   );
+  await api(admin, `/api/admin/characters/${player.charId}/abilities`, {
+    abilityId: 'emberbolt',
+    action: 'forget',
+  });
 
   // The last admin cannot demote themselves; a second admin can be demoted.
   const adminSummary = (await api(admin, `/api/admin/players?query=${encodeURIComponent(admin.username)}`)).body
@@ -513,14 +553,28 @@ test('operators can manage players and run live events', async (t) => {
   expectError(
     await api(admin, '/api/admin/events', {
       kind: 'xp',
-      label: 'Too strong',
-      multiplier: 50,
+      label: 'Too weak',
+      multiplier: 1,
       durationMinutes: 60,
     }),
     400,
     'invalid_input',
-    'out-of-range multiplier',
+    'multiplier below the floor',
   );
+  // Neither the multiplier nor the window is capped for the operator. This one
+  // is scheduled far ahead and ended at once, so it cannot touch a reward test.
+  const bigEvent = await api(admin, '/api/admin/events', {
+    kind: 'xp',
+    label: 'Very strong boost',
+    multiplier: 50,
+    durationMinutes: 20_000,
+    startsInMinutes: 20_000,
+  });
+  assert.equal(bigEvent.status, 200, JSON.stringify(bigEvent.body));
+  assert.equal(bigEvent.body.event.multiplier, 50);
+  assert.equal(bigEvent.body.event.status, 'scheduled');
+  const endedBig = await api(admin, `/api/admin/events/${bigEvent.body.event.id}/end`, {});
+  assert.equal(endedBig.status, 200, JSON.stringify(endedBig.body));
   expectError(
     await api(admin, '/api/admin/events', { kind: 'xp', label: 'Too short', multiplier: 2, durationMinutes: 1 }),
     400,
@@ -773,6 +827,30 @@ test('operators can manage players and run live events', async (t) => {
   assert.equal(restartSheet.body.customization.talent, targetTalent);
   assert.equal(restartSheet.body.customization.level, 12);
   assert.equal(restartSheet.body.customization.attrs.per, 35);
+
+  // The operator sheet keeps no numeric ceilings either: level above 100, point
+  // pools above 9,999, profession ranks above 999, potential above 3 and
+  // reputation above 100,000 all save exactly as typed.
+  const bigSheet = await api(admin, `/api/admin/characters/${player.charId}/customization`, {
+    level: 150,
+    xp: 0,
+    potential: 4.5,
+    skillPoints: 20_000,
+    attributePoints: 25_000,
+    prestige: 2_000_000_000,
+    professions: { gathering: 5_000 },
+    faction: 'wardens-of-the-hedge',
+    factionRep: 250_000,
+  });
+  assert.equal(bigSheet.status, 200, JSON.stringify(bigSheet.body));
+  const big = bigSheet.body.customization;
+  assert.equal(big.level, 150);
+  assert.equal(big.potential, 4.5);
+  assert.equal(big.skillPoints, 20_000);
+  assert.equal(big.attributePoints, 25_000);
+  assert.equal(big.prestige, 2_000_000_000);
+  assert.equal(big.professions.gathering, 5_000);
+  assert.equal(big.factionRep, 250_000);
 
   t.diagnostic(`operator tools exercised on ${player.name}; database ${DB_PATH}`);
 });

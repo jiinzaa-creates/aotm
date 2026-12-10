@@ -20,7 +20,6 @@ import {
 import { validateContent } from '../server/content/index.ts';
 import { LOCATION_BY_ID, WORLDS } from '../server/content/worlds.ts';
 import {
-  MAX_HOLD_HOURS,
   cadenceView,
   ensureWorldWindows,
   holdWorld,
@@ -254,10 +253,9 @@ test('the operator actions refuse a bad world and a bad hold', () => {
     codeOf(() => holdWorld('verdant-frontier', 0, ADMIN, NOW)),
     'bad_hold',
   );
-  assert.equal(
-    codeOf(() => holdWorld('verdant-frontier', MAX_HOLD_HOURS + 1, ADMIN, NOW)),
-    'bad_hold',
-  );
+  // A hold has no ceiling any more: only whole hours from one up are accepted.
+  const longHold = holdWorld('verdant-frontier', 5_000, ADMIN, NOW);
+  assert.ok(longHold.windows.some((window) => window.worldId === 'verdant-frontier'));
   assert.equal(
     codeOf(() => holdWorld('verdant-frontier', 1.5, ADMIN, NOW)),
     'bad_hold',

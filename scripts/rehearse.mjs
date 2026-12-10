@@ -114,7 +114,7 @@ try {
   const status = JSON.parse((await get('/api/status')).body);
   record(
     '/api/status reports the migrations',
-    status.migrations?.current === '0021',
+    status.migrations?.current === '0022',
     String(status.migrations?.current),
   );
   record('/api/status is not down', status.status !== 'down', String(status.status));
@@ -173,7 +173,7 @@ try {
   }
   record(
     'the migration set is current with nothing pending',
-    migrations?.current === '0021' && Array.isArray(migrations?.pending) && migrations.pending.length === 0,
+    migrations?.current === '0022' && Array.isArray(migrations?.pending) && migrations.pending.length === 0,
     migrations ? `${migrations.current}, ${migrations.pending?.length ?? '?'} pending` : 'no status',
   );
 } catch (error) {

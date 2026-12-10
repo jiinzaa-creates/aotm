@@ -127,9 +127,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0019',
       '0020',
       '0021',
+      '0022',
     ],
   );
-  assert.equal(status.current, '0021');
+  assert.equal(status.current, '0022');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -247,7 +248,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '21');
+  assert.equal(version.value, '22');
   const windowColumns = (db.prepare("SELECT name FROM pragma_table_info('world_windows')").all() as { name: string }[])
     .map((column) => column.name)
     .sort();
@@ -293,7 +294,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0021');
+  assert.equal(migrationStatus(db).current, '0022');
   db.close();
 });
 
@@ -1120,8 +1121,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0022',
       '0021',
       '0020',
       '0019',

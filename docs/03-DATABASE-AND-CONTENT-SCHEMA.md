@@ -179,7 +179,7 @@ out-of-band and refuses to remove the last admin; the Players tab applies the sa
 ### Operator additions (0011, 0012, 0013)
 
 ```
-live_events(id PK, kind xp|gold|drops|war|quest, label, note, multiplier 1.1–10, world_id NULL,
+live_events(id PK, kind xp|gold|drops|war|quest, label, note, multiplier ≥ 1.1, world_id NULL,
             starts_at, ends_at, created_by → users ON DELETE SET NULL, created_at,
             ended_at NULL, ended_by → users ON DELETE SET NULL)
             CHECK(ends_at > starts_at)

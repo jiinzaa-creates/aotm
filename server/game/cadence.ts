@@ -23,8 +23,6 @@ import {
 import { WORLD_BY_ID } from '../content/worlds.ts';
 import { HttpError } from '../http.ts';
 
-export const MAX_HOLD_HOURS = 24 * 30;
-
 export interface WorldWindowRow {
   world_id: string;
   opens_at: number;
@@ -202,10 +200,15 @@ export function openWorldNow(worldId: string, adminCharId: string, now = Date.no
   return cadenceView(now);
 }
 
-/** Pushes a world window back by a number of hours. */
+/** Pushes a world window back by a number of hours. No ceiling: one hour or more. */
 export function holdWorld(worldId: string, hours: number, adminCharId: string, now = Date.now()): CadenceView {
-  if (!Number.isInteger(hours) || hours < 1 || hours > MAX_HOLD_HOURS) {
-    throw new HttpError(400, `A hold is 1 to ${MAX_HOLD_HOURS} hours.`, 'bad_hold');
+  if (!Number.isSafeInteger(hours) || hours < 1) {
+    throw new HttpError(400, 'A hold is one whole hour or more.', 'bad_hold');
+  }
+  // opens_at is BIGINT milliseconds: a hold that cannot be stored as a safe
+  // integer is refused here, not silently shortened.
+  if (!Number.isSafeInteger(hours * 60 * 60 * 1000)) {
+    throw new HttpError(400, 'That hold is too long to store.', 'bad_hold');
   }
   const row = rowOrThrow(worldId);
   const opensAt = Math.max(row.opens_at, now) + hours * 60 * 60 * 1000;

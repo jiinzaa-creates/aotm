@@ -29,13 +29,9 @@ export const EVENT_KINDS = [
 
 export type EventKind = (typeof EVENT_KINDS)[number]['kind'];
 
-export const EVENT_MAX_MULTIPLIER = 10;
 export const EVENT_MIN_MULTIPLIER = 1.1;
-export const EVENT_MAX_MINUTES = 10_080; // one week
 export const EVENT_MIN_MINUTES = 5;
 export const EVENT_MAX_OPEN = 20;
-/** Stacked events can multiply, but a typo cannot turn the economy inside out. */
-export const EVENT_MAX_COMBINED = 20;
 
 export interface LiveEventRow {
   id: string;
@@ -170,15 +166,15 @@ export function activeEventViews(worldId?: string, now = Date.now()): EventView[
 
 /**
  * The multipliers a reward path should apply. Stacking is multiplicative and
- * clamped as a whole, so two double-XP events are four times, not a number that
- * a chain of mistyped events can push to infinity.
+ * has no ceiling: two double-XP events are four times, and deeper stacks keep
+ * multiplying. Only the minimum is enforced, at event creation.
  */
 export function eventModifiers(worldId?: string, now = Date.now()): EventModifiers {
   const rows = activeEventRows(worldId, now);
   if (rows.length === 0) return NO_MODIFIERS;
   const modifiers: EventModifiers = { ...NO_MODIFIERS };
   for (const row of rows) {
-    modifiers[row.kind] = Math.min(EVENT_MAX_COMBINED, modifiers[row.kind] * row.multiplier);
+    modifiers[row.kind] = modifiers[row.kind] * row.multiplier;
   }
   modifiers.xp = normalizeMultiplier(modifiers.xp);
   modifiers.gold = normalizeMultiplier(modifiers.gold);
@@ -229,24 +225,22 @@ export function createEvent(input: CreateEventInput, actorCharId: string, actorU
   const note = (input.note ?? '').trim();
   if (note.length > 200) throw new HttpError(400, 'Note must be at most 200 characters.', 'bad_event');
   const multiplier = normalizeMultiplier(input.multiplier);
-  if (!Number.isFinite(multiplier) || multiplier < EVENT_MIN_MULTIPLIER || multiplier > EVENT_MAX_MULTIPLIER) {
-    throw new HttpError(
-      400,
-      `Multiplier must be between ${EVENT_MIN_MULTIPLIER} and ${EVENT_MAX_MULTIPLIER}.`,
-      'bad_event_multiplier',
-    );
+  if (!Number.isFinite(multiplier) || multiplier < EVENT_MIN_MULTIPLIER) {
+    throw new HttpError(400, `Multiplier must be at least ${EVENT_MIN_MULTIPLIER}.`, 'bad_event_multiplier');
   }
   const duration = Math.round(input.durationMinutes);
-  if (!Number.isFinite(duration) || duration < EVENT_MIN_MINUTES || duration > EVENT_MAX_MINUTES) {
-    throw new HttpError(
-      400,
-      `Duration must be between ${EVENT_MIN_MINUTES} and ${EVENT_MAX_MINUTES} minutes.`,
-      'bad_event_duration',
-    );
+  if (!Number.isFinite(duration) || duration < EVENT_MIN_MINUTES) {
+    throw new HttpError(400, `Duration must be at least ${EVENT_MIN_MINUTES} minutes.`, 'bad_event_duration');
   }
   const startsIn = Math.round(input.startsInMinutes ?? 0);
-  if (!Number.isFinite(startsIn) || startsIn < 0 || startsIn > EVENT_MAX_MINUTES) {
-    throw new HttpError(400, 'Start delay must be between 0 and 10080 minutes.', 'bad_event_start');
+  if (!Number.isFinite(startsIn) || startsIn < 0) {
+    throw new HttpError(400, 'Start delay must be at least 0 minutes.', 'bad_event_start');
+  }
+  // starts_at and ends_at are BIGINT milliseconds. A window that cannot be
+  // stored or read back as a safe integer is refused here; it is a storage
+  // limit, not a gameplay ceiling.
+  if (!Number.isSafeInteger(startsIn * 60_000) || !Number.isSafeInteger(duration * 60_000)) {
+    throw new HttpError(400, 'That event window is too long to store.', 'bad_event_window');
   }
   const worldId = input.worldId?.trim() || null;
   if (worldId && !WORLD_BY_ID.has(worldId)) {
