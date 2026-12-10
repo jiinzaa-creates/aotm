@@ -50,7 +50,7 @@ const { run, one, closeDb } = await import('../server/db.ts');
 const { startLocationBoss, startRaid, performAction, combatView } = await import('../server/game/combat.ts');
 const { createParty, joinParty, setReady } = await import('../server/game/party.ts');
 const { generateItem } = await import('../server/game/loot.ts');
-const { deriveStats } = await import('../server/game/formulas.ts');
+const { deriveStats, partyEnemyHp } = await import('../server/game/formulas.ts');
 const { loadItemBonuses, loadCharacterOrThrow, derivedFor } = await import('../server/game/character.ts');
 const { BOSSES, BOSS_BY_ID } = await import('../server/content/enemies.ts');
 const { LOCATION_BY_ID } = await import('../server/content/worlds.ts');
@@ -605,7 +605,7 @@ function singleRaid(raid, boss, count) {
   for (const rarity of ['common', 'rare']) {
     const group = makeRaidGroup(raid, boss, boss.level, rarity, rarity === 'rare' ? 5 : 3);
     const row = runRaidProfile(raid, group, count);
-    const partyHp = boss.hp * 2.5;
+    const partyHp = partyEnemyHp(boss.hp, raid.partySize);
     console.log(`party of four at level ${boss.level}, ${rarity} best kit, ${group.potions} draughts each`);
     console.log(`  player: ${row.hp} health each, ${row.attack} attack, party pool ${Math.round(partyHp)}`);
     console.log(
@@ -693,7 +693,14 @@ function bandBosses(count) {
     const group = makeRaidGroup(raid, boss, boss.level, 'rare', 5);
     const row = runRaidProfile(raid, group, count);
     rows.push({ boss, row });
-    console.log(raidLine(raid, boss, { ...row, partyHp: boss.hp * 2.5, level: group.level, rarity: group.rarity }));
+    console.log(
+      raidLine(raid, boss, {
+        ...row,
+        partyHp: partyEnemyHp(boss.hp, raid.partySize),
+        level: group.level,
+        rarity: group.rarity,
+      }),
+    );
   }
   for (const line of skipped) console.log(`skipped ${line}`);
   const bad = rows.filter((entry) => verdict(entry.row) !== 'ok');
