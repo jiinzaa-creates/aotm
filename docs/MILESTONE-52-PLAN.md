@@ -5,8 +5,8 @@ Status: done. This file records the plan. The result is in
 
 ## 1. Why
 
-The backend was chosen for us: Supabase holds the data, Cloudflare runs the code. The previous plan
-(Render) is no longer the target. What is needed is the configuration that expresses the real stack, and
+The backend was chosen for us: Supabase holds the data, Cloudflare runs the code. The earlier hosting plan is no
+longer the target. What is needed is the configuration that expresses the real stack, and
 an honest account of what still blocks it.
 
 ## 2. Target

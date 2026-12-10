@@ -28,7 +28,7 @@ live in one process. `max_instances: 1` and a single Durable Object name (`world
 | `cloudflare/worker.mjs`     | The Worker and the `GameServer` container class. Forwards every request (including WebSocket upgrades) to the one container and passes the environment through `envVars` |
 | `wrangler.jsonc`            | Worker name `aotm`, container from `./Dockerfile`, `max_instances: 1`, the Durable Object binding, and the plain `vars`                                                  |
 | `Dockerfile`                | Already present: Node 24, builds the client, runs `server/index.ts` on `PORT` (8787)                                                                                     |
-| `npm run cloudflare:check`  | `wrangler deploy --dry-run --containers-rollout=none`: validates the config and bundles the Worker without Docker, an account or a plan                                  |
+| `npm run cloudflare:check`  | `wrangler deploy --dry-run --containers-rollout=none`: validates the config and bundles the Worker without Docker, an account or a plan. CI runs it on every push        |
 | `npm run deploy:cloudflare` | `wrangler deploy`: builds the image and publishes both Worker and container                                                                                              |
 
 ## 3. Supabase
@@ -102,7 +102,7 @@ Container behaviour to know:
 | Supabase                | free tier is enough for one small world; the database pauses after 7 days of inactivity on free, so a paid plan or a nightly probe is needed for a world people expect to find |
 | GitHub Pages            | free                                                                                                                                                                           |
 
-The Render blueprint from milestone 51 is kept as a fallback (`render.yaml`) and is not the chosen host.
+This is the one backend. No other host is configured and no fallback file is kept.
 
 ## 7. What must never move to the browser
 

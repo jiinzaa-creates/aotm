@@ -14,7 +14,6 @@ the Supabase database.
 | Dev dependencies | `wrangler@4.172.1`, `@cloudflare/containers@0.3.7` |
 | Config warning | a hosted Postgres URL without `sslmode` warns at boot (`server/config.ts`), because Supabase refuses a plain connection |
 | Docs | `BACKEND_HOSTING_PLAN.md` rewritten for this stack; architecture, status, environment docs updated |
-| Fallback | `render.yaml` from milestone 51 stays, unused |
 
 ## 2. Supabase
 
