@@ -48,7 +48,7 @@ yours. Everything else is already in the repository.
 1. Supabase → project `lmfadecrcxxgavdmjssx` → **Project Settings → Database**.
 2. If a password was ever pasted into a chat, click **Reset database password** first and keep the new
    one.
-3. Copy the **Session pooler** string (port `5432`, host `aws-0-us-east-2.pooler.supabase.com`).
+3. Copy the **Session pooler** string: port `5432`, and a host like `aws-0-us-east-2.pooler.supabase.com`. Copy the host the dashboard shows; the number in it can differ.
 4. Add `?sslmode=require` to the end if it is missing. Supabase refuses a plain connection.
 
 The direct host `db.<ref>.supabase.co` is IPv6-only and will time out. Use the pooler.
@@ -67,12 +67,19 @@ first deploy takes 3–6 minutes.
 
 ## 3. What you should see
 
-| Where                              | Expected                                                            |
-| ---------------------------------- | ------------------------------------------------------------------- |
-| Render → the service → Logs        | `database.migrations_applied`, then `server_ready` with `"db":"ok"` |
-| Render → the service → Events      | **Live**                                                            |
-| `https://aotm.onrender.com/`       | the game page, not "The doors are closed"                           |
-| `https://aotm.onrender.com/status` | the status page with an online count                                |
+| Where                              | Expected                                                                                                                                                  |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Render → the service → Logs        | one line with `"event":"database.migrations_applied"` and `"engine":"postgres"`, then `"event":"server_ready"` with `"db":"ok"` and `"dbKind":"postgres"` |
+| Render → the service → Events      | **Live**                                                                                                                                                  |
+| `https://aotm.onrender.com/`       | the game page, not "The doors are closed"                                                                                                                 |
+| `https://aotm.onrender.com/status` | the status page with an online count                                                                                                                      |
+
+A fresh database applies all 12 Postgres migrations at boot (versions `0010` to `0021`) and lists them
+in that first line. Three `config_warning` lines follow, and they are normal here: `ALLOWED_ORIGINS` is
+empty, `DATABASE_REPLICA_URL` is unset, and `HUB_MODE` is embedded. They are advice, not errors.
+
+The value to watch is `dbKind`. `postgres` means the server used `DATABASE_URL`. `sqlite` means it did
+not, and the world would then live on a disk that Render wipes on every wake.
 
 Then check it from this repository:
 
@@ -82,8 +89,11 @@ npm run smoke -- https://aotm.onrender.com        # "ALL CHECKS PASSED"
 npm run release -- --verify https://aotm.onrender.com   # "Deploy check passed"
 ```
 
-These are the checks I ran against a local production build before writing this file; the outputs
-above are what they printed.
+I ran these three against a production build (`NODE_ENV=production`, Node 24.22.1) on a throwaway
+Postgres cluster started by the `embedded-postgres` dev dependency, from a git checkout. The outputs
+above are what they printed, and the log line and the two `server_ready` fields are copied from that
+run. Not tested: Supabase itself, TLS to a hosted database, and anything on Render. The first deploy is
+where those get their first real test.
 
 ## 4. When something fails
 
