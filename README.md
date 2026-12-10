@@ -5,8 +5,10 @@ turn-based combat, progression, loot, quests, factions, a player market, world b
 WebSocket multiplayer. The database is the only source of truth — the browser never decides damage,
 loot, currency, experience or position.
 
-**Client:** <https://jiinzaa-creates.github.io/aotm/> — the browser client is live on GitHub Pages.
-There is no public game server yet, so the page loads and then reports `Request failed (404)`. The
+**Client:** the browser client is built for Firebase Hosting ([firebase.json](firebase.json)), and
+`.github/workflows/deploy.yml` publishes it on a push to `main`. The GitHub Pages site at
+<https://jiinzaa-creates.github.io/aotm/> is the older host and no longer updates. There is no public
+game server yet, so a page loads and then reports `Request failed (404)`. The
 backend is Cloudflare Containers with Supabase Postgres: [wrangler.jsonc](wrangler.jsonc) and
 [cloudflare/worker.mjs](cloudflare/worker.mjs) describe it, and `BACKEND_HOSTING_PLAN.md` lists what is
 still needed. Nothing is deployed.

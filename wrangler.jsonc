@@ -28,7 +28,9 @@
     "LOG_LEVEL": "info",
     // Replace with https://aotm.<your-subdomain>.workers.dev once the Worker exists.
     "ALLOWED_ORIGINS": "",
-    // The Pages client is another site, so it must be named here exactly.
+    // The client is another site, so its origin must be named here exactly.
+    // Add `https://<project>.web.app` (the Firebase Hosting site) after the
+    // first Firebase deploy; keep the Pages origin only if that site stays live.
     "CROSS_SITE_ORIGINS": "https://jiinzaa-creates.github.io",
     "SESSION_COOKIE_SAMESITE": "none",
   },
