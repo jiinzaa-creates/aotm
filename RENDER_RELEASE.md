@@ -1,8 +1,10 @@
 # Render release guide
 
-**Status: not live.** The Blueprint exists and the build passes. The first deploy (`ff5ec63`) built, then
-stopped at boot with `Error [PostgresError]: getaddrinfo ENOTFOUND`: the `DATABASE_URL` it got names a host
-Render cannot resolve. Fix that value (§2, Step 1) and redeploy. Nothing serves players yet.
+**Status: live at <https://aotm.onrender.com> on commit `b92f237`, since 2026-12-10.** The owner set
+`DATABASE_URL` to the `aws-1` session pooler and the service came up. On the same day, from this
+repository, I checked the running service: `/api/health/ready` answered `ready: true` with 12 migrations
+applied and 0 pending, `npm run probe` exited 0, `npm run smoke` printed `ALL CHECKS PASSED`, and
+`npm run release -- --verify` printed `Deploy check passed`. The raw results are in §3.
 
 One **Render web service** runs this repository's server and serves the built client. Supabase is the
 Postgres database. That is the whole production architecture, and it costs $0.
@@ -21,7 +23,7 @@ password.
 ## 1. What will run
 
 ```
-player ──HTTPS──▶ <name>.onrender.com
+player ──HTTPS──▶ aotm.onrender.com
                     │  /            the built client (dist/)
                     │  /api/*       the game server
                     │  /ws          the socket
@@ -30,10 +32,11 @@ player ──HTTPS──▶ <name>.onrender.com
 
 `render.yaml` describes the service. Render reads it when you make a Blueprint.
 
-## 2. The two things only you can do
+## 2. The two things only the owner can do (done)
 
-My tools cannot open a browser, sign in to Render, or read a Supabase password. These two steps are
-yours. Everything else is already in the repository.
+These steps need a person with the Render and Supabase dashboards: a tool cannot open a browser, sign in
+to Render, or read a Supabase password. The owner did both on 2026-12-10. The steps stay here so a second
+environment can repeat them.
 
 ### Step 1 — a database URL
 
@@ -72,14 +75,14 @@ would otherwise drop them), builds the client, writes `dist/release.json`, then 
 first deploy takes 3–6 minutes. The build never reads `DATABASE_URL`, so a wrong secret fails at boot
 with a named problem instead of failing the build.
 
-## 3. What you should see
+## 3. What the live service shows
 
-| Where                              | Expected                                                                                                                                                  |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Render → the service → Logs        | one line with `"event":"database.migrations_applied"` and `"engine":"postgres"`, then `"event":"server_ready"` with `"db":"ok"` and `"dbKind":"postgres"` |
-| Render → the service → Events      | **Live**                                                                                                                                                  |
-| `https://aotm.onrender.com/`       | the game page, not "The doors are closed"                                                                                                                 |
-| `https://aotm.onrender.com/status` | the status page with an online count                                                                                                                      |
+| Where                         | What the live service answered on 2026-12-10                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Render → the service → Logs   | `database.migrations_applied` `0010`–`0021`, `engine: postgres`, then `server_ready` with `db: ok`, `dbKind: postgres` |
+| Render → the service → Events | **Live**                                                                                                               |
+| `GET /api/health/ready`       | `{"ready":true,"checks":{"database":{"ok":true}},"migrations":{"applied":12,"pending":0,"current":"0021"}}`            |
+| `GET /api/version`            | `0.2.0`, content `1.0.0`, commit `b92f2374393c3974017da46298f563386ef00ecf`, `source: manifest`, Node `v24.24.0`       |
 
 A fresh database applies all 12 Postgres migrations at boot (versions `0010` to `0021`) and lists them
 in that first line. Three `config_warning` lines follow, and they are normal here: `ALLOWED_ORIGINS` is
@@ -96,23 +99,40 @@ npm run smoke -- https://aotm.onrender.com        # "ALL CHECKS PASSED"
 npm run release -- --verify https://aotm.onrender.com   # "Deploy check passed"
 ```
 
-I ran these three against a production build (`NODE_ENV=production`, Node 24.22.1) on a throwaway
-Postgres cluster started by the `embedded-postgres` dev dependency, from a git checkout. The outputs
-above are what they printed, and the log line and the two `server_ready` fields are copied from that
-run. Not tested: Supabase itself, TLS to a hosted database, and anything on Render. The first deploy is
-where those get their first real test.
+I ran those three against <https://aotm.onrender.com> on 2026-12-10, after a local release build whose
+manifest carried commit `b92f237`:
+
+- `npm run probe` exited 0 with `ok: true`, `version 0.2.0`, `contentVersion 1.0.0`, commit `b92f237…`.
+- `npm run smoke` printed `ALL CHECKS PASSED` (account, character, travel, combat, quests, merchant, market,
+  leaderboards, codex, logout, and the refusal to allocate points that do not exist).
+- `npm run release -- --verify` printed `Deploy check passed: the target serves this build.`
+
+Before that, on the same day, the deploy of `ff5ec63` and `33bb357` failed: first at boot with
+`getaddrinfo ENOTFOUND` (a host with no IPv4 record), then inside the build with a `DATABASE_URL` that
+had a `#` in the password. Both are fixed. The service now runs `b92f237`, which also changed how the
+client reaches the pooler:
+
+## 3a. TLS to the pooler
+
+Supabase's pooler presents a certificate chain that is not in the Node system CA store, so `sslmode=require`
+stopped the boot with `SELF_SIGNED_CERT_IN_CHAIN` before authentication. `server/pg-worker.mjs` now reads
+the URL, removes `sslmode`, and passes `ssl: { rejectUnauthorized: false }`: the connection stays
+encrypted, but the chain is not verified against system CAs. That is the trade-off of the free pooler.
+If Supabase later hands you its CA certificate, the safer form is `ssl: { ca: <pem>, rejectUnauthorized: true }`;
+nothing does that yet, and no environment value changes it.
 
 ## 4. When something fails
 
-| Symptom                                                 | Cause                                                               | Fix                                                                            |
-| ------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `ConfigError: DATABASE_URL is not a valid Postgres URL` | quotes, a `#` or a space in the password, or a `psql '...'` wrapper | paste the bare URL; percent-encode `#` and space, and drop the quotes          |
-| `Error [PostgresError]: getaddrinfo ENOTFOUND`          | the host in `DATABASE_URL` has no IPv4 record                       | use the session-pooler host, never `db.<ref>.supabase.co`; run the checker     |
-| `database.migrations_applied` never appears, logs stop  | TLS or IPv6 problem                                                 | use the **session pooler** host and `?sslmode=require`                         |
-| Health check fails, `server_ready` never logs           | boot error                                                          | read the last lines of the log; `server/config.ts` lists every problem at once |
-| `dbKind` says `sqlite`                                  | `DATABASE_URL` is missing or was not saved                          | add it in Render → Environment, then redeploy                                  |
-| `The doors are closed`                                  | the page came from another host, with no server                     | open the `onrender.com` URL instead                                            |
-| The build fails at `npm ci`                             | `NODE_VERSION` is not applied                                       | keep `NODE_VERSION: 24` in `render.yaml`; the server runs TypeScript directly  |
+| Symptom                                                 | Cause                                                                           | Fix                                                                                     |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ConfigError: DATABASE_URL is not a valid Postgres URL` | quotes, a `#` or a space in the password, or a `psql '...'` wrapper             | paste the bare URL; percent-encode `#` and space, and drop the quotes                   |
+| `Error [PostgresError]: getaddrinfo ENOTFOUND`          | the host in `DATABASE_URL` has no IPv4 record                                   | use the session-pooler host, never `db.<ref>.supabase.co`; run the checker              |
+| `Error: self-signed certificate in certificate chain`   | `sslmode=require` against the pooler, whose chain is not in the system CA store | keep `server/pg-worker.mjs`, which drops `sslmode` and sets `rejectUnauthorized: false` |
+| `database.migrations_applied` never appears, logs stop  | TLS or IPv6 problem                                                             | use the **session pooler** host and `?sslmode=require`                                  |
+| Health check fails, `server_ready` never logs           | boot error                                                                      | read the last lines of the log; `server/config.ts` lists every problem at once          |
+| `dbKind` says `sqlite`                                  | `DATABASE_URL` is missing or was not saved                                      | add it in Render → Environment, then redeploy                                           |
+| `The doors are closed`                                  | the page came from another host, with no server                                 | open the `onrender.com` URL instead                                                     |
+| The build fails at `npm ci`                             | `NODE_VERSION` is not applied                                                   | keep `NODE_VERSION: 24` in `render.yaml`; the server runs TypeScript directly           |
 
 ## 5. What the free plan means for players
 

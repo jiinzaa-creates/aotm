@@ -58,26 +58,27 @@ Three `config_warning` lines follow (empty `ALLOWED_ORIGINS`, no replica, embedd
 for one process. `probe`, `smoke` and `release -- --verify` all exit 0 against that server, and `/`,
 `/api/bootstrap` and `/character` answer 200.
 
-Not tested: Supabase itself, TLS to a hosted database, and the Render platform.
+Supabase, TLS to the hosted pooler and the Render platform were first tested by the live deploy on
+2026-12-10; §5 has the result.
 
 ## 5. Render status
 
-| Item                | Value                                                                                                                                                 |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Service             | `aotm` exists (Blueprint sync), plan free, **not live**                                                                                               |
-| Type needed         | Web Service (not a Static Site)                                                                                                                       |
-| Repository / branch | `jiinzaa-creates/aotm` / `main`, Blueprint path `render.yaml`                                                                                         |
-| Plan                | free (no card)                                                                                                                                        |
-| Region              | Ohio (next to Supabase `us-east-2`)                                                                                                                   |
-| Build command       | `npm ci --include=dev --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build`                         |
-| Start command       | `GIT_COMMIT=$RENDER_GIT_COMMIT npm start`                                                                                                             |
-| Health check        | `/api/health/ready`                                                                                                                                   |
-| Environment         | `NODE_VERSION=24`, `NODE_ENV=production`, `LOG_LEVEL=info`, `DATABASE_URL` (secret, asked for at creation)                                            |
-| Missing permission  | a Render account signed in with GitHub; no card needed                                                                                                |
-| Current failure     | deploy of `ff5ec63` built, then exited 1 at boot: `Error [PostgresError]: getaddrinfo ENOTFOUND`. No `database.migrations_applied`, no `server_ready` |
-| Cause               | the `DATABASE_URL` in Render names a host it cannot resolve. The direct `db.<ref>.supabase.co` has no IPv4 record; Render free is IPv4 only           |
-| Correct host        | `aws-1-us-east-2.pooler.supabase.com`, user `postgres.lmfadecrcxxgavdmjssx`, port `5432`, `?sslmode=require`                                          |
-| Readiness now       | `GET https://aotm.onrender.com/api/health/ready` timed out from this machine (the service is not up)                                                  |
+| Item                | Value                                                                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Service             | `aotm` exists (Blueprint sync), plan free, **live** at <https://aotm.onrender.com> on commit `b92f237`                                                                                            |
+| Type needed         | Web Service (not a Static Site)                                                                                                                                                                   |
+| Repository / branch | `jiinzaa-creates/aotm` / `main`, Blueprint path `render.yaml`                                                                                                                                     |
+| Plan                | free (no card)                                                                                                                                                                                    |
+| Region              | Ohio (next to Supabase `us-east-2`)                                                                                                                                                               |
+| Build command       | `npm ci --include=dev --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build`                                                                     |
+| Start command       | `GIT_COMMIT=$RENDER_GIT_COMMIT npm start`                                                                                                                                                         |
+| Health check        | `/api/health/ready`                                                                                                                                                                               |
+| Environment         | `NODE_VERSION=24`, `NODE_ENV=production`, `LOG_LEVEL=info`, `DATABASE_URL` (secret, set in the dashboard)                                                                                         |
+| Current failure     | none. The service came up on 2026-12-10 with `dbKind: postgres`                                                                                                                                   |
+| Correct host        | `aws-1-us-east-2.pooler.supabase.com`, user `postgres.lmfadecrcxxgavdmjssx`, port `5432`, `?sslmode=require`                                                                                      |
+| TLS                 | `server/pg-worker.mjs` removes `sslmode` and passes `ssl: { rejectUnauthorized: false }`: the pooler chain is not in the system CA store, which stopped the boot with `SELF_SIGNED_CERT_IN_CHAIN` |
+| Readiness now       | `GET /api/health/ready` → `ready:true`, database ok, migrations up to date (`applied 12`, `pending 0`, `current 0021`)                                                                            |
+| Verified from here  | `npm run probe` exit 0 (commit `b92f237`), `npm run smoke` `ALL CHECKS PASSED`, `npm run release -- --verify` `Deploy check passed`                                                               |
 
 ## 6. Supabase status
 

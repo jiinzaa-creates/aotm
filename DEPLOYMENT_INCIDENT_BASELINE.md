@@ -44,13 +44,18 @@ Dockerfile      the same process as an image, for local use
 
 ## 4. Deployment targets that existed at baseline
 
-| Target                | State at baseline                                                                         |
-| --------------------- | ----------------------------------------------------------------------------------------- |
-| Render                | `render.yaml` present, **not deployed**; no account access from here                      |
-| Cloudflare Containers | config + workflow present, **never deployed** (Workers Paid needed, token invalid)        |
-| Firebase Hosting      | `firebase.json` + `deploy.yml` present, **never deployed** (3 values never set)           |
-| GitHub Pages          | live once, **frozen** since M54: <https://jiinzaa-creates.github.io/aotm/>                |
-| Supabase              | project `lmfadecrcxxgavdmjssx` healthy (Postgres 17.12, `us-east-2`), **never connected** |
+| Target                | State at baseline                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| Render                | `render.yaml` present, **not deployed at baseline**; no account access from here                      |
+| Cloudflare Containers | config + workflow present, **never deployed** (Workers Paid needed, token invalid)                    |
+| Firebase Hosting      | `firebase.json` + `deploy.yml` present, **never deployed** (3 values never set)                       |
+| GitHub Pages          | live once, **frozen** since M54: <https://jiinzaa-creates.github.io/aotm/>                            |
+| Supabase              | project `lmfadecrcxxgavdmjssx` healthy (Postgres 17.12, `us-east-2`), **never connected at baseline** |
+
+Since this baseline, Render and Supabase went live together: the service at
+<https://aotm.onrender.com> runs commit `b92f237` and uses the Supabase session pooler. `probe`, `smoke`
+and `release -- --verify` passed against it on 2026-12-10. The Cloudflare, Firebase and Pages rows stay
+as history: those files were removed in M55.
 
 ## 5. Environment configuration
 

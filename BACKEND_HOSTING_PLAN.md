@@ -4,9 +4,11 @@ The backend is **one Node process** (this repository's `server/`) on a **Render 
 **Supabase** as its Postgres database. That process serves the API, the socket and the built client, so
 the game lives on one origin and one URL.
 
-**Nothing is deployed.** No Render service exists for this project, and no connection has been made to
-the Supabase database from this repository. [RENDER_RELEASE.md](RENDER_RELEASE.md) has the steps that
-turn it on, and the two values only the owner can supply.
+**Live since 2026-12-10.** The Render service `aotm` runs this repository's server at
+<https://aotm.onrender.com>, and it reads and writes the Supabase database over the session pooler. On
+commit `b92f237`, `npm run probe`, `npm run smoke` and `npm run release -- --verify` all passed against
+that URL. [RENDER_RELEASE.md](RENDER_RELEASE.md) keeps the setup steps, so a second environment can
+repeat them.
 
 Cloudflare is gone from the project: its Worker, container config and workflow were removed in M55.
 [CLOUDFLARE_REMOVAL_REPORT.md](CLOUDFLARE_REMOVAL_REPORT.md) lists every file and dependency that left.
@@ -14,7 +16,7 @@ Cloudflare is gone from the project: its Worker, container config and workflow w
 ## 1. The shape
 
 ```
-player ──HTTPS──▶ <name>.onrender.com
+player ──HTTPS──▶ aotm.onrender.com
                     │  /            the built client (dist/)
                     │  /api/*       the game server (authoritative)
                     │  /ws          the socket
@@ -54,6 +56,9 @@ Connection string, from **Supabase → Project Settings → Database → Connect
   inconsistently. Not chosen.
 - Keep `?sslmode=require`. `pg` 8 turns that into a TLS connection (checked: with the parameter the
   client's `ssl` is `{}`, without it `ssl` is `false`).
+- The pooler's certificate chain is not in the Node system CA store, so `server/pg-worker.mjs` removes
+  `sslmode` from the URL and passes `ssl: { rejectUnauthorized: false }`. The traffic stays encrypted; the
+  chain is not verified. A CA bundle would allow `rejectUnauthorized: true`, and nothing loads one yet.
 
 `DATABASE_POOL_MAX` (default 10) must stay under the project's pooler limit; 10 is fine on the smallest
 plan. Migrations run at boot, so the first start creates every table.
