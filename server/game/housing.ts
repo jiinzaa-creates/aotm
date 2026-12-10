@@ -292,7 +292,7 @@ export function buyFurniture(
     saveCharacter(char);
     run(
       `INSERT INTO house_furniture_owned (char_id, furniture_id, qty) VALUES (?, ?, 1)
-       ON CONFLICT(char_id, furniture_id) DO UPDATE SET qty = qty + 1`,
+       ON CONFLICT(char_id, furniture_id) DO UPDATE SET qty = house_furniture_owned.qty + 1`,
       char.id,
       def.id,
     );
