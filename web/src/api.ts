@@ -27,7 +27,16 @@ export async function http<T = unknown>(path: string, body?: unknown): Promise<T
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
-  const data = (text ? JSON.parse(text) : null) as ApiErrorBody | null;
+  // A static host answers an unknown path with its HTML fallback, not with JSON.
+  // Parsing that would throw a syntax error and hide the status from the player.
+  let data: ApiErrorBody | null = null;
+  if (text) {
+    try {
+      data = JSON.parse(text) as ApiErrorBody;
+    } catch {
+      data = null;
+    }
+  }
   if (!res.ok) {
     const message = data?.error?.message ?? `Request failed (${res.status})`;
     throw new ApiError(res.status, message, data?.error?.code ?? 'error');
