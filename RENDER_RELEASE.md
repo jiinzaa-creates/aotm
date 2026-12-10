@@ -3,6 +3,23 @@
 This is the shortest path from this repository to a game a stranger can open and play. It costs
 nothing: a Render free web service and the Supabase Postgres project that already exists.
 
+## Why this file is back
+
+`render.yaml` was deleted when we chose Cloudflare Containers and Supabase. This file brought it back,
+and you should know the plain reason.
+
+Cloudflare Containers do not run on the free plan. They need the Workers Paid plan, which is $5 a
+month. You said no money. The game server also needs a place that keeps a Node process, a WebSocket and
+a database connection alive. A Render free web service does that for $0. That is the only reason
+`render.yaml` exists again.
+
+This is **not** a change of backend. Supabase stays the database, and Cloudflare stays the chosen
+server host. `wrangler.jsonc`, `cloudflare/worker.mjs` and `.github/workflows/cloudflare.yml` are
+unchanged: the commit that added this file touched none of them. Nothing was removed from them.
+
+If you confirm the paid plan, or pick another host, say so. I will delete `render.yaml`, this guide and
+`tests/render-config.test.ts`, and write the steps for that host instead.
+
 ## 1. What will run
 
 ```

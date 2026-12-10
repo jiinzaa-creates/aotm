@@ -75,7 +75,8 @@ Both were invisible until the page ran on Pages as a project site.
 ## 7. The free release path (prepared 2026-12-10, not deployed)
 
 A cheaper route than §6, and it removes the two-host problem: one free Render web service runs the
-server and serves `dist/` itself, so the page and the API share an origin.
+server and serves `dist/` itself, so the page and the API share an origin. It exists because Cloudflare
+Containers need a paid plan; `RENDER_RELEASE.md` says so plainly. The Cloudflare files are unchanged.
 
 | Question         | Answer                                                                                                                                                                                                   |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
