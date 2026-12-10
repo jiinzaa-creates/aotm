@@ -1964,14 +1964,43 @@ textarea {
 }
 .attr-tile {
   display: grid;
-  grid-template-columns: 30px 1fr auto;
-  grid-template-areas: 'abbr value plus' 'name name plus';
+  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-areas: 'abbr value' 'name name' 'actions actions';
   align-items: center;
-  gap: 2px 8px;
+  gap: 3px 8px;
   padding: 7px 9px;
   border: 1px solid var(--line-soft);
   border-radius: 9px;
   background: #0b0b16;
+}
+.attr-tile[data-staged='yes'] {
+  border-color: var(--accent);
+}
+.attr-after {
+  color: var(--accent);
+}
+.attr-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+.attr-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 9px;
+  padding: 5px 8px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 8px;
+}
+.attr-plan-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .attr-abbr {
   grid-area: abbr;
@@ -1986,9 +2015,6 @@ textarea {
   grid-area: name;
   font-size: 10px;
   color: var(--ink-3);
-}
-.attr-tile .btn {
-  grid-area: plus;
 }
 
 .stat-list {

@@ -1,12 +1,75 @@
+import { useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { ATTR_LABELS } from '../game-types.ts';
 import { Bar, Chip, Empty, Panel, Sigil } from '../ui.tsx';
 import { Glyph, TREE_COLORS } from '../glyphs.tsx';
 
+/** What one point buys, read from server/game/formulas.ts and server/game/combat.ts. */
+const ATTR_EFFECTS: Record<string, string> = {
+  str: 'attack +1.6',
+  dex: 'attack +0.6 · speed +0.4 · hit chance',
+  agi: 'speed +1.2 · evasion +0.5% · escape',
+  vit: 'health +12 · defence +0.9',
+  int: 'spell power +1.7',
+  wis: 'energy +3 · spell power +0.8',
+  per: 'crit +0.6% · gathering luck',
+  end: 'stamina +4',
+  cha: 'power +2 · no other effect yet',
+  wil: 'power +2 · no other effect yet',
+};
+
+/** The server accepts at most 10 points per request, so a larger plan is sent in pieces. */
+const ALLOCATE_PER_REQUEST = 10;
+
 export default function CharacterPanel({ game, navigate }: PanelProps) {
   const state = game.state!;
   const character = state.character;
   const faction = character.faction;
+
+  // Spending is staged first and sent on one press, so a stray click cannot cost a point.
+  const [plan, setPlan] = useState<Record<string, number>>({});
+  const [spending, setSpending] = useState(false);
+  const points = character.attributePoints;
+  const planned = Object.values(plan).reduce((sum, amount) => sum + amount, 0);
+  const left = Math.max(0, points - planned);
+  const locked = game.busy || spending;
+
+  function stage(key: string, amount: number) {
+    const add = Math.min(amount, left);
+    if (add < 1) return;
+    setPlan((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + add }));
+  }
+
+  function unstage(key: string) {
+    setPlan((prev) => {
+      const next = { ...prev };
+      const amount = (next[key] ?? 0) - 1;
+      if (amount > 0) next[key] = amount;
+      else delete next[key];
+      return next;
+    });
+  }
+
+  async function spendPlan() {
+    const entries = Object.entries(plan).filter(([, amount]) => amount > 0);
+    if (entries.length === 0 || locked) return;
+    setSpending(true);
+    let complete = true;
+    try {
+      for (const [key, total] of entries) {
+        for (let sent = 0; sent < total && complete; sent += ALLOCATE_PER_REQUEST) {
+          const amount = Math.min(ALLOCATE_PER_REQUEST, total - sent);
+          const result = await game.act('/api/character/allocate', { attr: key, amount });
+          if (!result) complete = false;
+        }
+        if (!complete) break;
+      }
+    } finally {
+      setSpending(false);
+    }
+    // Keep the plan that did not go through, so the player can see what is left to spend.
+    if (complete) setPlan({});
+  }
 
   return (
     <div className="character-panel">
@@ -64,26 +127,83 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
           kicker={`${character.attributePoints} point(s) unspent`}
           actions={<span className="fineprint">+3 per level</span>}
         >
-          <div className="attr-grid">
-            {Object.entries(character.attrs).map(([key, value]) => (
-              <div key={key} className="attr-tile">
-                <span className="attr-abbr mono">{key.toUpperCase()}</span>
-                <strong className="mono">{value}</strong>
-                <span className="attr-name">{ATTR_LABELS[key] ?? key}</span>
-                <button
-                  className="btn tiny"
-                  disabled={game.busy || character.attributePoints < 1}
-                  onClick={() => game.act('/api/character/allocate', { attr: key, amount: 1 })}
-                  title={character.attributePoints > 0 ? `Add 1 ${ATTR_LABELS[key]}` : 'No points available'}
-                >
-                  +
+          <div className="attr-plan">
+            <span className="fineprint">
+              {points === 0
+                ? 'No points to spend. Earn 3 each level; every kill counts toward it.'
+                : planned > 0
+                  ? `${planned} of ${points} point(s) staged · ${left} left after spending`
+                  : `${points} point(s) ready · 1 point = +1 in that attribute`}
+            </span>
+            {planned > 0 && (
+              <span className="attr-plan-actions">
+                <button className="btn tiny ghost" disabled={locked} onClick={() => setPlan({})}>
+                  Clear
                 </button>
-              </div>
-            ))}
+                <button className="btn small" disabled={locked} onClick={() => void spendPlan()}>
+                  Spend {planned}
+                </button>
+              </span>
+            )}
           </div>
-          {character.attributePoints === 0 && (
-            <p className="fineprint">Earn more by levelling; every kill counts toward it.</p>
-          )}
+          <div className="attr-grid">
+            {Object.entries(character.attrs).map(([key, value]) => {
+              const staged = plan[key] ?? 0;
+              const label = ATTR_LABELS[key] ?? key;
+              return (
+                <div key={key} className="attr-tile" data-staged={staged > 0 ? 'yes' : undefined}>
+                  <span className="attr-abbr mono">{key.toUpperCase()}</span>
+                  <strong className="mono">
+                    {value}
+                    {staged > 0 && <span className="attr-after"> → {value + staged}</span>}
+                  </strong>
+                  <span className="attr-name">
+                    {label} · {ATTR_EFFECTS[key] ?? 'power +2'}
+                  </span>
+                  <span className="attr-actions">
+                    <button
+                      className="btn tiny"
+                      disabled={locked || left < 1}
+                      onClick={() => stage(key, 1)}
+                      title={`Stage 1 ${label}`}
+                      aria-label={`Stage 1 point in ${label}`}
+                    >
+                      +1
+                    </button>
+                    <button
+                      className="btn tiny ghost"
+                      disabled={locked || left < 1}
+                      onClick={() => stage(key, 5)}
+                      title={`Stage up to 5 ${label}`}
+                      aria-label={`Stage 5 points in ${label}`}
+                    >
+                      +5
+                    </button>
+                    <button
+                      className="btn tiny ghost"
+                      disabled={locked || left < 1}
+                      onClick={() => stage(key, left)}
+                      title={`Stage all ${left} remaining point(s) in ${label}`}
+                      aria-label={`Stage all remaining points in ${label}`}
+                    >
+                      all
+                    </button>
+                    {staged > 0 && (
+                      <button
+                        className="btn tiny ghost"
+                        disabled={locked}
+                        onClick={() => unstage(key)}
+                        title={`Take back 1 ${label}`}
+                        aria-label={`Take back 1 point from ${label}`}
+                      >
+                        −
+                      </button>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </Panel>
 
         <Panel title="Combat profile" kicker="derived by the server">
