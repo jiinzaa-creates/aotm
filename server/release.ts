@@ -8,8 +8,7 @@
  * rather than inventing an identity.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { config } from './config.ts';
+import { join, resolve } from 'node:path';
 import { CONTENT_VERSION } from './content/index.ts';
 
 export interface ReleaseInfo {
@@ -25,6 +24,15 @@ export interface ReleaseManifest extends ReleaseInfo {
 }
 
 const COMMIT = /^[0-9a-f]{7,40}$/i;
+
+/**
+ * Where the built client lives. This module is imported by `scripts/release.mjs`, which runs in
+ * the build step before any runtime secret exists, so it must not import `server/config.ts`:
+ * that module validates `DATABASE_URL` when it loads and would fail the build, not the server.
+ */
+export function distDirectory(): string {
+  return resolve(process.env.MULTIVERSE_DIST ?? 'dist');
+}
 
 /** A commit is a 7–40 character hex id; anything else is treated as unknown. */
 export function validCommit(value: unknown): string | null {
@@ -88,7 +96,7 @@ let cached: ReleaseInfo | null = null;
 /** The identity of this process: the manifest if present, otherwise development. */
 export function releaseInfo(): ReleaseInfo {
   if (cached) return cached;
-  const manifest = readReleaseManifest(config.distDir);
+  const manifest = readReleaseManifest(distDirectory());
   if (manifest) {
     cached = {
       version: manifest.version,

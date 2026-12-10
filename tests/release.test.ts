@@ -5,10 +5,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { config } from '../server/config.ts';
 import {
   packageVersion,
   readReleaseManifest,
@@ -68,8 +68,8 @@ test('an invalid commit is dropped, not trusted', () => {
 });
 
 test('without a manifest the process reports a development build', () => {
-  const previous = config.distDir;
-  config.distDir = join(dir, 'empty');
+  const previous = process.env.MULTIVERSE_DIST;
+  process.env.MULTIVERSE_DIST = join(dir, 'empty');
   resetReleaseInfo();
   try {
     const info = releaseInfo();
@@ -78,14 +78,15 @@ test('without a manifest the process reports a development build', () => {
     assert.equal(info.version, packageVersion());
     assert.ok(info.contentVersion.length > 0);
   } finally {
-    config.distDir = previous;
+    if (previous === undefined) delete process.env.MULTIVERSE_DIST;
+    else process.env.MULTIVERSE_DIST = previous;
     resetReleaseInfo();
   }
 });
 
 test('with a manifest the process reports the released identity', () => {
-  const previous = config.distDir;
-  config.distDir = dir;
+  const previous = process.env.MULTIVERSE_DIST;
+  process.env.MULTIVERSE_DIST = dir;
   resetReleaseInfo();
   try {
     writeReleaseManifest(dir, {
@@ -100,7 +101,21 @@ test('with a manifest the process reports the released identity', () => {
     assert.equal(info.contentVersion, 'content-9');
     assert.equal(info.commit, 'deadbeef1234');
   } finally {
-    config.distDir = previous;
+    if (previous === undefined) delete process.env.MULTIVERSE_DIST;
+    else process.env.MULTIVERSE_DIST = previous;
     resetReleaseInfo();
   }
+});
+
+test('the build writes a manifest even when the runtime environment is broken', () => {
+  // The build step must not read DATABASE_URL: a wrong secret has to fail the server, not the
+  // build, or every environment mistake looks like a broken commit.
+  const out = join(dir, 'broken-env');
+  execFileSync(process.execPath, ['--no-warnings', 'scripts/release.mjs', '--skip-build'], {
+    encoding: 'utf8',
+    env: { ...process.env, DATABASE_URL: 'not a url', MULTIVERSE_DIST: out },
+  });
+  const manifest = readReleaseManifest(out);
+  assert.ok(manifest, 'the manifest was written');
+  assert.equal(manifest.version, packageVersion());
 });

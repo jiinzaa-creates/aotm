@@ -139,7 +139,9 @@ function readDatabaseUrl(env: NodeJS.ProcessEnv, key: string, problems: string[]
     if (!url.hostname) throw new Error('missing host');
     return value;
   } catch {
-    problems.push(`${key} is not a valid Postgres URL.`);
+    problems.push(
+      `${key} is not a valid Postgres URL. Check for quotes around the value, a # or a space in the password, and a stray character in host:port.`,
+    );
     return null;
   }
 }

@@ -39,7 +39,8 @@ yours. Everything else is already in the repository.
 
 1. Supabase → project `lmfadecrcxxgavdmjssx` → **Project Settings → Database**.
 2. If a password was ever pasted into a chat, click **Reset database password** first and keep the new
-   one.
+   one. Use letters and digits only. A `#` in a password makes the URL invalid, and `%`, `@`, `/` and `:`
+   must be percent-encoded.
 3. Copy the **Session pooler** string: port `5432`. For this project the host is
    `aws-1-us-east-2.pooler.supabase.com` (checked on 2026-12-10: the `aws-0` name of the same region
    answers "tenant/user not found"). Copy the host the dashboard shows; the number in it can differ.
@@ -68,7 +69,8 @@ node scripts/check-database-url.mjs 'postgresql://postgres.lmfadecrcxxgavdmjssx:
 
 The build runs `npm ci --include=dev` (vite and typescript are dev dependencies, and `NODE_ENV=production`
 would otherwise drop them), builds the client, writes `dist/release.json`, then boots the server. The
-first deploy takes 3–6 minutes.
+first deploy takes 3–6 minutes. The build never reads `DATABASE_URL`, so a wrong secret fails at boot
+with a named problem instead of failing the build.
 
 ## 3. What you should see
 
@@ -102,15 +104,15 @@ where those get their first real test.
 
 ## 4. When something fails
 
-| Symptom                                                 | Cause                                           | Fix                                                                            |
-| ------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------ |
-| `ConfigError: DATABASE_URL is not a valid Postgres URL` | the value has quotes, or a `psql '...'` wrapper | paste the bare `postgresql://user:pass@host:5432/postgres?sslmode=require`     |
-| `Error [PostgresError]: getaddrinfo ENOTFOUND`          | the host in `DATABASE_URL` has no IPv4 record   | use the session-pooler host, never `db.<ref>.supabase.co`; run the checker     |
-| `database.migrations_applied` never appears, logs stop  | TLS or IPv6 problem                             | use the **session pooler** host and `?sslmode=require`                         |
-| Health check fails, `server_ready` never logs           | boot error                                      | read the last lines of the log; `server/config.ts` lists every problem at once |
-| `dbKind` says `sqlite`                                  | `DATABASE_URL` is missing or was not saved      | add it in Render → Environment, then redeploy                                  |
-| `The doors are closed`                                  | the page came from another host, with no server | open the `onrender.com` URL instead                                            |
-| The build fails at `npm ci`                             | `NODE_VERSION` is not applied                   | keep `NODE_VERSION: 24` in `render.yaml`; the server runs TypeScript directly  |
+| Symptom                                                 | Cause                                                               | Fix                                                                            |
+| ------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `ConfigError: DATABASE_URL is not a valid Postgres URL` | quotes, a `#` or a space in the password, or a `psql '...'` wrapper | paste the bare URL; percent-encode `#` and space, and drop the quotes          |
+| `Error [PostgresError]: getaddrinfo ENOTFOUND`          | the host in `DATABASE_URL` has no IPv4 record                       | use the session-pooler host, never `db.<ref>.supabase.co`; run the checker     |
+| `database.migrations_applied` never appears, logs stop  | TLS or IPv6 problem                                                 | use the **session pooler** host and `?sslmode=require`                         |
+| Health check fails, `server_ready` never logs           | boot error                                                          | read the last lines of the log; `server/config.ts` lists every problem at once |
+| `dbKind` says `sqlite`                                  | `DATABASE_URL` is missing or was not saved                          | add it in Render → Environment, then redeploy                                  |
+| `The doors are closed`                                  | the page came from another host, with no server                     | open the `onrender.com` URL instead                                            |
+| The build fails at `npm ci`                             | `NODE_VERSION` is not applied                                       | keep `NODE_VERSION: 24` in `render.yaml`; the server runs TypeScript directly  |
 
 ## 5. What the free plan means for players
 
