@@ -163,6 +163,8 @@ export const FACTION_VENDORS: FactionVendorDef[] = [
     greeting: 'The stock is not stored here. It is merely owed here.',
     stock: [
       { templateId: 'void-mantle', rep: 0, rarity: 'uncommon' },
+      { templateId: 'void-leggings', rep: 150, rarity: 'rare' },
+      { templateId: 'void-gauntlets', rep: 150, rarity: 'rare' },
       { templateId: 'eternity-plate', rep: 0, rarity: 'uncommon' },
       { templateId: 'eternity-halo', rep: 0, rarity: 'uncommon' },
       { templateId: 'eternity-greaves', rep: 150, rarity: 'rare' },

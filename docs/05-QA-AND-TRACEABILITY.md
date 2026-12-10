@@ -420,6 +420,13 @@ Gate: `npm test` (`tests/items.test.ts` plus the full suite), `npm run typecheck
 
 R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the sweep now reaches level 50 (M40) and measures both raids (M41).
 
+### 6.24 Tier-4 legs and hands (M42)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R216 | A character from level 24 to 34 wears a full tier-4 set | ✅ | `server/content/items.ts`: **Void Leggings** (legs, 34 defense) and **Void Gauntlets** (hands, 20 defense), tier 4 at level 24, in the Void Mantle family. The set keeps its three-piece request and its two bonus steps, so a character picks the best three of five | T-content: boot validation passes and the set still has at least its piece count; T-items covers set bonuses |
+| R217 | Most bosses keep their verdict when the kit improves | ✅ | the Cradle Core boss drops both pieces (18% each) and the Void Choir vendor stocks both at reputation 150; `scripts/balance.mjs` adds both to `KITS[4]`, so every boss from level 24 up is measured in the better kit. No boss health changed | `npm run balance:band`: 14/14 inside the band in two runs, exit 0; the M42 report records both runs |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica

@@ -75,7 +75,16 @@ const KITS = {
     'spirit-weave-wraps',
     'spirit-weave-sandals',
   ],
-  4: ['starfall-glaive', 'singularity-orb', 'void-mantle', 'void-crown', 'void-treads', 'void-signet'],
+  4: [
+    'starfall-glaive',
+    'singularity-orb',
+    'void-mantle',
+    'void-crown',
+    'void-treads',
+    'void-leggings',
+    'void-gauntlets',
+    'void-signet',
+  ],
   5: [
     'eternity-edge',
     'void-mantle',

@@ -82,7 +82,9 @@ MVP is not done.
 
 | 41 | Raid balance band | ✅ the probe now fights with a party: four characters of the raid's level in the best kit they can wear, a ready party formed through the real services, and the leader opening the raid. `npm run balance:band` covers 12 solo bosses and both raids and reads 14/14; the two raid bosses needed a health cut (The Spire Tyrant 21000 → 4000, The Drowned Choir 30000 → 5000, which is a 10,000 and a 12,500 pool for four players). See [MILESTONE-27-REPORT.md](MILESTONE-27-REPORT.md) |
 
-Planned: a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 42 | Tier-4 legs and hands | ✅ **Void Leggings** (34 defense) and **Void Gauntlets** (20 defense), tier 4 at level 24, dropped by the Cradle Core and sold by the Void Choir vendor, so a level-24 to 34 character wears a full tier-4 set instead of tier-3 legs and hands. The Void Mantle set still asks for three pieces. `npm run balance:band` reads 14/14 in two runs and no boss health changed. See [MILESTONE-28-REPORT.md](MILESTONE-28-REPORT.md) |
+
+Planned: a failing exit and a CI step for the band, a band for the shared bosses, a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
 
