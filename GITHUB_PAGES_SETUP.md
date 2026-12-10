@@ -1,14 +1,20 @@
-# GitHub Pages setup
+# GitHub Pages setup (retired)
 
-## 1. Current state (2026-12-10)
+> **Retired in M54.** The client now deploys to Firebase Hosting: `.github/workflows/deploy.yml` and
+> `firebase.json`. The Pages site at <https://jiinzaa-creates.github.io/aotm/> still answers with the
+> last artifact it received, but no run updates it. This file is kept as the record of the Pages
+> setup, and of what breaks if that site is used again. For the current deploy, read
+> [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md).
 
-| Item          | State                                                        |
-| ------------- | ------------------------------------------------------------ |
-| Repository    | `jiinzaa-creates/aotm` — **public** (was private; see below) |
-| Pages site    | **enabled**, build type `workflow`, HTTPS enforced           |
-| Live URL      | <https://jiinzaa-creates.github.io/aotm/>                    |
-| First deploy  | run 48455957793, `success`                                   |
-| Workflow file | `.github/workflows/deploy.yml` on `main`                     |
+## 1. State when it was retired (2026-12-10)
+
+| Item          | State                                                            |
+| ------------- | ---------------------------------------------------------------- |
+| Repository    | `jiinzaa-creates/aotm` — **public** (was private; see below)     |
+| Pages site    | **enabled, then retired**, build type `workflow`, HTTPS enforced |
+| Live URL      | <https://jiinzaa-creates.github.io/aotm/> — frozen               |
+| First deploy  | run 48455957793, `success`                                       |
+| Workflow file | `.github/workflows/deploy.yml`, which now targets Firebase       |
 
 A private repository needs a plan that includes Pages (Pro, Team or Enterprise); without one, Pages
 answers "Your current plan does not support GitHub Pages for this repository." The repository was
@@ -16,9 +22,10 @@ made public to clear that blocker. Every tracked file was scanned for keys and t
 placeholders in docs and tests matched, `.env` is not tracked, and no database file is tracked.
 Making it private again is a one-step change, but Pages then stops.
 
-## 2. What the workflow does
+## 2. What the workflow did
 
-`.github/workflows/deploy.yml` runs on a push to `main` or by hand (Actions → deploy → Run workflow):
+This was `.github/workflows/deploy.yml` before M54. The file now publishes to Firebase Hosting, so
+none of these steps remain:
 
 1. `actions/configure-pages@v5` works out the base path (`/aotm` for a project site, empty for a user
    site or a custom domain at the root).
@@ -34,7 +41,7 @@ Making it private again is a one-step change, but Pages then stops.
 Permissions are `contents: read`, `pages: write`, `id-token: write`. No secret is printed or needed
 for publishing: the deploy action uses the run's own OIDC token.
 
-## 3. Enable Pages (owner action, one time)
+## 3. Enable Pages (owner action, one time — no longer used)
 
 1. Repository → **Settings → Pages**.
 2. **Build and deployment → Source: GitHub Actions**. (Do not pick "Deploy from a branch"; the
@@ -52,7 +59,7 @@ for publishing: the deploy action uses the run's own OIDC token.
 The first run may pause with "github-pages environment is waiting for review" if an environment
 protection rule was added. Approve it, or remove the rule.
 
-## 4. Base path and routing
+## 4. Base path and routing (Pages only)
 
 - A project site lives at `https://<owner>.github.io/aotm/`, so the build must know it. The workflow
   passes the path from `configure-pages`; do not hardcode `aotm` in a file.
@@ -62,7 +69,7 @@ protection rule was added. Approve it, or remove the rule.
   client boots. No redirect rules or history fallback are needed.
 - `.nojekyll` is written into `dist/` so Pages does not drop files whose names start with `_`.
 
-## 5. Custom domain (later)
+## 5. Custom domain on Pages (not planned)
 
 1. Settings → Pages → Custom domain: enter `game.example.com`, save. Pages writes a `CNAME` file into
    the published artifact.
@@ -77,7 +84,7 @@ protection rule was added. Approve it, or remove the rule.
 
 No domain is configured today. Do not claim otherwise.
 
-## 6. Reproduce a deployment
+## 6. Reproduce a Pages deployment
 
 ```bash
 npm ci
@@ -88,13 +95,13 @@ npx serve dist          # or any static server at /aotm/
 node scripts/verify-pages.mjs http://127.0.0.1:3000/
 ```
 
-The live check, once Pages is on:
+The live check, while Pages was on:
 
 ```bash
 node scripts/verify-pages.mjs https://jiinzaa-creates.github.io/aotm/
 ```
 
-## 7. Roll back a bad deploy
+## 7. Roll back a Pages deploy
 
 - Fast: Actions → deploy → pick the last good run → **Re-run all jobs**. It publishes that commit's
   artifact again.
@@ -102,7 +109,7 @@ node scripts/verify-pages.mjs https://jiinzaa-creates.github.io/aotm/
 - Pages keeps the previous artifact only until the next deploy, so the re-run must happen before a
   newer push.
 
-## 8. Common failures
+## 8. Common Pages failures
 
 | Symptom                                     | Cause                                                        | Fix                                                                                        |
 | ------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
