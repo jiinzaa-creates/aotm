@@ -6,7 +6,8 @@
  *   npm run balance -- spire-tyrant 20    one raid with a party of four
  *   npm run balance -- --band 20          every boss up to level 50, each fought
  *                                         at its own level; the two raids get four
- *                                         characters in a ready party
+ *                                         characters in a ready party; the shared
+ *                                         bosses are measured by damage share
  *
  * Builds throwaway characters, gives them gear for their level and a few
  * healing draughts, then fights in a temporary database and reports what a
@@ -52,7 +53,9 @@ const { createParty, joinParty, setReady } = await import('../server/game/party.
 const { generateItem } = await import('../server/game/loot.ts');
 const { deriveStats, partyEnemyHp } = await import('../server/game/formulas.ts');
 const { loadItemBonuses, loadCharacterOrThrow, derivedFor } = await import('../server/game/character.ts');
-const { BOSSES, BOSS_BY_ID } = await import('../server/content/enemies.ts');
+const { BOSSES, BOSS_BY_ID, WORLD_BOSSES } = await import('../server/content/enemies.ts');
+const { CROSS_BOSSES } = await import('../server/content/crossboss.ts');
+const { startWorldBossFight } = await import('../server/game/combat.ts');
 const { LOCATION_BY_ID } = await import('../server/content/worlds.ts');
 const { ITEM_BY_ID } = await import('../server/content/items.ts');
 const { RAIDS } = await import('../server/content/raids.ts');
@@ -64,6 +67,9 @@ const ROUNDS_MIN = 12;
 const ROUNDS_MAX = 20;
 const WIN_MIN = 70;
 const PHASE_MIN = 70;
+/** Share of a shared pool one prepared character should remove before it falls. */
+const SHARE_MIN = 8;
+const SHARE_MAX = 14;
 
 const KITS = {
   2: ['vibro-blade', 'aegis-plate', 'aegis-helm', 'aegis-greaves', 'aegis-gauntlets', 'aegis-boots'],
@@ -627,7 +633,192 @@ function singleRaid(raid, boss, count) {
   }
 }
 
+/** A shared boss has one door; a cross boss names several, so the probe uses the first. */
+function sharedDoor(def) {
+  return 'rendezvous' in def ? def.rendezvous[0] : { worldId: def.worldId, locationId: def.locationId };
+}
+
+/**
+ * A clean shared fight: the pool is full and the character stands at the door
+ * with full health, fresh draughts and no credit from an earlier attempt.
+ */
+function resetSharedFight(def, charId, door, potions) {
+  const row = one('SELECT id FROM world_bosses WHERE id = ?', def.id);
+  if (row) {
+    run(
+      "UPDATE world_bosses SET hp = ?, max_hp = ?, phase = 1, status = 'alive', respawn_at = 0 WHERE id = ?",
+      def.maxHp,
+      def.maxHp,
+      def.id,
+    );
+  } else {
+    run(
+      'INSERT INTO world_bosses (id, boss_id, world_id, location_id, hp, max_hp, phase, status, spawned_at, respawn_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, 0)',
+      def.id,
+      def.bossId,
+      door.worldId,
+      door.locationId,
+      def.maxHp,
+      def.maxHp,
+      'alive',
+      Date.now(),
+    );
+  }
+  run('DELETE FROM boss_damage WHERE boss_instance = ?', def.id);
+  run('DELETE FROM encounters WHERE char_id = ?', charId);
+  const stats = derivedFor(loadCharacterOrThrow(charId));
+  run(
+    'UPDATE characters SET hp = ?, energy = ?, stamina = ?, world_id = ?, location_id = ? WHERE id = ?',
+    stats.maxHp,
+    stats.maxEnergy,
+    stats.maxStamina,
+    door.worldId,
+    door.locationId,
+    charId,
+  );
+  run("DELETE FROM inventory WHERE char_id = ? AND template_id = 'greater-potion'", charId);
+  if (potions <= 0) return;
+  const potion = generateItem('greater-potion', 'common');
+  run(
+    'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, ?)',
+    potion.id,
+    charId,
+    JSON.stringify(potion),
+    potion.templateId,
+    potions,
+    Date.now(),
+  );
+}
+
+/**
+ * One life against a shared pool. The same policy as a solo boss fight, for at
+ * most the band's round ceiling; the fight ends early when the character falls.
+ * The contribution is the damage the server credited to this character.
+ */
+function sharedAttempt(def, profile) {
+  const door = sharedDoor(def);
+  resetSharedFight(def, profile.charId, door, profile.potions);
+  const started = startWorldBossFight(profile.charId);
+  const character = loadCharacterOrThrow(profile.charId);
+  let view = combatView(started.state, derivedFor(character), character);
+  let rounds = 0;
+  let damage = 0;
+  let draughts = 0;
+  let lowest = Number.POSITIVE_INFINITY;
+  let outcome = 'timeout';
+
+  while (rounds < ROUNDS_MAX) {
+    const draught =
+      profile.potions > 0 && view.player.hp < view.player.maxHp * 0.35 ? draughtFor(profile.charId) : null;
+    let action = { action: 'attack' };
+    if (draught) {
+      action = { action: 'item', itemId: draught };
+      draughts += 1;
+    } else if (view.player.stamina >= 12) {
+      action = { action: 'heavy' };
+    }
+    let result;
+    try {
+      result = performAction(profile.charId, action);
+    } catch {
+      break;
+    }
+    view = result.view;
+    rounds += 1;
+    for (const number of result.damageNumbers) {
+      if (number.target !== 'player') damage += number.amount;
+    }
+    lowest = Math.min(lowest, view.player.hp / view.player.maxHp);
+    if (result.outcome !== 'ongoing') {
+      outcome = result.outcome;
+      break;
+    }
+  }
+
+  const credited =
+    one('SELECT damage FROM boss_damage WHERE boss_instance = ? AND char_id = ?', def.id, profile.charId)?.damage ??
+    damage;
+  return { outcome, rounds, damage: credited, draughts, low: lowest };
+}
+
+function runSharedProfile(def, count) {
+  const boss = BOSS_BY_ID.get(def.bossId);
+  const level = boss?.level ?? 1;
+  const kit = kitFor(level, boss);
+  assertWearable(kit, level);
+  const charId = makeCharacter({
+    level,
+    attrs: attrsFor(level),
+    kit,
+    rarity: 'rare',
+    upgrade: level >= 11 ? 1 : 0,
+    lair: { worldId: sharedDoor(def).worldId, id: sharedDoor(def).locationId },
+  });
+  const profile = { charId, potions: 5 };
+  const results = [];
+  for (let i = 0; i < count; i++) results.push(sharedAttempt(def, profile));
+  const shares = results.map((result) => (result.damage / def.maxHp) * 100);
+  const stats = derivedFor(loadCharacterOrThrow(charId));
+  return {
+    hp: stats.maxHp,
+    attack: stats.attack,
+    rounds: median(results.map((result) => result.rounds)),
+    damage: median(results.map((result) => Math.round(result.damage))),
+    share: Math.round(median(shares) * 10) / 10,
+    low: median(results.map((result) => Math.round(result.low * 100))),
+    draughts: median(results.map((result) => result.draughts)),
+    level,
+  };
+}
+
+/** A shared pool is right when one prepared character removes 8–14% of it. */
+function shareVerdict(row) {
+  if (row.share < SHARE_MIN) return 'pool too large';
+  if (row.share > SHARE_MAX) return 'pool too small';
+  return 'ok';
+}
+
+function sharedLine(def, boss, row) {
+  return (
+    `${(boss?.name ?? def.id).padEnd(22)} shared lvl ${String(row.level).padStart(2)} · ${String(def.maxHp).padStart(7)} pool · ` +
+    `player ${String(row.hp).padStart(5)} hp ${String(row.attack).padStart(3)} atk · ${String(row.rounds).padStart(2)} rounds · ` +
+    `${String(row.damage).padStart(5)} damage · ${String(row.share).padStart(4)}% of the pool · ` +
+    `${Math.ceil(100 / Math.max(0.1, row.share))} players to clear · lowest ${String(row.low).padStart(3)}% · ${shareVerdict(row)}`
+  );
+}
+
+function sharedBosses(count) {
+  const rows = [];
+  for (const def of [...WORLD_BOSSES, ...CROSS_BOSSES]) {
+    const boss = BOSS_BY_ID.get(def.bossId);
+    const row = runSharedProfile(def, count);
+    rows.push({ def, row });
+    console.log(sharedLine(def, boss, row));
+  }
+  return rows;
+}
+
+function singleShared(def, count) {
+  const boss = BOSS_BY_ID.get(def.bossId);
+  console.log(`\n${boss.name} — shared pool of ${def.maxHp}, level ${boss.level}.`);
+  console.log(
+    `One prepared character fights at the first door for at most ${ROUNDS_MAX} rounds and is paid for the damage the server credits.`,
+  );
+  console.log(
+    `Target: ${SHARE_MIN}–${SHARE_MAX}% of the pool per character, so ${Math.ceil(100 / SHARE_MAX)}–${Math.ceil(100 / SHARE_MIN)} prepared characters clear it.\n`,
+  );
+  const row = runSharedProfile(def, count);
+  console.log(sharedLine(def, boss, row));
+  console.log(
+    `  player: ${row.hp} health, ${row.attack} attack · ${row.draughts} draughts used · lowest health ${row.low}%`,
+  );
+}
+
 function singleBoss(id, count) {
+  // The shared ids are their own (`wb-abbot`, `xb-unwritten`), so the bare boss
+  // id keeps meaning the solo door where one exists.
+  const shared = [...WORLD_BOSSES, ...CROSS_BOSSES].find((entry) => entry.id === id);
+  if (shared) return singleShared(shared, count);
   const boss = BOSS_BY_ID.get(id);
   if (!boss) {
     console.error(`Unknown boss: ${id}`);
@@ -711,8 +902,10 @@ function bandBosses(count) {
       }),
     );
   }
+  const shared = sharedBosses(count);
+  for (const entry of shared) rows.push({ boss: BOSS_BY_ID.get(entry.def.bossId), row: entry.row, shared: true });
   for (const line of skipped) console.log(`skipped ${line}`);
-  const bad = rows.filter((entry) => verdict(entry.row) !== 'ok');
+  const bad = rows.filter((entry) => (entry.shared ? shareVerdict(entry.row) !== 'ok' : verdict(entry.row) !== 'ok'));
   console.log(`\n${rows.length - bad.length}/${rows.length} bosses inside the band`);
   if (bad.length) console.log(`Outside: ${bad.map((entry) => entry.boss.id).join(', ')}`);
 }

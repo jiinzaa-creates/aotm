@@ -427,6 +427,13 @@ R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the 
 | R216 | A character from level 24 to 34 wears a full tier-4 set | ✅ | `server/content/items.ts`: **Void Leggings** (legs, 34 defense) and **Void Gauntlets** (hands, 20 defense), tier 4 at level 24, in the Void Mantle family. The set keeps its three-piece request and its two bonus steps, so a character picks the best three of five | T-content: boot validation passes and the set still has at least its piece count; T-items covers set bonuses |
 | R217 | Most bosses keep their verdict when the kit improves | ✅ | the Cradle Core boss drops both pieces (18% each) and the Void Choir vendor stocks both at reputation 150; `scripts/balance.mjs` adds both to `KITS[4]`, so every boss from level 24 up is measured in the better kit. No boss health changed | `npm run balance:band`: 14/14 inside the band in two runs, exit 0; the M42 report records both runs |
 
+### 6.25 Shared-boss band (M43)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R218 | The probe measures a shared boss by damage contribution, not by rounds and wins | ✅ | `scripts/balance.mjs`: `sharedBosses()` walks `WORLD_BOSSES` and `CROSS_BOSSES`, places a prepared character at the first door at the boss's level in the best wearable kit with five draughts, resets the pool and the contribution board, and plays real turns through `performAction()` for at most 20 rounds or until the character falls. The contribution is the row the server credited in `boss_damage`, so the probe reads the same number a payout would | `npm run balance -- wb-unnameable 5` prints one `shared lvl …` line with pool, player health and attack, rounds, damage, share, players to clear and a verdict; `npm run balance:band` prints six of them, one per world and cross boss |
+| R219 | Every shared pool sits inside a band, and reward steps stay reachable | ✅ | band: 8–14% of the pool per prepared character in one life, so 8–13 characters clear it. Pools cut: The Rootmother 26,000→15,000, The Ninefold Abbot 240,000→70,000, The Unnameable 600,000→72,000, The Ember Crown 80,000→12,000, The Ninefold Echo 260,000→84,000, The Unwritten 900,000→80,000. Every `minDamage` step kept its share of the pool, so a tier-2 contributor is still paid for about a tenth of the pool | `npm run balance:band`: 20/20 inside the band (12 solo, 2 raids, 6 shared) in two runs, exit 0; `npm run balance -- xb-ninefold-echo 5` and the other five ids print a verdict |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica

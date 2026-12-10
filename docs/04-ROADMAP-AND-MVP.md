@@ -84,7 +84,9 @@ MVP is not done.
 
 | 42 | Tier-4 legs and hands | ✅ **Void Leggings** (34 defense) and **Void Gauntlets** (20 defense), tier 4 at level 24, dropped by the Cradle Core and sold by the Void Choir vendor, so a level-24 to 34 character wears a full tier-4 set instead of tier-3 legs and hands. The Void Mantle set still asks for three pieces. `npm run balance:band` reads 14/14 in two runs and no boss health changed. See [MILESTONE-28-REPORT.md](MILESTONE-28-REPORT.md) |
 
-Planned: a failing exit and a CI step for the band, a band for the shared bosses, a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 43 | A band for the shared bosses | ✅ the probe now measures the three world bosses and the three cross-server bosses by **damage contribution**: one prepared character at the boss's level removes 8–14% of the pool in one life, so 8–13 characters clear it. All six pools were far too large and were cut (The Unnameable 600,000 → 72,000, The Unwritten 900,000 → 80,000, The Ninefold Abbot 240,000 → 70,000, The Ninefold Echo 260,000 → 84,000, The Rootmother 26,000 → 15,000, The Ember Crown 80,000 → 12,000), and every reward step kept its share of the pool. `npm run balance:band` reads 20/20 in two runs. See [MILESTONE-29-REPORT.md](MILESTONE-29-REPORT.md) |
+
+Planned: a failing exit and a CI step for the band, a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
 

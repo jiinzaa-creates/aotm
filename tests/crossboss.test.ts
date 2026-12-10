@@ -193,8 +193,10 @@ test('a kill pays every world, stops the boss and resets on the timer', () => {
   ensureCrossBoss(boss);
   const west = seedCharacter('ashen-crown', 'broken-keep');
   const east = seedCharacter('aegis-metro', 'subway-depths');
-  recordContribution(boss.id, west.charId, 10_000, 'ashen-crown');
-  recordContribution(boss.id, east.charId, 50_000, 'aegis-metro');
+  // Damage is capped by the pool, so the two blows must fit inside it: the first
+  // lands in the middle reward step, the second in the top step.
+  recordContribution(boss.id, west.charId, 2_000, 'ashen-crown');
+  recordContribution(boss.id, east.charId, 7_000, 'aegis-metro');
 
   const row = one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', boss.id)!;
   finishWorldBoss(row);

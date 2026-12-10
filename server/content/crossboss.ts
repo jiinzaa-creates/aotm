@@ -37,7 +37,7 @@ export const CROSS_BOSSES: CrossBossDef[] = [
     bossId: 'the-ashen-king',
     name: 'The Ember Crown',
     tagline: 'A crown of ash that surfaces wherever the ground remembers fire.',
-    maxHp: 80_000,
+    maxHp: 12_000,
     respawnMinutes: 25,
     rendezvous: [
       { worldId: 'verdant-frontier', locationId: 'old-watchtower' },
@@ -46,8 +46,8 @@ export const CROSS_BOSSES: CrossBossDef[] = [
     ],
     rewardTiers: [
       { minDamage: 1, gold: 180, xp: 650, rarityBonus: 0.15 },
-      { minDamage: 10_000, gold: 700, xp: 2400, item: 'aegis-plate', rarityBonus: 0.6 },
-      { minDamage: 30_000, gold: 1800, xp: 6200, item: 'hunter-tag', rarityBonus: 1.1 },
+      { minDamage: 1_500, gold: 700, xp: 2400, item: 'aegis-plate', rarityBonus: 0.6 },
+      { minDamage: 4_500, gold: 1800, xp: 6200, item: 'hunter-tag', rarityBonus: 1.1 },
     ],
     callToArms: 'The Ember Crown is above three ruins at once. Pick a door and hit it.',
     colors: ['#ff9d6b', '#2a1417'],
@@ -57,7 +57,7 @@ export const CROSS_BOSSES: CrossBossDef[] = [
     bossId: 'nine-echo-abbot',
     name: 'The Ninefold Echo',
     tagline: 'One answer, repeated in every room that kept a copy of it.',
-    maxHp: 260_000,
+    maxHp: 84_000,
     respawnMinutes: 35,
     rendezvous: [
       { worldId: 'ninefold-peaks', locationId: 'thunder-basin' },
@@ -66,8 +66,8 @@ export const CROSS_BOSSES: CrossBossDef[] = [
     ],
     rewardTiers: [
       { minDamage: 1, gold: 900, xp: 3000, rarityBonus: 0.25 },
-      { minDamage: 25_000, gold: 2800, xp: 10_000, item: 'thunder-wraps', rarityBonus: 0.8 },
-      { minDamage: 80_000, gold: 7000, xp: 24_000, item: 'spirit-weave-robe', rarityBonus: 1.5 },
+      { minDamage: 8_100, gold: 2800, xp: 10_000, item: 'thunder-wraps', rarityBonus: 0.8 },
+      { minDamage: 25_000, gold: 7000, xp: 24_000, item: 'spirit-weave-robe', rarityBonus: 1.5 },
     ],
     callToArms: 'The Ninefold Echo is answering from three worlds. Every hit lands on the same wound.',
     colors: ['#c4a6ff', '#1b1730'],
@@ -77,7 +77,7 @@ export const CROSS_BOSSES: CrossBossDef[] = [
     bossId: 'the-unnameable',
     name: 'The Unwritten',
     tagline: 'A thing the multiverse has not decided how to finish.',
-    maxHp: 900_000,
+    maxHp: 80_000,
     respawnMinutes: 50,
     rendezvous: [
       { worldId: 'null-expanse', locationId: 'choir-of-static' },
@@ -86,8 +86,8 @@ export const CROSS_BOSSES: CrossBossDef[] = [
     ],
     rewardTiers: [
       { minDamage: 1, gold: 3200, xp: 13_000, rarityBonus: 0.45 },
-      { minDamage: 60_000, gold: 10_000, xp: 36_000, item: 'singularity-orb', rarityBonus: 1.2 },
-      { minDamage: 180_000, gold: 24_000, xp: 90_000, item: 'void-crown', rarityBonus: 2.1 },
+      { minDamage: 5_400, gold: 10_000, xp: 36_000, item: 'singularity-orb', rarityBonus: 1.2 },
+      { minDamage: 16_000, gold: 24_000, xp: 90_000, item: 'void-crown', rarityBonus: 2.1 },
     ],
     callToArms: 'The Unwritten is open in three worlds. Its health is one number, and everyone can lower it.',
     colors: ['#9d9dff', '#0f0f1c'],
