@@ -6,7 +6,7 @@ the game lives on one origin and one URL.
 
 **Live since 2026-12-10.** The Render service `aotm` runs this repository's server at
 <https://aotm.onrender.com>, and it reads and writes the Supabase database over the session pooler. On
-commit `b92f237`, `npm run probe`, `npm run smoke` and `npm run release -- --verify` all passed against
+commit `d48519a`, `npm run probe`, `npm run smoke` and `npm run release -- --verify` all passed against
 that URL. [RENDER_RELEASE.md](RENDER_RELEASE.md) keeps the setup steps, so a second environment can
 repeat them.
 

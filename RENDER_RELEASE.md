@@ -1,6 +1,6 @@
 # Render release guide
 
-**Status: live at <https://aotm.onrender.com> on commit `b92f237`, since 2026-12-10.** The owner set
+**Status: live at <https://aotm.onrender.com> on commit `d48519a`, since 2026-12-10.** The owner set
 `DATABASE_URL` to the `aws-1` session pooler and the service came up. On the same day, from this
 repository, I checked the running service: `/api/health/ready` answered `ready: true` with 12 migrations
 applied and 0 pending, `npm run probe` exited 0, `npm run smoke` printed `ALL CHECKS PASSED`, and
@@ -82,7 +82,7 @@ with a named problem instead of failing the build.
 | Render → the service → Logs   | `database.migrations_applied` `0010`–`0021`, `engine: postgres`, then `server_ready` with `db: ok`, `dbKind: postgres` |
 | Render → the service → Events | **Live**                                                                                                               |
 | `GET /api/health/ready`       | `{"ready":true,"checks":{"database":{"ok":true}},"migrations":{"applied":12,"pending":0,"current":"0021"}}`            |
-| `GET /api/version`            | `0.2.0`, content `1.0.0`, commit `b92f2374393c3974017da46298f563386ef00ecf`, `source: manifest`, Node `v24.24.0`       |
+| `GET /api/version`            | `0.2.0`, content `1.0.0`, commit `d48519ad17036311849c0ffee1f5871a65271611`, `source: manifest`, Node `v24.24.0`       |
 
 A fresh database applies all 12 Postgres migrations at boot (versions `0010` to `0021`) and lists them
 in that first line. Three `config_warning` lines follow, and they are normal here: `ALLOWED_ORIGINS` is
@@ -100,17 +100,16 @@ npm run release -- --verify https://aotm.onrender.com   # "Deploy check passed"
 ```
 
 I ran those three against <https://aotm.onrender.com> on 2026-12-10, after a local release build whose
-manifest carried commit `b92f237`:
+manifest carried commit `d48519a`:
 
-- `npm run probe` exited 0 with `ok: true`, `version 0.2.0`, `contentVersion 1.0.0`, commit `b92f237…`.
+- `npm run probe` exited 0 with `ok: true`, `version 0.2.0`, `contentVersion 1.0.0`, commit `d48519a…`.
 - `npm run smoke` printed `ALL CHECKS PASSED` (account, character, travel, combat, quests, merchant, market,
   leaderboards, codex, logout, and the refusal to allocate points that do not exist).
 - `npm run release -- --verify` printed `Deploy check passed: the target serves this build.`
 
 Before that, on the same day, the deploy of `ff5ec63` and `33bb357` failed: first at boot with
 `getaddrinfo ENOTFOUND` (a host with no IPv4 record), then inside the build with a `DATABASE_URL` that
-had a `#` in the password. Both are fixed. The service now runs `b92f237`, which also changed how the
-client reaches the pooler:
+had a `#` in the password. Both are fixed. The first live commit, `b92f237`, changed how the client reaches the pooler:
 
 ## 3a. TLS to the pooler
 

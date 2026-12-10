@@ -53,7 +53,7 @@ Dockerfile      the same process as an image, for local use
 | Supabase              | project `lmfadecrcxxgavdmjssx` healthy (Postgres 17.12, `us-east-2`), **never connected at baseline** |
 
 Since this baseline, Render and Supabase went live together: the service at
-<https://aotm.onrender.com> runs commit `b92f237` and uses the Supabase session pooler. `probe`, `smoke`
+<https://aotm.onrender.com> runs commit `d48519a` and uses the Supabase session pooler. `probe`, `smoke`
 and `release -- --verify` passed against it on 2026-12-10. The Cloudflare, Firebase and Pages rows stay
 as history: those files were removed in M55.
 

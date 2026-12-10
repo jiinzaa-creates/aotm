@@ -65,7 +65,7 @@ Supabase, TLS to the hosted pooler and the Render platform were first tested by 
 
 | Item                | Value                                                                                                                                                                                             |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Service             | `aotm` exists (Blueprint sync), plan free, **live** at <https://aotm.onrender.com> on commit `b92f237`                                                                                            |
+| Service             | `aotm` exists (Blueprint sync), plan free, **live** at <https://aotm.onrender.com> on commit `d48519a`                                                                                            |
 | Type needed         | Web Service (not a Static Site)                                                                                                                                                                   |
 | Repository / branch | `jiinzaa-creates/aotm` / `main`, Blueprint path `render.yaml`                                                                                                                                     |
 | Plan                | free (no card)                                                                                                                                                                                    |
@@ -78,7 +78,7 @@ Supabase, TLS to the hosted pooler and the Render platform were first tested by 
 | Correct host        | `aws-1-us-east-2.pooler.supabase.com`, user `postgres.lmfadecrcxxgavdmjssx`, port `5432`, `?sslmode=require`                                                                                      |
 | TLS                 | `server/pg-worker.mjs` removes `sslmode` and passes `ssl: { rejectUnauthorized: false }`: the pooler chain is not in the system CA store, which stopped the boot with `SELF_SIGNED_CERT_IN_CHAIN` |
 | Readiness now       | `GET /api/health/ready` → `ready:true`, database ok, migrations up to date (`applied 12`, `pending 0`, `current 0021`)                                                                            |
-| Verified from here  | `npm run probe` exit 0 (commit `b92f237`), `npm run smoke` `ALL CHECKS PASSED`, `npm run release -- --verify` `Deploy check passed`                                                               |
+| Verified from here  | `npm run probe` exit 0 (commit `d48519a`), `npm run smoke` `ALL CHECKS PASSED`, `npm run release -- --verify` `Deploy check passed`                                                               |
 
 ## 6. Supabase status
 
