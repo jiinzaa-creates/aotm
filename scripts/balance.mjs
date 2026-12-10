@@ -105,6 +105,8 @@ const PHASE_MIN = 70;
 /** Share of a shared pool one prepared character should remove before it falls. */
 const SHARE_MIN = 8;
 const SHARE_MAX = 14;
+/** A party in common gear with no draughts should not clear a raid on its own. */
+const UNPREPARED_WIN_MAX = 70;
 
 const KITS = {
   2: ['vibro-blade', 'aegis-plate', 'aegis-helm', 'aegis-greaves', 'aegis-gauntlets', 'aegis-boots'],
@@ -635,13 +637,23 @@ function runRaidProfile(raid, group, count) {
 }
 
 function raidLine(raid, boss, row) {
+  const kit = `4× lvl ${String(row.level).padStart(2)} ${row.rarity} kit${row.potions === 0 ? ', no draughts' : ''}`;
   return (
     `${boss.name.padEnd(22)} raid lvl ${String(boss.level).padStart(2)} · ${String(row.partyHp).padStart(6)} hp (four players) · ` +
-    `4× lvl ${String(row.level).padStart(2)} ${row.rarity} kit · ` +
+    `${kit.padEnd(34)} · ` +
     `wins ${String(row.winRate).padStart(3)}% · ${String(row.rounds).padStart(2)} rounds · last phase ${String(row.lastPhase).padStart(3)}% · ` +
     `lowest ${String(row.low).padStart(3)}% · dealt ${String(row.dealtPerRound).padStart(5)}/round · took ${String(row.perRound).padStart(4)}/round each · ` +
-    `${verdict(row)}`
+    `${row.unprepared ? unpreparedVerdict(row) : verdict(row)}`
   );
+}
+
+/**
+ * The unprepared line answers a different question from the band: how far a party
+ * gets with common gear and no draughts. It is a report, not a target, but a raid
+ * that such a party clears has lost its bite, so that fails the sweep.
+ */
+function unpreparedVerdict(row) {
+  return row.winRate >= UNPREPARED_WIN_MAX ? 'clears without preparation' : 'stops here';
 }
 
 function singleRaid(raid, boss, count) {
@@ -892,7 +904,10 @@ function singleBoss(id, count) {
 function bandBosses(count) {
   const rows = [];
   const skipped = [];
-  console.log(`seed ${seed} · ${count} fights per encounter · one prepared character per boss unless noted`);
+  const unprepared = [];
+  console.log(
+    `seed ${seed} · ${count} fights per encounter · one prepared character per boss; each raid also shows a party in common kit with no draughts`,
+  );
   for (const boss of BOSSES.filter((b) => b.level <= MAX_BOSS_LEVEL)) {
     if (RAIDS.some((entry) => entry.bossId === boss.id)) continue;
     const lair = [...LOCATION_BY_ID.values()].find((location) => location.boss === boss.id);
@@ -937,6 +952,20 @@ function bandBosses(count) {
         rarity: group.rarity,
       }),
     );
+    // Same raid, same level, common kit and no draughts: where the party stops.
+    const weak = makeRaidGroup(raid, boss, boss.level, 'common', 0);
+    const weakRow = runRaidProfile(raid, weak, count);
+    unprepared.push({ boss, row: weakRow });
+    console.log(
+      raidLine(raid, boss, {
+        ...weakRow,
+        partyHp: partyEnemyHp(boss.hp, raid.partySize),
+        level: weak.level,
+        rarity: weak.rarity,
+        potions: 0,
+        unprepared: true,
+      }),
+    );
   }
   const shared = sharedBosses(count);
   for (const entry of shared) rows.push({ boss: BOSS_BY_ID.get(entry.def.bossId), row: entry.row, shared: true });
@@ -954,8 +983,14 @@ function bandBosses(count) {
       console.log(`Outside the band: ${entry.boss.name} — ${reason} (${detail})`);
     }
   }
+  const soft = unprepared.filter((entry) => entry.row.winRate >= UNPREPARED_WIN_MAX);
+  for (const entry of soft) {
+    console.log(
+      `Unprepared party clears ${entry.boss.name} at ${entry.row.winRate}% wins; the raid needs more pressure.`,
+    );
+  }
   if (skipped.length) console.log(`Unmeasured: ${skipped.join('; ')}`);
-  if (bad.length || skipped.length) {
+  if (bad.length || skipped.length || soft.length) {
     console.log('\nBalance failed the gate. Fix the content, or change the band and record why.');
     process.exitCode = 1;
   }

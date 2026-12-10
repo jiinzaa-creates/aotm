@@ -462,6 +462,13 @@ R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the 
 | R226 | CI fails when an encounter leaves the band at either seed | ✅ | `.github/workflows/ci.yml`: the balance step runs `npm run balance:band` twice under `set -o pipefail`, `diff`s the logs (reproducibility), then runs `npm run balance:band -- --seed 7`, so a verdict that only holds on seed 1 fails the build. `npm run balance:seeds` runs seed 1 and seed 7 for a local check, and `npm run verify` ends with it | the CI block run locally: seed 1 exit 0 and two runs identical, seed 7 exit 0 with 20 `ok` lines; `npm run balance:seeds` exits 0 and prints two `20/20 bosses inside the band` lines |
 | R227 | The report carries nothing that depends on the machine | ✅ | `scripts/balance.mjs` sets `LOG_LEVEL=error` instead of `warn`: a slow-query warning prints a duration and a timestamp, and that line broke the `diff` between two otherwise identical sweeps. Errors still print | three seed-1 runs in a row are byte-identical; the slow-query line that appeared on a busy machine is gone |
 
+### 6.30 A second raid profile (M48)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R228 | The sweep shows where a raid stops being survivable | ✅ | `scripts/balance.mjs`: each raid runs a second profile with `makeRaidGroup(raid, boss, boss.level, 'common', 0)` — same level and party size, common kit, no draughts — printed as `common kit, no draughts` with wins, rounds, last phase, lowest member health and damage per round | seed 1: The Spire Tyrant `wins 0% · 10 rounds · last phase 20% · lowest 3%`, The Drowned Choir `wins 0% · 13 rounds · last phase 65% · lowest 1%`; seed 7: 25% and 70% last phase. `npm run balance -- spire-tyrant 6` prints both profiles in detail |
+| R229 | An unprepared party cannot clear a raid without failing the build | ✅ | the unprepared line gets its own verdict, `stops here` below 70% wins and `clears without preparation` at 70% or above; the second prints `Unprepared party clears <name> at N% wins; the raid needs more pressure.` and sets exit 1. The band summary stays 20/20 because only the prepared rows are band rows | three seed-1 runs are byte-identical and exit 0, seed 7 exits 0, `npm run balance:seeds` exits 0; both raids read `stops here` at both seeds |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica

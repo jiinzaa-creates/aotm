@@ -94,6 +94,8 @@ MVP is not done.
 
 | 47 | Two seeds in the gate | ✅ the CI balance step runs seed 1 twice and `diff`s the logs, then runs seed 7, so an encounter outside the band at either seed fails the build. `npm run balance:seeds` runs both seeds for a local check and `npm run verify` uses it. The probe now silences engine warnings (`LOG_LEVEL=error`), because a slow-query line carries a machine-dependent duration. Three seed-1 runs are byte-identical; seed 7 and the two-seed script both read 20/20. See [MILESTONE-47-REPORT.md](MILESTONE-47-REPORT.md) |
 
+| 48 | A second raid profile | ✅ each raid now prints two lines: a prepared party (rare kit, five draughts), which the band gates, and an **unprepared** party (common kit, no draughts), which shows where the raid stops. At seed 1 the Spire Tyrant leaves the unprepared party at 0% wins in 10 rounds with the boss at 20% health, and the Drowned Choir at 0% wins in 13 rounds with the boss at 65%. A raid that an unprepared party clears (70%+ wins) fails the sweep. See [MILESTONE-48-REPORT.md](MILESTONE-48-REPORT.md) |
+
 Planned: a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
