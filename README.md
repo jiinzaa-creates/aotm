@@ -5,7 +5,8 @@ turn-based combat, progression, loot, quests, factions, a player market, world b
 WebSocket multiplayer. The database is the only source of truth — the browser never decides damage,
 loot, currency, experience or position.
 
-**Client:** the browser client is built for Firebase Hosting ([firebase.json](firebase.json)), and
+**Client:** the browser client is built for Firebase Hosting ([firebase.json](firebase.json); the values
+and the first run are in [FIREBASE_HOSTING_SETUP.md](FIREBASE_HOSTING_SETUP.md)), and
 `.github/workflows/deploy.yml` publishes it on a push to `main`. The GitHub Pages site at
 <https://jiinzaa-creates.github.io/aotm/> is the older host and no longer updates. There is no public
 game server yet, so a page loads and then reports `Request failed (404)`. The
