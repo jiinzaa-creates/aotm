@@ -71,3 +71,19 @@ Both were invisible until the page ran on Pages as a project site.
 4. Set the repository variable `VITE_API_BASE` to the server origin; the next push rebuilds the page
    against it.
 5. Open the live page, register, and play one round.
+
+## 7. The free release path (prepared 2026-12-10, not deployed)
+
+A cheaper route than §6, and it removes the two-host problem: one free Render web service runs the
+server and serves `dist/` itself, so the page and the API share an origin.
+
+| Question         | Answer                                                                                                                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host             | Render, free web service, chosen in [render.yaml](render.yaml), region Ohio (next to Supabase)                                                                                                           |
+| Cost             | $0. No card. 750 instance hours a month, 512 MB, 0.1 CPU                                                                                                                                                 |
+| Topology         | A (one origin) — the server answers `/`, `/api/*` and `/ws`; no CORS, cookie stays `SameSite=Lax`, `CROSS_SITE_ORIGINS` stays empty                                                                      |
+| Data             | Supabase Postgres, session pooler with `?sslmode=require`; migrations run at boot                                                                                                                        |
+| Secret           | `DATABASE_URL` only, asked for by the Blueprint and never written to git                                                                                                                                 |
+| Verified locally | Production build on Node 24 with `NODE_ENV=production`: `probe` returned `"ok": true`, `smoke` printed `ALL CHECKS PASSED`, `release -- --verify` matched, `/`, `/api/bootstrap` and a deep link all 200 |
+| Not verified     | The Postgres boot against Supabase, and anything on Render itself — both need the owner's sign-in and the database password                                                                              |
+| Deployed?        | **No.** [RENDER_RELEASE.md](RENDER_RELEASE.md) lists the two steps only the owner can take                                                                                                               |

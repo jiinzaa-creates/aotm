@@ -5,14 +5,15 @@ turn-based combat, progression, loot, quests, factions, a player market, world b
 WebSocket multiplayer. The database is the only source of truth — the browser never decides damage,
 loot, currency, experience or position.
 
-**Client:** the browser client is built for Firebase Hosting ([firebase.json](firebase.json); the values
-and the first run are in [FIREBASE_HOSTING_SETUP.md](FIREBASE_HOSTING_SETUP.md)), and
-`.github/workflows/deploy.yml` publishes it on a push to `main`. The GitHub Pages site at
-<https://jiinzaa-creates.github.io/aotm/> is the older host and no longer updates. There is no public
-game server yet, so a page loads and then reports `Request failed (404)`. The
-backend is Cloudflare Containers with Supabase Postgres: [wrangler.jsonc](wrangler.jsonc) and
-[cloudflare/worker.mjs](cloudflare/worker.mjs) describe it, and `BACKEND_HOSTING_PLAN.md` lists what is
-still needed. Nothing is deployed.
+**Release path:** one free Render web service runs the game server and serves the client from the same
+origin. [render.yaml](render.yaml) describes it and [RENDER_RELEASE.md](RENDER_RELEASE.md) has the
+steps, which need one value only the owner can supply. Nothing is deployed yet, so the older page at
+<https://jiinzaa-creates.github.io/aotm/> loads and then reports `Request failed (404)`.
+
+**Other hosts:** the same build can be published alone to Firebase Hosting ([firebase.json](firebase.json),
+[FIREBASE_HOSTING_SETUP.md](FIREBASE_HOSTING_SETUP.md)), and Cloudflare Containers can run the server
+([wrangler.jsonc](wrangler.jsonc), `BACKEND_HOSTING_PLAN.md`). Both are idle: the first needs three
+values, the second needs a paid plan.
 
 **Status:** Milestones 1–25 are implemented and verified, from the playable core through parties,
 guilds, the seasonal PvP arena, the faction war for territory, four-player raids, the operator

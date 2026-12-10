@@ -1,0 +1,36 @@
+# Render Blueprint: the whole game on one free web service.
+#
+#   Dashboard → New → Blueprint → connect jiinzaa-creates/aotm → Deploy
+#
+# One process serves /api, /ws and the built client, so the page and the server
+# share an origin: no CORS, no cross-site cookie, no second host. The database is
+# Supabase Postgres; paste its session-pooler URL (with ?sslmode=require) into
+# DATABASE_URL when Render asks for it. Migrations run at boot.
+#
+# The free plan sleeps after 15 minutes without traffic and takes about a minute
+# to wake. RENDER_RELEASE.md says what that means for players.
+#
+# GIT_COMMIT comes from Render's own RENDER_GIT_COMMIT, so /api/version and
+# dist/release.json name the commit that is actually running.
+
+services:
+  - type: web
+    name: aotm
+    runtime: node
+    plan: free
+    region: ohio
+    branch: main
+    buildCommand: npm ci --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build
+    startCommand: GIT_COMMIT=$RENDER_GIT_COMMIT npm start
+    healthCheckPath: /api/health/ready
+    envVars:
+      # The server runs TypeScript directly, which needs Node 24.
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      # Asked for in the dashboard, never written here.
+      - key: DATABASE_URL
+        sync: false
