@@ -14,9 +14,18 @@
 /** Vite replaces these at build time (see `define` in web/vite.config.ts). */
 declare const __API_BASE__: string;
 declare const __WS_URL__: string;
+declare const __BASE_PATH__: string;
 
 const base = (__API_BASE__ || '').trim().replace(/\/+$/, '');
 const explicitSocket = (__WS_URL__ || '').trim();
+
+/**
+ * The page's own sub-path without the trailing slash (`''` for `/`, `/aotm`
+ * for a Pages project site). Same-origin calls must keep it: a client served at
+ * `/aotm/` that asks for `/api/...` reaches the domain root, which is either a
+ * 404 or, worse, somebody else's site.
+ */
+const pageBase = (__BASE_PATH__ || '/').replace(/\/+$/, '');
 
 /** True when the page and the game server are different origins. */
 export const remoteServer = base.length > 0;
@@ -26,16 +35,16 @@ export const serverOrigin = remoteServer ? base : location.origin;
 
 /** An absolute API URL for `path` (`/api/me`), or the same relative path. */
 export function apiUrl(path: string): string {
-  return `${base}${path}`;
+  return `${remoteServer ? base : pageBase}${path}`;
 }
 
 /**
  * The socket address. An explicit `VITE_WS_URL` wins (a proxy or a separate
- * gateway), then the API origin, then this page's host.
+ * gateway), then the API origin, then this page's host and sub-path.
  */
 export function socketUrl(): string {
   if (explicitSocket) return explicitSocket;
   if (remoteServer) return `${base.replace(/^http/, 'ws')}/ws`;
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${location.host}/ws`;
+  return `${protocol}//${location.host}${pageBase}/ws`;
 }

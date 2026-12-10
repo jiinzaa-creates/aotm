@@ -69,10 +69,13 @@ export default defineConfig({
   root: here,
   base,
   plugins: [react(), pagesFiles()],
-  // The client reads these two constants and nothing else from the environment.
+  // The client reads these three constants and nothing else from the environment.
   define: {
     __API_BASE__: JSON.stringify(api),
     __WS_URL__: JSON.stringify(socket),
+    // Same-origin calls keep the page's sub-path, so a client served at /aotm/
+    // asks for /aotm/api/... and not for the domain root.
+    __BASE_PATH__: JSON.stringify(base),
   },
   server: {
     host: '0.0.0.0',
