@@ -39,7 +39,7 @@ test('the world graph reaches the agreed minimum size', () => {
   assert.ok(ABILITIES.length >= 30, `expected at least 30 abilities, saw ${ABILITIES.length}`);
   assert.ok(ITEM_TEMPLATES.length >= 45, `expected at least 45 item templates, saw ${ITEM_TEMPLATES.length}`);
   assert.ok(QUESTS.length >= 15, `expected at least 15 quests, saw ${QUESTS.length}`);
-  assert.equal(FACTIONS.length, 8);
+  assert.equal(FACTIONS.length, 9);
   assert.ok(PORTALS.length >= 15, `expected at least 15 portals, saw ${PORTALS.length}`);
   assert.ok(RECIPES.length >= 4);
 });
@@ -215,6 +215,66 @@ test('every art up to level ten carries lore', () => {
   for (const ability of early) {
     assert.ok((ability.lore ?? '').trim().length > 20, `${ability.id} has no lore`);
   }
+});
+
+test('every art up to level sixteen carries lore', () => {
+  const band = ABILITIES.filter((ability) => ability.minLevel <= 16);
+  assert.ok(band.length >= 25, `expected at least 25 arts up to level sixteen, saw ${band.length}`);
+  for (const ability of band) {
+    assert.ok((ability.lore ?? '').trim().length > 20, `${ability.id} has no lore`);
+  }
+});
+
+test('the Glass Coast carries the Ledger of Lights chain', () => {
+  const glass = QUESTS.filter((quest) => quest.world === 'glass-coast');
+  assert.ok(glass.length >= 7, `expected at least 7 Glass Coast quests, saw ${glass.length}`);
+
+  const ledger = FACTIONS.find((faction) => faction.id === 'light-ledger');
+  assert.ok(ledger, 'the Ledger of Lights exists');
+  assert.equal(ledger!.alignment, 'balance');
+  assert.deepEqual(
+    ledger!.ranks.map((rank) => rank.rep),
+    [0, 100, 300, 800, 2000],
+    'the ledger uses the standard five ranks',
+  );
+  assert.ok(WORLD_BY_ID.get('glass-coast')!.factions.includes('light-ledger'), 'the Glass Coast lists the ledger');
+
+  const sella = NPCS.find((npc) => npc.id === 'registrar-sella');
+  assert.ok(sella, 'Sella Marrow exists');
+  assert.equal(sella!.locationId, 'mirror-harbour');
+  assert.ok(LOCATION_BY_ID.get('mirror-harbour')!.npcs.includes('registrar-sella'), 'Sella stands at Mirror Harbour');
+
+  const petyr = NPCS.find((npc) => npc.id === 'merchant-petyr');
+  assert.ok(petyr, 'Old Petyr exists');
+  assert.equal(petyr!.locationId, 'the-landing');
+  assert.equal(petyr!.role, 'merchant');
+  assert.ok(LOCATION_BY_ID.get('the-landing')!.npcs.includes('merchant-petyr'), 'Petyr stands at The Landing');
+
+  // One chain, one order, no cycle.
+  const chain = ['ledger-arrival', 'ledger-iron', 'ledger-drones', 'ledger-ember', 'ledger-hooks'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['ledger-arrival'], ['ledger-iron'], ['ledger-drones'], ['ledger-ember']],
+    'the ledger chain runs in one order',
+  );
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'registrar-sella', `${id} is given by the registrar`);
+    assert.equal(quest.faction, 'light-ledger', `${id} counts for the ledger`);
+    assert.ok(!quest.prereq.includes(id), `${id} does not require itself`);
+  }
+
+  const hoard = QUESTS.find((quest) => quest.id === 'wrecker-hoard')!;
+  assert.deepEqual([...hoard.prereq].sort(), ['glass-lights', 'ledger-hooks'], 'the hoard waits on both chains');
+  assert.equal(hoard.faction, 'light-ledger');
+  assert.equal(QUESTS.find((quest) => quest.id === 'glass-lights')!.minLevel, 8, 'the Wick quest meets the coast band');
+});
+
+test('the Glass Coast ids from before the opening are unchanged', () => {
+  assert.equal(QUESTS.find((quest) => quest.id === 'glass-lights')!.name, 'Lights for the Ledger');
+  assert.equal(QUESTS.find((quest) => quest.id === 'wrecker-hoard')!.name, 'The Wreckmaster’s Hoard');
+  assert.equal(LOCATION_BY_ID.get('mirror-harbour')!.worldId, 'glass-coast');
+  assert.equal(WORLD_BY_ID.get('glass-coast')!.minPower, 300);
 });
 
 test('no coined franchise term reaches a player-facing string', () => {

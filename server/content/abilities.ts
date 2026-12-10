@@ -324,6 +324,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 12,
     trainer: 'instructor-martial',
     icon: 'dragon',
+    lore: 'Named for the thing it was first swung at. The dragon has not commented.',
   }),
   A({
     id: 'world-breaker',
@@ -451,6 +452,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 14,
     trainer: 'instructor-ki',
     icon: 'thunder',
+    lore: 'The Vale sages say thunder is the mountain clearing its throat. This is the reply.',
   }),
   A({
     id: 'spirit-bomb',
@@ -559,6 +561,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 13,
     trainer: 'instructor-arcane',
     icon: 'gravity',
+    lore: 'A polite suggestion, made to everything in the room, all at once, downward.',
   }),
   A({
     id: 'meteor-requiem',
@@ -647,6 +650,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 11,
     trainer: 'instructor-cursed',
     icon: 'soul',
+    lore: 'It does not cut the body. The body is merely where the soul was standing.',
   }),
   A({
     id: 'domain-expansion',
@@ -665,6 +669,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 16,
     trainer: 'instructor-cursed',
     icon: 'domain',
+    lore: 'For a few heartbeats, the court is wherever you are standing, and the verdict is already written.',
   }),
   A({
     id: 'bankai-echo',
@@ -753,6 +758,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 15,
     trainer: 'instructor-divine',
     icon: 'judgment',
+    lore: 'The Lantern Court weighs a soul in one breath. This is the breath.',
   }),
   A({
     id: 'ascendant-form',
@@ -840,6 +846,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 12,
     trainer: 'instructor-tech',
     icon: 'rail',
+    lore: 'Ironhold artillery doctrine: if the horizon is a problem, remove the horizon.',
   }),
   A({
     id: 'orbital-strike',

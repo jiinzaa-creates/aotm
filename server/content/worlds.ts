@@ -861,7 +861,7 @@ export const WORLDS: WorldDef[] = [
         ['the-landing', 'glass-flats'],
         [],
         [],
-        [],
+        ['registrar-sella'],
         { resting: true },
       ),
       loc(
@@ -874,7 +874,7 @@ export const WORLDS: WorldDef[] = [
         ['mirror-harbour', 'glass-flats', 'lamp-of-hours'],
         ['scrap-scavenger'],
         ['iron-ore'],
-        [],
+        ['merchant-petyr'],
         { resting: true },
       ),
       loc(
@@ -917,7 +917,7 @@ export const WORLDS: WorldDef[] = [
       ),
     ],
     hazards: [],
-    factions: [],
+    factions: ['light-ledger'],
     image: '/art/world-glass.jpg',
   },
   {
@@ -1263,6 +1263,26 @@ export const NPCS: NpcDef[] = [
     greeting:
       'Every hour the lamp finds a different year. Most of them are worse than this one. You are here, so you are one of the better ones.',
     quests: ['glass-lights', 'wrecker-hoard'],
+  },
+  {
+    id: 'registrar-sella',
+    name: 'Sella Marrow',
+    role: 'quest',
+    locationId: 'mirror-harbour',
+    title: 'Harbour Registrar of the Ledger',
+    greeting:
+      'Name, ship, and what the coast took from you. Everyone arrives owing one of the three. I write it down either way.',
+    quests: ['ledger-arrival', 'ledger-iron', 'ledger-drones', 'ledger-ember', 'ledger-hooks'],
+  },
+  {
+    id: 'merchant-petyr',
+    name: 'Old Petyr',
+    role: 'merchant',
+    locationId: 'the-landing',
+    title: 'Salvage Stall, Third Row',
+    greeting:
+      'Everything here was someone’s. Now it is priced. Those are different sentences and I charge for the difference.',
+    stock: ['minor-potion', 'greater-potion', 'spirit-ember', 'insight-tonic', 'aether-pendant'],
   },
 ];
 

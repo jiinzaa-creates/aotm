@@ -5,6 +5,7 @@ import { WORLD_BY_ID } from '../content/worlds.ts';
 import { generateItem } from './loot.ts';
 import { addItem, characterFromRow, loadItemBonuses, teachAbility } from './character.ts';
 import { deriveStats, emptyBonuses } from './formulas.ts';
+import { assertWorldOpen } from './cadence.ts';
 import { run, one, tx } from '../db.ts';
 import { HttpError } from '../http.ts';
 import { ATTR_KEYS, type Attributes, type Character, type CharacterRow, uid, weightedPick } from '../core.ts';
@@ -90,6 +91,9 @@ export function createCharacter(userId: string, input: CreateInput): Character {
   const worldId = origin.id;
   const world = WORLD_BY_ID.get(worldId);
   if (!world) throw new HttpError(400, 'Origin world is not connected yet.', 'bad_origin');
+  // A character wakes in their origin world, so the origin obeys the same
+  // window as the door into it: no spawn inside a world that is still closed.
+  assertWorldOpen(worldId);
   const locationId = world.hubLocation;
 
   const id = uid();

@@ -117,9 +117,24 @@ test('a claimed quest leaves the active list and unlocks its follow-up', () => {
   const reloaded = loadCharacterOrThrow(charId);
   const offerAfter = availableQuests(reloaded).find((offer) => offer.id === 'wrecker-hoard');
   assert.ok(offerAfter, 'the follow-up is still offered after the claim');
-  assert.equal(offerAfter!.locked, undefined, 'the follow-up is unlocked by the claim');
+  // The Wreckmaster quest waits on both chains: the Wick claim is one, and the
+  // registrar's fifth step is the other.
+  assert.equal(offerAfter!.locked, 'Requires: The Sound of Hooks', 'the ledger chain is the second key');
+  run(
+    `INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at)
+     VALUES (?, ?, 'ledger-hooks', 'claimed', '{}', ?, ?)`,
+    `q-ledger-${charId}`,
+    charId,
+    NOW,
+    NOW,
+  );
+  assert.equal(
+    availableQuests(loadCharacterOrThrow(charId)).find((offer) => offer.id === 'wrecker-hoard')!.locked,
+    undefined,
+    'both chains open the hoard',
+  );
 
-  const bossQuest = acceptQuest(reloaded, 'wrecker-hoard');
+  const bossQuest = acceptQuest(loadCharacterOrThrow(charId), 'wrecker-hoard');
   assert.equal(bossQuest.status, 'active');
   assert.deepEqual(
     bossQuest.objectives.map((objective) => [objective.done, objective.count]),

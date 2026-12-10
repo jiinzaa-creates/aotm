@@ -125,6 +125,22 @@ export const FACTIONS: FactionDef[] = [
       { name: 'Unnameable Chorus', rep: 2000, perk: 'Title: A Sound With No Source.' },
     ],
   },
+  {
+    id: 'light-ledger',
+    name: 'The Ledger of Lights',
+    alignment: 'balance',
+    description:
+      'Registrars of everything the coast has kept. They count the lights, name the missing, and hold that a thing recorded is a thing that can be returned.',
+    color: '#a8e6ff',
+    rivals: [],
+    ranks: [
+      { name: 'Counter', rep: 0, perk: 'The harbour ledger opens to you.' },
+      { name: 'Tallykeeper', rep: 100, perk: 'Ledger merchants sell at 5% off.' },
+      { name: 'Lightwarden', rep: 300, perk: 'Free resting at the Lamp of Hours.' },
+      { name: 'Registrar', rep: 800, perk: 'The second book may be read.' },
+      { name: 'Keeper of the Second Book', rep: 2000, perk: 'Title: Keeper of the Second Book.' },
+    ],
+  },
 ];
 
 export const FACTION_BY_ID = new Map(FACTIONS.map((f) => [f.id, f]));

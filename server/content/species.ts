@@ -351,6 +351,13 @@ export const ORIGINS: OriginDef[] = [
     perk: '+1 to all attributes',
     gold: 0,
   },
+  {
+    id: 'glass-coast',
+    name: 'The Glass Coast',
+    description: 'You grew up where the shore remembers every light, and learned early which ones were yours.',
+    perk: '+1 Perception',
+    gold: 25,
+  },
 ];
 
 export const ORIGINS_BY_ID = new Map(ORIGINS.map((o) => [o.id, o]));
