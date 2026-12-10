@@ -92,7 +92,9 @@ MVP is not done.
 
 | 46 | Margin for the tightest encounters | ✅ The Ninefold Echo pool 84,000 → 76,000 (reward steps 8,100/25,000 → 7,300/22,500), so a character takes 11% instead of 8% of it. The Spire Tyrant's two quakes drop from 18%/25% to 14%/18% and its health rises 4,000 → 4,400 (an 11,000 pool), so the weakest member ends at 16–21% instead of 8–14% and the fight stays at 14–15 rounds. Its attack stayed 108; an attack cut did not move the figure, because both quakes take a share of maximum health. Five seeds read 20/20. See [MILESTONE-46-REPORT.md](MILESTONE-46-REPORT.md) |
 
-Planned: a band that must hold at two seeds, a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 47 | Two seeds in the gate | ✅ the CI balance step runs seed 1 twice and `diff`s the logs, then runs seed 7, so an encounter outside the band at either seed fails the build. `npm run balance:seeds` runs both seeds for a local check and `npm run verify` uses it. The probe now silences engine warnings (`LOG_LEVEL=error`), because a slow-query line carries a machine-dependent duration. Three seed-1 runs are byte-identical; seed 7 and the two-seed script both read 20/20. See [MILESTONE-47-REPORT.md](MILESTONE-47-REPORT.md) |
+
+Planned: a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
 

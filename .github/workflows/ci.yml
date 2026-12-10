@@ -29,7 +29,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       # The band is a gate, not a report: a boss outside it fails the run. The
-      # probe seeds its dice, so two sweeps must print the same lines.
+      # probe seeds its dice, so two sweeps must print the same lines, and a
+      # second seed proves a verdict is not one lucky roll.
       - name: Balance band
         shell: bash
         run: |
@@ -37,6 +38,7 @@ jobs:
           npm run balance:band | tee /tmp/band-1.log
           npm run balance:band > /tmp/band-2.log
           diff /tmp/band-1.log /tmp/band-2.log
+          npm run balance:band -- --seed 7 | tee /tmp/band-7.log
       - run: npm run build
       - name: Write the release manifest
         run: npm run release -- --skip-build

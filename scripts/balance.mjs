@@ -77,9 +77,10 @@ Math.random = seededRandom(seed);
 const dir = mkdtempSync(join(tmpdir(), 'aotm-balance-'));
 process.env.NODE_ENV = 'test';
 process.env.MULTIVERSE_DB = join(dir, 'balance.db');
-// Keep the report readable and replayable: engine info lines carry a timestamp,
-// so two runs would differ by that line alone.
-process.env.LOG_LEVEL ??= 'warn';
+// Keep the report replayable: an engine line carries a timestamp, and a
+// slow-query warning carries a duration that depends on the machine, so either
+// one would split two runs that otherwise match. Errors still print.
+process.env.LOG_LEVEL ??= 'error';
 
 const { run, one, closeDb } = await import('../server/db.ts');
 const { startLocationBoss, startRaid, performAction, combatView } = await import('../server/game/combat.ts');

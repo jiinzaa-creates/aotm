@@ -455,6 +455,13 @@ R209 and the level-35 note in `MILESTONE-25-REPORT.md` are superseded here: the 
 | R224 | A shared boss does not sit on its band floor | ✅ | `server/content/crossboss.ts`: The Ninefold Echo pool 84,000 → 76,000 and its reward steps 8,100/25,000 → 7,300/22,500, keeping the same share of the pool, so one prepared character takes 11% instead of 8%. It stays larger than the single-world Ninefold Abbot at 70,000 | `npm run balance:band -- --seed 1` (and seeds 7, 13, 42, 99) prints `11% of the pool` for the cross boss, three points above the floor; every seed reads 20/20 |
 | R225 | A raid does not sit on an edge, and the reason is recorded | ✅ | `server/content/raids.ts`: the Spire Tyrant's Floor Collapse 18% → 14% and Last Bell 25% → 18% of maximum health, with the descriptions updated; `server/content/enemies.ts`: its health 4,000 → 4,400 (an 11,000 pool) to keep the fight off the round floor. Attack stayed 108: cutting it to 96 and 84 moved the weakest member only to 10–13%, because `applyRaidMechanics()` takes a share of maximum health for a quake | five seeds: 14–15 rounds, weakest member 16–21%, 100% wins, 20/20 inside the band; `tests/raid.test.ts` asserts the 11,000 pool |
 
+### 6.29 Two seeds in the gate (M47)
+
+| # | Requirement | Status | Implementation | Test |
+|---|---|---|---|---|
+| R226 | CI fails when an encounter leaves the band at either seed | ✅ | `.github/workflows/ci.yml`: the balance step runs `npm run balance:band` twice under `set -o pipefail`, `diff`s the logs (reproducibility), then runs `npm run balance:band -- --seed 7`, so a verdict that only holds on seed 1 fails the build. `npm run balance:seeds` runs seed 1 and seed 7 for a local check, and `npm run verify` ends with it | the CI block run locally: seed 1 exit 0 and two runs identical, seed 7 exit 0 with 20 `ok` lines; `npm run balance:seeds` exits 0 and prints two `20/20 bosses inside the band` lines |
+| R227 | The report carries nothing that depends on the machine | ✅ | `scripts/balance.mjs` sets `LOG_LEVEL=error` instead of `warn`: a slow-query warning prints a duration and a timestamp, and that line broke the `diff` between two otherwise identical sweeps. Errors still print | three seed-1 runs in a row are byte-identical; the slow-query line that appeared on a busy machine is gone |
+
 ## 7. Known limitations recorded at MVP
 
 - One authoritative game process. M25 adds a bounded Postgres primary pool and optional replica
