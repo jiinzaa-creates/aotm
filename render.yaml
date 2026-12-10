@@ -20,7 +20,7 @@ services:
     plan: free
     region: ohio
     branch: main
-    buildCommand: npm ci --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build
+    buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build && GIT_COMMIT=$RENDER_GIT_COMMIT npm run release -- --skip-build
     startCommand: GIT_COMMIT=$RENDER_GIT_COMMIT npm start
     healthCheckPath: /api/health/ready
     envVars:
