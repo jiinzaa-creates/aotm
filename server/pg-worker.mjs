@@ -56,8 +56,28 @@ function errorPayload(err) {
 }
 
 function poolOptions(url, max, statementTimeoutMs, applicationName) {
+  let connectionString = url;
+  let ssl;
+  try {
+    const parsed = new URL(url);
+    const sslmode = parsed.searchParams.get('sslmode');
+    if (sslmode && sslmode !== 'disable') {
+      // Hosted Postgres (Supabase's pooler) presents a certificate chain that
+      // is not in the system CA store, so `sslmode=require` fails with
+      // SELF_SIGNED_CERT_IN_CHAIN before authentication is even attempted.
+      // Keep the connection encrypted, but do not verify the chain against
+      // system CAs. The sslmode parameter is removed so pg's connection-string
+      // parsing cannot override this ssl config.
+      parsed.searchParams.delete('sslmode');
+      connectionString = parsed.toString();
+      ssl = { rejectUnauthorized: false };
+    }
+  } catch {
+    // Not a parseable URL: hand it to pg unchanged and let it surface the error.
+  }
   return {
-    connectionString: url,
+    connectionString,
+    ...(ssl ? { ssl } : {}),
     max,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
