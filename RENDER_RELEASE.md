@@ -1,7 +1,11 @@
-# Release the game on Render (free)
+# Render: the free interim host
 
-This is the shortest path from this repository to a game a stranger can open and play. It costs
-nothing: a Render free web service and the Supabase Postgres project that already exists.
+**Status: not live.** This guide is prepared, not applied. Nothing here has run on Render.
+
+The chosen backend is Cloudflare Containers with Supabase Postgres (`BACKEND_HOSTING_PLAN.md`). This
+file describes an **interim** host: a Render free web service that runs the same server against the same
+database, so a game can be played for $0 while Cloudflare stays unpaid. It is the shortest path from
+this repository to a page a stranger can open and play, and it costs nothing.
 
 ## Why this file is back
 
@@ -110,5 +114,6 @@ above are what they printed.
   service is on the Blueprint, so a push also rebuilds it.
 - To redeploy by hand: Render → the service → **Manual Deploy → Deploy latest commit**.
 - The older hosts are still in the repository and still idle: GitHub Pages (frozen) and Firebase
-  Hosting (`deploy.yml`, needs three values nobody has set). Neither is needed for this release.
-  `cloudflare.yml` needs the Workers Paid plan, which this release does not use.
+  Hosting (`deploy.yml`, needs three values nobody has set). Neither is needed for this host.
+- `cloudflare.yml` needs the Workers Paid plan. When that plan is paid for, Cloudflare takes over from
+  this interim host; delete `render.yaml`, this guide and `tests/render-config.test.ts` then.

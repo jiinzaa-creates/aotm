@@ -1,11 +1,18 @@
 # Backend hosting plan
 
-The backend is **Cloudflare (compute) + Supabase (Postgres)**. GitHub Pages serves the client; the
-Worker hands every request and socket to one container that runs the game server, and that server keeps
-the world in Supabase.
+The backend is **Cloudflare (compute) + Supabase (Postgres)**. Firebase Hosting serves the client (GitHub
+Pages is retired); the Worker hands every request and socket to one container that runs the game server,
+and that server keeps the world in Supabase.
 
 **Nothing is deployed.** No Cloudflare service exists for this project, and no connection to the
 Supabase database has been made from this repository.
+
+**The interim free host.** Cloudflare Containers need the Workers Paid plan. Until that plan is paid
+for, `render.yaml` describes one **Render free web service** that runs the same `server/` and serves the
+same `dist/`, against the same Supabase database. It is an interim host for a release that costs $0, not
+a second backend: it needs no change to `wrangler.jsonc` or `cloudflare/worker.mjs`, and it is removed
+when Cloudflare is confirmed. [RENDER_RELEASE.md](RENDER_RELEASE.md) has its steps. Nothing is live on it
+yet.
 
 ## 1. The shape
 
@@ -108,9 +115,12 @@ Container behaviour to know:
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Cloudflare Workers Paid | $5/month, includes Containers usage allowances; a small always-on container fits inside the included amounts or just above                                                     |
 | Supabase                | free tier is enough for one small world; the database pauses after 7 days of inactivity on free, so a paid plan or a nightly probe is needed for a world people expect to find |
-| GitHub Pages            | free                                                                                                                                                                           |
+| Firebase Hosting        | free tier is enough for one small client build                                                                                                                                 |
+| Current state           | nothing is deployed: no Worker, no container, no Render service, and no connection to Supabase                                                                                 |
 
-This is the one backend. No other host is configured and no fallback file is kept.
+This is the chosen backend. One interim file, `render.yaml`, describes the free Render host from the
+note at the top; it is not a fallback for this architecture and it is removed when Cloudflare is
+confirmed. No other host is configured.
 
 ## 7. What must never move to the browser
 

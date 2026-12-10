@@ -12,6 +12,8 @@ Everything here is read from the code, not from older plans.
 | Visibility      | **public** since 2026-12-10 (a free plan cannot publish Pages from a private repository)                                                                                                         |
 | Default branch  | `main`                                                                                                                                                                                           |
 | Client host     | **Firebase Hosting** (`firebase.json`), published by `deploy.yml`. GitHub Pages is **retired**: it still answers at <https://jiinzaa-creates.github.io/aotm/> with the last artifact it received |
+| Chosen backend  | **Cloudflare Containers + Supabase Postgres** (B0). Nothing is deployed (§4)                                                                                                                     |
+| Interim host    | **Render free web service** (`render.yaml`), for a release that costs $0 (B0i). Not deployed either                                                                                              |
 | Workflows       | `ci.yml` (every push) and `deploy.yml` (push to `main` or manual)                                                                                                                                |
 | Runtime         | Node ≥ 24, npm, TypeScript run directly on Node (type stripping)                                                                                                                                 |
 | Package manager | npm (`package-lock.json`)                                                                                                                                                                        |
@@ -67,6 +69,15 @@ The Worker's `CROSS_SITE_ORIGINS` is passed at deploy time from the repository v
 Containers need the Workers Paid plan. Nothing is deployed; `BACKEND_HOSTING_PLAN.md` §5 lists the
 exact blockers.
 
+### B0i. The interim free host — Render (`render.yaml`)
+
+Cloudflare Containers need the Workers Paid plan. While that plan is not paid for, a **Render free web
+service** runs the same `server/` and serves the same `dist/`, with the same Supabase database. It is
+an interim host, not a second architecture: it changes no Cloudflare file, no `server/` file and no
+database, and it goes the moment Cloudflare is confirmed. It is topology A on other people's
+hardware; the only new file is `render.yaml`, and `RENDER_RELEASE.md` gives the steps. Nothing is live
+there either.
+
 ### B. Static client + remote API (implemented; Firebase Hosting)
 
 ```
@@ -104,11 +115,11 @@ checks the published files instead.
 
 ## 6. Environments
 
-| Environment | Client                                                                     | Server                            | Data                                                       |
-| ----------- | -------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------- |
-| development | `npm run dev` (Vite 3000, proxy to 8787)                                   | `npm run server`                  | `./data/multiverse.db`                                     |
-| staging     | a Firebase preview channel or a container at a staging host                | same image, `NODE_ENV=production` | separate Postgres database                                 |
-| production  | Firebase Hosting (topology B0) or the container's own `dist/` (topology A) | `NODE_ENV=production`, HTTPS      | Postgres with `DATABASE_URL`, backups via `npm run backup` |
+| Environment | Client                                                                                                                                   | Server                            | Data                                                       |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------- |
+| development | `npm run dev` (Vite 3000, proxy to 8787)                                                                                                 | `npm run server`                  | `./data/multiverse.db`                                     |
+| staging     | a Firebase preview channel or a container at a staging host                                                                              | same image, `NODE_ENV=production` | separate Postgres database                                 |
+| production  | Cloudflare container serving its own `dist/` (B0), the interim Render service (B0i), or Firebase Hosting for the page alone (topology B) | `NODE_ENV=production`, HTTPS      | Postgres with `DATABASE_URL`, backups via `npm run backup` |
 
 Values and secrets are listed in `ENVIRONMENT_CONFIGURATION.md`.
 

@@ -14,6 +14,8 @@ Last checked: 2026-12-10, after the first live deploy.
 | Is the game playable?                  | **No.** The client is live; the world is not                                                                                                                    |
 | Is a backend hosted anywhere public?   | **No**                                                                                                                                                          |
 | Is there a backend config?             | **Yes** — Cloudflare Containers (`wrangler.jsonc`, `cloudflare/worker.mjs`) with Supabase Postgres; validated by `npm run cloudflare:check` in CI, not applied  |
+| Which backend is chosen?               | **Cloudflare Containers + Supabase Postgres.** Render does not replace it (§7)                                                                                  |
+| Is an interim free host configured?    | **Yes** — `render.yaml`, a Render free web service that runs the same server. Not deployed either (§7)                                                          |
 | Supabase                               | project `lmfadecrcxxgavdmjssx` exists and is healthy (Postgres 17, `us-east-2`); no connection has been made from this repository                               |
 | Is a custom domain configured?         | **No**; the default Pages URL is used                                                                                                                           |
 
@@ -72,11 +74,14 @@ Both were invisible until the page ran on Pages as a project site.
    against it.
 5. Open the live page, register, and play one round.
 
-## 7. The free release path (prepared 2026-12-10, not deployed)
+## 7. Interim free host: Render (prepared 2026-12-10, not live)
 
-A cheaper route than §6, and it removes the two-host problem: one free Render web service runs the
-server and serves `dist/` itself, so the page and the API share an origin. It exists because Cloudflare
-Containers need a paid plan; `RENDER_RELEASE.md` says so plainly. The Cloudflare files are unchanged.
+Cloudflare is the chosen backend. It needs the Workers Paid plan, so nothing runs there yet. This
+section describes an **interim** host for a release that costs $0: one Render free web service runs the
+same `server/` and serves `dist/` itself, against the same Supabase database. The page and the API then
+share an origin, so the cookie stays `lax` and no CORS is needed. It changes no Cloudflare file and no
+`server/` file, and it goes when Cloudflare is confirmed. [RENDER_RELEASE.md](RENDER_RELEASE.md) has the
+steps. Nothing is live.
 
 | Question         | Answer                                                                                                                                                                                                   |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
