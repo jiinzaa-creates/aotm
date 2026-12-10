@@ -25,6 +25,15 @@ test('SQLite scalar max/min become Postgres greatest/least', () => {
   );
 });
 
+test('aggregate max/min stay aggregates, scalar max/min still convert', () => {
+  assert.equal(
+    translateSql(
+      'SELECT event, MIN(at) AS first_at, MAX(at) AS last_at, MAX(0, hp - ?) AS floored FROM audit_log WHERE at >= ? GROUP BY event',
+    ).text,
+    'SELECT event, MIN(at) AS first_at, MAX(at) AS last_at, GREATEST(0, hp - $1) AS floored FROM audit_log WHERE at >= $2 GROUP BY event',
+  );
+});
+
 test('insert or ignore becomes an idempotent Postgres insert', () => {
   const translated = translateSql('INSERT OR IGNORE INTO raid_lockouts (char_id, raid_id) VALUES (?, ?)');
   assert.equal(translated.text, 'INSERT INTO raid_lockouts (char_id, raid_id) VALUES ($1, $2) ON CONFLICT DO NOTHING');
