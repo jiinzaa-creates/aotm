@@ -14,7 +14,7 @@ Everything here is read from the code, not from older plans.
 | Client host     | **Firebase Hosting** (`firebase.json`), published by `deploy.yml`. GitHub Pages is **retired**: it still answers at <https://jiinzaa-creates.github.io/aotm/> with the last artifact it received |
 | Chosen backend  | **Cloudflare Containers + Supabase Postgres** (B0). Nothing is deployed (§4)                                                                                                                     |
 | Interim host    | **Render free web service** (`render.yaml`), for a release that costs $0 (B0i). Not deployed either                                                                                              |
-| Workflows       | `ci.yml` (every push) and `deploy.yml` (push to `main` or manual)                                                                                                                                |
+| Workflows       | `ci.yml` (every push) and `deploy.yml` / `cloudflare.yml` (manual only, until their settings exist — neither has a `push` trigger)                                                               |
 | Runtime         | Node ≥ 24, npm, TypeScript run directly on Node (type stripping)                                                                                                                                 |
 | Package manager | npm (`package-lock.json`)                                                                                                                                                                        |
 

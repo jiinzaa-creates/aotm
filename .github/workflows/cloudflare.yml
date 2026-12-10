@@ -2,9 +2,9 @@ name: cloudflare
 
 # Publishes the backend: the Worker and its one container.
 #
-# This is the only place the game server is deployed. A push to `main` goes
-# through the same dry run that `ci.yml` runs, and only then builds the image and
-# updates the Worker, so a broken `wrangler.jsonc` or `worker.mjs` stops here.
+# This is the only place the game server is deployed. A run goes through the
+# same dry run that `ci.yml` runs, and only then builds the image and updates the
+# Worker, so a broken `wrangler.jsonc` or `worker.mjs` stops here.
 #
 # Settings → Secrets and variables → Actions:
 #   CLOUDFLARE_API_TOKEN   required: the "Edit Cloudflare Workers" token template
@@ -17,9 +17,14 @@ name: cloudflare
 #
 # The account needs the Workers Paid plan; containers do not run on the free one.
 
+# No `push` trigger while the settings below are missing: every push to `main`
+# started a run that stopped at "Check the deploy settings are set". `ci.yml`
+# still checks the config on every push (`npm run cloudflare:check`). Start this
+# by hand from the Actions tab, or add this back once the values exist:
+#
+#   push:
+#     branches: [main]
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

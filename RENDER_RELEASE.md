@@ -124,6 +124,7 @@ where those get their first real test.
   service is on the Blueprint, so a push also rebuilds it.
 - To redeploy by hand: Render → the service → **Manual Deploy → Deploy latest commit**.
 - The older hosts are still in the repository and still idle: GitHub Pages (frozen) and Firebase
-  Hosting (`deploy.yml`, needs three values nobody has set). Neither is needed for this host.
+  Hosting (`deploy.yml`, needs three values nobody has set). Neither is needed for this host. Neither
+  `deploy.yml` nor `cloudflare.yml` runs on a push: both wait for a manual run until their settings exist.
 - `cloudflare.yml` needs the Workers Paid plan. When that plan is paid for, Cloudflare takes over from
   this interim host; delete `render.yaml`, this guide and `tests/render-config.test.ts` then.

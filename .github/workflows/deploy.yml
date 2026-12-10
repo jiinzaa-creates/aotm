@@ -16,9 +16,15 @@ name: deploy
 # The same gate as `ci.yml` runs first, so a content change that breaks the
 # balance band cannot reach players.
 
+# No `push` trigger while the three settings below are missing: every push to
+# `main` started a run that stopped at "Check the deploy settings are set".
+# Nothing is lost by waiting, because `ci.yml` still runs the full gate on every
+# push. Start this by hand from the Actions tab, or add this back once the
+# values exist:
+#
+#   push:
+#     branches: [main]
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

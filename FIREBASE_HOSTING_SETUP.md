@@ -88,6 +88,10 @@ that appears in a chat is a password you must rotate.
 The `cloudflare` workflow also has a `check` job that runs the dry run with no secret at all, so the
 config is proven before anything is published.
 
+Neither workflow runs on a push while these values are missing. Start one from the **Actions** tab when
+you want it, or add its `push` trigger back once the values exist: the comment at the top of each file
+shows the three lines to restore.
+
 ## 5. What a good first run prints
 
 ### The `deploy` workflow
