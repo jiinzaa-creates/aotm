@@ -1056,6 +1056,16 @@ export const NPCS: NpcDef[] = [
     trains: ['pulse-shot', 'nano-repair', 'overclock', 'rail-cannon'],
   },
   {
+    id: 'the-oracle',
+    name: 'The Oracle',
+    role: 'quest',
+    locationId: 'nexus-plaza',
+    title: 'Keeper of Unspent Futures',
+    greeting:
+      'Everyone who arrives here is carrying a number they cannot see. Yours is… interesting. Walk the doors first. Then we will talk about what you are.',
+    quests: ['first-door-number', 'first-door-notes', 'first-door-cost', 'first-door-teeth'],
+  },
+  {
     id: 'broker-juno',
     name: 'Juno the Ledger',
     role: 'merchant',

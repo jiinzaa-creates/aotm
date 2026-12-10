@@ -18,6 +18,7 @@ import {
   WORLDS,
   validateContent,
 } from '../server/content/index.ts';
+import { STATUSES } from '../server/content/abilities.ts';
 import { shopFor, priceFor } from '../server/game/shop.ts';
 
 test('content validates with zero errors at boot', () => {
@@ -164,4 +165,102 @@ test('quests point at real givers, worlds and rewards', () => {
     if (quest.rewards.item) assert.ok(itemIds.has(quest.rewards.item));
     if (quest.rewards.ability) assert.ok(abilityIds.has(quest.rewards.ability));
   }
+});
+
+test('the Crossroads hub carries an authored starter chain', () => {
+  const crossroads = QUESTS.filter((quest) => quest.world === 'crossroads');
+  assert.ok(crossroads.length >= 4, `expected at least 4 Crossroads quests, saw ${crossroads.length}`);
+
+  const oracle = NPCS.find((npc) => npc.id === 'the-oracle');
+  assert.ok(oracle, 'The Oracle exists');
+  assert.equal(oracle!.name, 'The Oracle');
+  assert.equal(oracle!.locationId, 'nexus-plaza');
+  assert.equal(LOCATION_BY_ID.get('nexus-plaza')!.worldId, 'crossroads');
+  assert.deepEqual(oracle!.quests, ['first-door-number', 'first-door-notes', 'first-door-cost', 'first-door-teeth']);
+
+  for (const id of oracle!.quests!) {
+    const quest = QUESTS.find((q) => q.id === id);
+    assert.ok(quest, `the Oracle offers a real quest: ${id}`);
+    assert.equal(quest!.giver, 'the-oracle', `${id} is given by the Oracle`);
+    assert.equal(quest!.world, 'crossroads', `${id} happens in the Crossroads`);
+  }
+  assert.deepEqual(
+    ['first-door-number', 'first-door-notes', 'first-door-cost', 'first-door-teeth'].map(
+      (id) => QUESTS.find((q) => q.id === id)!.prereq,
+    ),
+    [[], ['first-door-number'], ['first-door-notes'], ['first-door-cost']],
+    'the chain runs in one order',
+  );
+});
+
+test('a level-one character can reach every starter objective', () => {
+  const plaza = LOCATION_BY_ID.get('nexus-plaza')!;
+  assert.ok(plaza.exits.includes('hall-of-instructors'), 'the Hall is one exit from the plaza');
+  assert.ok(plaza.exits.includes('duel-ring'), 'the Duel Ring is one exit from the plaza');
+  assert.ok(
+    LOCATION_BY_ID.get('duel-ring')!.enemies.includes('training-construct'),
+    'the construct stands in the Duel Ring',
+  );
+  assert.ok(LOCATION_BY_ID.get('hedgegate')!.resources.includes('aether-dust'), 'Hedgegate has aether dust to gather');
+
+  const verdant = PORTALS.find((portal) => portal.from === 'nexus-plaza' && portal.to === 'hedgegate');
+  assert.ok(verdant, 'the Verdant door leaves the plaza');
+  assert.equal(verdant!.requirement.minPower ?? 0, 0, 'the Verdant door asks for no power');
+  assert.equal(verdant!.toll, 0, 'the Verdant door is free');
+});
+
+test('every art up to level ten carries lore', () => {
+  const early = ABILITIES.filter((ability) => ability.minLevel <= 10);
+  assert.ok(early.length >= 20, `expected at least 20 early arts, saw ${early.length}`);
+  for (const ability of early) {
+    assert.ok((ability.lore ?? '').trim().length > 20, `${ability.id} has no lore`);
+  }
+});
+
+test('no coined franchise term reaches a player-facing string', () => {
+  const banned = /kaioken|spirit bomb|shadow clone|domain expansion|quirk|jounin|bankai/i;
+  const strings: [string, string][] = [];
+  for (const ability of ABILITIES) {
+    strings.push([`ability ${ability.id} name`, ability.name]);
+    strings.push([`ability ${ability.id} description`, ability.description]);
+    strings.push([`ability ${ability.id} lore`, ability.lore ?? '']);
+  }
+  for (const status of Object.values(STATUSES)) {
+    strings.push([`status ${status.id} name`, status.name]);
+    strings.push([`status ${status.id} description`, status.description]);
+  }
+  for (const item of ITEM_TEMPLATES) {
+    strings.push([`item ${item.id} name`, item.name]);
+    strings.push([`item ${item.id} description`, item.desc]);
+  }
+  for (const quest of QUESTS) {
+    strings.push([`quest ${quest.id} name`, quest.name]);
+    strings.push([`quest ${quest.id} text`, quest.text]);
+    strings.push([`quest ${quest.id} completion`, quest.completion]);
+    for (const objective of quest.objectives) strings.push([`quest ${quest.id} objective`, objective.text]);
+  }
+  for (const npc of NPCS) {
+    strings.push([`npc ${npc.id} name`, npc.name]);
+    strings.push([`npc ${npc.id} title`, npc.title]);
+    strings.push([`npc ${npc.id} greeting`, npc.greeting]);
+  }
+  for (const enemy of [...ENEMIES, ...BOSSES]) {
+    strings.push([`enemy ${enemy.id} name`, enemy.name]);
+    strings.push([`enemy ${enemy.id} lore`, enemy.lore]);
+  }
+  for (const faction of FACTIONS) {
+    strings.push([`faction ${faction.id} name`, faction.name]);
+    strings.push([`faction ${faction.id} description`, faction.description]);
+    for (const rank of faction.ranks) {
+      strings.push([`faction ${faction.id} rank`, rank.name]);
+      strings.push([`faction ${faction.id} perk`, rank.perk]);
+    }
+  }
+
+  const hits = strings.filter(([, value]) => banned.test(value));
+  assert.deepEqual(
+    hits,
+    [],
+    `coined terms are still displayed:\n${hits.map(([where, value]) => `${where}: ${value}`).join('\n')}`,
+  );
 });

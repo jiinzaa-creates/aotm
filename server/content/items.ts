@@ -948,7 +948,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
   /* manuals -------------------------------------------------------------- */
   {
     id: 'manual-spirit-bomb',
-    name: 'Manual: Spirit Bomb',
+    name: 'Manual: Convergence Sphere',
     slot: 'none',
     kind: 'manual',
     tier: 3,

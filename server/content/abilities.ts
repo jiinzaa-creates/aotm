@@ -129,7 +129,7 @@ export const STATUSES: Record<string, StatusDef> = {
   },
   clones: {
     id: 'clones',
-    name: 'Shadow Clones',
+    name: 'Echo Clones',
     kind: 'buff',
     rounds: 3,
     power: 0.1,
@@ -236,6 +236,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 1,
     trainer: 'instructor-martial',
     icon: 'fist',
+    lore: 'The first art every instructor teaches, because the fist is the one weapon no door can confiscate.',
   }),
   A({
     id: 'flowing-step',
@@ -252,6 +253,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 2,
     trainer: 'instructor-martial',
     icon: 'step',
+    lore: 'Vale runners cross mist without disturbing it. The step is older than the mist.',
   }),
   A({
     id: 'crushing-blow',
@@ -269,6 +271,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 4,
     trainer: 'instructor-martial',
     icon: 'hammer',
+    lore: 'Ironhold miners cracked hulls with this before anyone thought to aim it at people.',
   }),
   A({
     id: 'adamant-guard',
@@ -285,6 +288,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 5,
     trainer: 'instructor-martial',
     icon: 'shield',
+    lore: 'Aegis cadets learn it standing in traffic. The city provides the traffic.',
   }),
   A({
     id: 'thousand-cuts',
@@ -302,6 +306,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 7,
     trainer: 'instructor-martial',
     icon: 'blade',
+    lore: 'Nobody counts. The name is a promise, not a tally.',
   }),
   A({
     id: 'dragon-cleave',
@@ -354,6 +359,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 1,
     trainer: 'instructor-ki',
     icon: 'blast',
+    lore: "Breath, gathered and spent all at once. The Hall's ki instructor calls it 'shouting with the whole body.'",
   }),
   A({
     id: 'chakra-thread',
@@ -371,6 +377,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 3,
     trainer: 'instructor-ki',
     icon: 'thread',
+    lore: 'Thread spun from breath and patience. It holds exactly as long as you believe it should.',
   }),
   A({
     id: 'thousand-thread-bind',
@@ -391,10 +398,11 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 8,
     trainer: 'instructor-ki',
     icon: 'bind',
+    lore: 'A net is just a thousand small decisions to stay.',
   }),
   A({
     id: 'shadow-clone',
-    name: 'Shadow Clone',
+    name: 'Echo Clone',
     tree: 'ki',
     category: 'Stance',
     rarity: 'uncommon',
@@ -407,10 +415,11 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 6,
     trainer: 'instructor-ki',
     icon: 'clone',
+    lore: 'The echo fights like you on your best day. It has never seen your worst.',
   }),
   A({
     id: 'kaioken-surge',
-    name: 'Surge Art: Kaioken',
+    name: 'Surge Art: Redline',
     tree: 'ki',
     category: 'Transformation',
     rarity: 'rare',
@@ -423,6 +432,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 10,
     trainer: 'instructor-ki',
     icon: 'surge',
+    lore: 'Push the body past its redline and pay the difference later, with interest.',
   }),
   A({
     id: 'sage-art-thunder',
@@ -444,7 +454,7 @@ export const ABILITIES: AbilityDef[] = [
   }),
   A({
     id: 'spirit-bomb',
-    name: 'Spirit Bomb',
+    name: 'Convergence Sphere',
     tree: 'ki',
     category: 'Ultimate',
     rarity: 'legendary',
@@ -476,6 +486,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 1,
     trainer: 'instructor-arcane',
     icon: 'ember',
+    lore: "The first spell in most grimoires, usually annotated: 'start smaller than this.'",
   }),
   A({
     id: 'frost-lance',
@@ -493,6 +504,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 4,
     trainer: 'instructor-arcane',
     icon: 'frost',
+    lore: 'Winter, given a handle and a direction.',
   }),
   A({
     id: 'arcane-barrier',
@@ -509,6 +521,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 5,
     trainer: 'instructor-arcane',
     icon: 'barrier',
+    lore: 'A wall made of arithmetic. It holds until the numbers stop agreeing.',
   }),
   A({
     id: 'chain-lightning',
@@ -527,6 +540,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 9,
     trainer: 'instructor-arcane',
     icon: 'chain',
+    lore: 'Lightning that has learned to share.',
   }),
   A({
     id: 'gravity-well',
@@ -580,6 +594,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 1,
     trainer: 'instructor-cursed',
     icon: 'slash',
+    lore: 'The blade remembers every cut it has made. It is eager to reminisce.',
   }),
   A({
     id: 'blood-sacrifice',
@@ -596,6 +611,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 3,
     trainer: 'instructor-cursed',
     icon: 'blood',
+    lore: 'The oldest currency, still accepted everywhere.',
   }),
   A({
     id: 'hollow-regeneration',
@@ -612,6 +628,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 8,
     trainer: 'instructor-cursed',
     icon: 'heal',
+    lore: 'Wounds close like doors in an empty house — quietly, and for no one.',
   }),
   A({
     id: 'soul-rend',
@@ -633,7 +650,7 @@ export const ABILITIES: AbilityDef[] = [
   }),
   A({
     id: 'domain-expansion',
-    name: 'Domain Expansion: Hollow Verdict',
+    name: 'Verdict of the Hollow Court',
     tree: 'cursed',
     category: 'Domain',
     rarity: 'epic',
@@ -683,6 +700,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 2,
     trainer: 'instructor-divine',
     icon: 'light',
+    lore: "Judgment, delivered at arm's length.",
   }),
   A({
     id: 'radiant-mend',
@@ -699,6 +717,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 3,
     trainer: 'instructor-divine',
     icon: 'mend',
+    lore: 'Lantern Court healers say light does not mend flesh; it reminds flesh of its shape.',
   }),
   A({
     id: 'sanctuary',
@@ -715,6 +734,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 9,
     trainer: 'instructor-divine',
     icon: 'sanctuary',
+    lore: 'For a few breaths, the world agrees to leave you alone.',
   }),
   A({
     id: 'judgment',
@@ -767,6 +787,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 1,
     trainer: 'instructor-tech',
     icon: 'shot',
+    lore: 'Ironhold sidearms fire compressed weather. Recoil is sold separately.',
   }),
   A({
     id: 'nano-repair',
@@ -783,6 +804,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 4,
     trainer: 'instructor-tech',
     icon: 'nano',
+    lore: 'A million tiny medics, none of whom ask how it happened.',
   }),
   A({
     id: 'overclock',
@@ -799,6 +821,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 5,
     trainer: 'instructor-tech',
     icon: 'gear',
+    lore: 'Every machine has a redline. So does everyone holding one.',
   }),
   A({
     id: 'rail-cannon',

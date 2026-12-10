@@ -215,7 +215,7 @@ export const ENEMIES: EnemyDef[] = [
       hit('Mist Clone', 26, 'arcane', {
         status: {
           id: 'clones',
-          name: 'Shadow Clones',
+          name: 'Echo Clones',
           kind: 'buff',
           rounds: 2,
           power: 0.1,
@@ -267,7 +267,7 @@ export const ENEMIES: EnemyDef[] = [
   /* -------------------------------------------------------- aegis metro */
   {
     id: 'quirk-thug',
-    name: 'Quirk Thug',
+    name: 'Augmented Thug',
     archetype: 'brute',
     level: 11,
     hp: 500,

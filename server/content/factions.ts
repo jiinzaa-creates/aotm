@@ -45,7 +45,7 @@ export const FACTIONS: FactionDef[] = [
       { name: 'Student', rep: 0, perk: 'Vale training grounds open.' },
       { name: 'Runner', rep: 100, perk: 'Mist maps reveal one hidden path per world.' },
       { name: 'Adept', rep: 300, perk: 'Vale merchants sell at 5% off.' },
-      { name: 'Jounin', rep: 800, perk: 'Vale technique library unlocks.' },
+      { name: 'Pathmaster', rep: 800, perk: 'Vale technique library unlocks.' },
       { name: 'Softpath Master', rep: 2000, perk: 'Title: Walker of the Quiet Road.' },
     ],
   },
