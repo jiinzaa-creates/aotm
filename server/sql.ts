@@ -96,11 +96,25 @@ export function translatePlaceholders(sql: string): TranslatedSql {
 
 /**
  * SQLite's scalar `max(a, b)` / `min(a, b)` are `greatest` / `least` in
- * Postgres. The runtime queries use the scalar forms only; aggregate MAX/MIN is
- * not used by the game services.
+ * Postgres, but single-argument MAX(x) / MIN(x) are aggregates in both
+ * dialects and must stay as they are. Converting an aggregate would turn
+ * `MIN(at)` into `LEAST(at)`, a bare column that Postgres then rejects
+ * outside the GROUP BY. Only a top-level comma inside the parentheses
+ * marks the scalar form.
  */
 function translateScalarFunctions(sql: string): string {
-  return sql.replace(/\bMAX\s*\(/gi, 'GREATEST(').replace(/\bMIN\s*\(/gi, 'LEAST(');
+  return sql.replace(/\b(MAX|MIN)\s*\(/gi, (match, name: string, offset: number) => {
+    let depth = 1;
+    for (let i = offset + match.length; i < sql.length && depth > 0; i++) {
+      const ch = sql[i]!;
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      else if (ch === ',' && depth === 1) {
+        return name.toUpperCase() === 'MAX' ? 'GREATEST(' : 'LEAST(';
+      }
+    }
+    return match;
+  });
 }
 
 /** Full runtime translation. Values are still supplied as bound parameters. */
