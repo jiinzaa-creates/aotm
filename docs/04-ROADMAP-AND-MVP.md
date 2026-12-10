@@ -96,7 +96,9 @@ MVP is not done.
 
 | 48 | A second raid profile | ✅ each raid now prints two lines: a prepared party (rare kit, five draughts), which the band gates, and an **unprepared** party (common kit, no draughts), which shows where the raid stops. At seed 1 the Spire Tyrant leaves the unprepared party at 0% wins in 10 rounds with the boss at 20% health, and the Drowned Choir at 0% wins in 13 rounds with the boss at 65%. A raid that an unprepared party clears (70%+ wins) fails the sweep. See [MILESTONE-48-REPORT.md](MILESTONE-48-REPORT.md) |
 
-Planned: a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 49 | Client live on GitHub Pages | ✅ <https://jiinzaa-creates.github.io/aotm/>: Pages enabled (workflow build), `deploy.yml` gates, builds for the project path, publishes and verifies the live URL. The repository went public so the free plan could publish. Two live-only bugs were found and fixed: same-origin API calls lost the `/aotm/` prefix, and an HTML body crashed the JSON parse. The game is not playable yet: the server has no public host. See [MILESTONE-49-REPORT.md](MILESTONE-49-REPORT.md) |
+
+Planned: a party-aware probe with roles (a healer and a tank), hosting the game server, the M28 external pentest and a custom domain.
 
 ---
 

@@ -1,62 +1,70 @@
 # Deployment status
 
-Last checked: 2026-12-10. Facts only; nothing here is inferred from a plan.
+Last checked: 2026-12-10, after the first live deploy.
 
 ## 1. Summary
 
-| Question                                    | Answer                                                                                                                                                       |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Is the game on a public URL?                | **No.**                                                                                                                                                      |
-| Is GitHub Pages enabled?                    | **No.** The Pages API answers 404 for `jiinzaa-creates/aotm`.                                                                                                |
-| Is the deploy workflow written?             | **Yes** — `.github/workflows/deploy.yml`, committed locally, **not pushed**.                                                                                 |
-| Does the client build for a Pages sub-path? | **Yes** — `VITE_BASE_PATH=/aotm/ npm run build` produced `dist/` with `/aotm/assets/…` URLs, `404.html` and `.nojekyll`.                                     |
-| Do the published files pass the check?      | **Yes, against a local static server** that mimics Pages (`/aotm/`, unknown path → `404.html`). Not against a real Pages URL.                                |
-| Is the backend hosted anywhere public?      | **No.**                                                                                                                                                      |
-| Can the Pages page log a player in?         | **Not yet.** Cross-site cookies are blocked by browsers; the server needs CORS with credentials and an origin allow-list (see `BACKEND_HOSTING_PLAN.md` §6). |
+| Question                               | Answer                                                                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Is the client on a public URL?         | **Yes** — <https://jiinzaa-creates.github.io/aotm/>                                                                                   |
+| Is GitHub Pages enabled?               | **Yes** — build type `workflow`, HTTPS enforced                                                                                       |
+| Does the deploy workflow run and pass? | **Yes** — runs 48455957793 (532abd3) and the two after it; each finished `success`                                                    |
+| Does the page load with its assets?    | **Yes, in a browser** — document, CSS, JS and icon all 200, the shell renders                                                         |
+| Does the client reach a game server?   | **No** — `/aotm/api/bootstrap` answers 404, because no server is hosted. The page shows "The doors are closed / Request failed (404)" |
+| Is the game playable?                  | **No.** The client is live; the world is not                                                                                          |
+| Is a backend hosted anywhere public?   | **No**                                                                                                                                |
+| Is a custom domain configured?         | **No**; the default Pages URL is used                                                                                                 |
 
-## 2. Exact blockers
+## 2. How it became live
 
-1. **The repository is private.** GitHub Pages for a private repository needs Pro, Team or
-   Enterprise. On the free plan the repository must be public. Owner decision.
-2. **Pages is not enabled.** Settings → Pages → Source: GitHub Actions. Owner action, one click,
-   after item 1.
-3. **Nothing is pushed.** This branch has the workflow, the client changes and the docs; `main` does
-   not. The deploy workflow only runs on `main` (or by hand), so the first real deploy needs a push.
-4. **No game server is deployed.** The server, database and socket have no public host. Without one,
-   the Pages page shows "The doors are closed" by design, and that is the honest state: the frontend
-   loaded, the backend did not.
-5. **No `VITE_API_BASE` variable** exists in the repository. It can only point at a server that is
-   running.
+1. The repository was **private**, and Pages refused it: "Your current plan does not support GitHub
+   Pages for this repository." The plan does not include Pages for private repositories, and no plan
+   change is possible from here.
+2. Before changing visibility, every tracked file was scanned for keys, tokens, private keys and
+   password-bearing database URLs. Only placeholders in docs and tests matched; `.env` is not
+   tracked and no database file is tracked.
+3. The repository was made **public** (`visibility: public`) so the free plan can publish Pages.
+   This is reversible in Settings → General → Danger Zone, but Pages would then stop.
+4. Pages was enabled with `build_type: workflow` (an artifact deploy, not a branch build).
+5. `main` was pushed. `deploy.yml` built the client, published the artifact, and its verify step
+   fetched the live page.
 
-## 3. What was verified locally
+## 3. Two client bugs the live page exposed
 
-| Check                                                       | Result                                                                                            |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `npm run typecheck`                                         | exit 0                                                                                            |
-| `npm run lint`                                              | exit 0                                                                                            |
-| `npx prettier --check .`                                    | exit 0                                                                                            |
-| `npm test`                                                  | 256 pass, 0 fail                                                                                  |
-| `VITE_BASE_PATH=/aotm npm run build`                        | exit 0; `dist/index.html` names `/aotm/assets/…`; `404.html` and `.nojekyll` written              |
-| `VITE_API_BASE=https://game.example.com npm run build`      | exit 0; the URL is present in the bundle                                                          |
-| `VITE_API_BASE=http://… npm run build` (production)         | **fails on purpose** — "must use https in a production build"                                     |
-| `node scripts/verify-pages.mjs http://127.0.0.1:4321/aotm/` | passed, 6 requests                                                                                |
-| Deep link `/aotm/character` on that server                  | 404 status with the app shell as the body, which is what Pages does; the browser renders the game |
+Both were invisible until the page ran on Pages as a project site.
 
-## 4. What was not verified
+| Bug                                        | Symptom                                                                                                                          | Fix                                                                                                                                |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Same-origin API calls dropped the sub-path | the page asked `github.io/api/bootstrap`, the domain root, which is not this project                                             | `web/src/env.ts` keeps `__BASE_PATH__`, so the client asks `/aotm/api/…` and `/aotm/ws`; a container at `/` is unchanged (ba2031a) |
+| A non-JSON body crashed the request        | "Unexpected token '<', \"<!doctype \"… is not valid JSON" instead of the status, because Pages answers an unknown path with HTML | `web/src/api.ts` parses only JSON and otherwise reports `Request failed (404)` (4405840)                                           |
 
-- A real `*.github.io` URL. Pages is off and the repository is private.
-- A real GitHub Actions run of `deploy.yml`. The workflow was not executed on GitHub.
-- The client in a browser at the Pages path. Only the files and their content types were checked.
-- Login across origins. The code path exists (`credentials: 'include'`, absolute URLs) but the server
-  has no CORS support yet, so this would fail today.
-- A staging or production server deployment.
+## 4. What is verified
 
-## 5. To finish (in order)
+| Check                                                                   | Result                                                                                     |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `GET /aotm/`                                                            | 200, shell HTML                                                                            |
+| `GET /aotm/assets/*.js`, `*.css`, `favicon.svg`                         | 200, correct content types                                                                 |
+| `node scripts/verify-pages.mjs https://jiinzaa-creates.github.io/aotm/` | passed, 6 requests                                                                         |
+| `release.json`                                                          | version 0.2.0, content 1.0.0, commit matches the deployed commit                           |
+| Browser network log on the live page                                    | document, CSS, JS, icon 200; one 404 for `/aotm/api/bootstrap`, as expected with no server |
+| Deep link `/aotm/character`                                             | 404 status with the app shell as the body (Pages behaviour), client boots                  |
+| `npm run typecheck`, `npm run lint`, Prettier, `npm test`               | exit 0; 256 pass, 0 fail                                                                   |
 
-1. Decide on repository visibility or plan, so Pages can be enabled.
-2. Deploy the game server (`BACKEND_HOSTING_PLAN.md` §4) and note its HTTPS origin.
-3. Add the origin to the server's `ALLOWED_ORIGINS`, and add the CORS + cookie work in
-   `BACKEND_HOSTING_PLAN.md` §6 if the client stays on Pages.
-4. Add the repository variable `VITE_API_BASE`.
-5. Push to `main`; approve the `github-pages` environment if it asks.
-6. Confirm the run's verify step passed and open the URL.
+## 5. What is not verified
+
+- Any gameplay. No server is reachable, so registration, characters, combat, parties and raids were
+  not exercised on the live URL.
+- Login from the Pages origin against a real server. It would fail today: the server has no CORS
+  headers and its cookie is `SameSite=Lax` for a different site (see `BACKEND_HOSTING_PLAN.md` §6).
+- Mobile layout on the live URL. The page was checked at one window size.
+- A custom domain.
+
+## 6. Next, to make the live page playable
+
+1. Host the game server (`BACKEND_HOSTING_PLAN.md` §4) and give it HTTPS.
+2. Add the Pages origin to the server's `ALLOWED_ORIGINS` and the socket's origin check.
+3. Do the CORS + session work for a Pages-hosted client (§6), or serve the client from the server
+   itself (topology A) and keep Pages as a static mirror.
+4. Set the repository variable `VITE_API_BASE` to the server origin; the next push rebuilds the page
+   against it.
+5. Open the live page, register, and play one round.

@@ -2,16 +2,19 @@
 
 ## 1. Current state (2026-12-10)
 
-| Item          | State                                                    |
-| ------------- | -------------------------------------------------------- |
-| Repository    | `jiinzaa-creates/aotm` — **private**                     |
-| Pages site    | **not created** (the API answers 404 for the Pages site) |
-| Workflow file | `.github/workflows/deploy.yml` — written, **not pushed** |
-| Live URL      | **none**                                                 |
+| Item          | State                                                        |
+| ------------- | ------------------------------------------------------------ |
+| Repository    | `jiinzaa-creates/aotm` — **public** (was private; see below) |
+| Pages site    | **enabled**, build type `workflow`, HTTPS enforced           |
+| Live URL      | <https://jiinzaa-creates.github.io/aotm/>                    |
+| First deploy  | run 48455957793, `success`                                   |
+| Workflow file | `.github/workflows/deploy.yml` on `main`                     |
 
-A private repository needs a plan that includes Pages (Pro, Team or Enterprise). On the free plan,
-Pages is available for public repositories only. Either raise the plan or make the repository public.
-That is a decision for the owner; nothing in this repository can do it.
+A private repository needs a plan that includes Pages (Pro, Team or Enterprise); without one, Pages
+answers "Your current plan does not support GitHub Pages for this repository." The repository was
+made public to clear that blocker. Every tracked file was scanned for keys and tokens first: only
+placeholders in docs and tests matched, `.env` is not tracked, and no database file is tracked.
+Making it private again is a one-step change, but Pages then stops.
 
 ## 2. What the workflow does
 

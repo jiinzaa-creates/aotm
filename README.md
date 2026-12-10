@@ -5,6 +5,10 @@ turn-based combat, progression, loot, quests, factions, a player market, world b
 WebSocket multiplayer. The database is the only source of truth — the browser never decides damage,
 loot, currency, experience or position.
 
+**Client:** <https://jiinzaa-creates.github.io/aotm/> — the browser client is live on GitHub Pages.
+There is no public game server yet, so the page loads and then reports `Request failed (404)`; the
+world needs a host (see [BACKEND_HOSTING_PLAN.md](BACKEND_HOSTING_PLAN.md)).
+
 **Status:** Milestones 1–25 are implemented and verified, from the playable core through parties,
 guilds, the seasonal PvP arena, the faction war for territory, four-player raids, the operator
 content studio, the operator player manager and live events, and the Postgres repository swap with a

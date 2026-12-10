@@ -6,15 +6,15 @@ Everything here is read from the code, not from older plans.
 
 ## 1. The repository
 
-| Item                    | Value                                                                    |
-| ----------------------- | ------------------------------------------------------------------------ |
-| Owner / name            | `jiinzaa-creates/aotm`                                                   |
-| Visibility              | **private**                                                              |
-| Default branch          | `main`                                                                   |
-| Pages                   | **not enabled** (`has_pages: false`)                                     |
-| Workflows on the remote | none listed by the API; `.github/workflows/ci.yml` exists on this branch |
-| Runtime                 | Node ≥ 24, npm, TypeScript run directly on Node (type stripping)         |
-| Package manager         | npm (`package-lock.json`)                                                |
+| Item            | Value                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| Owner / name    | `jiinzaa-creates/aotm`                                                                        |
+| Visibility      | **public** since 2026-12-10 (a free plan cannot publish Pages from a private repository)      |
+| Default branch  | `main`                                                                                        |
+| Pages           | **enabled**, build type `workflow`, HTTPS enforced, <https://jiinzaa-creates.github.io/aotm/> |
+| Workflows       | `ci.yml` (every push) and `deploy.yml` (push to `main` or manual)                             |
+| Runtime         | Node ≥ 24, npm, TypeScript run directly on Node (type stripping)                              |
+| Package manager | npm (`package-lock.json`)                                                                     |
 
 ## 2. What the code is
 
