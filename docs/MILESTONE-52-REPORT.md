@@ -39,7 +39,7 @@ sends `statement_timeout` as a startup option.
 | Full `wrangler deploy --dry-run` | reached the image step and stopped: **no Docker daemon in this environment**. The config itself parsed before that point |
 | `node --check cloudflare/worker.mjs` | syntax valid |
 | TLS parameter | `pg` 8 with `?sslmode=require` gives the client `ssl: {}`; the same URL without it gives `ssl: false`. So the documented connection string really does turn TLS on |
-| Boot warning | `configWarnings` names a `supabase.co`/`neon.tech`/`render.com` host with no `sslmode`, and stays quiet for a local database (new test in `tests/infra.test.ts`) |
+| Boot warning | `configWarnings` names a `supabase.co`/`neon.tech` host with no `sslmode`, and stays quiet for a local database (new test in `tests/infra.test.ts`) |
 | Container class API | read from the installed `@cloudflare/containers` types: `defaultPort`, `sleepAfter`, `envVars`, `enableInternet` exist on `Container`, which extends the runtime's `DurableObject` |
 
 ## 4. Not verified
