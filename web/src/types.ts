@@ -90,6 +90,8 @@ export interface CharacterView {
   crit: number;
   evasion: number;
   speed: number;
+  energyRegen: number;
+  dotResist: number;
   gold: number;
   power: number;
   gearScore: number;

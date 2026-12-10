@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  charismaBuyFactor,
+  charismaSellFactor,
+  deriveStats,
   effectiveAttributes,
   emptyBonuses,
   elementMultiplier,
@@ -10,11 +13,13 @@ import {
   partyShares,
   sellValue,
   statusMods,
+  willpowerDotFactor,
+  willpowerEnergyShare,
   xpToNext,
 } from '../server/game/formulas.ts';
 import { generateItem, rollRarity } from '../server/game/loot.ts';
 import { RARITY_BY_ID } from '../server/content/items.ts';
-import type { Attributes, Element, ItemInstance } from '../server/core.ts';
+import type { Attributes, Character, Element, ItemInstance } from '../server/core.ts';
 
 const BASE: Attributes = { str: 10, dex: 10, agi: 10, vit: 10, int: 10, wis: 10, per: 10, cha: 10, wil: 10, end: 10 };
 
@@ -112,6 +117,37 @@ test('upgrades and sale values scale monotonically', () => {
   assert.ok(upgraded > plain, 'upgraded items are worth more');
   assert.ok(richer > upgraded, 'higher tiers are worth more');
   assert.ok(sellValue(item({ tier: 0, upgrade: 0 })) >= 4, 'sale value has a floor');
+});
+
+test('charisma and willpower have capped, monotonic effects', () => {
+  // Charisma: 1% off a purchase per point (cap 30%), 0.5% more on a sale (cap 15%).
+  assert.equal(charismaBuyFactor(0), 1);
+  assert.equal(Number(charismaBuyFactor(10).toFixed(2)), 0.9);
+  assert.equal(Number(charismaBuyFactor(100).toFixed(2)), 0.7, 'the discount stops at 30%');
+  assert.ok(charismaBuyFactor(20) < charismaBuyFactor(19), 'more charisma is never worse');
+  assert.equal(charismaSellFactor(0), 1);
+  assert.equal(Number(charismaSellFactor(10).toFixed(2)), 1.05);
+  assert.equal(Number(charismaSellFactor(100).toFixed(2)), 1.15, 'the sale bonus stops at 15%');
+
+  // Willpower: 3% of max energy per round at 0, 10% from 35, DoT cut 1% per point to 40%.
+  assert.equal(willpowerEnergyShare(0), 0.03);
+  assert.equal(Number(willpowerEnergyShare(10).toFixed(2)), 0.05);
+  assert.equal(willpowerEnergyShare(100), 0.1, 'the regeneration stops at 10% of the maximum');
+  assert.equal(willpowerDotFactor(0), 1);
+  assert.equal(Number(willpowerDotFactor(10).toFixed(2)), 0.9);
+  assert.equal(Number(willpowerDotFactor(100).toFixed(2)), 0.6, 'damage over time stops being cut by 40%');
+});
+
+test('derived stats carry willpower resolve and borrow no other lever', () => {
+  const char = { level: 1 } as Character;
+  const low = deriveStats({ ...char, attrs: { ...BASE, wil: 0 } }, emptyBonuses());
+  const high = deriveStats({ ...char, attrs: { ...BASE, wil: 40 } }, emptyBonuses());
+  assert.equal(low.energyRegen, Math.round(low.maxEnergy * 0.03));
+  assert.equal(high.energyRegen, Math.round(high.maxEnergy * 0.1));
+  assert.equal(high.dotResist, 0.4);
+  assert.equal(high.maxHp, low.maxHp, 'willpower does not borrow vitality health');
+  assert.equal(high.maxEnergy, low.maxEnergy, 'willpower does not borrow wisdom energy');
+  assert.equal(high.attack, low.attack, 'willpower does not borrow strength attack');
 });
 
 test('rarity rolls only produce real rarities and favour the common band', () => {

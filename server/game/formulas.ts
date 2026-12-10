@@ -40,6 +40,10 @@ export interface DerivedStats {
   crit: number;
   evasion: number;
   speed: number;
+  /** Energy recovered at the end of each combat round (willpower). */
+  energyRegen: number;
+  /** Share of damage over time that willpower turns aside, 0–0.4. */
+  dotResist: number;
   gearScore: number;
   power: number;
   attrs: Attributes;
@@ -74,6 +78,32 @@ export function partyEnemyHp(baseHp: number, size: number): number {
   return Math.round(baseHp * (1 + 0.5 * (clamp(Math.round(size), 1, 12) - 1)));
 }
 
+/**
+ * Charisma is the market attribute: it lowers what a merchant asks and raises what a
+ * vendor pays. Both are capped, so a social build gets a better deal, never a loop.
+ * One point is 1% off a purchase (cap 30%) and 0.5% more on a sale (cap 15%).
+ */
+export function charismaBuyFactor(cha: number): number {
+  return 1 - clamp(cha * 0.01, 0, 0.3);
+}
+
+export function charismaSellFactor(cha: number): number {
+  return 1 + clamp(cha * 0.005, 0, 0.15);
+}
+
+/**
+ * Willpower is resolve under fire. It refills energy each combat round (3% of the
+ * maximum, plus 0.2% per point, cap 10%) and turns aside damage over time (1% per
+ * point, cap 40%). It shares no lever with another attribute.
+ */
+export function willpowerEnergyShare(wil: number): number {
+  return clamp(0.03 + wil * 0.002, 0.03, 0.1);
+}
+
+export function willpowerDotFactor(wil: number): number {
+  return 1 - clamp(wil * 0.01, 0, 0.4);
+}
+
 export function deriveStats(char: Character, bonuses: ItemBonuses, masteryBonus = 0): DerivedStats {
   const attrs = effectiveAttributes(char.attrs, bonuses);
   const maxHp = Math.round(60 + char.level * 10 + attrs.vit * 12 + bonuses.hp);
@@ -87,6 +117,8 @@ export function deriveStats(char: Character, bonuses: ItemBonuses, masteryBonus 
   const speed = attrs.agi * 1.2 + attrs.dex * 0.4;
   const attrSum = ATTR_KEYS.reduce((s, k) => s + attrs[k], 0);
   const power = Math.round(char.level * 10 + attrSum * 2 + bonuses.gearScore + masteryBonus);
+  const energyRegen = Math.round(maxEnergy * willpowerEnergyShare(attrs.wil));
+  const dotResist = Number((1 - willpowerDotFactor(attrs.wil)).toFixed(2));
   return {
     maxHp,
     maxEnergy,
@@ -97,6 +129,8 @@ export function deriveStats(char: Character, bonuses: ItemBonuses, masteryBonus 
     crit,
     evasion,
     speed,
+    energyRegen,
+    dotResist,
     gearScore: bonuses.gearScore,
     power,
     attrs,

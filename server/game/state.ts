@@ -50,6 +50,8 @@ export interface CharacterView {
   crit: number;
   evasion: number;
   speed: number;
+  energyRegen: number;
+  dotResist: number;
   gold: number;
   power: number;
   gearScore: number;
@@ -185,6 +187,8 @@ export function buildCharacterView(char: Character): CharacterView {
     crit: Number(stats.crit.toFixed(3)),
     evasion: Number(stats.evasion.toFixed(3)),
     speed: Math.round(stats.speed),
+    energyRegen: stats.energyRegen,
+    dotResist: stats.dotResist,
     gold: char.gold,
     power: stats.power,
     gearScore: stats.gearScore,

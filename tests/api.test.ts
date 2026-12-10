@@ -8,9 +8,11 @@ import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket, type RawData } from 'ws';
+import { sellValue } from '../server/game/formulas.ts';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = 8811;
@@ -452,6 +454,54 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     const buy = await api('/api/merchant/buy', { npcId: 'trader-orsa', templateId: 'minor-potion', qty: 1 });
     assert.equal(buy.status, 200, JSON.stringify(buy.body));
     assert.equal(buy.body.state.character.gold, before - entry.price);
+  });
+
+  await t.test('charisma changes the deal and willpower changes the resolve', async () => {
+    await api('/api/travel', { locationId: 'hedgegate' });
+    const plainState = (await api('/api/state')).body.character;
+    const plainEntry = (await api('/api/merchant/trader-orsa')).body.items.find(
+      (row: { templateId: string }) => row.templateId === 'minor-potion',
+    );
+    assert.ok(plainEntry, 'the trader stocks potions');
+
+    // Both attributes at their cap, written straight into the character row.
+    const handle = new DatabaseSync(DB_PATH);
+    const row = handle.prepare('SELECT id, attr_json FROM characters WHERE name = ?').get(characterName) as {
+      id: string;
+      attr_json: string;
+    };
+    const attrs = { ...JSON.parse(row.attr_json), cha: 30, wil: 40 };
+    handle.prepare('UPDATE characters SET attr_json = ? WHERE id = ?').run(JSON.stringify(attrs), row.id);
+    handle.close();
+
+    const silverTongue = (await api('/api/state')).body.character;
+    assert.ok(silverTongue.energyRegen > plainState.energyRegen, 'willpower refills more energy each round');
+    assert.equal(silverTongue.dotResist, 0.4, 'forty willpower turns aside 40% of damage over time');
+    assert.equal(silverTongue.maxHp, plainState.maxHp, 'willpower did not borrow vitality health');
+
+    const better = (await api('/api/merchant/trader-orsa')).body.items.find(
+      (entry: { templateId: string }) => entry.templateId === 'minor-potion',
+    );
+    assert.ok(better.price < plainEntry.price, `charisma asks ${better.price} instead of ${plainEntry.price}`);
+
+    const before = silverTongue.gold;
+    const buy = await api('/api/merchant/buy', { npcId: 'trader-orsa', templateId: 'minor-potion', qty: 1 });
+    assert.equal(buy.status, 200, JSON.stringify(buy.body));
+    assert.equal(buy.body.state.character.gold, before - better.price, 'the discount is charged, not only listed');
+
+    const potion = (await api('/api/inventory')).body.items.find(
+      (item: { templateId: string }) => item.templateId === 'minor-potion',
+    );
+    assert.ok(potion, 'the bought potion is in the bag');
+    assert.equal(potion.value, Math.round(sellValue(potion) * 1.15), 'the sale value shows the charisma bonus');
+    const goldBeforeSale = (await api('/api/state')).body.character.gold;
+    const sale = await api('/api/inventory/sell', { itemId: potion.inventoryId });
+    assert.equal(sale.status, 200, JSON.stringify(sale.body));
+    assert.equal(
+      (await api('/api/state')).body.character.gold,
+      goldBeforeSale + potion.value * potion.qty,
+      'the vendor pays the bonus on every unit of the stack',
+    );
   });
 
   await t.test('two real clients see each other over the live socket', async () => {

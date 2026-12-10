@@ -774,7 +774,8 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
       }
 
       if (outcome === 'ongoing') {
-        const playerDot = tickDots(state.playerStatuses as TimedStatus[], logs, 'You');
+        const rawDot = tickDots(state.playerStatuses as TimedStatus[], logs, 'You');
+        const playerDot = Math.round(rawDot * (1 - stats.dotResist));
         if (playerDot > 0) {
           char.hp -= playerDot;
           numbers.push({ target: 'player', amount: playerDot, kind: 'dot' });
@@ -803,7 +804,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
       if (next <= 0) delete state.enemy.abilityCooldowns[key];
       else state.enemy.abilityCooldowns[key] = next;
     }
-    char.energy = Math.min(stats.maxEnergy, char.energy + Math.round(stats.maxEnergy * 0.03));
+    char.energy = Math.min(stats.maxEnergy, char.energy + stats.energyRegen);
     char.stamina = Math.min(stats.maxStamina, char.stamina + Math.round(stats.maxStamina * 0.04));
 
     state.round += 1;

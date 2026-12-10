@@ -3,7 +3,8 @@ import { NPC_BY_ID, LOCATION_BY_ID } from '../content/worlds.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
 import type { Character, ItemInstance } from '../core.ts';
 import { HttpError } from '../http.ts';
-import { addItem, grantGold, loadCharacterOrThrow, saveCharacter, spendGold } from './character.ts';
+import { addItem, derivedFor, grantGold, loadCharacterOrThrow, saveCharacter, spendGold } from './character.ts';
+import { charismaBuyFactor } from './formulas.ts';
 import { generateItem } from './loot.ts';
 import { tx } from '../db.ts';
 
@@ -27,6 +28,11 @@ export function priceFor(templateId: string): number {
   return Math.max(5, Math.round(base * kindFactor));
 }
 
+/** What this character actually pays: the list price less the charisma discount. */
+export function unitPriceFor(templateId: string, cha = 0): number {
+  return Math.max(1, Math.round(priceFor(templateId) * charismaBuyFactor(cha)));
+}
+
 export function shopFor(
   npcId: string,
   char?: Character,
@@ -37,6 +43,7 @@ export function shopFor(
   if (char && char.locationId !== npc.locationId) {
     throw new HttpError(400, 'You must be at that merchant to trade.', 'wrong_location');
   }
+  const cha = char ? derivedFor(char).attrs.cha : 0;
   const items: ShopEntry[] = npc.stock
     .map((templateId) => ITEM_BY_ID.get(templateId))
     .filter((t): t is NonNullable<typeof t> => Boolean(t))
@@ -49,7 +56,7 @@ export function shopFor(
       icon: template.icon,
       minLevel: template.minLevel,
       desc: template.desc,
-      price: priceFor(template.id),
+      price: unitPriceFor(template.id, cha),
     }));
   return { npc: npc.name, title: npc.title, greeting: npc.greeting, items };
 }
@@ -76,7 +83,7 @@ export function buyFromMerchant(
     if (!template) throw new HttpError(404, 'Unknown item.', 'no_item');
     if (char.level < template.minLevel) throw new HttpError(400, `Requires level ${template.minLevel}.`, 'low_level');
     const amount = Math.max(1, Math.min(10, Math.round(qty)));
-    const price = priceFor(templateId) * amount;
+    const price = unitPriceFor(templateId, derivedFor(char).attrs.cha) * amount;
     if (char.gold < price) throw new HttpError(400, `That costs ${price} gold.`, 'insufficient_gold');
 
     spendGold(char, price);

@@ -17,7 +17,7 @@ import {
   spendGold,
 } from './character.ts';
 import { generateItem } from './loot.ts';
-import { sellValue } from './formulas.ts';
+import { charismaSellFactor, sellValue } from './formulas.ts';
 import { grantXp } from './progression.ts';
 
 export const EQUIP_SLOTS: Slot[] = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
@@ -42,7 +42,8 @@ export interface ItemView extends ItemInstance {
   rarityColor: string;
 }
 
-export function itemView(row: InventoryRow): ItemView {
+/** `cha` is the viewer's charisma: a silver tongue gets a better price from a vendor. */
+export function itemView(row: InventoryRow, cha = 0): ItemView {
   const item = parseItem(row.item_json);
   return {
     ...item,
@@ -50,7 +51,7 @@ export function itemView(row: InventoryRow): ItemView {
     qty: row.qty,
     equipped: Boolean(row.slot),
     slotLabel: SLOT_LABELS[row.slot ?? item.slot] ?? 'Misc',
-    value: sellValue(item),
+    value: Math.round(sellValue(item) * charismaSellFactor(cha)),
     rarityColor: RARITY_BY_ID.get(item.rarity)?.color ?? '#9aa4b2',
   };
 }
@@ -60,12 +61,14 @@ export function inventoryView(charId: string): { items: ItemView[]; equipped: Re
     'SELECT * FROM inventory WHERE char_id = ? AND listed = 0 ORDER BY slot IS NULL, created_at ASC',
     charId,
   );
-  const items = rows.map(itemView);
+  const cha = derivedFor(loadCharacterOrThrow(charId)).attrs.cha;
+  const view = (row: InventoryRow) => itemView(row, cha);
+  const items = rows.map(view);
   const equipped: Record<string, ItemView | null> = {};
   for (const slot of EQUIP_SLOTS) equipped[slot] = null;
   for (const row of rows) {
     if (!row.slot) continue;
-    equipped[row.slot] = itemView(row);
+    equipped[row.slot] = view(row);
   }
   return { items, equipped };
 }
@@ -126,7 +129,8 @@ export function sell(charId: string, inventoryId: string): { character: Characte
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before selling it.', 'equipped');
     const item = parseItem(row.item_json);
-    const value = sellValue(item) * Math.max(1, row.qty);
+    const unit = Math.round(sellValue(item) * charismaSellFactor(derivedFor(char).attrs.cha));
+    const value = unit * Math.max(1, row.qty);
     run('DELETE FROM inventory WHERE id = ?', row.id);
     grantGold(char, value);
     saveCharacter(char);

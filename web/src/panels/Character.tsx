@@ -14,8 +14,8 @@ const ATTR_EFFECTS: Record<string, string> = {
   wis: 'energy +3 · spell power +0.8',
   per: 'crit +0.6% · gathering luck',
   end: 'stamina +4',
-  cha: 'power +2 · no other effect yet',
-  wil: 'power +2 · no other effect yet',
+  cha: 'merchant prices −1% · sale value +0.5%',
+  wil: 'energy per round +0.2% · damage over time −1%',
 };
 
 /** The server accepts at most 10 points per request, so a larger plan is sent in pieces. */
@@ -249,6 +249,14 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
             <div>
               <span>Speed</span>
               <strong className="mono">{character.speed}</strong>
+            </div>
+            <div>
+              <span>Energy per round</span>
+              <strong className="mono">{character.energyRegen}</strong>
+            </div>
+            <div>
+              <span>Damage over time cut</span>
+              <strong className="mono">{Math.round(character.dotResist * 100)}%</strong>
             </div>
           </div>
           <p className="fineprint">
