@@ -9,6 +9,9 @@ name: cloudflare
 # Settings → Secrets and variables → Actions:
 #   CLOUDFLARE_API_TOKEN   required: the "Edit Cloudflare Workers" token template
 #   CLOUDFLARE_ACCOUNT_ID  only if the token can see more than one account
+#   FIREBASE_PROJECT_ID    the Firebase project: its Hosting site is the client's
+#                          origin, and it is passed to the Worker as
+#                          `CROSS_SITE_ORIGINS` on every deploy
 #   DATABASE_URL           not here: set it once with
 #                          `npx wrangler secret put DATABASE_URL`
 #
@@ -59,17 +62,27 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
-      # A missing token should read as a missing token, not as a wrangler error.
-      - name: Check the token is set
-        if: env.CLOUDFLARE_API_TOKEN == ''
+      # A missing value should read as a missing value, not as a wrangler error.
+      # The origin list is not optional: `SameSite=None` cookies need it as the
+      # guard that replaces the browser's own cross-site check.
+      - name: Check the deploy settings are set
+        env:
+          PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
-          echo "::error::CLOUDFLARE_API_TOKEN is not set. Add it in Settings → Secrets and variables → Actions, then run this workflow again."
-          exit 1
+          missing=""
+          [ -z "$CLOUDFLARE_API_TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN(secret)"
+          [ -z "$PROJECT_ID" ] && missing="$missing FIREBASE_PROJECT_ID(variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing for a Cloudflare deploy:$missing. Add them in Settings → Secrets and variables → Actions, then run this workflow again."
+            exit 1
+          fi
       # Builds ./Dockerfile, pushes the image, and points the Worker at it.
-      # `GIT_COMMIT` reaches the container as a plain var, so /health can report
-      # which commit is live.
+      # Both plain vars are computed here, so a new Firebase project or a new
+      # commit needs no edit to `wrangler.jsonc`. `GIT_COMMIT` also reaches the
+      # container, so /health can report which commit is live.
       - name: Deploy the Worker and container
         env:
           CI: true
           WRANGLER_SEND_METRICS: 'false'
-        run: npx wrangler deploy --var GIT_COMMIT:${{ github.sha }}
+          CLIENT_ORIGIN: https://${{ vars.FIREBASE_PROJECT_ID }}.web.app
+        run: npx wrangler deploy --var GIT_COMMIT:${{ github.sha }} --var CROSS_SITE_ORIGINS:$CLIENT_ORIGIN

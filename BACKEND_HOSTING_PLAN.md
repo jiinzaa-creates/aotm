@@ -69,9 +69,12 @@ has to copy.
 | Deploy                 | `npm run deploy:cloudflare`                                                                                                |
 | Check the config first | `npm run cloudflare:check`                                                                                                 |
 
-`vars` already set: `CROSS_SITE_ORIGINS=https://jiinzaa-creates.github.io` and
-`SESSION_COOKIE_SAMESITE=none`, so the live Pages client can log in (see §6 of the older notes in
-`ENVIRONMENT_CONFIGURATION.md`).
+`SESSION_COOKIE_SAMESITE=none` is set, so a client on another site can log in (see §6 of the older notes
+in `ENVIRONMENT_CONFIGURATION.md`). `CROSS_SITE_ORIGINS` is empty in `wrangler.jsonc` on purpose: the
+deploy workflow passes `https://<project>.web.app` from the repository variable `FIREBASE_PROJECT_ID`,
+so the Worker always names the current Firebase Hosting site. A hand deploy must pass
+`--var CROSS_SITE_ORIGINS=…`; an empty list with `SameSite=None` is a config error and the server will
+not boot. The GitHub Pages origin is no longer listed: that site no longer updates.
 
 Container behaviour to know:
 

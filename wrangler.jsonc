@@ -28,10 +28,12 @@
     "LOG_LEVEL": "info",
     // Replace with https://aotm.<your-subdomain>.workers.dev once the Worker exists.
     "ALLOWED_ORIGINS": "",
-    // The client is another site, so its origin must be named here exactly.
-    // Add `https://<project>.web.app` (the Firebase Hosting site) after the
-    // first Firebase deploy; keep the Pages origin only if that site stays live.
-    "CROSS_SITE_ORIGINS": "https://jiinzaa-creates.github.io",
+    // The client is another site, so its origin must be named exactly. The deploy
+    // workflow passes `https://<project>.web.app` here from the repository
+    // variable FIREBASE_PROJECT_ID, so this file needs no edit when the project
+    // changes. A hand deploy must pass the same `--var`, because an empty list
+    // with `SameSite=None` cookies is a config error and the server will not boot.
+    "CROSS_SITE_ORIGINS": "",
     "SESSION_COOKIE_SAMESITE": "none",
   },
   "containers": [
