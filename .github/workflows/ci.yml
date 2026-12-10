@@ -1,6 +1,6 @@
 name: ci
 
-# The same gate every milestone runs locally: format, types, lint, tests, build.
+# The same gate every milestone runs locally: format, types, lint, tests, balance, build.
 # The built client and its release manifest are kept as an artifact so a deploy
 # can be verified with `npm run release -- --verify <url>`.
 on:
@@ -28,6 +28,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # The band is a gate, not a report: a boss outside it fails the run.
+      - run: npm run balance:band
       - run: npm run build
       - name: Write the release manifest
         run: npm run release -- --skip-build

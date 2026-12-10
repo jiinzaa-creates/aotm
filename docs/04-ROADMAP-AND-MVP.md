@@ -86,7 +86,9 @@ MVP is not done.
 
 | 43 | A band for the shared bosses | ✅ the probe now measures the three world bosses and the three cross-server bosses by **damage contribution**: one prepared character at the boss's level removes 8–14% of the pool in one life, so 8–13 characters clear it. All six pools were far too large and were cut (The Unnameable 600,000 → 72,000, The Unwritten 900,000 → 80,000, The Ninefold Abbot 240,000 → 70,000, The Ninefold Echo 260,000 → 84,000, The Rootmother 26,000 → 15,000, The Ember Crown 80,000 → 12,000), and every reward step kept its share of the pool. `npm run balance:band` reads 20/20 in two runs. See [MILESTONE-29-REPORT.md](MILESTONE-29-REPORT.md) |
 
-Planned: a failing exit and a CI step for the band, a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
+| 44 | The band is a CI gate | ✅ `npm run balance:band` now exits 1 when any boss sits outside its band and names the boss with the numbers that failed; an encounter the sweep cannot measure fails too. The band runs in `.github/workflows/ci.yml` after the tests and inside `npm run verify`, so a green build means the band held. Both paths proven: the full sweep exits 0 at 20/20, and a deliberately wrong health value exits 1. See [MILESTONE-30-REPORT.md](MILESTONE-30-REPORT.md) |
+
+Planned: a party-aware probe with roles (a healer and a tank), the M28 external pentest and the first real deploy (host, domain, TLS, secrets).
 
 ---
 

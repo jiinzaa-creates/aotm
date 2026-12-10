@@ -907,7 +907,22 @@ function bandBosses(count) {
   for (const line of skipped) console.log(`skipped ${line}`);
   const bad = rows.filter((entry) => (entry.shared ? shareVerdict(entry.row) !== 'ok' : verdict(entry.row) !== 'ok'));
   console.log(`\n${rows.length - bad.length}/${rows.length} bosses inside the band`);
-  if (bad.length) console.log(`Outside: ${bad.map((entry) => entry.boss.id).join(', ')}`);
+  // The band is a gate, not a report: content that leaves it fails the run, so CI
+  // catches a drift. An encounter the sweep cannot measure is a failure too.
+  if (bad.length) {
+    for (const entry of bad) {
+      const reason = entry.shared ? shareVerdict(entry.row) : verdict(entry.row);
+      const detail = entry.shared
+        ? `${entry.row.share}% of the pool, band ${SHARE_MIN}–${SHARE_MAX}%`
+        : `${entry.row.winRate}% wins, ${entry.row.rounds} rounds, last phase ${entry.row.lastPhase}%`;
+      console.log(`Outside the band: ${entry.boss.name} — ${reason} (${detail})`);
+    }
+  }
+  if (skipped.length) console.log(`Unmeasured: ${skipped.join('; ')}`);
+  if (bad.length || skipped.length) {
+    console.log('\nBalance failed the gate. Fix the content, or change the band and record why.');
+    process.exitCode = 1;
+  }
 }
 
 if (bandMode) bandBosses(fights);
