@@ -24,8 +24,8 @@
 .bag-card {
   position: relative;
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 6px;
   min-height: 72px;
   padding: 10px;
   border: 1px solid var(--line);
@@ -33,10 +33,29 @@
   background: linear-gradient(180deg, #14142400, #0d0d1900), var(--panel-2);
   color: var(--ink);
   text-align: left;
-  cursor: pointer;
 }
 .bag-card:hover {
   border-color: #3a3a5e;
+}
+.bag-card-select {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bag-card-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.bag-card-stats {
+  font-size: 11.5px;
+  color: var(--ink-2);
 }
 .bag-card.selected {
   box-shadow: 0 0 0 1px var(--accent);
@@ -150,9 +169,24 @@
   align-items: baseline;
 }
 
+/* Scrolled-to details clear the sticky header and nav. */
+#item-detail {
+  scroll-margin-top: 120px;
+}
+
+.equip-slot .equip-unequip {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
 @media (max-width: 720px) {
   .bag-grid {
     grid-template-columns: 1fr;
+  }
+  .bag-card-actions .btn.tiny {
+    min-height: 36px;
+    padding-inline: 16px;
+    font-size: 12px;
   }
   .craft-row {
     flex-direction: column;

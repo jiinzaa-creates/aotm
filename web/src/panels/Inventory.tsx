@@ -54,7 +54,26 @@ const SORTS: { id: SortId; label: string }[] = [
   { id: 'newest', label: 'Newest' },
 ];
 
+const EQUIPPABLE_SLOTS = new Set(SLOTS);
+/** Affix stats stored as whole percents on the server. */
+const PERCENT_AFFIXES = new Set(['crit', 'evasion']);
+
 const isEquipment = (item: ItemView) => EQUIPMENT_KINDS.includes(item.kind);
+const hasSlot = (item: ItemView) => EQUIPPABLE_SLOTS.has(item.slot);
+const affixValue = (affix: { stat: string; value: number }) =>
+  `+${affix.value}${PERCENT_AFFIXES.has(affix.stat) ? '%' : ''}`;
+
+/** The Character sheet sends the player here with `#inventory?item=<id>`. */
+function focusFromHash(): string | null {
+  const match = window.location.hash.match(/^#inventory\?item=([^&]+)/);
+  return match ? decodeURIComponent(match[1]!) : null;
+}
+
+function scrollToDetails(): void {
+  // Instant, not smooth: a smooth scroll is a no-op where the browser reduces
+  // motion, and the point is that the details are reachable at all.
+  document.getElementById('item-detail')?.scrollIntoView({ block: 'start' });
+}
 const isUsable = (item: ItemView) =>
   item.kind === 'consumable' || item.kind === 'manual' || Boolean(item.effect?.teaches);
 /** Upgrades add 8% of the base number, the same way the server reads them. */
@@ -70,44 +89,86 @@ function BagCard({
   item,
   level,
   selected,
+  busy,
   onSelect,
+  onEquip,
+  onUnequip,
 }: {
   item: ItemView;
   level: number;
   selected: boolean;
+  busy: boolean;
   onSelect: () => void;
+  onEquip: () => void;
+  onUnequip: () => void;
 }) {
   const color = rarityColor(item.rarity);
+  const equipment = isEquipment(item);
   const locked = item.minLevel > level;
+  const noSlot = equipment && !hasSlot(item);
+  const blocked = busy || (!item.equipped && (locked || noSlot));
+  const actionLabel = item.equipped ? 'Unequip' : noSlot ? 'No slot' : locked ? `Needs L${item.minLevel}` : 'Equip';
+  const actionTitle = busy
+    ? 'Working…'
+    : item.equipped
+      ? `Unequip ${item.name}`
+      : noSlot
+        ? 'Cannot equip — no slot'
+        : locked
+          ? `Requires level ${item.minLevel}`
+          : `Equip ${item.name}`;
   return (
-    <button
-      type="button"
+    <article
       className={`bag-card ${selected ? 'selected' : ''} ${item.equipped ? 'equipped' : ''}`}
       style={{ borderColor: `${color}55` }}
-      onClick={onSelect}
-      aria-pressed={selected}
-      title={`${item.name} — ${rarityLabel(item.rarity)} ${item.kind}`}
     >
-      <span className="bag-card-icon" style={{ color }}>
-        <Glyph name={item.icon} size={22} />
-      </span>
-      <span className="bag-card-body">
-        <span className="bag-card-name" style={{ color }}>
-          {item.name}
-          {item.upgrade > 0 ? ` +${item.upgrade}` : ''}
+      <button
+        type="button"
+        className="bag-card-select"
+        onClick={onSelect}
+        aria-pressed={selected}
+        title={`${item.name} — ${rarityLabel(item.rarity)} ${item.kind}`}
+      >
+        <span className="bag-card-icon" style={{ color }}>
+          <Glyph name={item.icon} size={22} />
         </span>
-        <span className="bag-card-chips">
-          <RarityChip rarity={item.rarity} />
-          <span className="chip">tier {item.tier}</span>
-          {item.qty > 1 && <span className="chip">×{item.qty}</span>}
-          {locked && <span className="chip bag-lock">needs level {item.minLevel}</span>}
+        <span className="bag-card-body">
+          <span className="bag-card-name" style={{ color }}>
+            {item.name}
+            {item.upgrade > 0 ? ` +${item.upgrade}` : ''}
+          </span>
+          <span className="bag-card-chips">
+            <RarityChip rarity={item.rarity} />
+            <span className="chip">tier {item.tier}</span>
+            {item.qty > 1 && <span className="chip">×{item.qty}</span>}
+            {locked && <span className="chip bag-lock">needs level {item.minLevel}</span>}
+          </span>
+          <span className="bag-card-foot fineprint">
+            {slotName(item.slot)} · {formatCount(item.value)}g sell value
+          </span>
+          {equipment && (
+            <span className="bag-card-stats mono">
+              Pwr {effective(item.power, item.upgrade)} · Def {effective(item.defense, item.upgrade)}
+            </span>
+          )}
         </span>
-        <span className="bag-card-foot fineprint">
-          {slotName(item.slot)} · {formatCount(item.value)}g sell value
-        </span>
-      </span>
+      </button>
       {item.equipped && <span className="bag-equipped">EQUIPPED</span>}
-    </button>
+      {equipment && (
+        <div className="bag-card-actions">
+          <button
+            type="button"
+            className={`btn tiny ${item.equipped ? 'ghost' : ''}`}
+            disabled={blocked}
+            title={actionTitle}
+            aria-label={actionTitle}
+            onClick={item.equipped ? onUnequip : onEquip}
+          >
+            {actionLabel}
+          </button>
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -124,10 +185,19 @@ export default function InventoryPanel({ game }: PanelProps) {
   const [craftOrder, setCraftOrder] = useUiPref<'ready' | 'all'>('inventory.craftOrder', 'ready');
   const collapse = useCollapse('inventory');
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => focusFromHash());
+  const [focusOnArrival] = useState(() => selectedId !== null);
   const [price, setPrice] = useState(0);
   const [codex, setCodex] = useState<Codex | null>(null);
   const [codexError, setCodexError] = useState('');
+
+  // Arriving from the Character sheet: the details panel may sit below the
+  // whole bag, so bring it into view once after the first paint.
+  useEffect(() => {
+    if (!focusOnArrival) return;
+    const timer = window.setTimeout(scrollToDetails, 80);
+    return () => window.clearTimeout(timer);
+  }, [focusOnArrival]);
 
   useEffect(() => {
     let cancelled = false;
@@ -284,6 +354,13 @@ export default function InventoryPanel({ game }: PanelProps) {
     return `${units} × ${selected?.name ?? 'item'} — ${parts.join(', ')}`;
   };
 
+  /** Selection never resets on a state refresh; only an explicit tap changes it. */
+  function selectItem(item: ItemView, scroll = false) {
+    setSelectedId(item.inventoryId);
+    setPrice(Math.max(1, item.value * item.qty));
+    if (scroll) window.setTimeout(scrollToDetails, 0);
+  }
+
   const enhanceCost = selected ? 40 * selected.tier * (selected.upgrade + 1) : 0;
   const enhanceDust = selected ? 1 + Math.floor(selected.upgrade / 2) + selected.tier : 0;
   const enhanceChance = selected ? Math.max(35, Math.round((0.95 - selected.upgrade * 0.06) * 100)) : 0;
@@ -357,21 +434,28 @@ export default function InventoryPanel({ game }: PanelProps) {
                 <div key={slot} className={`equip-slot ${item ? 'filled' : ''}`}>
                   <span className="kicker">{slot}</span>
                   {item ? (
-                    <button
-                      className="equip-item"
-                      style={{ color: rarityColor(item.rarity) }}
-                      onClick={() => {
-                        setSelectedId(item.inventoryId);
-                        setPrice(Math.max(1, item.value * item.qty));
-                      }}
-                      title={`${item.name} · ${rarityLabel(item.rarity)}`}
-                    >
-                      <Glyph name={item.icon} size={22} />
-                      <span>
-                        {item.name}
-                        {item.upgrade > 0 ? ` +${item.upgrade}` : ''}
-                      </span>
-                    </button>
+                    <>
+                      <button
+                        className="equip-item"
+                        style={{ color: rarityColor(item.rarity) }}
+                        onClick={() => selectItem(item, true)}
+                        title={`${item.name} · ${rarityLabel(item.rarity)}`}
+                      >
+                        <Glyph name={item.icon} size={22} />
+                        <span>
+                          {item.name}
+                          {item.upgrade > 0 ? ` +${item.upgrade}` : ''}
+                        </span>
+                      </button>
+                      <button
+                        className="btn tiny ghost equip-unequip"
+                        disabled={game.busy}
+                        title={`Unequip ${item.name}`}
+                        onClick={() => game.act('/api/inventory/unequip', { itemId: item.inventoryId })}
+                      >
+                        Unequip
+                      </button>
+                    </>
                   ) : (
                     <span className="equip-empty">empty</span>
                   )}
@@ -460,11 +544,11 @@ export default function InventoryPanel({ game }: PanelProps) {
                   key={item.inventoryId}
                   item={item}
                   level={state.character.level}
+                  busy={game.busy}
                   selected={selectedId === item.inventoryId}
-                  onSelect={() => {
-                    setSelectedId(item.inventoryId);
-                    setPrice(Math.max(1, item.value * item.qty));
-                  }}
+                  onSelect={() => selectItem(item)}
+                  onEquip={() => game.act('/api/inventory/equip', { itemId: item.inventoryId })}
+                  onUnequip={() => game.act('/api/inventory/unequip', { itemId: item.inventoryId })}
                 />
               ))}
             </div>
@@ -484,11 +568,11 @@ export default function InventoryPanel({ game }: PanelProps) {
                         key={item.inventoryId}
                         item={item}
                         level={state.character.level}
+                        busy={game.busy}
                         selected={selectedId === item.inventoryId}
-                        onSelect={() => {
-                          setSelectedId(item.inventoryId);
-                          setPrice(Math.max(1, item.value * item.qty));
-                        }}
+                        onSelect={() => selectItem(item)}
+                        onEquip={() => game.act('/api/inventory/equip', { itemId: item.inventoryId })}
+                        onUnequip={() => game.act('/api/inventory/unequip', { itemId: item.inventoryId })}
                       />
                     ))}
                   </div>
@@ -500,6 +584,7 @@ export default function InventoryPanel({ game }: PanelProps) {
       </div>
 
       <Panel
+        id="item-detail"
         title="Item details"
         kicker={selected ? `${rarityLabel(selected.rarity)} · ${slotName(selected.slot)}` : 'select an item'}
         className="item-detail"
@@ -552,38 +637,35 @@ export default function InventoryPanel({ game }: PanelProps) {
                 </div>
               )}
 
-              {(selected.power > 0 || selected.defense > 0) && (
-                <div className="stat-list compact">
-                  {selected.power > 0 && (
+              <div className="stat-list compact">
+                {implemented(selected) && (
+                  <>
                     <div>
                       <span>Power</span>
                       <strong className="mono">{effective(selected.power, selected.upgrade)}</strong>
                     </div>
-                  )}
-                  {selected.defense > 0 && (
                     <div>
                       <span>Defence</span>
                       <strong className="mono">{effective(selected.defense, selected.upgrade)}</strong>
                     </div>
-                  )}
-                  <div>
-                    <span>Sell value</span>
-                    <strong className="mono">{formatCount(selected.value)}g</strong>
-                  </div>
-                  <div>
-                    <span>Tier</span>
-                    <strong className="mono">{selected.tier}</strong>
-                  </div>
+                    {selected.affixes.map((affix, index) => (
+                      <div key={`${affix.id}-${index}`}>
+                        <span>{affix.label}</span>
+                        <strong className="mono">{affixValue(affix)}</strong>
+                      </div>
+                    ))}
+                  </>
+                )}
+                <div>
+                  <span>Sell value</span>
+                  <strong className="mono">{formatCount(selected.value)}g</strong>
                 </div>
-              )}
+                <div>
+                  <span>Tier</span>
+                  <strong className="mono">{selected.tier}</strong>
+                </div>
+              </div>
 
-              {selected.affixes.length > 0 && (
-                <ul className="affix-list">
-                  {selected.affixes.map((affix, index) => (
-                    <li key={`${affix.id}-${index}`}>{affix.label}</li>
-                  ))}
-                </ul>
-              )}
               {selected.effect?.heal && <p className="fineprint">Restores {selected.effect.heal} health per unit.</p>}
               {selected.effect?.energy && (
                 <p className="fineprint">Restores {selected.effect.energy} energy per unit.</p>
@@ -599,7 +681,13 @@ export default function InventoryPanel({ game }: PanelProps) {
             </div>
 
             <div className="detail-actions">
-              {implemented(selected) && !selected.equipped && (
+              {implemented(selected) && !selected.equipped && !hasSlot(selected) && (
+                <button className="btn" disabled title="Cannot equip — no slot">
+                  Equip
+                  <small>Cannot equip — no slot</small>
+                </button>
+              )}
+              {implemented(selected) && !selected.equipped && hasSlot(selected) && (
                 <button
                   className="btn"
                   disabled={game.busy || selected.minLevel > state.character.level}
@@ -607,6 +695,7 @@ export default function InventoryPanel({ game }: PanelProps) {
                   onClick={() => game.act('/api/inventory/equip', { itemId: selected.inventoryId })}
                 >
                   Equip
+                  {selected.minLevel > state.character.level && <small>Requires level {selected.minLevel}</small>}
                 </button>
               )}
               {selected.equipped && (

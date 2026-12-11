@@ -71,6 +71,12 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
   const wil = character.attrs.wil ?? 0;
   const energyShare = Math.round((0.03 + Math.max(0, wil) * 0.002) * 100);
 
+  /** The bag reads this id from the hash and selects that item on arrival. */
+  function openItem(itemId: string) {
+    window.history.replaceState(null, '', `#inventory?item=${encodeURIComponent(itemId)}`);
+    navigate('inventory');
+  }
+
   function stage(key: string, amount: number) {
     const add = Math.min(amount, left);
     if (add < 1) return;
@@ -171,19 +177,29 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
               <div key={slot} className={`equip-slot ${item ? 'filled' : ''}`}>
                 <span className="kicker">{slot}</span>
                 {item ? (
-                  <button
-                    className="equip-item"
-                    style={{ color: rarityColor(item.rarity) }}
-                    onClick={() => navigate('inventory')}
-                    title={`${item.name} — ${item.slotLabel}`}
-                  >
-                    <Glyph name={item.icon} size={20} />
-                    <span>
-                      {item.name}
-                      {item.upgrade > 0 ? ` +${item.upgrade}` : ''}
-                    </span>
-                    <RarityChip rarity={item.rarity} />
-                  </button>
+                  <>
+                    <button
+                      className="equip-item"
+                      style={{ color: rarityColor(item.rarity) }}
+                      onClick={() => openItem(item.inventoryId)}
+                      title={`${item.name} — ${item.slotLabel} · open in bag`}
+                    >
+                      <Glyph name={item.icon} size={20} />
+                      <span>
+                        {item.name}
+                        {item.upgrade > 0 ? ` +${item.upgrade}` : ''}
+                      </span>
+                      <RarityChip rarity={item.rarity} />
+                    </button>
+                    <button
+                      className="btn tiny ghost equip-unequip"
+                      disabled={game.busy}
+                      title={`Unequip ${item.name}`}
+                      onClick={() => game.act('/api/inventory/unequip', { itemId: item.inventoryId })}
+                    >
+                      Unequip
+                    </button>
+                  </>
                 ) : (
                   <span className="equip-empty">empty</span>
                 )}

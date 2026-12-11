@@ -132,15 +132,17 @@ export function Panel({
   actions,
   children,
   className = '',
+  id,
 }: {
   title?: string;
   kicker?: string;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
-    <section className={`panel ${className}`}>
+    <section id={id} className={`panel ${className}`}>
       {(title || actions) && (
         <header className="panel-head">
           <div>
