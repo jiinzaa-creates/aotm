@@ -1144,7 +1144,7 @@ export const NPCS: NpcDef[] = [
     locationId: 'uptown-precinct',
     title: 'Aegis Precinct Captain',
     greeting: 'Licensed heroism is down forty percent this quarter. Unlicensed heroism is up.',
-    quests: ['subway-sweep', 'skyline-breach'],
+    quests: ['subway-sweep', 'skyline-breach', 'aegis-aftermath', 'aegis-warehouse', 'aegis-license'],
   },
   {
     id: 'merchant-reyes',
@@ -1162,7 +1162,7 @@ export const NPCS: NpcDef[] = [
     locationId: 'dustport',
     title: 'Dock Foreman',
     greeting: 'The star is dying. So is the lease. One of those is fixable.',
-    quests: ['scrap-run', 'titan-core'],
+    quests: ['scrap-run', 'titan-core', 'ironhold-quiet', 'ironhold-rust', 'ironhold-hound'],
   },
   {
     id: 'merchant-hull',
@@ -1180,7 +1180,7 @@ export const NPCS: NpcDef[] = [
     locationId: 'outer-steps',
     title: 'Elder of the Steps',
     greeting: 'Four thousand steps and you arrive breathing hard. Good. The mountain was worried.',
-    quests: ['thunder-trial', 'ninth-echo'],
+    quests: ['thunder-trial', 'ninth-echo', 'ninefold-steps', 'ninefold-storm', 'ninefold-answer'],
   },
   {
     id: 'merchant-lian',
@@ -1198,7 +1198,7 @@ export const NPCS: NpcDef[] = [
     locationId: 'paper-ward',
     title: 'Archivist of Debts',
     greeting: 'You have an entry. Do not worry; so does everyone. Yours is short, for now.',
-    quests: ['paper-cull', 'warden-audit'],
+    quests: ['paper-cull', 'warden-audit', 'lantern-market', 'lantern-shrine', 'lantern-echo'],
   },
   {
     id: 'merchant-sable',
@@ -1235,7 +1235,7 @@ export const NPCS: NpcDef[] = [
     locationId: 'event-horizon',
     title: 'Correspondent of the Expanse',
     greeting: 'I am the only thing here that answers letters. That should concern you more than it does.',
-    quests: ['unnameable-rite'],
+    quests: ['unnameable-rite', 'null-adjacent', 'null-choir', 'null-unnameable'],
   },
   {
     id: 'the-herald',

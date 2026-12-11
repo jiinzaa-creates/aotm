@@ -722,6 +722,329 @@ test('the Chakra Vale carries the extended Softpath chain', () => {
   assert.ok(LOCATION_BY_ID.get('serpent-shrine')!.boss === 'orochi-echo', 'the shrine holds the echo');
 });
 
+test('Aegis Metropolitan carries the extended Initiative chain', () => {
+  const aegis = QUESTS.filter((quest) => quest.world === 'aegis-metro');
+  assert.ok(aegis.length >= 5, `expected at least 5 Aegis quests, saw ${aegis.length}`);
+
+  const holt = NPCS.find((npc) => npc.id === 'captain-holt');
+  assert.ok(holt, 'Captain Holt exists');
+  assert.equal(holt!.locationId, 'uptown-precinct');
+  assert.deepEqual(
+    holt!.quests,
+    aegis.map((quest) => quest.id),
+    'Holt offers every Aegis quest once',
+  );
+
+  const chain = ['subway-sweep', 'skyline-breach', 'aegis-aftermath', 'aegis-warehouse', 'aegis-license'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['subway-sweep'], ['skyline-breach'], ['aegis-aftermath'], ['aegis-warehouse']],
+    'the Initiative chain runs in one order',
+  );
+  let expectedRep = 0;
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'captain-holt', `${id} is given by Holt`);
+    assert.equal(quest.giverName, 'Captain Holt');
+    assert.equal(quest.faction, 'aegis-initiative', `${id} counts for the initiative`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(expectedRep, 415, 'the Aegis chain is worth 415 reputation in all');
+  assert.equal(
+    chain.slice(2).reduce((sum, id) => sum + (QUESTS.find((q) => q.id === id)!.rewards.reputation ?? 0), 0),
+    240,
+    'the new Aegis steps are worth 240',
+  );
+
+  const warehouse = QUESTS.find((quest) => quest.id === 'aegis-warehouse')!;
+  assert.deepEqual(
+    warehouse.objectives.map((objective) => [objective.type, objective.target]),
+    [['kill', 'quirk-thug']],
+    'the warehouse step fights the thugs who stand there',
+  );
+  assert.equal(warehouse.rewards.item, 'aegis-boots');
+  assert.ok(
+    ITEM_TEMPLATES.some((item) => item.id === 'aegis-boots' && item.tier === 2),
+    'the tier-two boots exist',
+  );
+
+  const license = QUESTS.find((quest) => quest.id === 'aegis-license')!;
+  assert.deepEqual(
+    license.objectives.map((objective) => [objective.type, objective.target]),
+    [
+      ['visit', 'subway-depths'],
+      ['kill', 'razor-drone'],
+    ],
+    'the licence step walks the tunnels and breaks the drones',
+  );
+  assert.equal(license.rewards.title, 'Licensed');
+  assert.ok(LOCATION_BY_ID.get('skyline-breach')!.boss === 'skyline-harbinger', 'the rooftop holds the Harbinger');
+});
+
+test('Ironhold Reach carries the extended Syndicate chain', () => {
+  const ironhold = QUESTS.filter((quest) => quest.world === 'ironhold-reach');
+  assert.ok(ironhold.length >= 5, `expected at least 5 Ironhold quests, saw ${ironhold.length}`);
+
+  const ix = NPCS.find((npc) => npc.id === 'foreman-ix');
+  assert.ok(ix, 'Foreman IX exists');
+  assert.equal(ix!.locationId, 'dustport');
+  assert.deepEqual(
+    ix!.quests,
+    ironhold.map((quest) => quest.id),
+    'IX offers every Ironhold quest once',
+  );
+
+  const chain = ['scrap-run', 'titan-core', 'ironhold-quiet', 'ironhold-rust', 'ironhold-hound'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['scrap-run'], ['titan-core'], ['ironhold-quiet'], ['ironhold-rust']],
+    'the Syndicate chain runs in one order',
+  );
+  let expectedRep = 0;
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'foreman-ix', `${id} is given by IX`);
+    assert.equal(quest.giverName, 'Foreman IX');
+    assert.equal(quest.faction, 'ironhold-syndicate', `${id} counts for the syndicate`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(expectedRep, 415, 'the Ironhold chain is worth 415 reputation in all');
+  assert.equal(
+    chain.slice(2).reduce((sum, id) => sum + (QUESTS.find((q) => q.id === id)!.rewards.reputation ?? 0), 0),
+    240,
+    'the new Ironhold steps are worth 240',
+  );
+
+  const quiet = QUESTS.find((quest) => quest.id === 'ironhold-quiet')!;
+  assert.deepEqual(
+    quiet.objectives.map((objective) => [objective.type, objective.target]),
+    [
+      ['visit', 'titan-cradle'],
+      ['gather', 'star-metal'],
+    ],
+    'the quiet step returns to the cradle and hauls metal',
+  );
+  assert.ok(LOCATION_BY_ID.get('rust-flats')!.enemies.includes('rust-raider'), 'raiders stand on the flats');
+  assert.ok(LOCATION_BY_ID.get('derelict-station')!.enemies.includes('mech-hound'), 'the hounds stand in the station');
+
+  const rust = QUESTS.find((quest) => quest.id === 'ironhold-rust')!;
+  assert.equal(rust.rewards.item, 'aegis-plate');
+  assert.ok(
+    ITEM_TEMPLATES.some((item) => item.id === 'aegis-plate' && item.tier === 2),
+    'the tier-two plate ships',
+  );
+  assert.equal(QUESTS.find((quest) => quest.id === 'ironhold-hound')!.rewards.title, 'Houndbreaker');
+});
+
+test('Ninefold Peaks bridges the gap and carries the extended Order chain', () => {
+  const ninefold = QUESTS.filter((quest) => quest.world === 'ninefold-peaks');
+  assert.ok(ninefold.length >= 5, `expected at least 5 Ninefold quests, saw ${ninefold.length}`);
+
+  const yun = NPCS.find((npc) => npc.id === 'peak-elder');
+  assert.ok(yun, 'Peak Elder Yun exists');
+  assert.equal(yun!.locationId, 'outer-steps');
+  assert.deepEqual(
+    yun!.quests,
+    ninefold.map((quest) => quest.id),
+    'Yun offers every Ninefold quest once',
+  );
+
+  const chain = ['thunder-trial', 'ninefold-steps', 'ninefold-storm', 'ninth-echo', 'ninefold-answer'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['thunder-trial'], ['ninefold-steps'], ['ninefold-storm'], ['ninth-echo']],
+    'the Order chain runs through the two middle steps',
+  );
+  let expectedRep = 0;
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'peak-elder', `${id} is given by Yun`);
+    assert.equal(quest.giverName, 'Peak Elder Yun');
+    assert.equal(quest.faction, 'ninefold-order', `${id} counts for the order`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(expectedRep, 470, 'the Ninefold chain is worth 470 reputation in all');
+
+  // The gap: the trial opens at eighteen and the abbot at twenty-five.
+  const trial = QUESTS.find((quest) => quest.id === 'thunder-trial')!;
+  const abbot = QUESTS.find((quest) => quest.id === 'ninth-echo')!;
+  const between = ninefold.filter((quest) => quest.minLevel > trial.minLevel && quest.minLevel < abbot.minLevel);
+  assert.ok(between.length >= 2, 'two new steps sit inside the seven-level gap');
+  for (const step of between) assert.ok(step.minLevel <= 22, `${step.id} is reachable at level twenty-two`);
+
+  const storm = QUESTS.find((quest) => quest.id === 'ninefold-storm')!;
+  assert.equal(storm.rewards.item, 'sage-beads');
+  assert.ok(
+    ITEM_TEMPLATES.some((item) => item.id === 'sage-beads' && item.tier === 3),
+    'the tier-three beads ship',
+  );
+  assert.deepEqual(
+    QUESTS.find((quest) => quest.id === 'ninefold-answer')!.objectives.map((o) => [o.type, o.target]),
+    [
+      ['visit', 'peak-nine-echoes'],
+      ['gather', 'star-metal'],
+    ],
+    'the tenth answer returns to the peak for metal',
+  );
+});
+
+test('Lantern Court carries the extended Order chain', () => {
+  const lantern = QUESTS.filter((quest) => quest.world === 'lantern-court');
+  assert.ok(lantern.length >= 5, `expected at least 5 Lantern quests, saw ${lantern.length}`);
+
+  const lu = NPCS.find((npc) => npc.id === 'archivist-lu');
+  assert.ok(lu, 'Archivist Lu exists');
+  assert.equal(lu!.locationId, 'paper-ward');
+  assert.deepEqual(
+    lu!.quests,
+    lantern.map((quest) => quest.id),
+    'Lu offers every Lantern quest once',
+  );
+
+  const chain = ['paper-cull', 'warden-audit', 'lantern-market', 'lantern-shrine', 'lantern-echo'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['paper-cull'], ['warden-audit'], ['lantern-market'], ['lantern-shrine']],
+    'the Lantern chain runs in one order',
+  );
+  let expectedRep = 0;
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'archivist-lu', `${id} is given by Lu`);
+    assert.equal(quest.giverName, 'Archivist Lu');
+    assert.equal(quest.faction, 'lantern-court-order', `${id} counts for the court order`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(expectedRep, 535, 'the Lantern chain is worth 535 reputation in all');
+  assert.equal(
+    chain.slice(2).reduce((sum, id) => sum + (QUESTS.find((q) => q.id === id)!.rewards.reputation ?? 0), 0),
+    280,
+    'the new Lantern steps are worth 280',
+  );
+
+  const market = QUESTS.find((quest) => quest.id === 'lantern-market')!;
+  assert.deepEqual(
+    market.objectives.map((objective) => [objective.type, objective.target]),
+    [
+      ['visit', 'silent-market'],
+      ['gather', 'void-shard'],
+    ],
+    'the market step buys shards where they are sold',
+  );
+  assert.ok(LOCATION_BY_ID.get('silent-market')!.resources.includes('void-shard'), 'the market stocks void shards');
+
+  const shrine = QUESTS.find((quest) => quest.id === 'lantern-shrine')!;
+  assert.deepEqual(
+    shrine.objectives.map((objective) => [objective.type, objective.target]),
+    [['kill', 'court-assassin']],
+    'the shrine step clears the strongest enemy that stands there',
+  );
+  assert.ok(
+    LOCATION_BY_ID.get('hollow-shrine')!.enemies.includes('court-assassin'),
+    'the assassins stand in the shrine',
+  );
+  assert.equal(shrine.rewards.item, 'spirit-weave-hood');
+  assert.ok(
+    ITEM_TEMPLATES.some((item) => item.id === 'spirit-weave-hood' && item.tier === 3),
+    'the tier-three hood ships',
+  );
+
+  const echo = QUESTS.find((quest) => quest.id === 'lantern-echo')!;
+  assert.deepEqual(
+    echo.objectives.map((objective) => [objective.type, objective.target]),
+    [
+      ['visit', 'court-of-echoes'],
+      ['boss', 'lantern-warden'],
+    ],
+    'the echo step faces the Warden a second time',
+  );
+  assert.equal(echo.rewards.title, 'Echo Keeper');
+});
+
+test('Null Expanse carries the extended Choir chain', () => {
+  const nulls = QUESTS.filter((quest) => quest.world === 'null-expanse');
+  assert.ok(nulls.length >= 4, `expected at least 4 Null quests, saw ${nulls.length}`);
+
+  const correspondent = NPCS.find((npc) => npc.id === 'the-correspondent');
+  assert.ok(correspondent, 'The Correspondent exists');
+  assert.equal(correspondent!.locationId, 'event-horizon');
+  assert.deepEqual(
+    correspondent!.quests,
+    nulls.map((quest) => quest.id),
+    'the Correspondent offers every Null quest once',
+  );
+
+  const chain = ['unnameable-rite', 'null-adjacent', 'null-choir', 'null-unnameable'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['unnameable-rite'], ['null-adjacent'], ['null-choir']],
+    'the Choir chain runs in one order',
+  );
+  let expectedRep = 0;
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'the-correspondent', `${id} is given by the Correspondent`);
+    assert.equal(quest.giverName, 'The Correspondent');
+    assert.equal(quest.faction, 'void-choir-faction', `${id} counts for the choir`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(expectedRep, 600, 'the Null chain is worth 600 reputation in all');
+  assert.equal(
+    chain.slice(1).reduce((sum, id) => sum + (QUESTS.find((q) => q.id === id)!.rewards.reputation ?? 0), 0),
+    300,
+    'the new Null steps are worth 300',
+  );
+
+  const adjacent = QUESTS.find((quest) => quest.id === 'null-adjacent')!;
+  assert.deepEqual(
+    adjacent.objectives.map((objective) => [objective.type, objective.target]),
+    [
+      ['visit', 'the-unnameable'],
+      ['gather', 'void-shard'],
+    ],
+    'the adjacent step returns to the audience for shards',
+  );
+  assert.ok(LOCATION_BY_ID.get('event-horizon')!.resources.includes('void-shard'), 'the horizon gives shards');
+
+  const choir = QUESTS.find((quest) => quest.id === 'null-choir')!;
+  assert.deepEqual(
+    choir.objectives.map((objective) => [objective.type, objective.target]),
+    [['kill', 'screaming-shard']],
+    'the choir step breaks the strongest enemy that walks the Expanse',
+  );
+  assert.equal(choir.rewards.item, 'void-signet');
+  assert.ok(
+    ITEM_TEMPLATES.some((item) => item.id === 'void-signet' && item.tier === 4),
+    'the tier-four signet ships',
+  );
+  assert.equal(QUESTS.find((quest) => quest.id === 'null-unnameable')!.rewards.title, 'Unnameable');
+});
+
 test('no quest with a dependent is repeatable', () => {
   // A claimed repeatable quest loses its row, so a quest that waits on it can
   // never unlock. This is the Batch 6 Moonlit Hunt bug, checked for every quest.
