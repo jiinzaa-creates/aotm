@@ -1,18 +1,20 @@
 /**
- * Seasonal cosmetic pass.
+ * Seasonal pass.
  *
  * The pass has no gameplay of its own: it counts the milestones M29 telemetry
- * already records, weights them in `content/pass.ts` and unlocks cosmetic tiers.
- * `season_progress` is a ledger — it keeps the points already counted and the
- * highest telemetry row id counted, so a read is idempotent and keeps its value
- * after retention prunes old rows.
+ * already records, weights them in `content/pass.ts` and unlocks a bundle at
+ * each tier. `season_progress` is a ledger — it keeps the points already counted
+ * and the highest telemetry row id counted, so a read is idempotent and keeps
+ * its value after retention prunes old rows.
  *
- * A claim is account-wide and once per tier. It inserts the reward into
+ * A claim is account-wide and once per tier. The cosmetic goes into
  * `cosmetic_owned` with `price_paid = 0`, so the wardrobe, the equip rules and
- * the audit trail are the same ones a purchase uses.
+ * the audit trail are the same ones a purchase uses; the item is a fixed-stat
+ * instance, and an attribute point lands in the same pool a level-up fills.
  */
 import { all, audit, one, run, tx } from '../db.ts';
 import { COSMETIC_BY_ID } from '../content/cosmetics.ts';
+import { ITEM_BY_ID, ITEM_SET_BY_ID } from '../content/items.ts';
 import {
   PASS_POINTS,
   PASS_DAILY_CAP,
@@ -24,9 +26,9 @@ import {
   passTierDef,
   passTierFor,
 } from '../content/pass.ts';
-import type { Character } from '../core.ts';
+import { uid, type Character, type ItemInstance } from '../core.ts';
 import { HttpError } from '../http.ts';
-import { loadCharacterOrThrow } from './character.ts';
+import { addItem, grantAttributePoints, grantTitle, loadCharacterOrThrow, saveCharacter } from './character.ts';
 import { awardFor } from './achievements.ts';
 
 export interface PassRewardView {
@@ -37,10 +39,27 @@ export interface PassRewardView {
   colors: [string, string];
 }
 
+/** A season item, with the stats a player needs to judge it before claiming. */
+export interface PassItemView {
+  id: string;
+  name: string;
+  slot: string;
+  power: number;
+  defense: number;
+  minLevel: number;
+  rarity: string;
+  /** The one-piece bonus this item carries, as the panel prints it. */
+  setBonus: string | null;
+}
+
 export interface PassTierView {
   tier: number;
   points: number;
   reward: PassRewardView;
+  /** The whole bundle. Every field is what the claim grants. */
+  item: PassItemView | null;
+  attributePoints: number;
+  title: string | null;
   reached: boolean;
   claimed: boolean;
 }
@@ -141,6 +160,59 @@ export function syncedSeasonPoints(char: Character, now = Date.now()): number {
   return syncProgress(char, passSeasonId(now), now).points;
 }
 
+/** The item a tier pays, with its one-piece bonus spelled out for the panel. */
+function passItemView(itemId: string | undefined): PassItemView | null {
+  if (!itemId) return null;
+  const template = ITEM_BY_ID.get(itemId);
+  if (!template) return null;
+  const set = template.setId ? ITEM_SET_BY_ID.get(template.setId) : undefined;
+  return {
+    id: template.id,
+    name: template.name,
+    slot: template.slot,
+    power: template.power,
+    defense: template.defense,
+    minLevel: template.minLevel,
+    rarity: 'unique',
+    setBonus: set?.bonuses[0]?.label ?? null,
+  };
+}
+
+/**
+ * A season item, made at the template's own numbers: a unique rarity, no rolled
+ * affixes and no rarity multiplier, so "predetermined stats" stays true from one
+ * account to the next.
+ */
+function passItemInstance(itemId: string): ItemInstance {
+  const template = ITEM_BY_ID.get(itemId);
+  if (!template) throw new HttpError(500, 'The reward is missing from the catalog.', 'bad_reward');
+  return {
+    id: uid(),
+    templateId: template.id,
+    name: template.name,
+    slot: template.slot,
+    kind: template.kind,
+    rarity: 'unique',
+    tier: template.tier,
+    power: template.power,
+    defense: template.defense,
+    upgrade: 0,
+    affixes: [],
+    element: template.element,
+    minLevel: template.minLevel,
+    icon: template.icon,
+    desc: template.desc,
+    effect: template.effect,
+    setId: template.setId,
+  };
+}
+
+/** "a, b and c" — the claim line reads like a sentence, not a list of keys. */
+function listParts(parts: string[]): string {
+  if (parts.length <= 1) return parts[0] ?? '';
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
 export function passFor(char: Character, now = Date.now()): PassView {
   const season = passSeasonId(now);
   const { points, dayPoints } = syncProgress(char, season, now);
@@ -164,6 +236,9 @@ export function passFor(char: Character, now = Date.now()): PassView {
         rarity: cosmetic.rarity,
         colors: cosmetic.colors,
       },
+      item: passItemView(def.itemId),
+      attributePoints: def.attributePoints ?? 0,
+      title: def.title ?? null,
       reached: points >= def.points,
       claimed: claims.has(def.tier),
     });
@@ -207,6 +282,9 @@ export function claimPassTier(charId: string, tier: number, now = Date.now()): {
     const cosmetic = COSMETIC_BY_ID.get(def.cosmeticId);
     if (!cosmetic) throw new HttpError(500, 'The reward is missing from the catalog.', 'bad_reward');
 
+    // The claim row is written first: it is the one-per-tier gate, and every
+    // part of the bundle is inside the same transaction, so a failure pays none
+    // of it and a second claim finds the row and is refused.
     run(
       'INSERT INTO season_claim (user_id, season_id, tier, cosmetic_id, claimed_at) VALUES (?, ?, ?, ?, ?)',
       char.userId,
@@ -228,9 +306,35 @@ export function claimPassTier(charId: string, tier: number, now = Date.now()): {
         now,
       );
     }
-    audit(char.id, 'pass.claim', { season, tier, cosmeticId: cosmetic.id });
+
+    const parts = [cosmetic.name];
+
+    if (def.itemId) {
+      const instance = passItemInstance(def.itemId);
+      addItem(char.id, instance);
+      parts.push(instance.name);
+    }
+
+    if (def.attributePoints) {
+      grantAttributePoints(char, def.attributePoints);
+      parts.push(`+${def.attributePoints} attribute point${def.attributePoints === 1 ? '' : 's'}`);
+    }
+
+    if (def.title && grantTitle(char, def.title)) {
+      saveCharacter(char);
+      parts.push(`the title ${def.title}`);
+    }
+
+    audit(char.id, 'pass.claim', {
+      season,
+      tier,
+      cosmeticId: cosmetic.id,
+      itemId: def.itemId ?? null,
+      attributePoints: def.attributePoints ?? 0,
+      title: def.title ?? null,
+    });
     // Points were synced above, so the tier check reads the season as it stands.
     awardFor(char.id, [], now);
-    return { view: passFor(char, now), message: `Claimed ${cosmetic.name}.` };
+    return { view: passFor(char, now), message: `Claimed ${listParts(parts)}.` };
   });
 }

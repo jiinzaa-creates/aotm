@@ -11,15 +11,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { all, run } from '../server/db.ts';
-import { ACHIEVEMENTS, ACHIEVEMENT_BY_ID, ACHIEVEMENT_GOLD_MAX } from '../server/content/achievements.ts';
+import {
+  ACHIEVEMENTS,
+  ACHIEVEMENT_BY_ID,
+  ACHIEVEMENT_GOLD_MAX,
+  ACHIEVEMENT_ATTRIBUTE_POINT_CAP,
+  ACHIEVEMENT_TOTAL_ATTRIBUTE_POINTS,
+  achievementRewardErrors,
+} from '../server/content/achievements.ts';
 import { validateContent } from '../server/content/index.ts';
 import { DIALOGUES } from '../server/content/dialogues.ts';
-import { LOCATIONS, WORLDS } from '../server/content/worlds.ts';
+import { LOCATION_BY_ID, LOCATIONS, NPCS, WORLDS } from '../server/content/worlds.ts';
+import { ABILITY_BY_ID } from '../server/content/abilities.ts';
+import { HOUSE_BY_ID } from '../server/content/housing.ts';
 import { COSMETIC_SLOTS } from '../server/content/cosmetics.ts';
 import { passSeasonId, passTierFor } from '../server/content/pass.ts';
 import { seasonIdFor } from '../server/content/arena.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
-import { achievementsFor, awardFor } from '../server/game/achievements.ts';
+import { achievementsFor, awardFor, hasAccess, syncAchievementRewards } from '../server/game/achievements.ts';
+import { learnAbility, travel } from '../server/game/world.ts';
+import { houseFor } from '../server/game/housing.ts';
 
 const NOW = Date.UTC(2026, 5, 15, 12, 0, 0);
 const RUN = Math.random().toString(36).slice(2, 8);
@@ -84,16 +95,40 @@ test('the catalog is twenty achievements, and the content validator accepts it',
   }
 });
 
-test('no achievement grants power, an item or a real-money price', () => {
-  const allowed = new Set(['id', 'name', 'desc', 'icon', 'category', 'gold', 'title', 'check']);
+test('no achievement grants an item, experience or a real-money price', () => {
+  const allowed = new Set(['id', 'name', 'desc', 'icon', 'category', 'gold', 'title', 'check', 'rewards']);
+  const rewardKinds = new Set(['attribute_points', 'skill_points', 'ability', 'access', 'gold', 'title']);
   for (const entry of ACHIEVEMENTS) {
     for (const key of Object.keys(entry)) {
       assert.ok(allowed.has(key), `${entry.id} must not carry ${key}`);
     }
+    for (const reward of entry.rewards ?? []) {
+      assert.ok(rewardKinds.has(reward.kind), `${entry.id} pays a known reward kind`);
+    }
     const text = JSON.stringify(entry).toLowerCase();
-    for (const banned of ['price', 'purchase', 'usd', 'stripe', 'attribute', 'power', 'attack', 'defense']) {
+    for (const banned of ['price', 'purchase', 'usd', 'stripe', 'real money', 'itemid']) {
       assert.ok(!text.includes(banned), `${entry.id} must not mention ${banned}`);
     }
+  }
+});
+
+test('the reward extras are valid and stay inside the attribute-point cap', () => {
+  assert.deepEqual(achievementRewardErrors(), []);
+  assert.ok(ACHIEVEMENT_TOTAL_ATTRIBUTE_POINTS <= ACHIEVEMENT_ATTRIBUTE_POINT_CAP);
+  assert.equal(ACHIEVEMENT_TOTAL_ATTRIBUTE_POINTS, 7, 'seven points across the whole catalog');
+
+  const byId = (id: string) => ACHIEVEMENT_BY_ID.get(id)!.rewards ?? [];
+  assert.deepEqual(byId('world-boss'), [{ kind: 'attribute_points', amount: 1 }]);
+  assert.deepEqual(byId('undefeated'), [{ kind: 'attribute_points', amount: 2 }]);
+  assert.deepEqual(byId('world-walker'), [{ kind: 'attribute_points', amount: 1 }]);
+  assert.deepEqual(byId('fourteen-voices'), [{ kind: 'attribute_points', amount: 1 }]);
+  assert.ok(byId('cartographer').some((reward) => reward.kind === 'access' && reward.accessId === 'wayfarer'));
+  assert.ok(byId('collector').some((reward) => reward.kind === 'access' && reward.accessId === 'extra-decor-slot'));
+  assert.ok(byId('seasoned').some((reward) => reward.kind === 'skill_points' && reward.amount === 1));
+  assert.ok(byId('seasoned').some((reward) => reward.kind === 'access' && reward.accessId === 'free-ability-learn'));
+  const easy = ['first-door', 'first-words', 'first-blood', 'first-friend', 'licensed', 'curious', 'the-number'];
+  for (const id of easy) {
+    assert.equal(byId(id).length, 0, `${id} stays a gold-only record`);
   }
 });
 
@@ -352,16 +387,231 @@ test('a full unlock pays every achievement once and leaves the character sheet a
   awardFor(charId, ['combat_win', 'boss_win', 'world_boss'], NOW);
 
   const after = loadCharacterOrThrow(charId);
-  assert.equal(JSON.stringify(after.attrs), attrs, 'no attribute point was granted');
-  assert.equal(after.power, before.power, 'no power was granted');
-  assert.equal(after.attributePoints, before.attributePoints);
-  assert.equal(after.skillPoints, before.skillPoints);
+  assert.equal(JSON.stringify(after.attrs), attrs, 'no attribute was spent for the player');
+  assert.equal(after.power, before.power, 'power is untouched until a point is spent');
 
   const rows = all<{ achievement_id: string }>(
     'SELECT achievement_id FROM character_achievements WHERE character_id = ?',
     charId,
   );
+  const expectedPoints = rows.reduce(
+    (sum, row) =>
+      sum +
+      (ACHIEVEMENT_BY_ID.get(row.achievement_id)?.rewards ?? []).reduce(
+        (inner, reward) => inner + (reward.kind === 'attribute_points' ? reward.amount : 0),
+        0,
+      ),
+    0,
+  );
+  const expectedSkillPoints = rows.reduce(
+    (sum, row) =>
+      sum +
+      (ACHIEVEMENT_BY_ID.get(row.achievement_id)?.rewards ?? []).reduce(
+        (inner, reward) => inner + (reward.kind === 'skill_points' ? reward.amount : 0),
+        0,
+      ),
+    0,
+  );
+  assert.equal(after.attributePoints, before.attributePoints + expectedPoints);
+  assert.equal(after.skillPoints, before.skillPoints + expectedSkillPoints);
   assert.equal(rows.length, new Set(rows.map((row) => row.achievement_id)).size, 'one row per achievement');
   const expected = rows.reduce((sum, row) => sum + (ACHIEVEMENT_BY_ID.get(row.achievement_id)?.gold ?? 0), 0);
   assert.equal(after.gold, before.gold + expected, 'each unlock paid exactly its gold, once');
+});
+
+/* --------------------------------------------------------- the new payouts -- */
+
+/** A trainer and an art it teaches, so the learn paths run on real content. */
+function trainerHere(): { locationId: string; abilityId: string; otherAbilityId: string } {
+  const trainer = NPCS.find((npc) => (npc.trains ?? []).length > 1)!;
+  const learnable = (trainer.trains ?? [])
+    .map((id) => ABILITY_BY_ID.get(id))
+    .filter((ability) => Boolean(ability) && !ability!.questOnly)
+    .sort((a, b) => a!.minLevel - b!.minLevel);
+  return { locationId: trainer.locationId, abilityId: learnable[0]!.id, otherAbilityId: learnable[1]!.id };
+}
+
+function moveTo(charId: string, locationId: string): void {
+  run('UPDATE characters SET location_id = ?, level = 25 WHERE id = ?', locationId, charId);
+}
+
+function grantAccess(charId: string, accessId: string): void {
+  run('INSERT INTO character_access (character_id, access_id, granted_at) VALUES (?, ?, ?)', charId, accessId, NOW);
+}
+
+test('a hard record pays its attribute points once and never pays them twice', () => {
+  const { charId } = seedCharacter(0);
+  run(
+    `INSERT INTO pvp_ratings (char_id, season, rating, peak, wins, losses, streak, rated_matches, updated_at)
+     VALUES (?, ?, 1300, 1300, 5, 0, 5, 5, ?)`,
+    charId,
+    seasonIdFor(NOW),
+    NOW,
+  );
+  const before = loadCharacterOrThrow(charId);
+  const unlocks = awardFor(charId, [], NOW);
+  const undefeated = unlocks.find((entry) => entry.id === 'undefeated')!;
+  assert.deepEqual(
+    undefeated.rewards.map((reward) => `${reward.kind}:${reward.amount}`),
+    ['attribute_points:2'],
+    'the unlock names its reward',
+  );
+
+  const after = loadCharacterOrThrow(charId);
+  assert.equal(after.attributePoints, before.attributePoints + 2, 'the points landed in the spendable pool');
+  assert.equal(after.gold, before.gold + 300, 'the gold is still paid once');
+
+  awardFor(charId, [], NOW);
+  syncAchievementRewards(charId, NOW);
+  const again = loadCharacterOrThrow(charId);
+  assert.equal(again.attributePoints, after.attributePoints, 'a second pass pays nothing');
+  assert.equal(again.gold, after.gold, 'and no gold either');
+});
+
+test('an unlock from before this batch gets its new reward on the next pass, and its gold is not repaid', () => {
+  const { charId } = seedCharacter(0);
+  // Unlocked in the old world: a ledger row and its gold, no reward rows.
+  run(
+    'INSERT INTO character_achievements (character_id, achievement_id, unlocked_at) VALUES (?, ?, ?)',
+    charId,
+    'world-boss',
+    NOW - 86_400_000,
+  );
+  run('UPDATE characters SET gold = 200 WHERE id = ?', charId);
+
+  syncAchievementRewards(charId, NOW);
+  const after = loadCharacterOrThrow(charId);
+  assert.equal(after.attributePoints, 1, 'the attribute point arrives late');
+  assert.equal(after.gold, 200, 'the gold was paid when it unlocked and is not paid again');
+
+  syncAchievementRewards(charId, NOW);
+  awardFor(charId, [], NOW);
+  const again = loadCharacterOrThrow(charId);
+  assert.equal(again.attributePoints, 1, 'one reward, one payment');
+  assert.equal(again.gold, 200);
+});
+
+test('a skill point learns an art, and the gold path still works beside it', () => {
+  const { locationId, abilityId } = trainerHere();
+
+  const rich = seedCharacter(5_000);
+  moveTo(rich.charId, locationId);
+  const paid = learnAbility(loadCharacterOrThrow(rich.charId), abilityId, 'gold');
+  assert.equal(paid.payment, 'gold');
+  assert.ok(paid.cost > 0);
+  assert.ok(paid.gold < 5_000, 'gold was spent');
+
+  const pointed = seedCharacter(0);
+  moveTo(pointed.charId, locationId);
+  run('UPDATE characters SET skill_points = 1 WHERE id = ?', pointed.charId);
+  const learned = learnAbility(loadCharacterOrThrow(pointed.charId), abilityId, 'skill');
+  assert.equal(learned.payment, 'skill');
+  assert.equal(learned.cost, 0);
+  const after = loadCharacterOrThrow(pointed.charId);
+  assert.equal(after.skillPoints, 0, 'one skill point was spent');
+  assert.equal(after.gold, 0, 'no gold was needed');
+  assert.ok(
+    all<{ ability_id: string }>('SELECT ability_id FROM abilities WHERE char_id = ?', pointed.charId).some(
+      (row) => row.ability_id === abilityId,
+    ),
+    'the art is known',
+  );
+
+  const broke = seedCharacter(0);
+  moveTo(broke.charId, locationId);
+  run('UPDATE characters SET skill_points = 0 WHERE id = ?', broke.charId);
+  assert.throws(
+    () => learnAbility(loadCharacterOrThrow(broke.charId), abilityId, 'skill'),
+    /skill point/i,
+    'a skill point cannot be faked',
+  );
+});
+
+test('a free ability learn is used first and is consumed once', () => {
+  const { locationId, abilityId, otherAbilityId } = trainerHere();
+  const { charId } = seedCharacter(5_000);
+  moveTo(charId, locationId);
+  grantAccess(charId, 'free-ability-learn');
+  assert.equal(hasAccess(charId, 'free-ability-learn'), true);
+
+  const first = learnAbility(loadCharacterOrThrow(charId), abilityId, 'gold');
+  assert.equal(first.free, true, 'the free learn is used even when gold is offered');
+  assert.equal(first.payment, 'free');
+  assert.equal(loadCharacterOrThrow(charId).gold, 5_000, 'the free learn costs nothing');
+  assert.equal(hasAccess(charId, 'free-ability-learn'), false, 'the access is spent');
+
+  const second = learnAbility(loadCharacterOrThrow(charId), otherAbilityId, 'gold');
+  assert.equal(second.free, false, 'the next art is paid for normally');
+  assert.equal(second.payment, 'gold');
+  assert.ok(loadCharacterOrThrow(charId).gold < 5_000);
+});
+
+test('Wayfarer halves travel stamina, and the point is never free', () => {
+  const route = LOCATIONS.find(
+    (place) => place.exits.length > 0 && LOCATION_BY_ID.has(place.exits[0]!) && place.id !== place.exits[0],
+  )!;
+  const target = LOCATION_BY_ID.get(route.exits[0]!)!;
+
+  // Below the derived cap, so the clamp in refreshDerived cannot hide the cost.
+  const walker = seedCharacter(0);
+  run(
+    'UPDATE characters SET location_id = ?, world_id = ?, stamina = 30 WHERE id = ?',
+    route.id,
+    route.worldId,
+    walker.charId,
+  );
+  travel(walker.charId, target.id);
+  const plain = 30 - loadCharacterOrThrow(walker.charId).stamina;
+  assert.ok(plain > 0, 'a step costs stamina');
+
+  const wayfarer = seedCharacter(0);
+  run(
+    'UPDATE characters SET location_id = ?, world_id = ?, stamina = 30 WHERE id = ?',
+    route.id,
+    route.worldId,
+    wayfarer.charId,
+  );
+  grantAccess(wayfarer.charId, 'wayfarer');
+  travel(wayfarer.charId, target.id);
+  const half = 30 - loadCharacterOrThrow(wayfarer.charId).stamina;
+  assert.equal(half, Math.max(1, Math.floor(plain / 2)), 'half the cost, rounded down, never zero');
+});
+
+test('the extra decor slot access adds one placeable slot to a real house', () => {
+  const plain = seedCharacter(0);
+  run(
+    "INSERT INTO houses (char_id, house_type, price_paid, purchased_at, updated_at) VALUES (?, 'lodging', 0, ?, ?)",
+    plain.charId,
+    NOW,
+    NOW,
+  );
+  const base = HOUSE_BY_ID.get('lodging')!.slots;
+  assert.equal(houseFor(loadCharacterOrThrow(plain.charId)).house!.slots, base);
+
+  const collector = seedCharacter(0);
+  run(
+    "INSERT INTO houses (char_id, house_type, price_paid, purchased_at, updated_at) VALUES (?, 'lodging', 0, ?, ?)",
+    collector.charId,
+    NOW,
+    NOW,
+  );
+  grantAccess(collector.charId, 'extra-decor-slot');
+  assert.equal(houseFor(loadCharacterOrThrow(collector.charId)).house!.slots, base + 1);
+});
+
+test('the panel view lists each reward in plain words', () => {
+  const { charId } = seedCharacter(0);
+  const view = achievementsFor(loadCharacterOrThrow(charId), NOW);
+  const cartographer = view.list.find((entry) => entry.id === 'cartographer')!;
+  assert.deepEqual(
+    cartographer.rewards.map((reward) => reward.label),
+    ['+2 attribute points', 'Wayfarer: travel costs half the stamina'],
+  );
+  const seasoned = view.list.find((entry) => entry.id === 'seasoned')!;
+  assert.deepEqual(
+    seasoned.rewards.map((reward) => reward.label),
+    ['+1 skill point', 'One free ability learn'],
+  );
+  const easy = view.list.find((entry) => entry.id === 'first-blood')!;
+  assert.deepEqual(easy.rewards, [], 'an easy record has no extras to print');
 });

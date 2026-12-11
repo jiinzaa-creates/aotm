@@ -204,6 +204,21 @@ export interface EquippedMap {
 
 /* ------------------------------------------------------------- content --------- */
 
+/** Where a species feature is drawn relative to the body art. */
+export type SpeciesFeatureLayer = 'behind' | 'body' | 'front';
+
+/**
+ * One piece of anatomy a species carries: wings, horns, a tail, war paint. The
+ * list is data even when the art is missing, so a later batch only adds files.
+ */
+export interface SpeciesFeature {
+  id: string;
+  label: string;
+  /** PNG under `web/public/art/avatar/`. Missing art falls back to the sigil. */
+  art?: string;
+  layer: SpeciesFeatureLayer;
+}
+
 export interface SpeciesDef {
   id: string;
   name: string;
@@ -212,6 +227,10 @@ export interface SpeciesDef {
   trait: { name: string; description: string; effect: Partial<Attributes> };
   affinity: Tree;
   palette: [string, string];
+  /** Base body art under `web/public/art/avatar/`, when this species has any. */
+  baseArt?: string;
+  /** Anatomy drawn around the base: wings, horns, markings. */
+  features?: SpeciesFeature[];
 }
 
 export interface BackgroundDef {

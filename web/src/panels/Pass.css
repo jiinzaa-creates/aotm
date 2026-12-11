@@ -26,10 +26,47 @@
   background: #0d0d19;
 }
 
-@media (max-width: 720px) {
+/* The rest of a tier's bundle: the item with its real stats, a point, a title. */
+.pass-bundle {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.pass-bundle li {
+  overflow-wrap: anywhere;
+}
+
+.pass-bundle .mono {
+  color: var(--text);
+}
+
+@media (max-width: 760px) {
   .pass-claim-all {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+  }
+
+  /* At 720 the claim button drops under the row instead of squeezing the text. */
+  .pass-tier {
+    flex-wrap: wrap;
+  }
+
+  .pass-tier .btn,
+  .pass-tier > .chip,
+  .pass-tier > .fineprint {
+    margin-left: auto;
+  }
+
+  .pass-bundle {
+    font-size: 11.5px;
   }
 }

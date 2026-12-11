@@ -246,8 +246,10 @@ function statusFor(row: DailyRow | undefined, now: number): DailyStatus {
   const held = { ...empty, gap, missed, bankedDays, streak: row.streak, claimStreak: row.streak, graceAvailable };
 
   // One missed day, and the grace has come back: the run pauses, it does not break.
+  // The day the grace covers is not also banked: pausing the streak and paying a
+  // rung for the same day would charge the reserve for one absence twice.
   if (gap === 2 && graceAvailable) {
-    return { ...held, state: 'paused', graceSpent: true };
+    return { ...held, state: 'paused', graceSpent: true, bankedDays: 0 };
   }
   // A longer gap (or a grace already spent this week): a freeze holds the run.
   if (row.freezes > 0) {

@@ -14,7 +14,35 @@ export interface ItemTemplate {
   minLevel: number;
   desc: string;
   effect?: { heal?: number; energy?: number; stamina?: number; cure?: string; xp?: number; teaches?: string };
+  /**
+   * Layered avatar art, when this item has any. `art` is a path under
+   * `web/public/art/avatar/` and `layer` is the equipment slot it draws on. An
+   * item without this field contributes no layer: the card falls back to the
+   * sigil, exactly as it did before layered art existed.
+   */
+  appearance?: { art: string; layer: string };
   setId?: string;
+}
+
+/**
+ * Avatar art paths are checked at boot: a path must stay inside
+ * `web/public/art/avatar/` (no parent hops, no absolute path, a .png name) and
+ * the layer it draws on must be the slot the item is worn in. A missing file is
+ * allowed — the card falls back — but a path that could escape the tree is not.
+ */
+export function itemAppearanceErrors(): string[] {
+  const errors: string[] = [];
+  for (const item of ITEM_TEMPLATES) {
+    if (!item.appearance) continue;
+    const { art, layer } = item.appearance;
+    if (!/^[a-z0-9-]+\/[a-z0-9-]+\.png$/.test(art)) {
+      errors.push(`Item ${item.id} has an avatar art path outside the avatar tree: ${art}`);
+    }
+    if (layer !== item.slot) {
+      errors.push(`Item ${item.id} draws on layer ${layer} but its slot is ${item.slot}`);
+    }
+  }
+  return errors;
 }
 
 /** Everything a character can wear, as opposed to a consumable or a material. */
@@ -96,6 +124,23 @@ export const ITEM_SETS: ItemSetDef[] = [
       { pieces: 5, label: '+22 attack, +4% crit', attack: 22, crit: 0.04 },
     ],
   },
+  /*
+   * Season rewards carry their extra stat as a one-piece set, so the bonus only
+   * ever applies while that exact item is worn and every other set rule (only
+   * equipped pieces count, nothing stacks with an unworn piece) is unchanged.
+   */
+  {
+    id: 'ember-year',
+    name: 'Year of Embers',
+    pieceCount: 1,
+    bonuses: [{ pieces: 1, label: '+4% crit', crit: 0.04 }],
+  },
+  {
+    id: 'archivists-oath',
+    name: "Archivist's Oath",
+    pieceCount: 1,
+    bonuses: [{ pieces: 1, label: '+20 energy', energy: 20 }],
+  },
 ];
 
 export const ITEM_SET_BY_ID = new Map(ITEM_SETS.map((set) => [set.id, set]));
@@ -136,6 +181,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'sword',
     minLevel: 1,
     desc: 'Someone welded a length of rebar to a handle and called it a day.',
+    appearance: { art: 'equipment/weapon-scrap-sword.png', layer: 'weapon' },
   },
   {
     id: 'hunter-knife',
@@ -161,6 +207,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'arcane',
     minLevel: 1,
     desc: 'The focus stone is a marble. It still works.',
+    appearance: { art: 'equipment/weapon-apprentice-staff.png', layer: 'weapon' },
   },
   {
     id: 'iron-gauntlet',
@@ -186,6 +233,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'tech',
     minLevel: 1,
     desc: 'Ten shots, then a lecture from the battery.',
+    appearance: { art: 'equipment/weapon-pulse-pistol.png', layer: 'weapon' },
   },
   {
     id: 'bamboo-spear',
@@ -353,6 +401,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'chest',
     minLevel: 1,
     desc: 'Boiled leather and three kinds of patch.',
+    appearance: { art: 'equipment/chest-frontier-vest.png', layer: 'chest' },
     setId: 'frontier',
   },
   {
@@ -366,6 +415,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'helm',
     minLevel: 1,
     desc: 'Protects the head from weather and mild criticism.',
+    appearance: { art: 'equipment/head-frontier-cap.png', layer: 'head' },
     setId: 'frontier',
   },
   {
@@ -379,6 +429,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'legs',
     minLevel: 1,
     desc: 'Thorn-proof, mostly.',
+    appearance: { art: 'equipment/legs-frontier-greaves.png', layer: 'legs' },
     setId: 'frontier',
   },
   {
@@ -392,6 +443,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'gloves',
     minLevel: 1,
     desc: 'Thick enough to grab things that bite.',
+    appearance: { art: 'equipment/hands-frontier-gloves.png', layer: 'hands' },
     setId: 'frontier',
   },
   {
@@ -405,6 +457,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'boots',
     minLevel: 1,
     desc: 'They have walked further than they look.',
+    appearance: { art: 'equipment/feet-frontier-boots.png', layer: 'feet' },
     setId: 'frontier',
   },
   {
@@ -418,6 +471,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'chest',
     minLevel: 6,
     desc: 'Riot armour that survived a supervillain and got reissued.',
+    appearance: { art: 'equipment/chest-aegis-plate.png', layer: 'chest' },
     setId: 'aegis',
   },
   {
@@ -431,6 +485,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'helm',
     minLevel: 6,
     desc: 'The visor has a heads-up display and a scratched cartoon.',
+    appearance: { art: 'equipment/head-aegis-helm.png', layer: 'head' },
     setId: 'aegis',
   },
   {
@@ -971,6 +1026,63 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     minLevel: 26,
     desc: 'Firing solutions for a weapon you do not own. Yet.',
     effect: { teaches: 'orbital-strike' },
+  },
+
+  /* season rewards -------------------------------------------------------- */
+  // Four items the pass pays once per account. The stats are fixed, so a build
+  // knows exactly what it is working towards, and each one is the best choice
+  // for one build rather than for every build: the blade spends everything on
+  // attack, the mantle on defense, the signet on crit and the oath on energy.
+  {
+    id: 'ember-archive-blade',
+    name: 'Ember Archive Blade',
+    slot: 'weapon',
+    kind: 'weapon',
+    tier: 3,
+    power: 30,
+    defense: 0,
+    icon: 'blade',
+    element: 'fire',
+    minLevel: 10,
+    desc: 'The spine of the archive, ground down to an edge. It remembers every page it burned.',
+  },
+  {
+    id: 'cinder-fox-mantle',
+    name: 'Cinder Fox Mantle',
+    slot: 'chest',
+    kind: 'armor',
+    tier: 3,
+    power: 6,
+    defense: 24,
+    icon: 'chest',
+    minLevel: 10,
+    desc: 'A fox that walked through the archive fire and kept its coat. The coat kept it back.',
+  },
+  {
+    id: 'solar-eclipse-signet',
+    name: 'Solar Eclipse Signet',
+    slot: 'ring',
+    kind: 'accessory',
+    tier: 4,
+    power: 12,
+    defense: 8,
+    icon: 'orb',
+    minLevel: 15,
+    desc: 'Two suns, one ring, and the moment between them pressed flat.',
+    setId: 'ember-year',
+  },
+  {
+    id: 'archivists-oath',
+    name: "Archivist's Oath",
+    slot: 'relic',
+    kind: 'relic',
+    tier: 4,
+    power: 17,
+    defense: 17,
+    icon: 'scroll',
+    minLevel: 20,
+    desc: 'A promise written in a language that only spends itself when it is kept.',
+    setId: 'archivists-oath',
   },
 ];
 

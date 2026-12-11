@@ -61,8 +61,14 @@ export const ARENA_RATING = {
 };
 
 export const ARENA_SEASON = {
-  /** First season starts on this UTC Monday. Seasons are fixed 28-day windows. */
-  epoch: Date.UTC(2026, 0, 5),
+  /**
+   * Season 1 starts on this UTC Monday. Seasons are fixed 28-day windows and the
+   * epoch is the same one the pass uses, so both systems name the same season on
+   * the same day. The window starting 7 December 2026 was season 13 under the old
+   * epoch; migration 0029 keeps the ladder that was already being fought in that
+   * window and archives every older season under a legacy key.
+   */
+  epoch: Date.UTC(2026, 11, 7),
   days: 28,
   softResetFactor: 0.25,
   minMatchesForPayout: 5,

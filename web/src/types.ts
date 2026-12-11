@@ -7,6 +7,32 @@ export interface AvatarEquipped {
   rarity?: string;
 }
 
+/** One worn item's art, in the order the compositor draws it. */
+export interface AvatarLayer {
+  slot: string;
+  itemId: string;
+  itemName: string;
+  /** Path under `/art/avatar/`. */
+  art: string;
+  tint?: string;
+}
+
+/** One piece of anatomy: wings, horns, war paint. */
+export interface AvatarFeature {
+  id: string;
+  label: string;
+  art: string | null;
+  layer: 'behind' | 'body' | 'front';
+}
+
+/** A slot whose look is set by the wardrobe, not by what is equipped. */
+export interface AvatarWardrobe {
+  slot: string;
+  source: 'item' | 'cosmetic';
+  sourceId: string;
+  label: string;
+}
+
 /** A character as other players see them: palette, titles and equipped look. */
 export interface AvatarView {
   characterId: string;
@@ -17,6 +43,11 @@ export interface AvatarView {
   speciesPalette: [string, string];
   titles: string[];
   equipped: AvatarEquipped[];
+  /** Species base art, or null when this species has none yet. */
+  baseArt?: string | null;
+  features?: AvatarFeature[];
+  layers?: AvatarLayer[];
+  wardrobe?: AvatarWardrobe[];
 }
 
 export type AttrKey = 'str' | 'dex' | 'agi' | 'vit' | 'int' | 'wis' | 'per' | 'cha' | 'wil' | 'end';
@@ -61,6 +92,8 @@ export interface ItemView {
   slotLabel: string;
   value: number;
   rarityColor: string;
+  /** Avatar art from the template, when it has any. */
+  appearance?: { art: string; layer: string };
 }
 
 export interface City {

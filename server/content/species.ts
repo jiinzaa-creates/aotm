@@ -14,6 +14,8 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'martial',
     palette: ['#c8d4e6', '#5d7fa8'],
+    baseArt: 'bases/human.png',
+    // The baseline body: no wings, no horns, nothing to draw over the base.
   },
   {
     id: 'vaelin',
@@ -27,6 +29,9 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'ki',
     palette: ['#ffcf7a', '#b4442a'],
+    baseArt: 'bases/vaelin.png',
+    // War Blood shows on the skin: gold and red paint in the Vaelin palette.
+    features: [{ id: 'war-markings', label: 'War markings', art: 'features/vaelin-war-markings.png', layer: 'body' }],
   },
   {
     id: 'veyra',
@@ -40,6 +45,9 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'arcane',
     palette: ['#b6a7ff', '#4a3c8c'],
+    baseArt: 'bases/veyra.png',
+    // Psions carry loose thought: violet wisps that drift around the head.
+    features: [{ id: 'mind-wisps', label: 'Mind wisps', art: 'features/veyra-mind-wisps.png', layer: 'front' }],
   },
   {
     id: 'demonborn',
@@ -53,6 +61,11 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'cursed',
     palette: ['#ff7a5c', '#6b1220'],
+    // Data only: horns sit on the base silhouette, the tail hangs behind it.
+    features: [
+      { id: 'horns', label: 'Horns', layer: 'body' },
+      { id: 'tail', label: 'Tail', layer: 'behind' },
+    ],
   },
   {
     id: 'seraphim',
@@ -66,6 +79,7 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'divine',
     palette: ['#ffe9a8', '#7b6a2a'],
+    features: [{ id: 'wings', label: 'Wings', layer: 'behind' }],
   },
   {
     id: 'nightblood',
@@ -79,6 +93,10 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'cursed',
     palette: ['#ff5b8a', '#3a0a1c'],
+    features: [
+      { id: 'fangs', label: 'Fangs', layer: 'body' },
+      { id: 'crimson-aura', label: 'Crimson aura', layer: 'front' },
+    ],
   },
   {
     id: 'moonhowl',
@@ -92,6 +110,10 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'martial',
     palette: ['#a8c4a0', '#3b4a34'],
+    features: [
+      { id: 'fur', label: 'Fur', layer: 'body' },
+      { id: 'ears', label: 'Ears', layer: 'body' },
+    ],
   },
   {
     id: 'sylvan',
@@ -105,6 +127,10 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'martial',
     palette: ['#b9e58a', '#2f5a2a'],
+    features: [
+      { id: 'leaf-crown', label: 'Leaf crown', layer: 'body' },
+      { id: 'vine-markings', label: 'Vine markings', layer: 'body' },
+    ],
   },
   {
     id: 'deepstone',
@@ -118,6 +144,8 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'tech',
     palette: ['#ffb27a', '#5a3418'],
+    // The one species whose base body proportions differ from the rest.
+    features: [{ id: 'stocky-frame', label: 'Stocky frame', layer: 'body' }],
   },
   {
     id: 'beastkin',
@@ -131,6 +159,10 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'ki',
     palette: ['#ffd9a0', '#7a4b22'],
+    features: [
+      { id: 'ears', label: 'Ears', layer: 'body' },
+      { id: 'tail', label: 'Tail', layer: 'behind' },
+    ],
   },
   {
     id: 'synthetic',
@@ -144,6 +176,10 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'tech',
     palette: ['#8ff0ff', '#1d3a52'],
+    features: [
+      { id: 'plating', label: 'Plating', layer: 'body' },
+      { id: 'optic-glow', label: 'Optic glow', layer: 'front' },
+    ],
   },
   {
     id: 'revenant',
@@ -157,6 +193,10 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'cursed',
     palette: ['#a7ffd8', '#17352c'],
+    features: [
+      { id: 'death-glow', label: 'Death glow', layer: 'front' },
+      { id: 'tattered-wisps', label: 'Tattered wisps', layer: 'behind' },
+    ],
   },
   {
     id: 'umbral',
@@ -170,6 +210,7 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'cursed',
     palette: ['#c9a6ff', '#2a1640'],
+    features: [{ id: 'shadow-wisps', label: 'Shadow wisps', layer: 'front' }],
   },
   {
     id: 'celestial',
@@ -183,10 +224,48 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'divine',
     palette: ['#ffe066', '#3b2d7a'],
+    features: [
+      { id: 'halo', label: 'Halo', layer: 'front' },
+      { id: 'star-motes', label: 'Star motes', layer: 'front' },
+    ],
   },
 ];
 
 export const SPECIES_BY_ID = new Map(SPECIES.map((s) => [s.id, s]));
+
+const AVATAR_ART_PATH = /^[a-z0-9-]+\/[a-z0-9-]+\.png$/;
+const FEATURE_LAYERS = new Set(['behind', 'body', 'front']);
+
+/**
+ * Boot checks for species art: a base or feature path must stay inside
+ * `web/public/art/avatar/`, a feature id must be unique inside its species, and
+ * a layer must be one of the three the compositor knows. Missing files are
+ * allowed — the card falls back to the sigil — so nothing here requires art.
+ */
+export function speciesFeatureErrors(): string[] {
+  const errors: string[] = [];
+  for (const species of SPECIES) {
+    if (species.baseArt && !AVATAR_ART_PATH.test(species.baseArt)) {
+      errors.push(`Species ${species.id} has a base art path outside the avatar tree: ${species.baseArt}`);
+    }
+    const seen = new Set<string>();
+    for (const feature of species.features ?? []) {
+      if (seen.has(feature.id)) {
+        errors.push(`Species ${species.id} lists the feature ${feature.id} twice`);
+      }
+      seen.add(feature.id);
+      if (!FEATURE_LAYERS.has(feature.layer)) {
+        errors.push(`Species ${species.id} feature ${feature.id} has unknown layer ${String(feature.layer)}`);
+      }
+      if (feature.art && !AVATAR_ART_PATH.test(feature.art)) {
+        errors.push(
+          `Species ${species.id} feature ${feature.id} has an art path outside the avatar tree: ${feature.art}`,
+        );
+      }
+    }
+  }
+  return errors;
+}
 
 export const BACKGROUNDS: BackgroundDef[] = [
   {

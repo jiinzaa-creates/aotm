@@ -329,6 +329,31 @@ export function grantGold(char: Character, amount: number): void {
   char.gold += amount;
 }
 
+/**
+ * Adds to the same spendable pool a level-up fills, so a reward point and a
+ * levelled point are one currency and the respec path already understands them.
+ * A caller that must pay only once records the grant before calling this.
+ */
+export function grantAttributePoints(char: Character, amount: number): void {
+  if (amount <= 0) return;
+  run('UPDATE characters SET attribute_points = attribute_points + ? WHERE id = ?', amount, char.id);
+  char.attributePoints += amount;
+}
+
+/** Adds to the skill-point pool that `learnAbility` can spend. */
+export function grantSkillPoints(char: Character, amount: number): void {
+  if (amount <= 0) return;
+  run('UPDATE characters SET skill_points = skill_points + ? WHERE id = ?', amount, char.id);
+  char.skillPoints += amount;
+}
+
+/** Adds a title once. Returns true when the list changed, so a caller can save. */
+export function grantTitle(char: Character, title: string): boolean {
+  if (!title || char.titles.includes(title)) return false;
+  char.titles.push(title);
+  return true;
+}
+
 export function equipSlotFor(item: ItemInstance): Slot {
   return item.slot;
 }

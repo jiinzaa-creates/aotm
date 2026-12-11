@@ -100,6 +100,30 @@
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--avatar-cloth) 45%, transparent));
 }
 
+/*
+ * Layered art: one 512px transparent PNG per layer, stacked in DOM order inside
+ * the portrait box. A file that fails to load hides itself, so a species or an
+ * item without art shows the layer underneath instead of a broken image.
+ */
+.avatar-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+}
+
+.avatar-layer.avatar-base {
+  z-index: 0;
+}
+
+.avatar-aura {
+  z-index: 3;
+}
+
 /* The aura is a ring of the equipped effect's colour, drawn in CSS only. */
 .avatar-aura {
   position: absolute;

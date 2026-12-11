@@ -1,4 +1,5 @@
-import type { AvatarView, CharacterView } from '../types.ts';
+import { useState } from 'react';
+import type { AvatarFeature, AvatarView, CharacterView } from '../types.ts';
 import { Glyph } from '../glyphs.tsx';
 import './avatar.css';
 
@@ -38,6 +39,20 @@ export function AvatarCard({
   const portrait = size === 'sm' ? 38 : size === 'md' ? 92 : 148;
   const glyph = Math.round(portrait * 0.58);
 
+  // A 38px portrait cannot show layers legibly, so the small list card keeps the
+  // Batch 15 sigil. md and lg stack the real art instead.
+  const layered = size !== 'sm';
+  const baseArt = layered ? (avatar?.baseArt ?? null) : null;
+  const features = layered ? (avatar?.features ?? []) : [];
+  const behind = features.filter((feature) => feature.layer === 'behind' && feature.art);
+  const front = features.filter((feature) => feature.layer !== 'behind' && feature.art);
+  // A configured base whose file is missing must not leave an empty tile: the
+  // sigil stays underneath until the base image actually loads.
+  const [baseLoaded, setBaseLoaded] = useState(false);
+  const worn = layered ? (avatar?.layers ?? []) : [];
+  const bodyLayers = worn.filter((layer) => layer.slot !== 'weapon');
+  const weaponLayers = worn.filter((layer) => layer.slot === 'weapon');
+
   return (
     <div
       className={`avatar-card avatar-${size}${avatar ? '' : ' empty'}`}
@@ -54,8 +69,21 @@ export function AvatarCard({
       title={avatar ? `${label} · level ${avatar.level}${outfit ? ` · ${outfit.name}` : ''}` : label}
     >
       <span className="avatar-portrait">
+        {(!baseArt || !baseLoaded) && <Glyph name="aura" size={glyph} style={{ color: cloth }} />}
+        {baseArt && <LayerImage art={baseArt} kind="base" onLoad={() => setBaseLoaded(true)} />}
+        {behind.map((feature) => (
+          <FeatureImage key={`behind-${feature.id}`} feature={feature} />
+        ))}
+        {bodyLayers.map((layer) => (
+          <LayerImage key={`slot-${layer.slot}`} art={layer.art} kind="equipment" label={layer.itemName} />
+        ))}
+        {front.map((feature) => (
+          <FeatureImage key={`front-${feature.id}`} feature={feature} />
+        ))}
+        {weaponLayers.map((layer) => (
+          <LayerImage key={`slot-${layer.slot}`} art={layer.art} kind="equipment" label={layer.itemName} />
+        ))}
         {aura && <span className="avatar-aura" aria-hidden="true" />}
-        <Glyph name="aura" size={glyph} style={{ color: cloth }} />
       </span>
       <span className="avatar-body">
         <span className="avatar-name">
@@ -67,6 +95,42 @@ export function AvatarCard({
       </span>
     </div>
   );
+}
+
+/**
+ * One art layer. A missing file is hidden rather than shown broken, so a species
+ * or an item without art falls back to whatever is underneath it.
+ */
+function LayerImage({
+  art,
+  kind,
+  label,
+  onLoad,
+}: {
+  art: string;
+  kind: 'base' | 'equipment' | 'feature';
+  label?: string;
+  onLoad?: () => void;
+}) {
+  return (
+    <img
+      className={`avatar-layer avatar-${kind}`}
+      src={`/art/avatar/${art}`}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      title={label}
+      onLoad={onLoad}
+      onError={(event) => {
+        event.currentTarget.style.display = 'none';
+      }}
+    />
+  );
+}
+
+function FeatureImage({ feature }: { feature: AvatarFeature }) {
+  if (!feature.art) return null;
+  return <LayerImage art={feature.art} kind="feature" label={feature.label} />;
 }
 
 /** The owner's own card, built from the sheet and the cosmetics they wear. */

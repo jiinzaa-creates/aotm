@@ -179,6 +179,36 @@
   margin-top: 2px;
 }
 
+/* Layered look: a small thumbnail of the art this slot shows right now. */
+.equip-thumb {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.equip-look {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 2px 0 0;
+}
+
+.equip-slot-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.equip-look-picker {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
 @media (max-width: 720px) {
   .bag-grid {
     grid-template-columns: 1fr;

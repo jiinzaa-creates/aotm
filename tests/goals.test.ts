@@ -285,6 +285,46 @@ test('a goal pays gold once, however often the board is read', () => {
   assert.equal(audits[0]!.n, 1, 'one completion line');
 });
 
+test('pinning a goal already at its target pays only on the next board read', () => {
+  const { charId } = seedCharacter(100);
+  claimQuest(charId, 'first-door-number');
+
+  const pinned = pinGoal(charId, 'door-one', NOW);
+  assert.equal(goldOf(charId), 100, 'the pin itself pays nothing');
+  const row = pinned.view.pinned.find((entry) => entry.key === 'door-one')!;
+  assert.equal(row.pinned, true, 'the goal is on the board');
+  assert.equal(row.completed, false, 'and it is not finished by the pin');
+  assert.equal(row.completedAt, null);
+  assert.equal(pinned.view.counts.completed, 0);
+  assert.equal(
+    one<{ completed_at: number | null }>(
+      'SELECT completed_at FROM character_goals WHERE character_id = ? AND goal_key = ?',
+      charId,
+      'door-one',
+    )!.completed_at,
+    null,
+    'no completion is written at pin time',
+  );
+
+  const first = goalsFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(goldOf(charId), 150, 'the next board read pays the goal');
+  assert.equal(first.completed[0]!.key, 'door-one');
+
+  const second = goalsFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(goldOf(charId), 150, 'a second read pays nothing');
+  assert.equal(second.completed[0]!.completedAt, first.completed[0]!.completedAt, 'the time does not move');
+
+  // The same rule on the way out: unpinning a goal at its target pays nothing,
+  // and nothing settles afterwards either, because the pin is gone.
+  const other = seedCharacter(0);
+  claimQuest(other.charId, 'first-door-number');
+  pinGoal(other.charId, 'door-one', NOW);
+  const unpinned = unpinGoal(other.charId, 'door-one', NOW);
+  assert.equal(goldOf(other.charId), 0, 'unpinning pays nothing');
+  assert.equal(unpinned.view.counts.completed, 0);
+  assert.equal(goalsFor(loadCharacterOrThrow(other.charId), NOW).counts.completed, 0, 'nothing settles unpinned');
+});
+
 test('a goal that is not pinned never pays', () => {
   const { charId } = seedCharacter(10);
   claimQuest(charId, 'first-door-number');

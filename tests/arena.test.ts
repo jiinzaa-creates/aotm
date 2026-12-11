@@ -487,28 +487,37 @@ test('the arena is server-authoritative and seasonal', async (t) => {
     );
   });
 
-  await t.test('a past season pays its top finishers exactly once', async () => {
+  await t.test('season one has no finished season behind it, so it pays no rollover', async () => {
+    // Batch 20 re-anchored the arena epoch to 7 December 2026, so this day is the
+    // first season of the new calendar. There is no ended season to settle, and a
+    // legacy season key is history: it must never be paid through the live view.
     const current = (await arena(dain)).season;
-    const previous = `s${Math.max(1, Number(current.slice(1)) - 1)}`;
+    assert.equal(current, 's1');
     const handle = db();
     handle
       .prepare(
         `INSERT INTO pvp_ratings (char_id, season, rating, peak, wins, losses, streak, rated_matches, updated_at)
-         VALUES (?, ?, 1600, 1600, 6, 0, 6, 6, ?)`,
+         VALUES (?, 'o13', 1600, 1600, 6, 0, 6, 6, ?)`,
       )
-      .run(dain.charId, previous, Date.now());
+      .run(dain.charId, Date.now());
     handle.close();
 
     const before = (await api(dain, '/api/state')).body.character.gold;
-    const paid = await arena(dain);
-    assert.ok(paid.seasonPayout, 'the rollover payout is reported');
-    assert.equal(paid.seasonPayout.season, previous);
-    assert.equal(paid.seasonPayout.gold, 2500);
-    assert.equal((await api(dain, '/api/state')).body.character.gold, before + 2500);
+    const view = await arena(dain);
+    assert.equal(view.seasonPayout, null, 'a season still running pays nothing yet');
+    assert.equal((await api(dain, '/api/state')).body.character.gold, before, 'no gold moves');
 
     const again = await arena(dain);
-    assert.equal(again.seasonPayout.gold, 2500);
-    assert.equal((await api(dain, '/api/state')).body.character.gold, before + 2500, 'the payout is not repeated');
+    assert.equal(again.seasonPayout, null);
+    assert.equal((await api(dain, '/api/state')).body.character.gold, before, 'still nothing on a second read');
+
+    // The legacy row did not leak into the live ladder either.
+    const handleAfter = db();
+    const live = handleAfter
+      .prepare('SELECT COUNT(*) AS n FROM pvp_ratings WHERE char_id = ? AND season = ?')
+      .get(dain.charId, current) as { n: number };
+    handleAfter.close();
+    assert.equal(live.n, 1, 'one live rating row, not a legacy one');
   });
 
   await t.test('ratings, history and defense teams survive a restart', async () => {

@@ -2,6 +2,7 @@
 import { all, one, run, tx, audit } from '../db.ts';
 import { EQUIPMENT_KINDS, ITEM_BY_ID, RECIPES } from '../content/items.ts';
 import { RARITY_BY_ID } from '../content/items.ts';
+import { isPassOnlyItem } from '../content/pass.ts';
 import type { Character, InventoryRow, ItemInstance, Slot } from '../core.ts';
 import { chance, uid } from '../core.ts';
 import { HttpError } from '../http.ts';
@@ -22,6 +23,17 @@ import { saleCeilingFor } from './shop.ts';
 import { grantXp } from './progression.ts';
 
 export const EQUIP_SLOTS: Slot[] = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
+
+/**
+ * A season reward is paid to the account once, so it stays with that account: it
+ * cannot be sold to a vendor, salvaged, or listed on the market. Every other
+ * item in the bag keeps the paths it always had.
+ */
+function refusePassOnly(item: ItemInstance): void {
+  if (isPassOnlyItem(item.templateId)) {
+    throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
+  }
+}
 const SLOT_LABELS: Record<string, string> = {
   weapon: 'Weapon',
   head: 'Head',
@@ -41,6 +53,8 @@ export interface ItemView extends ItemInstance {
   slotLabel: string;
   value: number;
   rarityColor: string;
+  /** Avatar art from the template, when it has any. Null for most items. */
+  appearance?: { art: string; layer: string };
 }
 
 /** `cha` is the viewer's charisma: a silver tongue gets a better price from a vendor. */
@@ -56,6 +70,7 @@ export function itemView(row: InventoryRow, cha = 0): ItemView {
     slotLabel: SLOT_LABELS[row.slot ?? item.slot] ?? 'Misc',
     value: ceiling === null ? bonus : Math.min(bonus, ceiling),
     rarityColor: RARITY_BY_ID.get(item.rarity)?.color ?? '#9aa4b2',
+    appearance: ITEM_BY_ID.get(item.templateId)?.appearance,
   };
 }
 
@@ -132,6 +147,7 @@ export function sell(charId: string, inventoryId: string): { character: Characte
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before selling it.', 'equipped');
     const item = parseItem(row.item_json);
+    refusePassOnly(item);
     const cha = derivedFor(char).attrs.cha;
     // The charisma bonus scales with no ceiling, so the sale is held at or below
     // what a merchant asks for the same item: buying at the one-gold floor and
@@ -157,6 +173,7 @@ export function salvage(
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before salvaging it.', 'equipped');
     const item = parseItem(row.item_json);
+    refusePassOnly(item);
     if (item.kind === 'material') throw new HttpError(400, 'Materials cannot be salvaged.', 'bad_item');
     const dust = 1 + item.tier + item.affixes.length;
     const gold = Math.round(sellValue(item) * 0.35);
@@ -338,6 +355,7 @@ export function listOnMarket(charId: string, inventoryId: string, price: number)
     const char = loadCharacterOrThrow(charId);
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before listing it.', 'equipped');
+    refusePassOnly(parseItem(row.item_json));
     run('UPDATE inventory SET listed = 1 WHERE id = ?', row.id);
     run(
       'INSERT INTO market (id, seller_char_id, seller_name, item_id, price, created_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)',

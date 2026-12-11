@@ -186,15 +186,41 @@ test('a single missed day pauses the streak on the grace and pays the rung it ho
   assert.equal(view.canClaim, true);
   assert.equal(view.streak, 6, 'the run is still alive on the grace day');
   assert.equal(view.graceAvailable, true);
-  assert.equal(view.bankedDays, 1, 'the missed day is banked');
+  assert.equal(view.bankedDays, 0, 'the day the grace covers is not banked as well');
 
   const result = claimDaily(charId, NOW);
   assert.equal(result.view.streak, 6, 'the grace pauses the run: it does not advance it');
-  assert.equal(result.reward.gold, rewardForStreak(6).gold * 2, 'today plus the one banked day');
+  assert.equal(result.reward.gold, rewardForStreak(6).gold, 'exactly one rung: the grace is not a paid day');
+  assert.equal(result.reward.xp, rewardForStreak(6).xp, 'one rung of experience, not two');
   assert.equal(result.view.graceUsedDay, dailyDay(NOW), 'the grace is recorded as spent today');
+  assert.equal(result.view.bankedDays, 0, 'the reserve is empty after the claim');
 
   const next = claimDaily(charId, NOW + DAY_MS);
   assert.equal(next.view.streak, 7, 'the run moves again the day after a grace');
+});
+
+test('a day held by the grace is never also banked, whatever the stored reserve said', () => {
+  const { charId } = seedCharacter(0);
+  // A reserve left over from an earlier absence, and one missed day on a grace.
+  seedDaily(charId, { daysAgo: 2, streak: 3, banked: 2 });
+  const view = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(view.graceAvailable, true);
+  assert.equal(view.bankedDays, 0, 'the grace day clears the reserve instead of adding to it');
+  assert.equal(view.banked, null);
+
+  const result = claimDaily(charId, NOW);
+  assert.equal(result.view.streak, 3, 'the run is preserved, not advanced');
+  assert.equal(result.reward.gold, rewardForStreak(3).gold, 'one rung paid, not three');
+  assert.equal(
+    one<{ banked: number }>('SELECT banked FROM character_daily WHERE character_id = ?', charId)!.banked,
+    0,
+    'the stored reserve is empty',
+  );
+  const audits = all<{ detail_json: string }>(
+    "SELECT detail_json FROM audit_log WHERE actor_char_id = ? AND event = 'daily.claim' ORDER BY id DESC LIMIT 1",
+    charId,
+  );
+  assert.match(audits[0]!.detail_json, /"bankedDays":0/, 'the audit line agrees: no banked day was paid');
 });
 
 test('a grace spent inside the seven-day window is not given twice', () => {

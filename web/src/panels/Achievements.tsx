@@ -27,6 +27,7 @@ interface AchievementRow {
   category: CategoryId;
   gold: number;
   title: string | null;
+  rewards: { kind: string; label: string; amount: number }[];
   unlocked: boolean;
   unlockedAt: number | null;
   progress: { have: number; need: number };
@@ -149,6 +150,11 @@ export default function AchievementsPanel({ game, navigate }: PanelProps) {
         </div>
         <div className="ach-reward">
           <Chip color="var(--gold)">{formatCount(entry.gold)} g</Chip>
+          {entry.rewards.map((reward) => (
+            <Chip key={reward.label} color={reward.kind === 'attribute_points' ? 'var(--good)' : 'var(--accent)'}>
+              {reward.label}
+            </Chip>
+          ))}
           {entry.unlocked ? (
             <span className="fineprint">
               earned
@@ -173,8 +179,10 @@ export default function AchievementsPanel({ game, navigate }: PanelProps) {
       }
     >
       <p className="lede">
-        Twenty records of things you did. Each one pays gold once, and some add a title to your sheet. None of them
-        grants an attribute point, an item that changes a fight or anything bought with money.
+        Twenty records of things you did. Each one pays gold once, some add a title to your sheet, and the hard ones
+        also pay power or access: attribute points for the build, a skill point, half-price travel, an extra housing
+        slot or a free ability. Every reward is paid once and every point lands in the same pool a level-up fills —
+        never an item, never anything bought with money.
       </p>
 
       <Bar

@@ -22,7 +22,7 @@ import {
 import { uid, type Character, type InventoryRow } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { loadCharacterOrThrow, parseItem, saveCharacter, spendGold } from './character.ts';
-import { awardFor } from './achievements.ts';
+import { awardFor, hasAccess } from './achievements.ts';
 
 export interface PlacedView {
   slot: number;
@@ -102,6 +102,15 @@ interface HouseRow {
   price_paid: number;
   purchased_at: number;
   updated_at: number;
+}
+
+/**
+ * Decor slots: the house type's own count, plus one when the character holds the
+ * Collector access. One helper, so the panel, the placement check and a visit
+ * all agree on how many slots a house has.
+ */
+function decorSlots(charId: string, base: number): number {
+  return base + (hasAccess(charId, 'extra-decor-slot') ? 1 : 0);
 }
 
 function houseRow(charId: string): HouseRow | undefined {
@@ -236,7 +245,7 @@ export function houseFor(char: Character): HouseView {
             typeId: type.id,
             typeName: type.name,
             name: row.name.trim() || type.name,
-            slots: type.slots,
+            slots: decorSlots(char.id, type.slots),
             storageCapacity: type.storage,
             purchasedAt: row.purchased_at,
           }
@@ -313,8 +322,9 @@ export function placeFurniture(
     const house = requireHouse(char);
     const type = HOUSE_BY_ID.get(house.house_type);
     if (!type) throw new HttpError(500, 'The house type is missing from the catalog.', 'bad_house_type');
-    if (!Number.isInteger(slot) || slot < 1 || slot > type.slots) {
-      throw new HttpError(400, `That house has slots 1 to ${type.slots}.`, 'bad_slot');
+    const slots = decorSlots(char.id, type.slots);
+    if (!Number.isInteger(slot) || slot < 1 || slot > slots) {
+      throw new HttpError(400, `That house has slots 1 to ${slots}.`, 'bad_slot');
     }
     const def = FURNITURE_BY_ID.get(furnitureId);
     if (!def) throw new HttpError(404, 'No such furniture.', 'no_furniture');
@@ -449,7 +459,7 @@ export function visitHouse(name: string): HouseVisitView {
       typeId: type.id,
       typeName: type.name,
       name: house.name.trim() || type.name,
-      slots: type.slots,
+      slots: decorSlots(owner.id, type.slots),
     },
     placed: placedView(placedRows(owner.id)),
     storageUsed: storageRows(owner.id).length,

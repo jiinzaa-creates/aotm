@@ -1,11 +1,13 @@
 /**
  * Achievements catalog.
  *
- * An achievement is a record, not a mechanic: it pays gold and, where it fits, a
- * title that the existing title list already shows on the character sheet. None
- * of them grants an attribute point, an item that changes a fight or anything
- * bought with real money, so no achievement can make a character stronger than
- * another one at the same level.
+ * An achievement pays gold, and a hard one also pays something that makes the
+ * character stronger: attribute points, a skill point, or access to a thing the
+ * game already gates (half-price travel, an extra housing slot, a free ability).
+ * The owner asked for exactly that: a hard record should be worth getting. The
+ * whole catalog is capped at ten attribute points — three level-ups spread over
+ * the twenty records — so an achievement never replaces levelling. None of them
+ * grants an item, experience or anything bought with real money.
  *
  * Every check names data the game already records — a claimed quest, a visited
  * dialogue node, a title, a discovery, a house, a guild, a cosmetic, pass
@@ -14,6 +16,8 @@
  * an id that is not a known glyph, a quest or title that does not exist, a gold
  * reward outside the band, or two achievements that grant the same title.
  */
+
+import { ABILITY_BY_ID } from './abilities.ts';
 
 export type AchievementCategory = 'quests' | 'dialogue' | 'combat' | 'exploration' | 'social' | 'collection';
 
@@ -48,6 +52,30 @@ export type AchievementCheck =
 
 export type AchievementEvent = 'combat_win' | 'boss_win' | 'world_boss';
 
+/**
+ * An access is a real gate the game already enforces, unlocked once and read
+ * from `character_access`. Nothing here bypasses a world cadence window.
+ */
+export type AccessId = 'wayfarer' | 'extra-decor-slot' | 'free-ability-learn';
+
+export const ACCESS_LABELS: Record<AccessId, string> = {
+  wayfarer: 'Wayfarer: travel costs half the stamina',
+  'extra-decor-slot': 'One extra housing slot',
+  'free-ability-learn': 'One free ability learn',
+};
+
+/**
+ * One thing an achievement hands over. Gold is the base `gold` field and is not
+ * repeated here; these are the extras a hard record adds.
+ */
+export type AchievementReward =
+  | { kind: 'attribute_points'; amount: number }
+  | { kind: 'skill_points'; amount: number }
+  | { kind: 'ability'; abilityId: string }
+  | { kind: 'access'; accessId: AccessId }
+  | { kind: 'gold'; amount: number }
+  | { kind: 'title'; title: string };
+
 export interface AchievementDef {
   id: string;
   name: string;
@@ -59,7 +87,38 @@ export interface AchievementDef {
   gold: number;
   /** An optional title added to the character's title list. */
   title?: string;
+  /** Extra rewards for a hard record. Paid once, beside the gold. */
+  rewards?: AchievementReward[];
   check: AchievementCheck;
+}
+
+/** The plain words a panel and a toast use for one reward. */
+export function rewardLabel(reward: AchievementReward): string {
+  switch (reward.kind) {
+    case 'attribute_points':
+      return `+${reward.amount} attribute point${reward.amount === 1 ? '' : 's'}`;
+    case 'skill_points':
+      return `+${reward.amount} skill point${reward.amount === 1 ? '' : 's'}`;
+    case 'ability':
+      return `Learns ${reward.abilityId}`;
+    case 'access':
+      return ACCESS_LABELS[reward.accessId];
+    case 'gold':
+      return `+${reward.amount} gold`;
+    case 'title':
+      return `Title: ${reward.title}`;
+    default:
+      return 'Reward';
+  }
+}
+
+/** Every reward of one achievement, in the words the client shows. */
+export function rewardLabels(entry: AchievementDef): { kind: string; label: string; amount: number }[] {
+  return (entry.rewards ?? []).map((reward) => ({
+    kind: reward.kind,
+    label: rewardLabel(reward),
+    amount: 'amount' in reward ? reward.amount : 0,
+  }));
 }
 
 /**
@@ -151,6 +210,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: 'world',
     category: 'quests',
     gold: 250,
+    rewards: [{ kind: 'attribute_points', amount: 1 }],
     check: { kind: 'chain_worlds', worlds: 5 },
   },
 
@@ -181,6 +241,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'dialogue',
     gold: 300,
     title: 'Fourteen Voices',
+    rewards: [{ kind: 'attribute_points', amount: 1 }],
     check: { kind: 'dialogue_all' },
   },
   {
@@ -219,6 +280,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: 'fist',
     category: 'combat',
     gold: 200,
+    rewards: [{ kind: 'attribute_points', amount: 1 }],
     check: { kind: 'event', event: 'world_boss' },
   },
   {
@@ -229,6 +291,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'combat',
     gold: 300,
     title: 'Undefeated',
+    rewards: [{ kind: 'attribute_points', amount: 2 }],
     check: { kind: 'arena_streak', streak: 5 },
   },
 
@@ -241,6 +304,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'exploration',
     gold: 400,
     title: 'Cartographer',
+    rewards: [
+      { kind: 'attribute_points', amount: 2 },
+      { kind: 'access', accessId: 'wayfarer' },
+    ],
     check: { kind: 'worlds_all' },
   },
   {
@@ -288,6 +355,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     icon: 'coin',
     category: 'collection',
     gold: 250,
+    rewards: [{ kind: 'access', accessId: 'extra-decor-slot' }],
     check: { kind: 'cosmetics', count: 5 },
   },
   {
@@ -298,6 +366,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'collection',
     gold: 500,
     title: 'Seasoned',
+    rewards: [
+      { kind: 'skill_points', amount: 1 },
+      { kind: 'access', accessId: 'free-ability-learn' },
+    ],
     check: { kind: 'pass_tier', tier: 5 },
   },
 ];
@@ -307,3 +379,78 @@ export const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENTS.map((entry) => [entry.id, 
 /** Gold range the validator enforces: enough to notice, never a balance lever. */
 export const ACHIEVEMENT_GOLD_MIN = 50;
 export const ACHIEVEMENT_GOLD_MAX = 500;
+
+/**
+ * Hard cap on the power the whole catalog can hand out. Levelling gives three
+ * attribute points per level, so ten across twenty records is about three levels
+ * and can never replace playing. `validateContent()` and the tests both check it.
+ */
+export const ACHIEVEMENT_ATTRIBUTE_POINT_CAP = 10;
+
+/** Total attribute points the catalog pays once everything is unlocked. */
+export const ACHIEVEMENT_TOTAL_ATTRIBUTE_POINTS = ACHIEVEMENTS.reduce(
+  (sum, entry) =>
+    sum +
+    (entry.rewards ?? []).reduce(
+      (inner, reward) => inner + (reward.kind === 'attribute_points' ? reward.amount : 0),
+      0,
+    ),
+  0,
+);
+
+/**
+ * Boot checks for the reward extras. Returns plain error strings, the shape
+ * `validateContent()` collects. A reward may only name something that exists and
+ * may not repeat an access or an ability inside one record.
+ */
+export function achievementRewardErrors(): string[] {
+  const errors: string[] = [];
+  for (const entry of ACHIEVEMENTS) {
+    const seenAccess = new Set<string>();
+    const seenAbility = new Set<string>();
+    for (const reward of entry.rewards ?? []) {
+      switch (reward.kind) {
+        case 'attribute_points':
+        case 'skill_points':
+        case 'gold':
+          if (!Number.isInteger(reward.amount) || reward.amount <= 0) {
+            errors.push(`Achievement ${entry.id} has a ${reward.kind} reward that is not a positive number`);
+          }
+          break;
+        case 'ability':
+          if (!ABILITY_BY_ID.has(reward.abilityId)) {
+            errors.push(`Achievement ${entry.id} grants unknown ability ${reward.abilityId}`);
+          }
+          if (seenAbility.has(reward.abilityId)) {
+            errors.push(`Achievement ${entry.id} grants ability ${reward.abilityId} twice`);
+          }
+          seenAbility.add(reward.abilityId);
+          break;
+        case 'access':
+          if (!ACCESS_LABELS[reward.accessId]) {
+            errors.push(`Achievement ${entry.id} grants unknown access ${String(reward.accessId)}`);
+          }
+          if (seenAccess.has(reward.accessId)) {
+            errors.push(`Achievement ${entry.id} grants access ${reward.accessId} twice`);
+          }
+          seenAccess.add(reward.accessId);
+          break;
+        case 'title':
+          if (!reward.title || reward.title.length > 40) {
+            errors.push(`Achievement ${entry.id} has a title reward of 1 to 40 characters`);
+          }
+          break;
+        default:
+          errors.push(
+            `Achievement ${entry.id} has an unknown reward kind ${String((reward as { kind: string }).kind)}`,
+          );
+      }
+    }
+  }
+  if (ACHIEVEMENT_TOTAL_ATTRIBUTE_POINTS > ACHIEVEMENT_ATTRIBUTE_POINT_CAP) {
+    errors.push(
+      `Achievements pay ${ACHIEVEMENT_TOTAL_ATTRIBUTE_POINTS} attribute points, over the cap of ${ACHIEVEMENT_ATTRIBUTE_POINT_CAP}`,
+    );
+  }
+  return errors;
+}

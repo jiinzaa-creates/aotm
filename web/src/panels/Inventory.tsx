@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import {
   Bar,
@@ -25,7 +25,7 @@ import {
 } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
 import { http } from '../api.ts';
-import type { Codex, ItemView } from '../types.ts';
+import type { AvatarView, Codex, ItemView } from '../types.ts';
 import './Inventory.css';
 
 type KindFilter = 'all' | 'equipment' | 'consumable' | 'material' | 'manual';
@@ -175,6 +175,30 @@ function BagCard({
 export default function InventoryPanel({ game }: PanelProps) {
   const state = game.state!;
   const items = state.inventory.items;
+
+  // The layered look and the wardrobe overrides come from the server's avatar
+  // view, so a thumbnail here is the same art the character sheet draws.
+  const [avatarView, setAvatarView] = useState<AvatarView | null>(null);
+  const [lookSlot, setLookSlot] = useState<string | null>(null);
+  const loadAvatar = useCallback(() => {
+    http<{ avatar: AvatarView }>(`/api/profile/${encodeURIComponent(state.character.name)}`)
+      .then((data) => setAvatarView(data.avatar))
+      .catch(() => setAvatarView(null));
+  }, [state.character.name]);
+  useEffect(() => {
+    loadAvatar();
+  }, [loadAvatar]);
+
+  async function setLook(slot: string, inventoryId: string) {
+    await game.act('/api/wardrobe/set', { slot, source: 'item', sourceId: inventoryId });
+    setLookSlot(null);
+    loadAvatar();
+  }
+
+  async function clearLook(slot: string) {
+    await game.act('/api/wardrobe/clear', { slot });
+    loadAvatar();
+  }
 
   const [filter, setFilter] = useUiPref<KindFilter>('inventory.kind', 'all');
   const [sort, setSort] = useUiPref<SortId>('inventory.sort', 'rarity');
@@ -430,6 +454,12 @@ export default function InventoryPanel({ game }: PanelProps) {
           <div className="equip-grid">
             {SLOTS.map((slot) => {
               const item = state.inventory.equipped[slot];
+              const shown = avatarView?.layers?.find((layer) => layer.slot === slot) ?? null;
+              const override = avatarView?.wardrobe?.find((row) => row.slot === slot) ?? null;
+              // Only items the player owns that carry art can stand in for a slot.
+              const candidates = items.filter(
+                (entry) => entry.slot === slot && entry.appearance && entry.inventoryId !== item?.inventoryId,
+              );
               return (
                 <div key={slot} className={`equip-slot ${item ? 'filled' : ''}`}>
                   <span className="kicker">{slot}</span>
@@ -441,20 +471,69 @@ export default function InventoryPanel({ game }: PanelProps) {
                         onClick={() => selectItem(item, true)}
                         title={`${item.name} · ${rarityLabel(item.rarity)}`}
                       >
-                        <Glyph name={item.icon} size={22} />
+                        {shown ? (
+                          <img
+                            className="equip-thumb"
+                            src={`/art/avatar/${shown.art}`}
+                            alt=""
+                            onError={(event) => {
+                              event.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <Glyph name={item.icon} size={22} />
+                        )}
                         <span>
                           {item.name}
                           {item.upgrade > 0 ? ` +${item.upgrade}` : ''}
                         </span>
+                        {item.appearance && <Chip color="var(--muted)">art</Chip>}
                       </button>
-                      <button
-                        className="btn tiny ghost equip-unequip"
-                        disabled={game.busy}
-                        title={`Unequip ${item.name}`}
-                        onClick={() => game.act('/api/inventory/unequip', { itemId: item.inventoryId })}
-                      >
-                        Unequip
-                      </button>
+                      {override && (
+                        <p className="equip-look fineprint">
+                          Showing: {override.label} — stats from {item.name}
+                          <button
+                            className="btn tiny ghost"
+                            disabled={game.busy}
+                            title="Show the equipped item again"
+                            onClick={() => void clearLook(slot)}
+                          >
+                            Clear
+                          </button>
+                        </p>
+                      )}
+                      <div className="equip-slot-actions">
+                        <button
+                          className="btn tiny ghost equip-unequip"
+                          disabled={game.busy}
+                          title={`Unequip ${item.name}`}
+                          onClick={() => game.act('/api/inventory/unequip', { itemId: item.inventoryId })}
+                        >
+                          Unequip
+                        </button>
+                        <button
+                          className="btn tiny ghost"
+                          disabled={game.busy || candidates.length === 0}
+                          title="Choose which owned look this slot shows"
+                          onClick={() => setLookSlot(lookSlot === slot ? null : slot)}
+                        >
+                          Look
+                        </button>
+                      </div>
+                      {lookSlot === slot && (
+                        <div className="equip-look-picker">
+                          {candidates.map((candidate) => (
+                            <button
+                              key={candidate.inventoryId}
+                              className="btn tiny"
+                              disabled={game.busy}
+                              onClick={() => void setLook(slot, candidate.inventoryId)}
+                            >
+                              {candidate.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </>
                   ) : (
                     <span className="equip-empty">empty</span>

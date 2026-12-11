@@ -11,13 +11,19 @@
  *
  * The gold is paid through `grantGold`, so it lands in the same balance a quest
  * turn-in pays into, and the title goes into `characters.titles_json`, the list
- * the character sheet already prints. No achievement touches a stat.
+ * the character sheet already prints. A hard record also pays its extras —
+ * attribute points, a skill point, or an access — once each, through
+ * `character_reward_grant`, so a reward added after an unlock is paid on the next
+ * pass and the gold is never paid twice.
  */
 import { all, audit, one, run, tx } from '../db.ts';
 import {
   ACHIEVEMENTS,
   ACHIEVEMENT_BY_ID,
   ACHIEVEMENT_CATEGORIES,
+  rewardLabels,
+  rewardLabel,
+  type AccessId,
   type AchievementCategory,
   type AchievementCheck,
   type AchievementDef,
@@ -32,7 +38,16 @@ import { syncedSeasonPoints } from './pass.ts';
 import { seasonIdFor } from '../content/arena.ts';
 import type { Character } from '../core.ts';
 import { sendToChar } from '../hub.ts';
-import { grantGold, loadCharacterOrThrow, safeJson, saveCharacter } from './character.ts';
+import {
+  grantAttributePoints,
+  grantGold,
+  grantSkillPoints,
+  grantTitle,
+  loadCharacterOrThrow,
+  safeJson,
+  saveCharacter,
+  teachAbility,
+} from './character.ts';
 
 export interface AchievementProgress {
   have: number;
@@ -47,6 +62,8 @@ export interface AchievementView {
   category: AchievementCategory;
   gold: number;
   title: string | null;
+  /** The extras a hard record pays, in words the panel can print. */
+  rewards: { kind: string; label: string; amount: number }[];
   unlocked: boolean;
   unlockedAt: number | null;
   progress: AchievementProgress;
@@ -65,6 +82,37 @@ export interface AchievementUnlock {
   name: string;
   gold: number;
   title: string | null;
+  /** What was paid beside the gold, settled in this same pass. */
+  rewards: { kind: string; label: string; amount: number }[];
+}
+
+/** One row of `character_access`: an unlock a real gate reads. */
+export interface AccessRow {
+  access_id: string;
+  granted_at: number;
+  used_at: number | null;
+}
+
+/** True while the access can still be used. A spent one-use access is false. */
+export function hasAccess(charId: string, accessId: AccessId): boolean {
+  const row = one<AccessRow>(
+    'SELECT access_id, granted_at, used_at FROM character_access WHERE character_id = ? AND access_id = ?',
+    charId,
+    accessId,
+  );
+  if (!row) return false;
+  return accessId === 'free-ability-learn' ? row.used_at === null : true;
+}
+
+/** Spends a one-use access. False when it was already spent or never held. */
+export function consumeAccess(charId: string, accessId: AccessId, now = Date.now()): boolean {
+  const updated = run(
+    'UPDATE character_access SET used_at = ? WHERE character_id = ? AND access_id = ? AND used_at IS NULL',
+    now,
+    charId,
+    accessId,
+  );
+  return updated.changes > 0;
 }
 
 /* --------------------------------------------------------------- context -- */
@@ -311,6 +359,7 @@ function viewOf(def: AchievementDef, ctx: Context): AchievementView {
     category: def.category,
     gold: def.gold,
     title: def.title ?? null,
+    rewards: rewardLabels(def),
     unlocked: unlockedAt !== null,
     unlockedAt,
     progress: progressFor(def, ctx),
@@ -340,9 +389,109 @@ export function achievementFor(char: Character, id: string, now = Date.now()): A
 /* ---------------------------------------------------------------- granting -- */
 
 /**
- * Grants every achievement that is earned and not yet recorded. Returns the new
- * ones so the caller can add them to its answer. Safe to call more than once: a
- * recorded unlock is never paid twice.
+ * Pays the extras of one achievement, once each.
+ *
+ * The ledger row is written first: a key that already exists means that reward
+ * was paid, so a second pass changes nothing and a reward added to a record that
+ * was unlocked last month is paid exactly once on the next pass. Returns what
+ * this call actually handed over.
+ */
+function grantRewards(
+  char: Character,
+  def: AchievementDef,
+  now: number,
+): { kind: string; label: string; amount: number }[] {
+  const rewards = def.rewards ?? [];
+  const paid: { kind: string; label: string; amount: number }[] = [];
+  rewards.forEach((reward, index) => {
+    const amount = 'amount' in reward ? reward.amount : 0;
+    const inserted = run(
+      `INSERT INTO character_reward_grant (character_id, reward_key, kind, amount, granted_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(character_id, reward_key) DO NOTHING`,
+      char.id,
+      `${def.id}:${index}`,
+      reward.kind,
+      amount,
+      now,
+    );
+    if (inserted.changes === 0) return;
+    switch (reward.kind) {
+      case 'attribute_points':
+        grantAttributePoints(char, reward.amount);
+        break;
+      case 'skill_points':
+        grantSkillPoints(char, reward.amount);
+        break;
+      case 'gold':
+        grantGold(char, reward.amount);
+        break;
+      case 'ability':
+        teachAbility(char.id, reward.abilityId);
+        break;
+      case 'access':
+        run(
+          `INSERT INTO character_access (character_id, access_id, granted_at) VALUES (?, ?, ?)
+           ON CONFLICT(character_id, access_id) DO NOTHING`,
+          char.id,
+          reward.accessId,
+          now,
+        );
+        break;
+      case 'title':
+        grantTitle(char, reward.title);
+        break;
+      default:
+        break;
+    }
+    audit(char.id, 'achievement.reward', { achievementId: def.id, kind: reward.kind, index });
+    paid.push({ kind: reward.kind, label: rewardLabel(reward), amount });
+  });
+  return paid;
+}
+
+/**
+ * Unlocked records whose reward rows are not all written yet, found in one
+ * query. A record with no extras never appears, so the common path stays cheap.
+ */
+function pendingRewards(charId: string): Set<string> {
+  const rows = all<{ achievement_id: string; n: number }>(
+    `SELECT ca.achievement_id AS achievement_id, COUNT(r.reward_key) AS n
+       FROM character_achievements ca
+       LEFT JOIN character_reward_grant r
+         ON r.character_id = ca.character_id
+        AND r.reward_key LIKE ca.achievement_id || ':%'
+      WHERE ca.character_id = ?
+      GROUP BY ca.achievement_id`,
+    charId,
+  );
+  const pending = new Set<string>();
+  for (const row of rows) {
+    const def = ACHIEVEMENT_BY_ID.get(row.achievement_id);
+    if (!def) continue;
+    if (row.n < (def.rewards ?? []).length) pending.add(row.achievement_id);
+  }
+  return pending;
+}
+
+/** The log line the player sees, whether the panel is open or not. */
+function announce(charId: string, unlock: AchievementUnlock, now: number): void {
+  sendToChar(charId, {
+    type: 'achievement',
+    id: unlock.id,
+    name: unlock.name,
+    gold: unlock.gold,
+    title: unlock.title,
+    rewards: unlock.rewards,
+    at: now,
+  });
+}
+
+/**
+ * Grants every achievement that is earned and not yet recorded, and settles any
+ * reward an older unlock still owes. Returns the newly unlocked records so the
+ * caller can add them to its answer. Safe to call more than once: a recorded
+ * unlock is never paid twice and the gold never rides along with an extra.
  *
  * `events` names what just happened, so an event check only fires from the code
  * that handled that event.
@@ -351,12 +500,14 @@ export function awardFor(charId: string, events: AchievementEvent[] = [], now = 
   const char = loadCharacterOrThrow(charId);
   const ctx = contextFor(char, now);
   const earned = ACHIEVEMENTS.filter((def) => !ctx.unlocked.has(def.id) && earnedFor(def, ctx, events));
-  if (earned.length === 0) return [];
+  const owed = earned.length === 0 ? pendingRewards(char.id) : new Set<string>();
+  if (earned.length === 0 && owed.size === 0) return [];
 
   const unlocks: AchievementUnlock[] = [];
-  let titlesChanged = false;
+  const settled: AchievementUnlock[] = [];
 
   tx(() => {
+    let changed = false;
     for (const def of earned) {
       const inserted = run(
         `INSERT INTO character_achievements (character_id, achievement_id, unlocked_at)
@@ -368,28 +519,58 @@ export function awardFor(charId: string, events: AchievementEvent[] = [], now = 
       );
       if (inserted.changes === 0) continue;
       grantGold(char, def.gold);
-      if (def.title && !char.titles.includes(def.title)) {
-        char.titles.push(def.title);
-        titlesChanged = true;
-      }
+      if (def.title && grantTitle(char, def.title)) changed = true;
       audit(char.id, 'achievement.unlock', { achievementId: def.id, gold: def.gold, title: def.title ?? null });
-      unlocks.push({ id: def.id, name: def.name, gold: def.gold, title: def.title ?? null });
+      const unlock: AchievementUnlock = {
+        id: def.id,
+        name: def.name,
+        gold: def.gold,
+        title: def.title ?? null,
+        rewards: [],
+      };
+      unlocks.push(unlock);
+      settled.push(unlock);
+      changed = true;
     }
-    if (titlesChanged) saveCharacter(char);
+
+    // Every record touched by this call, old or new, has its extras settled now.
+    const touched = new Set<string>([...earned.map((def) => def.id), ...owed]);
+    for (const def of ACHIEVEMENTS) {
+      if (!touched.has(def.id)) continue;
+      const paid = grantRewards(char, def, now);
+      if (paid.length === 0) continue;
+      changed = true;
+      const target = settled.find((entry) => entry.id === def.id);
+      if (target) target.rewards.push(...paid);
+      else settled.push({ id: def.id, name: def.name, gold: 0, title: null, rewards: paid });
+    }
+    if (changed) saveCharacter(char);
   });
 
-  for (const unlock of unlocks) {
-    // The log line the player sees, whether the panel is open or not.
-    sendToChar(char.id, {
-      type: 'achievement',
-      id: unlock.id,
-      name: unlock.name,
-      gold: unlock.gold,
-      title: unlock.title,
-      at: now,
-    });
-  }
+  for (const unlock of settled) announce(char.id, unlock, now);
   return unlocks;
+}
+
+/**
+ * Pays what an older unlock still owes without waiting for an event. Called once
+ * per app load, so a reward added after an unlock reaches the account on the next
+ * sign-in and is announced the same way a fresh unlock is.
+ */
+export function syncAchievementRewards(charId: string, now = Date.now()): void {
+  const owed = pendingRewards(charId);
+  if (owed.size === 0) return;
+  const char = loadCharacterOrThrow(charId);
+  const settled: AchievementUnlock[] = [];
+  tx(() => {
+    for (const id of owed) {
+      const def = ACHIEVEMENT_BY_ID.get(id);
+      if (!def) continue;
+      const paid = grantRewards(char, def, now);
+      if (paid.length > 0) settled.push({ id: def.id, name: def.name, gold: 0, title: null, rewards: paid });
+    }
+    if (settled.length > 0) saveCharacter(char);
+  });
+  for (const unlock of settled) announce(charId, unlock, now);
 }
 
 /** Gold a character earns by unlocking every achievement once. */

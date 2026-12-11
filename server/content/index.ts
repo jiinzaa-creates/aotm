@@ -1,16 +1,16 @@
 /** Content registry + boot-time integrity validation. Broken content refuses to boot. */
 import { ABILITIES, ABILITY_BY_ID } from './abilities.ts';
 import { BOSSES, ENEMIES, WORLD_BOSSES } from './enemies.ts';
-import { ITEM_BY_ID, ITEM_SET_BY_ID, ITEM_SETS, ITEM_TEMPLATES, RECIPES } from './items.ts';
+import { ITEM_BY_ID, ITEM_SET_BY_ID, ITEM_SETS, ITEM_TEMPLATES, RECIPES, itemAppearanceErrors } from './items.ts';
 import { NPCS, PORTALS, LOCATION_BY_ID, LOCATIONS, WORLD_BY_ID, WORLDS } from './worlds.ts';
 import { QUESTS } from './quests.ts';
 import { DIALOGUES, DIALOGUE_LABEL_LIMIT, DIALOGUE_TEXT_LIMIT } from './dialogues.ts';
 import { FACTIONS } from './factions.ts';
 import { RAIDS } from './raids.ts';
 import { COSMETIC_BY_ID, COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
-import { PASS_TIERS } from './pass.ts';
+import { PASS_TIERS, passRewardErrors } from './pass.ts';
 import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUSE_STORAGE } from './housing.ts';
-import { BACKGROUNDS } from './species.ts';
+import { BACKGROUNDS, speciesFeatureErrors } from './species.ts';
 import { CROSS_BOSSES } from './crossboss.ts';
 import { CADENCE_DAYS, CADENCE_EPOCH_MS, WORLD_WINDOWS } from './cadence.ts';
 import {
@@ -20,6 +20,7 @@ import {
   ACHIEVEMENT_GOLD_MAX,
   ACHIEVEMENT_GOLD_MIN,
   ACHIEVEMENT_ICONS,
+  achievementRewardErrors,
 } from './achievements.ts';
 import { GOALS, GOAL_GOLD, GOAL_HORIZONS, GOAL_ICONS, GOAL_KINDS, GOAL_PROFESSIONS } from './goals.ts';
 import { GUILD_LEVELS, GUILD_MISSION_BY_KEY } from './guilds.ts';
@@ -530,6 +531,13 @@ export function validateContent(): string[] {
       }
     }
   }
+
+  // Batches 19 to 21 keep their own rules beside their own data: achievement
+  // extras, pass bundles, avatar art paths and species features.
+  errors.push(...achievementRewardErrors());
+  errors.push(...passRewardErrors());
+  errors.push(...itemAppearanceErrors());
+  errors.push(...speciesFeatureErrors());
 
   return errors;
 }

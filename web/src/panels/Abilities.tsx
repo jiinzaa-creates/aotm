@@ -127,18 +127,21 @@ function AbilityCard({ ability }: { ability: AbilityView }) {
 function OfferRow({
   offer,
   gold,
+  skillPoints,
   affinity,
   busy,
   onLearn,
 }: {
   offer: TrainerOffer;
   gold: number;
+  skillPoints: number;
   affinity: string;
   busy: boolean;
-  onLearn: () => void;
+  onLearn: (pay: 'gold' | 'skill') => void;
 }) {
   const shortfall = Math.max(0, offer.cost - gold);
   const affordable = shortfall === 0;
+  const canSpendPoint = skillPoints > 0;
   return (
     <div className={`offer ${offer.known ? 'known' : offer.locked ? 'locked' : ''}`}>
       <div className="offer-head">
@@ -158,11 +161,23 @@ function OfferRow({
         ) : offer.locked ? (
           <Chip color="#6b7280">{offer.locked}</Chip>
         ) : (
-          <button className="btn small" disabled={busy || !affordable} onClick={onLearn}>
-            Learn · {offer.cost} gold
-          </button>
+          <>
+            <button className="btn small" disabled={busy || !affordable} onClick={() => onLearn('gold')}>
+              Learn · {offer.cost} gold
+            </button>
+            {canSpendPoint && (
+              <button
+                className="btn small ghost"
+                disabled={busy}
+                title="Spend one skill point instead of gold"
+                onClick={() => onLearn('skill')}
+              >
+                Learn · 1 skill point
+              </button>
+            )}
+          </>
         )}
-        {!offer.known && !offer.locked && !affordable && (
+        {!offer.known && !offer.locked && !affordable && !canSpendPoint && (
           <Chip color="var(--danger)">need {shortfall.toLocaleString()} more gold</Chip>
         )}
         <span className="fineprint">{offer.trainer}</span>
@@ -184,6 +199,7 @@ export default function AbilitiesPanel({ game }: PanelProps) {
   const trainers = state.abilities.trainers;
   const affinity = state.character.affinity;
   const gold = state.character.gold;
+  const skillPoints = state.character.skillPoints;
   const treeCounts = useCounts(known, (ability) => [ability.tree]);
 
   const filtered = useMemo(() => {
@@ -354,9 +370,10 @@ export default function AbilitiesPanel({ game }: PanelProps) {
                     key={offer.abilityId}
                     offer={offer}
                     gold={gold}
+                    skillPoints={skillPoints}
                     affinity={affinity}
                     busy={game.busy}
-                    onLearn={() => game.act('/api/abilities/learn', { abilityId: offer.abilityId })}
+                    onLearn={(pay) => game.act('/api/abilities/learn', { abilityId: offer.abilityId, pay })}
                   />
                 ))}
               </div>
@@ -365,7 +382,8 @@ export default function AbilitiesPanel({ game }: PanelProps) {
             )}
             <p className="fineprint mt">
               Learn prices come from the server. Your affinity tree costs 25% less where the trainer applies the
-              discount.
+              discount. A skill point learns an art for no gold, and an unspent free learn from the Seasoned achievement
+              is used first because it cannot be saved.
             </p>
           </>
         )}

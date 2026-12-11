@@ -23,6 +23,7 @@ import { progressQuestObjectives } from './quests.ts';
 import { startWildEncounter } from './combat.ts';
 import { track } from './telemetry.ts';
 import { travelStaminaCost } from './stamina.ts';
+import { consumeAccess, hasAccess } from './achievements.ts';
 import { QUEST_BY_ID } from '../content/quests.ts';
 import { assertWorldOpen } from './cadence.ts';
 
@@ -83,8 +84,10 @@ export function travel(charId: string, toId: string): TravelResult {
     }
 
     // The stamina check comes before the toll, so a step nobody can pay for in
-    // stamina never takes gold first.
-    const staminaCost = travelStaminaCost(to.danger);
+    // stamina never takes gold first. Wayfarer (Cartographer) pays half, rounded
+    // down and never free, for every step in every world.
+    const baseCost = travelStaminaCost(to.danger);
+    const staminaCost = hasAccess(charId, 'wayfarer') ? Math.max(1, Math.floor(baseCost / 2)) : baseCost;
     if (char.stamina < staminaCost)
       throw new HttpError(400, 'You are too exhausted to travel. Rest first.', 'no_stamina');
 
@@ -346,7 +349,25 @@ export function trainerOffers(char: Character): TrainerOffer[] {
   return offers;
 }
 
-export function learnAbility(char: Character, abilityId: string): { ability: AbilityDef; cost: number; gold: number } {
+export interface LearnResult {
+  ability: AbilityDef;
+  /** Gold charged, zero when a skill point or a free learn paid. */
+  cost: number;
+  gold: number;
+  payment: 'gold' | 'skill' | 'free';
+  free: boolean;
+}
+
+/**
+ * Learns one art from a trainer on the spot.
+ *
+ * Three ways to pay, in this order: an unspent free learn from an achievement
+ * (always used first, because it is one-use and the panel says so), one skill
+ * point when the player asks for it, or the gold price. The checks are the same
+ * whichever way is chosen, so a skill point cannot buy an art the trainer does
+ * not offer.
+ */
+export function learnAbility(char: Character, abilityId: string, payment: 'gold' | 'skill' = 'gold'): LearnResult {
   const def = ABILITY_BY_ID.get(abilityId);
   if (!def) throw new HttpError(404, 'Unknown ability.', 'no_ability');
   const npc = NPCS_AT(char.locationId).find((n) => (n.trains ?? []).includes(abilityId));
@@ -363,12 +384,37 @@ export function learnAbility(char: Character, abilityId: string): { ability: Abi
   const species = SPECIES_BY_ID.get(char.species);
   const discount = species?.affinity === def.tree ? 0.75 : 1;
   const cost = Math.round(abilityCostGold(def) * discount);
+
+  if (hasAccess(char.id, 'free-ability-learn')) {
+    return tx(() => {
+      if (!consumeAccess(char.id, 'free-ability-learn')) {
+        throw new HttpError(400, 'That free learn was already used.', 'access_spent');
+      }
+      teachAbility(char.id, abilityId);
+      return { ability: def, cost: 0, gold: char.gold, payment: 'free' as const, free: true };
+    });
+  }
+
+  if (payment === 'skill') {
+    if (char.skillPoints < 1) throw new HttpError(400, 'A skill point is needed to learn this way.', 'no_skill_point');
+    return tx(() => {
+      const spent = run(
+        'UPDATE characters SET skill_points = skill_points - 1 WHERE id = ? AND skill_points > 0',
+        char.id,
+      );
+      if (spent.changes === 0) throw new HttpError(400, 'A skill point is needed to learn this way.', 'no_skill_point');
+      char.skillPoints -= 1;
+      teachAbility(char.id, abilityId);
+      return { ability: def, cost: 0, gold: char.gold, payment: 'skill' as const, free: false };
+    });
+  }
+
   if (char.gold < cost) throw new HttpError(400, `Training costs ${cost} gold.`, 'insufficient_gold');
 
   return tx(() => {
     spendGold(char, cost);
     teachAbility(char.id, abilityId);
-    return { ability: def, cost, gold: char.gold };
+    return { ability: def, cost, gold: char.gold, payment: 'gold' as const, free: false };
   });
 }
 

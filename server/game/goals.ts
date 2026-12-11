@@ -326,15 +326,14 @@ function bestRating(charId: string): number {
   );
 }
 
-export function goalsFor(char: Character, now = Date.now()): GoalsView {
-  const ctx = contextFor(char, now);
-  const pins = pinsFor(char.id);
-  const settled = settle(char, ctx, pins, now);
-  // A completion written in this call is not in the map read before it, so the
-  // rows are read again whenever anything was paid.
-  const after = settled.length > 0 ? pinsFor(char.id) : pins;
-
-  const rows = GOALS.map((def) => rowOf(def, ctx, char, after.get(def.key)));
+/**
+ * Builds the board from stored state. This function never pays: only `goalsFor`
+ * settles, so a pin or an unpin can hand back a fresh board without granting
+ * anything. A goal already at its target shows as pinned and unfinished here,
+ * and pays on the next board read.
+ */
+function buildView(char: Character, ctx: GoalContext, pins: Map<string, PinRow>): GoalsView {
+  const rows = GOALS.map((def) => rowOf(def, ctx, char, pins.get(def.key)));
   const suggested = suggestionOrder(rows, ctx);
   const suggestedKeys = new Set(suggested.map((row) => row.key));
 
@@ -371,6 +370,21 @@ export function goalsFor(char: Character, now = Date.now()): GoalsView {
     },
     goldEarned: completed.reduce((sum, row) => sum + row.gold, 0),
   };
+}
+
+/**
+ * The board, and the only place a goal is paid. Reading settles every pinned
+ * goal whose progress reached its need, so one read can complete a goal that was
+ * pinned earlier and a second read pays nothing.
+ */
+export function goalsFor(char: Character, now = Date.now()): GoalsView {
+  const ctx = contextFor(char, now);
+  let pins = pinsFor(char.id);
+  const settled = settle(char, ctx, pins, now);
+  // A completion written in this call is not in the map read before it, so the
+  // rows are read again whenever anything was paid.
+  if (settled.length > 0) pins = pinsFor(char.id);
+  return buildView(char, ctx, pins);
 }
 
 /** The one line the character sheet shows for the next unfinished pinned goal. */
@@ -422,8 +436,11 @@ export function pinGoal(
     );
   });
 
-  const view = goalsFor(loadCharacterOrThrow(charId), now);
-  return { view, message: `Pinned ${def.name}.`, character: loadCharacterOrThrow(charId) };
+  // A pin records the choice and nothing else: the board is built without
+  // settling, so even a goal that is already at its target pays on the next read.
+  const char = loadCharacterOrThrow(charId);
+  const view = buildView(char, contextFor(char, now), pinsFor(charId));
+  return { view, message: `Pinned ${def.name}.`, character: char };
 }
 
 export function unpinGoal(
@@ -447,6 +464,8 @@ export function unpinGoal(
     run('DELETE FROM character_goals WHERE character_id = ? AND goal_key = ?', charId, goalKey);
   });
 
-  const view = goalsFor(loadCharacterOrThrow(charId), now);
-  return { view, message: `Unpinned ${def.name}.`, character: loadCharacterOrThrow(charId) };
+  // Unpinning pays nothing either: the board is read, not settled.
+  const charAfter = loadCharacterOrThrow(charId);
+  const view = buildView(charAfter, contextFor(charAfter, now), pinsFor(charId));
+  return { view, message: `Unpinned ${def.name}.`, character: charAfter };
 }

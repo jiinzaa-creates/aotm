@@ -24,10 +24,26 @@ interface PassReward {
   colors: [string, string];
 }
 
+interface PassItem {
+  id: string;
+  name: string;
+  slot: string;
+  power: number;
+  defense: number;
+  minLevel: number;
+  rarity: string;
+  setBonus: string | null;
+}
+
 interface PassTier {
   tier: number;
   points: number;
+  /** The cosmetic every tier pays. */
   reward: PassReward;
+  /** The unique item this tier also pays, with its fixed stats. */
+  item: PassItem | null;
+  attributePoints: number;
+  title: string | null;
   reached: boolean;
   claimed: boolean;
 }
@@ -158,6 +174,25 @@ export default function PassPanel({ game, navigate }: PanelProps) {
             {tier.claimed && <Chip color="var(--good)">claimed</Chip>}
             {!tier.reached && <Chip>{formatCount(remaining)} to go</Chip>}
           </div>
+          {/* The whole bundle, before any claim: what the tier pays is not a
+              surprise and the stats are the stats the item really has. */}
+          {(tier.item || tier.attributePoints > 0 || tier.title) && (
+            <ul className="pass-bundle">
+              {tier.item && (
+                <li>
+                  <span className="mono">{tier.item.name}</span> · {tier.item.power} power / {tier.item.defense}
+                  defense · level {tier.item.minLevel}
+                  {tier.item.setBonus ? ` · ${tier.item.setBonus}` : ''}
+                </li>
+              )}
+              {tier.attributePoints > 0 && (
+                <li>
+                  +{tier.attributePoints} attribute point{tier.attributePoints === 1 ? '' : 's'}
+                </li>
+              )}
+              {tier.title && <li>Title: {tier.title}</li>}
+            </ul>
+          )}
           <Bar
             value={progress}
             max={Math.max(1, tier.points)}
@@ -182,12 +217,13 @@ export default function PassPanel({ game, navigate }: PanelProps) {
   return (
     <Panel
       title="Pass"
-      kicker={`${view.season.name} · ${view.season.daysLeft} day(s) left`}
+      kicker={`Season ${view.season.id.slice(1)} · ${view.season.name} · ${view.season.daysLeft} day(s) left`}
       actions={<Chip color="var(--gold)">{formatCount(view.points)} points</Chip>}
     >
       <p className="lede">
         The pass costs nothing. Win fights, claim quests, level up and enter new worlds, and the season track opens.
-        Each reward is a cosmetic for your account — no stats, no advantage.
+        Every tier pays a cosmetic for the account. The later tiers also pay an attribute point or one unique item with
+        fixed stats, so the season gives a build something to aim at. Nothing here is bought with money.
       </p>
 
       <Bar value={view.points} max={barMax} color="var(--accent)" thin label="season points" />
@@ -264,7 +300,8 @@ export default function PassPanel({ game, navigate }: PanelProps) {
       )}
 
       <p className="fineprint" style={{ marginTop: 18 }}>
-        A claimed reward is owned by the account. Wear it from the{' '}
+        A claimed reward is owned by the account, and a season item stays with it: it cannot be sold, salvaged or
+        listed. Wear a cosmetic from the{' '}
         <button className="btn tiny ghost" onClick={() => navigate('cosmetics')}>
           Cosmetics
         </button>{' '}

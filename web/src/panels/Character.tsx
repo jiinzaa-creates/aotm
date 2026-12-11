@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { AvatarView } from '../types.ts';
+import { http } from '../api.ts';
 import type { PanelProps } from '../game-types.ts';
 import { ATTR_LABELS } from '../game-types.ts';
 import {
@@ -51,6 +53,25 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
   const planned = Object.values(plan).reduce((sum, amount) => sum + amount, 0);
   const left = Math.max(0, points - planned);
   const locked = game.busy || spending;
+
+  // The sheet shows the same layered avatar a stranger sees, so what is worn and
+  // what the wardrobe overrides come from the server view rather than a guess.
+  // It is re-read when the equipment changes, so a swap shows without a reload.
+  const equippedKey = SLOT_ORDER.map((slot) => state.inventory.equipped[slot]?.inventoryId ?? '').join(',');
+  const [avatar, setAvatar] = useState<AvatarView | null>(null);
+  useEffect(() => {
+    let live = true;
+    http<{ avatar: AvatarView }>(`/api/profile/${encodeURIComponent(character.name)}`)
+      .then((data) => {
+        if (live) setAvatar(data.avatar);
+      })
+      .catch(() => {
+        if (live) setAvatar(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [character.name, equippedKey]);
 
   const sections = useCollapse('character', {
     vitals: true,
@@ -121,7 +142,7 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
         style={{ ['--p1' as string]: character.speciesPalette[0], ['--p2' as string]: character.speciesPalette[1] }}
       >
         <div className="sheet-portrait">
-          <AvatarCard avatar={selfAvatar(character, state.cosmetics.equipped)} size="lg" />
+          <AvatarCard avatar={avatar ?? selfAvatar(character, state.cosmetics.equipped)} size="lg" />
         </div>
         <div className="sheet-body">
           <p className="kicker">

@@ -194,10 +194,15 @@ export function useGame(initial: GameState | null): GameApi {
           void refresh();
           for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'achievement') {
-          // The notification log: an unlock is announced wherever the player is.
+          // The notification log: an unlock is announced wherever the player is,
+          // and it names what was paid, not only the gold.
           const name = String(event.name ?? 'Achievement');
           const gold = Number(event.gold ?? 0);
-          toast(`Achievement: ${name} (+${gold} gold)`, 'good');
+          const paid = Array.isArray(event.rewards)
+            ? (event.rewards as { label?: unknown }[]).map((entry) => String(entry.label ?? '')).filter(Boolean)
+            : [];
+          if (gold > 0) paid.push(`+${gold} gold`);
+          toast(`Achievement: ${name}${paid.length > 0 ? ` (${paid.join(', ')})` : ''}`, 'good');
           void refresh();
           for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'goal') {

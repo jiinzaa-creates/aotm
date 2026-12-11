@@ -55,7 +55,8 @@ import { COSMETIC_SLOTS, type CosmeticSlot } from './content/cosmetics.ts';
 import { buyCosmetic, cosmeticsFor, equipCosmetic, unequipCosmetic } from './game/cosmetics.ts';
 import { claimPassTier, passFor } from './game/pass.ts';
 import { claimDaily, claimWelcomeBundle, dailyFor } from './game/daily.ts';
-import { achievementsFor } from './game/achievements.ts';
+import { achievementsFor, syncAchievementRewards } from './game/achievements.ts';
+import { clearWardrobeOverride, setWardrobeOverride } from './game/avatar.ts';
 import { goalsFor, pinGoal, unpinGoal } from './game/goals.ts';
 import {
   buyFurniture,
@@ -871,6 +872,9 @@ export const routes: RouteDef[] = [
       }>('SELECT id, username, active_char, role, age_confirmed_at FROM users WHERE id = ?', ctx.session!.userId);
       const characters = charactersForUser(ctx.session!.userId);
       const active = user?.active_char && characters.some((c) => c.id === user.active_char) ? user.active_char : null;
+      // Retroactive achievement extras settle here, so a record earned before the
+      // rewards existed pays its new power on the first load after the update.
+      if (active) syncAchievementRewards(active);
       return {
         user: {
           id: user!.id,
@@ -1469,10 +1473,17 @@ export const routes: RouteDef[] = [
     path: '/api/abilities/learn',
     handler: (ctx) => {
       const char = activeChar(ctx);
-      const body = (ctx.body ?? {}) as { abilityId?: string };
-      const result = learnAbility(char, str(body.abilityId, 'Ability', 64));
+      const body = (ctx.body ?? {}) as { abilityId?: string; pay?: string };
+      // Two prices, one art: gold as always, or one skill point from the pool a
+      // level-up fills. A free learn held from an achievement is spent first.
+      const result = learnAbility(char, str(body.abilityId, 'Ability', 64), body.pay === 'skill' ? 'skill' : 'gold');
       saveCharacter(char);
-      return { state: buildState(char.id), message: `Learned ${result.ability.name} for ${result.cost} gold.` };
+      const paid = result.free
+        ? 'with a free learn'
+        : result.payment === 'skill'
+          ? 'for 1 skill point'
+          : `for ${result.cost} gold`;
+      return { state: buildState(char.id), message: `Learned ${result.ability.name} ${paid}.` };
     },
   },
   /* --------------------------------------------------------------- quests --- */
@@ -1718,6 +1729,33 @@ export const routes: RouteDef[] = [
       const body = validateBody(cosmeticSlotSchema, ctx.body);
       const result = unequipCosmetic(char.id, body.slot);
       return { state: buildState(char.id), message: result.message };
+    },
+  },
+  /* -------------------------------------------------------------- wardrobe --- */
+  {
+    // The look of a slot, kept apart from the stats of the item worn in it. The
+    // server checks ownership, slot and art; nothing here touches a stat.
+    method: 'POST',
+    path: '/api/wardrobe/set',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`wardrobe:${char.id}`, 40, 60_000);
+      const body = (ctx.body ?? {}) as { slot?: string; source?: string; sourceId?: string };
+      const slot = str(body.slot, 'Slot', 20);
+      const sourceId = str(body.sourceId, 'Source', 64);
+      setWardrobeOverride(char.id, slot, String(body.source ?? ''), sourceId);
+      return { state: buildState(char.id), message: 'Look changed.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/wardrobe/clear',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`wardrobe:${char.id}`, 40, 60_000);
+      const body = (ctx.body ?? {}) as { slot?: string };
+      clearWardrobeOverride(char.id, str(body.slot, 'Slot', 20));
+      return { state: buildState(char.id), message: 'Look restored.' };
     },
   },
   /* --------------------------------------------------------------- housing --- */
