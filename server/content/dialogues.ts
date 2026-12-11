@@ -731,6 +731,287 @@ export const DIALOGUES: DialogueDef[] = [
       },
     ],
   },
+  {
+    id: 'aoi-first-talk',
+    npcId: 'shrine-maiden-aoi',
+    startNodeId: 'aoi-root',
+    nodes: [
+      {
+        id: 'aoi-root',
+        speaker: 'npc',
+        text: 'The moon will drop something tonight at the third bell. I would like it to meet you first. Ask, and mind the flowers. They close at the sound of footsteps, and they have heard yours.',
+        choices: [
+          {
+            id: 'ask-fall',
+            label: 'What fell on the Hollow Moon?',
+            nextNodeId: 'aoi-fall',
+            setsFlag: 'asked-fall',
+          },
+          { id: 'ask-blade', label: 'What is the echo blade?', nextNodeId: 'aoi-blade', setsFlag: 'asked-blade' },
+          { id: 'ask-crater', label: 'What waits in the crater?', nextNodeId: 'aoi-crater', setsFlag: 'asked-crater' },
+        ],
+      },
+      {
+        id: 'aoi-fall',
+        speaker: 'npc',
+        text: 'Soldiers, lately. Before that, stones. Before that, a piece of the moon itself, which is why the crater is warm and the shrine has been rebuilt eleven times in the same shape. The work runs Moonlit Hunt, Echo of the Final Blade, What the Water Drains Into, Good Manners for Oni, The Crater Is Still Warm.',
+        choices: [
+          { id: 'ask-third', label: 'What is the third bell?', nextNodeId: 'aoi-third-bell' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'aoi-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'aoi-third-bell',
+        speaker: 'npc',
+        text: 'The hour the moon is thinnest. The oni hang bells in their den to warn intruders, which they call manners. When the third bell rings here, something has arrived that did not climb.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'aoi-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'aoi-blade',
+        speaker: 'npc',
+        text: 'It pulled a piece of the moon down as a boast, and the boast is still standing. Take it away from him. The blade is the oldest deed the shrine owns, and it is not a reward. It is a correction.',
+        choices: [
+          { id: 'ask-boast', label: 'What did it boast?', nextNodeId: 'aoi-boast' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'aoi-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'aoi-boast',
+        speaker: 'npc',
+        text: 'That the moon could be held. Nine hundred years later the crater is still warm, so it was not entirely wrong. That is the trouble with boasts. Some of them are only early.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'aoi-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'aoi-crater',
+        speaker: 'npc',
+        text: 'The thing that made it sleeps at the bottom and wakes when the moon is thin. Stand at the edge of the shrine and face it when it climbs out. Do not bow. It takes bowing as an invitation.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'aoi-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'herald-first-talk',
+    npcId: 'the-herald',
+    startNodeId: 'herald-root',
+    nodes: [
+      {
+        id: 'herald-root',
+        speaker: 'npc',
+        text: 'I have recorded every attempt since the Collapse. Yours is number nine thousand four hundred and six. I have high hopes. I always do. Ask.',
+        choices: [
+          {
+            id: 'ask-names',
+            label: 'What names does the Throne keep?',
+            nextNodeId: 'herald-names',
+            setsFlag: 'asked-names',
+          },
+          { id: 'ask-shards', label: 'What are the shards?', nextNodeId: 'herald-shards', setsFlag: 'asked-shards' },
+          {
+            id: 'ask-sovereign',
+            label: 'Who is the Sovereign?',
+            nextNodeId: 'herald-sovereign',
+            setsFlag: 'asked-sovereign',
+          },
+        ],
+      },
+      {
+        id: 'herald-names',
+        speaker: 'npc',
+        text: 'Every failure, memorised, arranged by how it was made. The work runs Every Failure, Memorised, Statues That Lost It, The Empty Plinth, Take It, Then. Four entries. The order is not mine. I only write it down.',
+        choices: [
+          { id: 'ask-gallery', label: 'What is in the gallery?', nextNodeId: 'herald-gallery' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'herald-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'herald-gallery',
+        speaker: 'npc',
+        text: 'Statues of everyone who held a fraction of the throne, sorted by how they lost it. One plinth is empty and has been swept recently. I sweep it. I am patient, not tidy.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'herald-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'herald-shards',
+        speaker: 'npc',
+        text: 'What remains of those who held a fraction and could not let go. They still guard the gallery. Break three, and bring two measures of star-metal from the plinths. Every failure here is memorised; these are the ones that still move.',
+        choices: [
+          { id: 'ask-plinth', label: 'What is the empty plinth?', nextNodeId: 'herald-plinth' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'herald-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'herald-plinth',
+        speaker: 'npc',
+        text: 'A space exactly your height, with no name on it yet. Read it, and do not kneel. The plinth is for whoever stands. The throne has been waiting for a tenant, not a champion. Those are not the same weight.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'herald-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'herald-sovereign',
+        speaker: 'npc',
+        text: 'It has held the throne since before the worlds touched, and it has waited for a replacement with unseemly patience. It will offer you the seat once. Take it, or do not and tell it why. It has memorised every answer except an honest one.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'herald-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'wick-first-talk',
+    npcId: 'keeper-wick',
+    startNodeId: 'wick-root',
+    nodes: [
+      {
+        id: 'wick-root',
+        speaker: 'npc',
+        text: 'Every hour the lamp finds a different year. Most of them are worse than this one. You are here, so you are one of the better ones. Ask, and do not lean on the rail. It is older than the light.',
+        choices: [
+          {
+            id: 'ask-burn',
+            label: 'What does the Lamp of Hours burn?',
+            nextNodeId: 'wick-burn',
+            setsFlag: 'asked-burn',
+          },
+          { id: 'ask-time', label: 'What time is it here?', nextNodeId: 'wick-time', setsFlag: 'asked-time' },
+          { id: 'ask-keep', label: 'What do you keep?', nextNodeId: 'wick-keep', setsFlag: 'asked-keep' },
+        ],
+      },
+      {
+        id: 'wick-burn',
+        speaker: 'npc',
+        text: 'Memories the coast cut loose. The harbour burns other people\u2019s years so the ships can find their reflections. I keep the ledger of every light that has gone missing, and I keep the lamp lit. The work runs Lights for the Ledger, then The Wreckmaster\u2019s Hoard.',
+        choices: [
+          { id: 'ask-year', label: 'Which year is burning?', nextNodeId: 'wick-year' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wick-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'wick-year',
+        speaker: 'npc',
+        text: 'One nobody remembers. That is the closest thing to thanks the lamp gives. It turns once an hour and lands where it likes, and I have stopped arguing with it.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wick-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'wick-time',
+        speaker: 'npc',
+        text: 'Whatever year the beam is on. The clock here is a lighthouse with no sea to watch, so it keeps time by what it can find. It is never wrong and never useful.',
+        choices: [
+          { id: 'ask-hour', label: 'What happens on the hour?', nextNodeId: 'wick-hour' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wick-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'wick-hour',
+        speaker: 'npc',
+        text: 'The beam moves. If you are standing in it, you are briefly a different age. Most people flinch. The ones who do not come back quieter, and I have never decided whether that is better.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wick-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'wick-keep',
+        speaker: 'npc',
+        text: 'The lamp, the ledger, and the hour. In that order, and I will not say which one I am protecting. Sella sends me fuel and questions. I answer the fuel.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wick-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'wren-first-talk',
+    npcId: 'wren-halloway',
+    startNodeId: 'wren-root',
+    nodes: [
+      {
+        id: 'wren-root',
+        speaker: 'npc',
+        text: 'Mind the ladder, it leans where it likes. If a bell rings when you look at it, look somewhere else and tell me which row. Ask.',
+        choices: [
+          { id: 'ask-rows', label: 'What do the rows remember?', nextNodeId: 'wren-rows', setsFlag: 'asked-rows' },
+          {
+            id: 'ask-mother',
+            label: 'Who is the Graft-Mother?',
+            nextNodeId: 'wren-mother',
+            setsFlag: 'asked-mother',
+          },
+          { id: 'ask-taker', label: 'What is a Bell-Taker?', nextNodeId: 'wren-taker', setsFlag: 'asked-taker' },
+        ],
+      },
+      {
+        id: 'wren-rows',
+        speaker: 'npc',
+        text: 'Every graft tied to old wood keeps its voice, so the rows remember everyone who tied one. The work runs The Well Answers, Cuttings With Opinions, Iron for the Ties, The Note Inside, The Year With Your Name, Stand Still. Six entries, in that order.',
+        choices: [
+          { id: 'ask-note', label: 'What is the note?', nextNodeId: 'wren-note' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'wren-note',
+        speaker: 'npc',
+        text: 'The sound a bell makes before it is rung. A borer hears it and works until the note is the only thing left. Three are working the vault row. Break them before the bells learn to ring on their own.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'wren-mother',
+        speaker: 'npc',
+        text: 'The keeper who tied every row to the same root so nothing here would die alone. The root has been taking cuttings ever since. She is at the Graft Heart, and she has heard your note.',
+        choices: [
+          { id: 'ask-stand', label: 'What does she want?', nextNodeId: 'wren-stand' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'wren-stand',
+        speaker: 'npc',
+        text: 'She will tell you to stand still. That is the one instruction in this orchard you must not follow. Every row here is her cutting, and she would like one more.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'wren-taker',
+        speaker: 'npc',
+        text: 'A Bell-Taker is whoever takes a bell down before it speaks. It is not a rank. It is a job, and the orchard gives it to the person the rows ring for. They rang for you on the third row, second tree. I wrote it down.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'wren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
 ];
 
 export const DIALOGUE_BY_ID = new Map(DIALOGUES.map((d) => [d.id, d]));
