@@ -13,6 +13,7 @@ export type TabId =
   | 'pass'
   | 'daily'
   | 'achievements'
+  | 'goals'
   | 'housing'
   | 'crossboss'
   | 'factions'

@@ -73,7 +73,7 @@ async function register(base: string, username: string, origin?: string): Promis
   const res = await fetch(`${base}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) },
-    body: JSON.stringify({ username, password: 'correct_horse_battery_staple_9' }),
+    body: JSON.stringify({ username, password: 'correct_horse_battery_staple_9', ageConfirmed: true }),
   });
   const cookie = res.headers.get('set-cookie');
   assert.equal(res.status, 200, await res.text());
@@ -120,7 +120,11 @@ test('a cross-site client gets credentials on the API and the socket', async (t)
     const res = await fetch(`${server.base}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: CLIENT },
-      body: JSON.stringify({ username: 'pages_player_two', password: 'correct_horse_battery_staple_9' }),
+      body: JSON.stringify({
+        username: 'pages_player_two',
+        password: 'correct_horse_battery_staple_9',
+        ageConfirmed: true,
+      }),
     });
     assert.equal(res.status, 200, await res.text());
     assert.equal(res.headers.get('access-control-allow-origin'), CLIENT);

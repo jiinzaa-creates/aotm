@@ -1,0 +1,141 @@
+/* Ambition board: one row per goal, with its own progress and a pin. */
+
+.goal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.goal-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.goal-row.pinned {
+  border-color: rgba(74, 168, 255, 0.4);
+}
+
+.goal-row.done {
+  border-color: rgba(120, 220, 150, 0.4);
+}
+
+.goal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.goal-icon.lit {
+  color: var(--gold);
+  border-color: rgba(232, 193, 90, 0.5);
+}
+
+.goal-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.goal-meta strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.goal-meta small {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.goal-pin {
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border: 1px solid rgba(74, 168, 255, 0.45);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.goal-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.goal-suggested {
+  margin: 16px 0 6px;
+  padding: 12px 12px 8px;
+  border: 1px solid rgba(232, 193, 90, 0.3);
+  border-radius: 12px;
+  background: rgba(232, 193, 90, 0.04);
+}
+
+.goal-suggested .kicker {
+  margin-bottom: 8px;
+}
+
+.goal-hint {
+  margin: 10px 0 14px;
+}
+
+.goal-best {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.goal-best-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.goal-best-grid span {
+  display: block;
+}
+
+.goal-best-grid strong {
+  display: block;
+  font-size: 15px;
+}
+
+@media (max-width: 760px) {
+  .goal-row {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+
+  /* The reward and the button move under the bar so nothing is cut off. */
+  .goal-side {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .goal-best-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .goal-suggested {
+    padding: 10px 8px 6px;
+  }
+}

@@ -59,7 +59,11 @@ if (!health || health.status !== 200) {
   process.exit(1);
 }
 
-let register = await api('/api/auth/register', { username: DEMO.username, password: DEMO.password });
+let register = await api('/api/auth/register', {
+  username: DEMO.username,
+  password: DEMO.password,
+  ageConfirmed: true,
+});
 if (register.status === 409) {
   register = await api('/api/auth/login', { username: DEMO.username, password: DEMO.password });
 }

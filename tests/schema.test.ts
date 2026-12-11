@@ -131,9 +131,12 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0023',
       '0024',
       '0025',
+      '0026',
+      '0027',
+      '0028',
     ],
   );
-  assert.equal(status.current, '0025');
+  assert.equal(status.current, '0028');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -151,6 +154,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'character_dialogue_state',
     'character_daily',
     'character_achievements',
+    'character_goals',
     'world_windows',
     'guilds',
     'guild_members',
@@ -255,7 +259,25 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '25');
+  assert.equal(version.value, '28');
+  // The streak grace, the freezes, the bank and the welcome bundle live beside
+  // the streak they belong to; the age attestation is one stamp on the account.
+  const dailyColumns = (db.prepare("SELECT name FROM pragma_table_info('character_daily')").all() as { name: string }[])
+    .map((column) => column.name)
+    .sort();
+  assert.deepEqual(dailyColumns, [
+    'banked',
+    'character_id',
+    'freezes',
+    'grace_used_day',
+    'last_day',
+    'streak',
+    'updated_at',
+    'welcome_bundle_day',
+  ]);
+  const ageColumn = db.prepare("SELECT name FROM pragma_table_info('users') WHERE name = 'age_confirmed_at'").get() as
+    { name: string } | undefined;
+  assert.equal(ageColumn?.name, 'age_confirmed_at', 'the account records the attestation, not a birth date');
   const windowColumns = (db.prepare("SELECT name FROM pragma_table_info('world_windows')").all() as { name: string }[])
     .map((column) => column.name)
     .sort();
@@ -301,7 +323,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0025');
+  assert.equal(migrationStatus(db).current, '0028');
   db.close();
 });
 
@@ -1132,8 +1154,14 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0028',
+      '0027',
+      '0026',
       '0025',
       '0024',
       '0023',

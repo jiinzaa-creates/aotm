@@ -131,6 +131,16 @@ function syncProgress(char: Character, season: string, now: number): { points: n
   });
 }
 
+/**
+ * Season points as they stand right now, with every uncounted telemetry row
+ * applied. Exported so a check that reads pass progress at the moment of an
+ * event sees the tier the moment it is reached, instead of on the next pass
+ * view: the Seasoned achievement reads this, not the raw ledger.
+ */
+export function syncedSeasonPoints(char: Character, now = Date.now()): number {
+  return syncProgress(char, passSeasonId(now), now).points;
+}
+
 export function passFor(char: Character, now = Date.now()): PassView {
   const season = passSeasonId(now);
   const { points, dayPoints } = syncProgress(char, season, now);

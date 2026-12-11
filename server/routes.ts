@@ -10,6 +10,7 @@ import { releaseInfo } from './release.ts';
 import { migrationSummary, readinessReport, statusReport } from './monitoring.ts';
 import {
   banIsActive,
+  confirmAge,
   createSession,
   destroySession,
   findUserByName,
@@ -53,8 +54,9 @@ import { RAID_BY_ID } from './content/raids.ts';
 import { COSMETIC_SLOTS, type CosmeticSlot } from './content/cosmetics.ts';
 import { buyCosmetic, cosmeticsFor, equipCosmetic, unequipCosmetic } from './game/cosmetics.ts';
 import { claimPassTier, passFor } from './game/pass.ts';
-import { claimDaily, dailyFor } from './game/daily.ts';
+import { claimDaily, claimWelcomeBundle, dailyFor } from './game/daily.ts';
 import { achievementsFor } from './game/achievements.ts';
+import { goalsFor, pinGoal, unpinGoal } from './game/goals.ts';
 import {
   buyFurniture,
   buyHouse,
@@ -190,6 +192,18 @@ import { xpToNext } from './game/formulas.ts';
 const credentialsSchema = schema.object({
   username: schema.string({ min: 1, max: 64 }),
   password: schema.string({ min: 1, max: 200, trim: false }),
+});
+
+/* Registration also carries the age attestation. It is a checkbox, not a date
+ * of birth: the game stores the moment the box was ticked and nothing more. */
+const registerSchema = schema.object({
+  username: schema.string({ min: 1, max: 64 }),
+  password: schema.string({ min: 1, max: 200, trim: false }),
+  ageConfirmed: schema.boolean().optional(),
+});
+
+const goalKeySchema = schema.object({
+  goalKey: schema.string({ min: 1, max: 64 }),
 });
 
 const characterSchema = schema.object({
@@ -774,17 +788,37 @@ export const routes: RouteDef[] = [
     public: true,
     handler: (ctx) => {
       rateLimit(`auth:${ctx.ip}`, config.limits.authAttempts.limit, config.limits.authAttempts.windowMs);
-      const body = validateBody(credentialsSchema, ctx.body);
+      const body = validateBody(registerSchema, ctx.body);
+      if (body.ageConfirmed !== true) {
+        throw new HttpError(
+          400,
+          'You must confirm you are 13 or older to create an account.',
+          'age_confirmation_required',
+        );
+      }
       const nameError = validUsername(body.username);
       if (nameError) throw new HttpError(400, nameError, 'bad_username');
       const passError = validPassword(body.password);
       if (passError) throw new HttpError(400, passError, 'bad_password');
       if (findUserByName(body.username)) throw new HttpError(409, 'That username is taken.', 'username_taken');
-      const user = createUser(body.username, body.password);
+      const user = createUser(body.username, body.password, Date.now());
       track('account_created', { userId: user.id });
       const token = createSession(user.id);
       ctx.cookie(SESSION_COOKIE, token, 14 * 24 * 3600);
       return { user: { id: user.id, username: user.username, role: user.role }, characters: [] };
+    },
+  },
+  {
+    // Accounts made before the gate existed have no stamp. They are asked once,
+    // on the next sign-in, and this is the call that records their answer.
+    method: 'POST',
+    path: '/api/auth/confirm-age',
+    handler: (ctx) => {
+      rateLimit(`age:${ctx.ip}`, 20, 60_000);
+      const userId = ctx.session!.userId;
+      confirmAge(userId);
+      audit(userId, 'auth.age_confirmed', {});
+      return { ok: true, ageConfirmed: true };
     },
   },
   {
@@ -828,14 +862,22 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/me',
     handler: (ctx) => {
-      const user = one<{ id: string; username: string; active_char: string | null; role: 'player' | 'admin' }>(
-        'SELECT id, username, active_char, role FROM users WHERE id = ?',
-        ctx.session!.userId,
-      );
+      const user = one<{
+        id: string;
+        username: string;
+        active_char: string | null;
+        role: 'player' | 'admin';
+        age_confirmed_at: number | null;
+      }>('SELECT id, username, active_char, role, age_confirmed_at FROM users WHERE id = ?', ctx.session!.userId);
       const characters = charactersForUser(ctx.session!.userId);
       const active = user?.active_char && characters.some((c) => c.id === user.active_char) ? user.active_char : null;
       return {
-        user: { id: user!.id, username: user!.username, role: user!.role },
+        user: {
+          id: user!.id,
+          username: user!.username,
+          role: user!.role,
+          ageConfirmed: user!.age_confirmed_at !== null,
+        },
         characters: characters.map(summariseCharacter),
         active,
         state: active ? buildState(active) : null,
@@ -1826,11 +1868,49 @@ export const routes: RouteDef[] = [
       return { state: buildState(char.id), daily: result.view, message: result.message, rewards: result.reward };
     },
   },
+  {
+    method: 'POST',
+    path: '/api/daily/welcome',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`daily:welcome:${char.id}`, 5, 60_000);
+      const result = claimWelcomeBundle(char.id);
+      return { state: buildState(char.id), daily: result.view, message: result.message, rewards: result.reward };
+    },
+  },
   /* ---------------------------------------------------------- achievements --- */
   {
     method: 'GET',
     path: '/api/achievements',
     handler: (ctx) => achievementsFor(activeChar(ctx)),
+  },
+  /* ------------------------------------------------------- ambition board --- */
+  {
+    method: 'GET',
+    path: '/api/goals',
+    handler: (ctx) => goalsFor(activeChar(ctx)),
+  },
+  {
+    method: 'POST',
+    path: '/api/goals/pin',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`goals:${char.id}`, 30, 60_000);
+      const body = validateBody(goalKeySchema, ctx.body);
+      const result = pinGoal(char.id, body.goalKey);
+      return { state: buildState(char.id), goals: result.view, message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/goals/unpin',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`goals:${char.id}`, 30, 60_000);
+      const body = validateBody(goalKeySchema, ctx.body);
+      const result = unpinGoal(char.id, body.goalKey);
+      return { state: buildState(char.id), goals: result.view, message: result.message };
+    },
   },
   {
     method: 'GET',

@@ -130,7 +130,11 @@ async function registerAndCreate(name: string): Promise<string> {
   const register = await fetch(`${BASE}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: name.replace(/\s+/g, '_').toLowerCase(), password: 'multiverse-123' }),
+    body: JSON.stringify({
+      username: name.replace(/\s+/g, '_').toLowerCase(),
+      password: 'multiverse-123',
+      ageConfirmed: true,
+    }),
   });
   assert.equal(register.status, 200, 'second account registers');
   const session = (register.headers.getSetCookie?.() ?? [])
@@ -239,7 +243,7 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     const register = await fetch(`${BASE}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password: 'multiverse-123' }),
+      body: JSON.stringify({ username, password: 'multiverse-123', ageConfirmed: true }),
     });
     assert.equal(register.status, 200);
     const cookieHeaders = register.headers.getSetCookie?.() ?? [];

@@ -200,6 +200,14 @@ export function useGame(initial: GameState | null): GameApi {
           toast(`Achievement: ${name} (+${gold} gold)`, 'good');
           void refresh();
           for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'goal') {
+          // An ambition was settled: name it, count the gold, and let the open
+          // board reload itself without a page refresh.
+          const name = String(event.name ?? 'Ambition');
+          const gold = Number(event.gold ?? 0);
+          toast(`Ambition: ${name} (+${gold} gold)`, 'good');
+          void refresh();
+          for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'player') {
           // An operator changed this character's gold, experience or inventory.
           void refresh();

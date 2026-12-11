@@ -14,6 +14,16 @@ interface DailyRung {
   upcoming: boolean;
 }
 
+interface DailyWelcome {
+  daysAway: number;
+  streakState: 'held' | 'paused' | 'reset';
+  streakNote: string;
+  bundle: { gold: number; xp: number } | null;
+  claimed: boolean;
+  since: string[];
+  guild: string | null;
+}
+
 interface DailyView {
   day: number;
   streak: number;
@@ -23,6 +33,12 @@ interface DailyView {
   next: { day: number; gold: number; xp: number; cosmetic: boolean };
   cosmeticPreview: { id: string; name: string; slot: string; colors: [string, string] } | null;
   ladder: DailyRung[];
+  graceAvailable: boolean;
+  graceUsedDay: number | null;
+  freezes: number;
+  bankedDays: number;
+  banked: { gold: number; xp: number } | null;
+  welcome: DailyWelcome | null;
 }
 
 /**
@@ -51,6 +67,16 @@ export default function DailyPanel({ game }: PanelProps) {
     setBusy(true);
     try {
       await game.act('/api/daily/claim', {});
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function claimWelcome() {
+    setBusy(true);
+    try {
+      await game.act('/api/daily/welcome', {});
       await load();
     } finally {
       setBusy(false);
@@ -95,9 +121,76 @@ export default function DailyPanel({ game }: PanelProps) {
       }
     >
       <p className="lede">
-        One claim a day, counted on the UTC clock. A missed day starts the ladder again at day one. Every reward is
-        gold, experience or a cosmetic — nothing here makes a fight easier.
+        One claim a day, counted on the UTC clock. One missed day keeps your run on the grace day, a streak freeze holds
+        a longer gap, and up to three unclaimed days bank for the next claim. Every reward is gold, experience or a
+        cosmetic — nothing here makes a fight easier.
       </p>
+
+      {view.welcome && (
+        <section className={`daily-welcome ${view.welcome.claimed ? 'claimed' : ''}`}>
+          <div className="daily-welcome-head">
+            <div>
+              <p className="kicker">while you were away</p>
+              <strong>
+                {view.welcome.daysAway} day{view.welcome.daysAway === 1 ? '' : 's'} since your last claim
+              </strong>
+              <p className="fineprint">{view.welcome.streakNote}</p>
+            </div>
+            {view.welcome.bundle ? (
+              <button className="btn primary" disabled={busy || game.busy} onClick={() => void claimWelcome()}>
+                Claim welcome bundle · {formatCount(view.welcome.bundle.gold)} gold
+              </button>
+            ) : (
+              <Chip color="var(--good)">✓ bundle taken</Chip>
+            )}
+          </div>
+          <ul className="daily-welcome-list">
+            <li>
+              <span className="kicker">streak</span>{' '}
+              {view.welcome.streakState === 'paused'
+                ? 'paused on the grace day'
+                : view.welcome.streakState === 'held'
+                  ? 'held by a freeze'
+                  : 'restarted at day one'}
+            </li>
+            {view.welcome.guild && (
+              <li>
+                <span className="kicker">guild</span> {view.welcome.guild}
+              </li>
+            )}
+            <li>
+              <span className="kicker">opened since</span>{' '}
+              {view.welcome.since.length ? view.welcome.since.join(', ') : 'no new worlds yet'}
+            </li>
+          </ul>
+        </section>
+      )}
+
+      <section className="daily-rules">
+        <div className="daily-rule">
+          <span className="kicker">grace day</span>
+          <strong>{view.graceAvailable ? 'available' : 'used'}</strong>
+          <small>
+            {view.graceAvailable
+              ? 'One missed day keeps the streak instead of resetting it.'
+              : 'A grace day was spent in the last seven days. One comes back every week.'}
+          </small>
+        </div>
+        <div className="daily-rule">
+          <span className="kicker">streak freezes</span>
+          <strong className="mono">{view.freezes} / 2</strong>
+          <small>One is earned for each seven days in a row, and it holds a longer gap for you.</small>
+        </div>
+        <div className="daily-rule">
+          <span className="kicker">banked days</span>
+          <strong className="mono">{view.bankedDays}</strong>
+          <small>
+            {view.banked
+              ? `${formatCount(view.banked.gold)} gold and ${formatCount(view.banked.xp)} XP pay on your next claim.`
+              : 'Up to three unclaimed days bank and pay on your next claim.'}
+          </small>
+        </div>
+      </section>
 
       <section className="daily-today">
         <div>

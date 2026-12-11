@@ -332,6 +332,7 @@ async function newPlayer(): Promise<{ session: string; id: string }> {
     body: JSON.stringify({
       username: `oracle_${seq}_${Math.random().toString(36).slice(2, 8)}`,
       password: 'multiverse-123',
+      ageConfirmed: true,
     }),
   });
   assert.equal(register.status, 200, 'the account registers');

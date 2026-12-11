@@ -157,7 +157,7 @@ async function registerCharacter(prefix: string): Promise<Client> {
   const register = await fetch(`${GAME}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password: 'multiverse-123' }),
+    body: JSON.stringify({ username, password: 'multiverse-123', ageConfirmed: true }),
   });
   assert.equal(register.status, 200, `register ${prefix}`);
   const cookie = (register.headers.getSetCookie?.() ?? [])

@@ -374,7 +374,19 @@ export interface RaidView {
 export interface GameState {
   character: CharacterView;
   /** Whether today's daily reward is still waiting, for the rail badge. */
-  daily: { canClaim: boolean; streak: number; gold: number; xp: number; cosmetic: boolean };
+  daily: {
+    canClaim: boolean;
+    streak: number;
+    gold: number;
+    xp: number;
+    cosmetic: boolean;
+    freezes: number;
+    graceAvailable: boolean;
+    bankedDays: number;
+    welcomeReady: boolean;
+  };
+  /** The first pinned ambition, one line, or null when the board is empty. */
+  goalCue: string | null;
   location: LocationView;
   world: {
     id: string;
@@ -574,7 +586,7 @@ export interface SessionCharacter {
 }
 
 export interface MeResponse {
-  user: { id: string; username: string; role: 'player' | 'admin' };
+  user: { id: string; username: string; role: 'player' | 'admin'; ageConfirmed?: boolean };
   characters: SessionCharacter[];
   active: string | null;
   state: GameState | null;

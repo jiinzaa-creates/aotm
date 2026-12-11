@@ -174,6 +174,18 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
         </div>
       )}
 
+      {state.goalCue && (
+        <div className="goal-cue">
+          <div>
+            <strong>Next ambition</strong>
+            <small>{state.goalCue}</small>
+          </div>
+          <button className="btn tiny" onClick={() => navigate('goals')}>
+            Open board
+          </button>
+        </div>
+      )}
+
       <Panel
         title="Equipment"
         kicker={`${SLOT_ORDER.filter((slot) => state.inventory.equipped[slot]).length} of ${SLOT_ORDER.length} slots filled`}

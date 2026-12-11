@@ -15,11 +15,14 @@ import { CROSS_BOSSES } from './crossboss.ts';
 import { CADENCE_DAYS, CADENCE_EPOCH_MS, WORLD_WINDOWS } from './cadence.ts';
 import {
   ACHIEVEMENTS,
+  ACHIEVEMENT_BY_ID,
   ACHIEVEMENT_CATEGORIES,
   ACHIEVEMENT_GOLD_MAX,
   ACHIEVEMENT_GOLD_MIN,
   ACHIEVEMENT_ICONS,
 } from './achievements.ts';
+import { GOALS, GOAL_GOLD, GOAL_HORIZONS, GOAL_ICONS, GOAL_KINDS, GOAL_PROFESSIONS } from './goals.ts';
+import { GUILD_LEVELS, GUILD_MISSION_BY_KEY } from './guilds.ts';
 
 export const CONTENT_VERSION = '1.0.0';
 
@@ -47,6 +50,7 @@ export function validateContent(): string[] {
   for (const c of COSMETICS) unique('cosmetic', c.id);
   for (const b of CROSS_BOSSES) unique('cross boss', b.id);
   for (const a of ACHIEVEMENTS) unique('achievement', a.id);
+  for (const g of GOALS) unique('goal', g.key);
 
   for (const i of ITEM_TEMPLATES) {
     if (i.setId && !ITEM_SET_BY_ID.has(i.setId)) errors.push(`Item ${i.id} belongs to unknown set ${i.setId}`);
@@ -447,6 +451,83 @@ export function validateContent(): string[] {
     }
     if (check.kind === 'cosmetics' && check.count < 1) {
       errors.push(`Achievement ${achievement.id} needs a positive cosmetic count`);
+    }
+  }
+
+  // A goal is a promise: it says it can be finished. Every reference it names
+  // must exist, its gold must match its horizon, and no two goals may hand out
+  // the same title. A broken reference is a boot failure, not a row a player can
+  // pin and never complete.
+  const goalIcons = new Set<string>(GOAL_ICONS);
+  const goalKinds = new Set<string>(GOAL_KINDS);
+  const goalHorizons = new Set<string>(GOAL_HORIZONS.map((entry) => entry.id));
+  const goalTitles = new Map<string, string>();
+  if (GOAL_GOLD.short !== 50 || GOAL_GOLD.medium !== 150 || GOAL_GOLD.long !== 300) {
+    errors.push('Goal gold must be 50 short, 150 medium and 300 long');
+  }
+  for (const goal of GOALS) {
+    if (!goalIcons.has(goal.icon)) errors.push(`Goal ${goal.key} uses unknown glyph ${goal.icon}`);
+    if (!goalKinds.has(goal.kind)) errors.push(`Goal ${goal.key} has unknown kind ${String(goal.kind)}`);
+    if (!goalHorizons.has(goal.horizon)) {
+      errors.push(`Goal ${goal.key} has unknown horizon ${String(goal.horizon)}`);
+    }
+    if (goal.title) {
+      if (goal.title.trim().length === 0 || goal.title.length > 40) {
+        errors.push(`Goal ${goal.key} needs a title of 1 to 40 characters`);
+      }
+      const other = goalTitles.get(goal.title);
+      if (other) errors.push(`Goal ${goal.key} grants the title ${goal.title}, also given by ${other}`);
+      goalTitles.set(goal.title, goal.key);
+    }
+
+    const ref = goal.ref;
+    const questIds = ref.questIds ?? [];
+    for (const questId of questIds) {
+      if (!QUESTS.some((quest) => quest.id === questId)) errors.push(`Goal ${goal.key} names unknown quest ${questId}`);
+    }
+    for (let index = 1; index < questIds.length; index += 1) {
+      const quest = QUESTS.find((entry) => entry.id === questIds[index]);
+      if (quest && !quest.prereq.includes(questIds[index - 1]!)) {
+        errors.push(`Goal ${goal.key} lists ${quest.id} after a quest that is not its prerequisite`);
+      }
+    }
+    if (ref.achievementId && !ACHIEVEMENT_BY_ID.has(ref.achievementId)) {
+      errors.push(`Goal ${goal.key} names unknown achievement ${ref.achievementId}`);
+    }
+    if (ref.dialogueId && !DIALOGUES.some((dialogue) => dialogue.id === ref.dialogueId)) {
+      errors.push(`Goal ${goal.key} names unknown dialogue ${ref.dialogueId}`);
+    }
+    if (ref.passTier !== undefined && !PASS_TIERS.some((tier) => tier.tier === ref.passTier)) {
+      errors.push(`Goal ${goal.key} names unknown pass tier ${ref.passTier}`);
+    }
+    if (ref.guildLevel !== undefined && !GUILD_LEVELS.some((level) => level.level === ref.guildLevel)) {
+      errors.push(`Goal ${goal.key} names unknown guild level ${ref.guildLevel}`);
+    }
+    if (ref.guildMission && !GUILD_MISSION_BY_KEY.has(ref.guildMission)) {
+      errors.push(`Goal ${goal.key} names unknown guild mission ${ref.guildMission}`);
+    }
+    for (const profession of ref.professions ?? []) {
+      if (!(GOAL_PROFESSIONS as readonly string[]).includes(profession)) {
+        errors.push(`Goal ${goal.key} names unknown profession ${profession}`);
+      }
+    }
+    if (ref.questCount !== undefined && (!Number.isInteger(ref.questCount) || ref.questCount < 1)) {
+      errors.push(`Goal ${goal.key} needs a positive quest count`);
+    }
+    if (ref.cosmetics !== undefined && (ref.cosmetics < 1 || ref.cosmetics > COSMETICS.length)) {
+      errors.push(`Goal ${goal.key} needs a cosmetic count of 1 to ${COSMETICS.length}`);
+    }
+    if (ref.worlds !== undefined && (ref.worlds < 2 || ref.worlds > WORLDS.length)) {
+      errors.push(`Goal ${goal.key} needs 2 to ${WORLDS.length} worlds`);
+    }
+    if (ref.factionRep !== undefined && (!Number.isInteger(ref.factionRep) || ref.factionRep < 1)) {
+      errors.push(`Goal ${goal.key} needs a positive faction reputation`);
+    }
+    if (ref.factionRank !== undefined) {
+      const highest = Math.max(...FACTIONS.map((faction) => faction.ranks.length - 1));
+      if (!Number.isInteger(ref.factionRank) || ref.factionRank < 1 || ref.factionRank > highest) {
+        errors.push(`Goal ${goal.key} needs a faction rank of 1 to ${highest}`);
+      }
     }
   }
 

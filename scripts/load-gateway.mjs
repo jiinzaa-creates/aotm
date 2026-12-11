@@ -195,7 +195,8 @@ try {
   const accounts = [];
   for (let index = 1; index <= SOCKETS; index++) {
     const suffix = String(index).padStart(3, '0');
-    const user = createUser(`load${suffix}`, 'load-test-password');
+    // Load accounts attest the age gate too, so the column is never undefined.
+    const user = createUser(`load${suffix}`, 'load-test-password', Date.now());
     const character = createCharacter(user.id, {
       name: loaderName(index),
       species: 'vaelin',

@@ -60,7 +60,11 @@ const unauth = await fetch(base + '/api/state');
 check('state requires auth', unauth.status === 401, String(unauth.status));
 
 // 3. register
-const register = await api('/api/auth/register', { username: `smoke_${rand}`, password: 'multiverse-123' });
+const register = await api('/api/auth/register', {
+  username: `smoke_${rand}`,
+  password: 'multiverse-123',
+  ageConfirmed: true,
+});
 check('register succeeds', register.status === 200, JSON.stringify(register.body));
 
 // 4. create a character

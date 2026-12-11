@@ -49,6 +49,8 @@ export interface UserRow {
   banned_until: number | null;
   ban_reason: string | null;
   banned_by: string | null;
+  /** When the player attested they are 13 or older. NULL means not asked yet. */
+  age_confirmed_at: number | null;
 }
 
 /**
@@ -64,17 +66,43 @@ export function findUserByName(username: string): UserRow | undefined {
   return one<UserRow>('SELECT * FROM users WHERE username_lower = ?', username.trim().toLowerCase());
 }
 
-export function createUser(username: string, password: string): UserRow {
+/**
+ * Creates an account. `ageConfirmedAt` is the moment the player ticked the
+ * thirteen-or-older box, or null when the caller has no attestation to record.
+ * No date of birth is stored: the timestamp is the whole of the age data.
+ */
+export function createUser(username: string, password: string, ageConfirmedAt: number | null): UserRow {
   const id = uid();
   run(
-    'INSERT INTO users (id, username, username_lower, pass_hash, active_char, created_at) VALUES (?, ?, ?, ?, NULL, ?)',
+    `INSERT INTO users (id, username, username_lower, pass_hash, active_char, created_at, age_confirmed_at)
+     VALUES (?, ?, ?, ?, NULL, ?, ?)`,
     id,
     username,
     username.toLowerCase(),
     hashPassword(password),
     now(),
+    ageConfirmedAt,
   );
   return one<UserRow>('SELECT * FROM users WHERE id = ?', id)!;
+}
+
+/**
+ * Records the age attestation for an account that does not have one yet. The
+ * first answer wins and a second call changes nothing, so the prompt can be
+ * posted twice without rewriting when the player first agreed.
+ */
+export function confirmAge(userId: string, at = now()): boolean {
+  const row = one<{ age_confirmed_at: number | null }>('SELECT age_confirmed_at FROM users WHERE id = ?', userId);
+  if (!row) return false;
+  if (row.age_confirmed_at !== null) return true;
+  run('UPDATE users SET age_confirmed_at = ? WHERE id = ? AND age_confirmed_at IS NULL', at, userId);
+  return true;
+}
+
+/** True once the account has attested it belongs to someone 13 or older. */
+export function ageConfirmed(userId: string): boolean {
+  const row = one<{ age_confirmed_at: number | null }>('SELECT age_confirmed_at FROM users WHERE id = ?', userId);
+  return Boolean(row && row.age_confirmed_at !== null);
 }
 
 export function createSession(userId: string): string {

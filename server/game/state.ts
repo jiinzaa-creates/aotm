@@ -24,6 +24,7 @@ import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, type PresenceSummary } from '../hub.ts';
 import { equippedCosmetics } from './cosmetics.ts';
 import { dailySummary, type DailySummary } from './daily.ts';
+import { goalCue } from './goals.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -138,6 +139,8 @@ export interface GameState {
   character: CharacterView;
   /** One line for the rail badge: whether today's reward is still waiting. */
   daily: DailySummary;
+  /** The first pinned ambition, as one line for the character sheet. */
+  goalCue: string | null;
   location: LocationView;
   world: {
     id: string;
@@ -396,6 +399,7 @@ export function buildState(charId: string): GameState {
   return {
     character: buildCharacterView(char, recovery),
     daily: dailySummary(char),
+    goalCue: goalCue(char),
     location,
     world: {
       id: world?.id ?? char.worldId,

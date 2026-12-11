@@ -1,12 +1,77 @@
 import { useCallback, useEffect, useState } from 'react';
 import { http } from './api.ts';
 import { Empty } from './ui.tsx';
-import AuthScreen from './screens/AuthScreen.tsx';
+import AuthScreen, { AGE_LABEL } from './screens/AuthScreen.tsx';
 import CharacterGate from './screens/CharacterGate.tsx';
 import GameShell from './screens/GameShell.tsx';
+import { LegalLinks, LegalOverlay, type LegalDocId } from './panels/Legal.tsx';
 import type { Bootstrap, MeResponse } from './types.ts';
 
-type Phase = 'loading' | 'auth' | 'gate' | 'game' | 'error';
+type Phase = 'loading' | 'auth' | 'attest' | 'gate' | 'game' | 'error';
+
+/**
+ * True only when the server says the account has no age attestation yet. A
+ * server built before the age gate sends no flag, and that must not lock anyone
+ * out, so a missing flag means "confirmed".
+ */
+function ageGateOpen(me: MeResponse | null): boolean {
+  if (!me) return false;
+  return (me.user as { ageConfirmed?: boolean }).ageConfirmed === false;
+}
+
+/**
+ * Asked once, to accounts made before the age gate existed. There is no date of
+ * birth here: one checkbox, one answer, then it never appears again.
+ */
+function AgeGate({ onConfirmed, onLogout }: { onConfirmed: () => void; onLogout: () => void }) {
+  const [ticked, setTicked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [legal, setLegal] = useState<LegalDocId | null>(null);
+
+  async function confirm() {
+    if (!ticked) {
+      setError('Tick the box to continue.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await http('/api/auth/confirm-age', {});
+      onConfirmed();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save that answer.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="age-gate">
+      <div className="age-gate-card">
+        <p className="kicker">one question, once</p>
+        <h1 className="display">Before you play</h1>
+        <p className="lede">
+          Age of the Multiverse is for players 13 and older, or younger players with parental consent. Your account was
+          made before this check existed, so it is asked once now and never again.
+        </p>
+        <label className="auth-age">
+          <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
+          <span>{AGE_LABEL}</span>
+        </label>
+        {error && <p className="form-error">{error}</p>}
+        <button className="btn primary wide" disabled={busy || !ticked} onClick={() => void confirm()}>
+          {busy ? 'Saving…' : 'Continue'}
+        </button>
+        <LegalLinks onOpen={setLegal} note="Contact and takedowns: jiinzaa@gmail.com" />
+        <button className="btn ghost" onClick={onLogout}>
+          Sign out
+        </button>
+      </div>
+      {legal && <LegalOverlay id={legal} onClose={() => setLegal(null)} />}
+    </div>
+  );
+}
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('loading');
@@ -18,7 +83,7 @@ export default function App() {
     try {
       const session = await http<MeResponse>('/api/me');
       setMe(session);
-      setPhase(session.state ? 'game' : 'gate');
+      setPhase(ageGateOpen(session) ? 'attest' : session.state ? 'game' : 'gate');
     } catch {
       setMe(null);
       setPhase('auth');
@@ -54,6 +119,11 @@ export default function App() {
     setPhase('auth');
   }, []);
 
+  const acceptSession = useCallback((next: MeResponse) => {
+    setMe(next);
+    setPhase(ageGateOpen(next) ? 'attest' : next.state ? 'game' : 'gate');
+  }, []);
+
   if (phase === 'loading') {
     return (
       <div className="splash">
@@ -77,13 +147,18 @@ export default function App() {
   }
 
   if (phase === 'auth' || !me) {
+    return <AuthScreen boot={boot} onAuthenticated={acceptSession} />;
+  }
+
+  if (phase === 'attest') {
     return (
-      <AuthScreen
-        boot={boot}
-        onAuthenticated={(next) => {
-          setMe(next);
-          setPhase(next.state ? 'game' : 'gate');
+      <AgeGate
+        onConfirmed={() => {
+          const user = { ...me.user, ageConfirmed: true } as MeResponse['user'];
+          setMe({ ...me, user });
+          setPhase(me.state ? 'game' : 'gate');
         }}
+        onLogout={handleLogout}
       />
     );
   }

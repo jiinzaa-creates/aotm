@@ -1,11 +1,14 @@
 /**
- * Daily reward: the streak, the ladder and the day-seven cosmetic.
+ * Daily reward: the streak, the ladder, the cosmetic, and the rules that keep a
+ * short absence from throwing a long run away.
  *
  * These tests drive the module directly against the throwaway database from
- * `scripts/test.mjs`. They check the rules that matter — one claim a day, a
- * missed day resets the streak, the reward comes from the stored streak and not
- * from the caller, and day seven grants a store cosmetic the account does not
- * own yet, never a pass reward and never a duplicate.
+ * `scripts/test.mjs`. They check the rules that matter — one claim a day, the
+ * reward comes from the stored streak and not from the caller, day seven grants
+ * a store cosmetic the account does not own yet, a single missed day pauses the
+ * streak on its grace, a freeze holds a longer gap, the reserve banks up to three
+ * days, the welcome bundle pays once per return and never moves the streak, and
+ * Seasoned unlocks the instant tier five is reached.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,10 +16,16 @@ import { all, one, run } from '../server/db.ts';
 import { COSMETICS } from '../server/content/cosmetics.ts';
 import { HttpError } from '../server/errors.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
+import { awardFor } from '../server/game/achievements.ts';
 import {
+  DAILY_BANK_DAYS,
+  DAILY_FREEZE_CAP,
+  DAILY_GRACE_WINDOW_DAYS,
   DAILY_REWARDS,
+  DAILY_WELCOME_AFTER_DAYS,
   DAY_MS,
   claimDaily,
+  claimWelcomeBundle,
   dailyDay,
   dailyFor,
   dailySummary,
@@ -58,15 +67,44 @@ function seedCharacter(gold = 0): { userId: string; charId: string; name: string
   return { userId: user, charId, name };
 }
 
-/** Puts the character on a streak that ended yesterday, so today's claim continues it. */
-function seedStreak(charId: string, streak: number, now: number): void {
+interface SeedDaily {
+  /** Day indexes between the last claim and today. One means yesterday. */
+  daysAgo: number;
+  streak: number;
+  freezes?: number;
+  banked?: number;
+  /** Day indexes between today and the day the grace was last spent. */
+  graceUsedDaysAgo?: number;
+  welcomeBundleDaysAgo?: number;
+  now?: number;
+}
+
+/** Writes the stored daily row, so a test starts from a known run. */
+function seedDaily(charId: string, seed: SeedDaily): void {
+  const now = seed.now ?? NOW;
+  const today = dailyDay(now);
+  const graceUsed = seed.graceUsedDaysAgo === undefined ? -1 : today - seed.graceUsedDaysAgo;
+  const bundle = seed.welcomeBundleDaysAgo === undefined ? -1 : today - seed.welcomeBundleDaysAgo;
   run(
-    `INSERT INTO character_daily (character_id, last_day, streak, updated_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(character_id) DO UPDATE SET last_day = excluded.last_day, streak = excluded.streak`,
+    `INSERT INTO character_daily
+       (character_id, last_day, streak, updated_at, grace_used_day, freezes, banked, welcome_bundle_day)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(character_id) DO UPDATE SET
+       last_day = excluded.last_day,
+       streak = excluded.streak,
+       updated_at = excluded.updated_at,
+       grace_used_day = excluded.grace_used_day,
+       freezes = excluded.freezes,
+       banked = excluded.banked,
+       welcome_bundle_day = excluded.welcome_bundle_day`,
     charId,
-    dailyDay(now) - 1,
-    streak,
+    today - seed.daysAgo,
+    seed.streak,
     now,
+    graceUsed,
+    seed.freezes ?? 0,
+    seed.banked ?? 0,
+    bundle,
   );
 }
 
@@ -103,6 +141,10 @@ test('a fresh character can claim day one, and a second claim the same day is re
   assert.equal(before.streak, 0);
   assert.equal(before.today.gold, 100);
   assert.equal(before.today.xp, 50);
+  assert.equal(before.graceAvailable, true);
+  assert.equal(before.freezes, 0);
+  assert.equal(before.bankedDays, 0);
+  assert.equal(before.welcome, null);
   assert.equal(before.ladder.filter((rung) => rung.upcoming).length, 1);
   assert.equal(before.ladder.find((rung) => rung.upcoming)!.day, 1);
 
@@ -133,18 +175,129 @@ test('claiming the next day continues the streak and pays the next rung', () => 
   assert.equal(loadCharacterOrThrow(charId).gold, 250);
 });
 
-test('a skipped day resets the streak to one', () => {
+test('a single missed day pauses the streak on the grace and pays the rung it holds', () => {
+  const { charId } = seedCharacter(0);
+  // Day five claimed yesterday, so today is the sixth day in a row.
+  seedDaily(charId, { daysAgo: 1, streak: 5 });
+  claimDaily(charId, NOW);
+  // Miss one day: two day indexes between the last claim and today.
+  seedDaily(charId, { daysAgo: 2, streak: 6 });
+  const view = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(view.canClaim, true);
+  assert.equal(view.streak, 6, 'the run is still alive on the grace day');
+  assert.equal(view.graceAvailable, true);
+  assert.equal(view.bankedDays, 1, 'the missed day is banked');
+
+  const result = claimDaily(charId, NOW);
+  assert.equal(result.view.streak, 6, 'the grace pauses the run: it does not advance it');
+  assert.equal(result.reward.gold, rewardForStreak(6).gold * 2, 'today plus the one banked day');
+  assert.equal(result.view.graceUsedDay, dailyDay(NOW), 'the grace is recorded as spent today');
+
+  const next = claimDaily(charId, NOW + DAY_MS);
+  assert.equal(next.view.streak, 7, 'the run moves again the day after a grace');
+});
+
+test('a grace spent inside the seven-day window is not given twice', () => {
+  const { charId } = seedCharacter(0);
+  // The grace was spent three days ago, so it has not come back yet.
+  seedDaily(charId, { daysAgo: 2, streak: 4, graceUsedDaysAgo: 3 });
+  const view = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(view.graceAvailable, false);
+  assert.equal(view.streak, 0, 'without a grace or a freeze the run breaks');
+
+  const result = claimDaily(charId, NOW);
+  assert.equal(result.view.streak, 1);
+  assert.equal(result.reward.gold, rewardForStreak(1).gold * 2, 'the banked day still pays');
+  assert.equal(result.view.graceUsedDay, dailyDay(NOW) - 3, 'no second grace was recorded');
+});
+
+test('two missed days break the run when no freeze is held', () => {
   const { charId } = seedCharacter(0);
   claimDaily(charId, NOW);
   claimDaily(charId, NOW + DAY_MS);
-  const afterGap = claimDaily(charId, NOW + 3 * DAY_MS);
-  assert.equal(afterGap.view.streak, 1, 'two days without a claim break the streak');
-  assert.equal(afterGap.reward.gold, 100);
+  const afterGap = claimDaily(charId, NOW + 4 * DAY_MS);
+  assert.equal(afterGap.view.streak, 1, 'two missed days break the streak');
+  // Two days were missed, so two banked days pay on top of today.
+  assert.equal(afterGap.reward.gold, rewardForStreak(1).gold * 3, 'the reserve still paid');
+});
+
+test('a seven-day run earns one freeze, and the cap holds two', () => {
+  const { charId } = seedCharacter(0);
+  seedDaily(charId, { daysAgo: 1, streak: 6 });
+  const earned = claimDaily(charId, NOW);
+  assert.equal(earned.view.streak, 7);
+  assert.equal(earned.view.freezes, 1, 'seven days in a row earns a freeze');
+
+  seedDaily(charId, { daysAgo: 1, streak: 13, freezes: 2 });
+  const capped = claimDaily(charId, NOW);
+  assert.equal(capped.view.streak, 14);
+  assert.equal(capped.view.freezes, DAILY_FREEZE_CAP, 'no more than two freezes are held');
+});
+
+test('a freeze holds the run across a gap that would have reset it', () => {
+  const { charId } = seedCharacter(0);
+  seedDaily(charId, { daysAgo: 4, streak: 9, freezes: 2 });
+  const view = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(view.streak, 9);
+  assert.equal(view.freezes, 2);
+  assert.equal(view.bankedDays, 3, 'three days bank at most');
+
+  const result = claimDaily(charId, NOW);
+  assert.equal(result.view.streak, 9, 'the freeze holds the run');
+  assert.equal(result.view.freezes, 1, 'the freeze was spent');
+  assert.equal(result.reward.gold, rewardForStreak(9).gold * 4, 'today plus three banked days');
+});
+
+test('the reserve banks three days at most and pays them at the rung in hand', () => {
+  const { charId } = seedCharacter(0);
+  seedDaily(charId, { daysAgo: 10, streak: 5, freezes: 1 });
+  const view = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(view.bankedDays, DAILY_BANK_DAYS);
+
+  const result = claimDaily(charId, NOW);
+  assert.equal(result.reward.gold, rewardForStreak(5).gold * 4, 'no backfill past the cap');
+  assert.equal(result.view.bankedDays, 0, 'the reserve empties on the claim');
+  assert.equal(one<{ banked: number }>('SELECT banked FROM character_daily WHERE character_id = ?', charId)!.banked, 0);
+});
+
+test('a welcome bundle needs seven days away and pays three claims at the current rung', () => {
+  const { charId } = seedCharacter(0);
+  seedDaily(charId, { daysAgo: DAILY_WELCOME_AFTER_DAYS, streak: 0 });
+  const view = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.ok(view.welcome, 'seven days away earns the summary');
+  assert.equal(view.welcome!.daysAway, DAILY_WELCOME_AFTER_DAYS);
+  assert.equal(view.welcome!.streakState, 'reset');
+  assert.equal(view.welcome!.claimed, false);
+  assert.equal(view.welcome!.bundle!.gold, rewardForStreak(1).gold * 3);
+  assert.equal(dailySummary(loadCharacterOrThrow(charId), NOW).welcomeReady, true);
+
+  const result = claimWelcomeBundle(charId, NOW);
+  assert.equal(result.reward.gold, rewardForStreak(1).gold * 3);
+  assert.equal(result.view.streak, 0, 'the bundle never moves the streak');
+  assert.equal(result.view.welcome!.claimed, true);
+  assert.equal(result.view.welcome!.bundle, null);
+
+  assert.throws(
+    () => claimWelcomeBundle(charId, NOW + 60_000),
+    (err: unknown) => err instanceof HttpError && err.code === 'already_claimed',
+    'the bundle pays once per return',
+  );
+  assert.equal(loadCharacterOrThrow(charId).gold, rewardForStreak(1).gold * 3, 'the second call paid nothing');
+});
+
+test('a return shorter than seven days offers no bundle', () => {
+  const { charId } = seedCharacter(0);
+  seedDaily(charId, { daysAgo: 3, streak: 2, freezes: 1 });
+  assert.equal(dailyFor(loadCharacterOrThrow(charId), NOW).welcome, null);
+  assert.throws(
+    () => claimWelcomeBundle(charId, NOW),
+    (err: unknown) => err instanceof HttpError && err.code === 'no_bundle',
+  );
 });
 
 test('day seven pays the top rung and one cheapest unowned store cosmetic', () => {
   const { charId, userId } = seedCharacter(0);
-  seedStreak(charId, 6, NOW);
+  seedDaily(charId, { daysAgo: 1, streak: 6 });
 
   const result = claimDaily(charId, NOW);
   assert.equal(result.view.streak, 7);
@@ -172,7 +325,7 @@ test('day eight pays day seven again and never repeats a cosmetic', () => {
     'bronze-laurel',
     NOW,
   );
-  seedStreak(charId, 7, NOW);
+  seedDaily(charId, { daysAgo: 1, streak: 7 });
   const result = claimDaily(charId, NOW);
   assert.equal(result.view.streak, 8);
   assert.equal(result.reward.gold, 600);
@@ -193,7 +346,7 @@ test('a pass reward is never offered, and an owned catalog pays no cosmetic', ()
   }
   assert.equal(nextRewardCosmetic(userId), null, 'no pass item is ever a daily reward');
 
-  seedStreak(charId, 6, NOW);
+  seedDaily(charId, { daysAgo: 1, streak: 6 });
   const result = claimDaily(charId, NOW);
   assert.equal(result.reward.cosmetic, null);
   assert.equal(result.reward.gold, 600, 'the gold is still paid');
@@ -202,7 +355,7 @@ test('a pass reward is never offered, and an owned catalog pays no cosmetic', ()
 
 test('the reward follows the stored streak, not anything the caller says', () => {
   const { charId } = seedCharacter(0);
-  seedStreak(charId, 4, NOW);
+  seedDaily(charId, { daysAgo: 1, streak: 4 });
   const view = dailyFor(loadCharacterOrThrow(charId), NOW);
   assert.equal(view.streak, 4);
   assert.equal(view.today.gold, 300, 'day five is what a four-day streak continues into');
@@ -214,12 +367,65 @@ test('the reward follows the stored streak, not anything the caller says', () =>
   assert.equal(result.view.next.gold, 400);
 });
 
-test('the state summary carries the badge without the whole ladder', () => {
+test('the state summary carries the badge and the streak rules without the ladder', () => {
   const { charId } = seedCharacter(0);
   const before = dailySummary(loadCharacterOrThrow(charId), NOW);
-  assert.deepEqual(before, { canClaim: true, streak: 0, gold: 100, xp: 50, cosmetic: false });
+  assert.deepEqual(before, {
+    canClaim: true,
+    streak: 0,
+    gold: 100,
+    xp: 50,
+    cosmetic: false,
+    freezes: 0,
+    graceAvailable: true,
+    bankedDays: 0,
+    welcomeReady: false,
+  });
   claimDaily(charId, NOW);
   const after = dailySummary(loadCharacterOrThrow(charId), NOW);
   assert.equal(after.canClaim, false);
   assert.equal(after.streak, 1);
+  assert.equal(after.graceAvailable, true);
+});
+
+test('the grace window is seven days, so the rule is readable from the exported constant', () => {
+  assert.equal(DAILY_GRACE_WINDOW_DAYS, 7);
+  const { charId } = seedCharacter(0);
+  seedDaily(charId, { daysAgo: 2, streak: 3, graceUsedDaysAgo: DAILY_GRACE_WINDOW_DAYS });
+  assert.equal(dailyFor(loadCharacterOrThrow(charId), NOW).graceAvailable, true, 'exactly seven days back is enough');
+});
+
+test('Seasoned unlocks the instant tier five is reached, with no pass view', () => {
+  const { charId, userId } = seedCharacter(0);
+  // Seven level-ups a day at 60 points each is 420, capped to 400 per UTC day.
+  // Four days inside the season window reach tier five (1500 points).
+  for (let day = 3; day >= 0; day -= 1) {
+    for (let i = 0; i < 7; i += 1) {
+      run(
+        'INSERT INTO telemetry_event (at, name, char_ref, user_ref, props_json) VALUES (?, ?, ?, ?, ?)',
+        NOW - day * DAY_MS + i * 1000,
+        'level_up',
+        charId,
+        userId,
+        '{}',
+      );
+    }
+  }
+  const before = all<{ achievement_id: string }>(
+    'SELECT achievement_id FROM character_achievements WHERE character_id = ?',
+    charId,
+  ).map((row) => row.achievement_id);
+  assert.equal(before.includes('seasoned'), false, 'nothing unlocked yet');
+
+  // The event that earns it: any award call at this moment must see the points.
+  const unlocks = awardFor(charId, [], NOW);
+  assert.ok(
+    unlocks.some((unlock) => unlock.id === 'seasoned'),
+    'tier five unlocks Seasoned without opening the pass',
+  );
+  const after = all<{ achievement_id: string }>(
+    'SELECT achievement_id FROM character_achievements WHERE character_id = ?',
+    charId,
+  ).map((row) => row.achievement_id);
+  assert.ok(after.includes('seasoned'));
 });

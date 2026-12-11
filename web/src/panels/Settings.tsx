@@ -1,7 +1,8 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { Chip, Panel, useUiPref } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
+import { LegalLinks, LegalOverlay, type LegalDocId } from './Legal.tsx';
 import './gameplay.css';
 
 /**
@@ -47,6 +48,7 @@ function Switch({
 export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharacter }: PanelProps) {
   const [reduceMotion, setReduceMotion] = useUiPref('settings.reduceMotion', Boolean(LEGACY.reduceMotion));
   const [compact, setCompact] = useUiPref('settings.compact', Boolean(LEGACY.compact));
+  const [legal, setLegal] = useState<LegalDocId | null>(null);
 
   useEffect(() => {
     try {
@@ -108,6 +110,15 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
               Sign out
             </button>
           </div>
+        </Panel>
+
+        <Panel title="Legal" kicker="privacy and terms">
+          <p className="fineprint">
+            What the game keeps: a username, a password hash, a session cookie, your IP for rate limiting and the
+            security log, and first-party gameplay telemetry. No email, no date of birth, no payment data, no analytics
+            and no session replay.
+          </p>
+          <LegalLinks onOpen={setLegal} note="Account deletion and takedown notices: jiinzaa@gmail.com" />
         </Panel>
 
         <Panel title="Interface" kicker="saved in this browser">
@@ -186,6 +197,8 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
           </p>
         </Panel>
       </div>
+
+      {legal && <LegalOverlay id={legal} onClose={() => setLegal(null)} />}
     </div>
   );
 }

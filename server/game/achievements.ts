@@ -27,7 +27,8 @@ import { QUESTS } from '../content/quests.ts';
 import { DIALOGUES } from '../content/dialogues.ts';
 import { LOCATION_BY_ID, WORLDS } from '../content/worlds.ts';
 import { COSMETIC_SLOTS } from '../content/cosmetics.ts';
-import { passSeasonId, passTierFor } from '../content/pass.ts';
+import { passTierFor } from '../content/pass.ts';
+import { syncedSeasonPoints } from './pass.ts';
 import { seasonIdFor } from '../content/arena.ts';
 import type { Character } from '../core.ts';
 import { sendToChar } from '../hub.ts';
@@ -137,11 +138,9 @@ function contextFor(char: Character, now: number): Context {
     char.id,
     char.id,
   );
-  const passRow = one<{ points: number }>(
-    'SELECT points FROM season_progress WHERE user_id = ? AND season_id = ?',
-    char.userId,
-    passSeasonId(now),
-  );
+  // Season points are synced before they are read: a milestone that just earned a
+  // tier must unlock Seasoned at that moment, not on the next pass view.
+  const passPoints = syncedSeasonPoints(char, now);
   const streakRow = one<{ streak: number }>(
     'SELECT streak FROM pvp_ratings WHERE char_id = ? AND season = ?',
     char.id,
@@ -166,7 +165,7 @@ function contextFor(char: Character, now: number): Context {
     house,
     guild,
     friends: friendRow?.n ?? 0,
-    passPoints: passRow?.points ?? 0,
+    passPoints,
     arenaStreak: streakRow?.streak ?? 0,
     unlocked,
   };

@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { ApiError, http } from '../api.ts';
 import type { Bootstrap, MeResponse } from '../types.ts';
+import { LegalLinks, LegalOverlay, type LegalDocId } from '../panels/Legal.tsx';
+
+/** The one thing the age gate asks. Not a date of birth, just an answer. */
+export const AGE_LABEL = 'I confirm I am 13 years of age or older (or have parental consent).';
 
 export default function AuthScreen({
   boot,
@@ -14,13 +18,26 @@ export default function AuthScreen({
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [ageOk, setAgeOk] = useState(false);
+  const [legal, setLegal] = useState<LegalDocId | null>(null);
+  const registering = mode === 'register';
+  // The button stays shut until the box is ticked: the client refuses before the
+  // server has to, and the server refuses anyway.
+  const blocked = registering && !ageOk;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (blocked) {
+      setError('Tick the age box to create an account.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      await http(mode === 'login' ? '/api/auth/login' : '/api/auth/register', { username, password });
+      await http(
+        mode === 'login' ? '/api/auth/login' : '/api/auth/register',
+        mode === 'login' ? { username, password } : { username, password, ageConfirmed: true },
+      );
       const me = await http<MeResponse>('/api/me');
       onAuthenticated(me);
     } catch (err) {
@@ -97,13 +114,22 @@ export default function AuthScreen({
               placeholder="at least eight characters"
             />
           </label>
+          {registering && (
+            <label className="auth-age">
+              <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} />
+              <span>{AGE_LABEL}</span>
+            </label>
+          )}
           {error && <p className="form-error">{error}</p>}
-          <button className="btn primary wide" disabled={busy}>
+          <button className="btn primary wide" disabled={busy || blocked}>
             {busy ? 'Opening the door…' : mode === 'login' ? 'Enter the Crossroads' : 'Forge an account'}
           </button>
+          {blocked && <p className="fineprint">The age box is required before an account can be made.</p>}
           <p className="fineprint">
-            No email required. Sessions are HttpOnly; passwords are hashed with scrypt. Content v{boot.contentVersion}.
+            No email required. No date of birth collected. Sessions are HttpOnly; passwords are hashed with scrypt.
+            Content v{boot.contentVersion}.
           </p>
+          <LegalLinks onOpen={setLegal} note={`Contact and takedowns: jiinzaa@gmail.com`} />
         </form>
 
         <div className="auth-worlds">
@@ -115,6 +141,8 @@ export default function AuthScreen({
           ))}
         </div>
       </div>
+
+      {legal && <LegalOverlay id={legal} onClose={() => setLegal(null)} />}
     </div>
   );
 }

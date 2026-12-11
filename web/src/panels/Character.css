@@ -1,5 +1,27 @@
 /* Character sheet: grouping only. Colours stay in styles.css tokens. */
 
+/* One pinned ambition, on the line the daily reward uses. */
+.goal-cue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  border: 1px solid rgba(120, 160, 255, 0.45);
+  border-radius: 10px;
+  background: rgba(120, 160, 255, 0.06);
+}
+
+.goal-cue strong {
+  display: block;
+}
+
+.goal-cue small {
+  color: var(--muted);
+}
+
 .character-panel .equipment-strip .equip-grid {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }

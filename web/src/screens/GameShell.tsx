@@ -18,6 +18,7 @@ import CosmeticsPanel from '../panels/Cosmetics.tsx';
 import PassPanel from '../panels/Pass.tsx';
 import DailyPanel from '../panels/Daily.tsx';
 import AchievementsPanel from '../panels/Achievements.tsx';
+import GoalsPanel from '../panels/Goals.tsx';
 import HousingPanel from '../panels/Housing.tsx';
 import CrossBossPanel from '../panels/CrossBoss.tsx';
 import FactionsPanel from '../panels/Factions.tsx';
@@ -62,6 +63,7 @@ const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = [
       { id: 'pass', label: 'Pass', icon: 'phial' },
       { id: 'daily', label: 'Daily', icon: 'light' },
       { id: 'achievements', label: 'Achievements', icon: 'crown' },
+      { id: 'goals', label: 'Ambitions', icon: 'banner' },
     ],
   },
   {
@@ -235,6 +237,8 @@ export default function GameShell({
         return <DailyPanel {...panelProps} />;
       case 'achievements':
         return <AchievementsPanel {...panelProps} />;
+      case 'goals':
+        return <GoalsPanel {...panelProps} />;
       case 'housing':
         return <HousingPanel {...panelProps} />;
       case 'crossboss':
