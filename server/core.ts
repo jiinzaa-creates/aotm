@@ -383,7 +383,7 @@ export interface DialogueChoiceDef {
 
 export interface DialogueNodeDef {
   id: string;
-  speaker: 'oracle' | 'player';
+  speaker: 'oracle' | 'npc' | 'player';
   text: string;
   choices: DialogueChoiceDef[];
 }
