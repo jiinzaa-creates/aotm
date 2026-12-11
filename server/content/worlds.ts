@@ -1090,7 +1090,7 @@ export const NPCS: NpcDef[] = [
     title: 'Warden of Hedgegate',
     greeting:
       'The hedge moved eleven feet last night. I have stopped calling it "the hedge" and started calling it "the situation".',
-    quests: ['hedge-patrol', 'hollow-ledger', 'rootmother-rite'],
+    quests: ['hedge-patrol', 'hollow-ledger', 'rootmother-rite', 'hedge-silence', 'hedge-ledger-found'],
   },
   {
     id: 'trader-orsa',
@@ -1108,7 +1108,7 @@ export const NPCS: NpcDef[] = [
     locationId: 'cinderfall',
     title: 'Keeper of the Ash',
     greeting: 'The king is still in there. He has not aged, which is the least of his problems.',
-    quests: ['cinder-salvage', 'ashen-throne'],
+    quests: ['cinder-salvage', 'ashen-throne', 'ashen-settling', 'ashen-crown-claim', 'ashen-ember'],
   },
   {
     id: 'merchant-holt',
@@ -1126,7 +1126,7 @@ export const NPCS: NpcDef[] = [
     locationId: 'bamboo-crossing',
     title: 'Elder of the Crossing',
     greeting: 'You are here about the mist. Everyone is here about the mist. The mist does not take appointments.',
-    quests: ['mist-patrol', 'scroll-recovery', 'serpent-shrine'],
+    quests: ['mist-patrol', 'scroll-recovery', 'serpent-shrine', 'vale-graduates', 'vale-scroll'],
   },
   {
     id: 'trader-momo',

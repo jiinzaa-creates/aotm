@@ -546,6 +546,190 @@ test('the Throne of Eternity carries the Patient Court chain', () => {
   assert.equal(LOCATION_BY_ID.get('final-throne')!.boss, 'eternity-sovereign');
 });
 
+test('the Verdant Frontier carries the extended Wardens chain', () => {
+  const verdant = QUESTS.filter((quest) => quest.world === 'verdant-frontier');
+  assert.ok(verdant.length >= 5, `expected at least 5 Verdant quests, saw ${verdant.length}`);
+
+  const maelin = NPCS.find((npc) => npc.id === 'warden-maelin');
+  assert.ok(maelin, 'Warden Maelin exists');
+  assert.equal(maelin!.locationId, 'hedgegate');
+  assert.deepEqual(
+    maelin!.quests,
+    verdant.map((quest) => quest.id),
+    'Maelin offers every Verdant quest once',
+  );
+
+  const chain = ['hedge-patrol', 'hollow-ledger', 'rootmother-rite', 'hedge-silence', 'hedge-ledger-found'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['hedge-patrol'], ['hollow-ledger'], ['rootmother-rite'], ['hedge-silence']],
+    'the Wardens chain runs in one order',
+  );
+  let expectedRep = 0;
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'warden-maelin', `${id} is given by Maelin`);
+    assert.equal(quest.giverName, 'Warden Maelin');
+    assert.equal(quest.faction, 'wardens-of-the-hedge', `${id} counts for the wardens`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(!quest.prereq.includes(id), `${id} does not require itself`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(expectedRep, 270, 'the whole chain is worth 270 reputation');
+
+  const silence = QUESTS.find((quest) => quest.id === 'hedge-silence')!;
+  assert.deepEqual(
+    silence.objectives.map((objective) => [objective.type, objective.target]),
+    [
+      ['visit', 'rootmother-grove'],
+      ['gather', 'iron-ore'],
+    ],
+    'the silence step walks back and gathers iron',
+  );
+  assert.ok(LOCATION_BY_ID.get('rootmother-grove')!.boss === 'rootmother', 'the grove holds the Rootmother');
+
+  const ledger = QUESTS.find((quest) => quest.id === 'hedge-ledger-found')!;
+  assert.deepEqual(
+    ledger.objectives.map((objective) => [objective.type, objective.target]),
+    [['kill', 'bandit-cutthroat']],
+    'the ledger step breaks the Hollow crew',
+  );
+  assert.equal(ledger.rewards.item, 'frontier-cap');
+  assert.ok(
+    ITEM_TEMPLATES.some((item) => item.id === 'frontier-cap'),
+    'the cap exists',
+  );
+});
+
+test('the Ashen Crown carries the extended Covenant chain', () => {
+  const ashen = QUESTS.filter((quest) => quest.world === 'ashen-crown');
+  assert.ok(ashen.length >= 5, `expected at least 5 Ashen quests, saw ${ashen.length}`);
+
+  const vale = NPCS.find((npc) => npc.id === 'sister-vale');
+  assert.ok(vale, 'Sister Vale exists');
+  assert.equal(vale!.locationId, 'cinderfall');
+  assert.deepEqual(
+    vale!.quests,
+    ashen.map((quest) => quest.id),
+    'Vale offers every Ashen quest once',
+  );
+
+  const chain = ['cinder-salvage', 'ashen-throne', 'ashen-settling', 'ashen-crown-claim', 'ashen-ember'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['cinder-salvage'], ['ashen-throne'], ['ashen-settling'], ['ashen-crown-claim']],
+    'the Covenant chain runs in one order',
+  );
+  let expectedRep = 0;
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'sister-vale', `${id} is given by Vale`);
+    assert.equal(quest.giverName, 'Sister Vale');
+    assert.equal(quest.faction, 'ashen-covenant', `${id} counts for the covenant`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(!quest.prereq.includes(id), `${id} does not require itself`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(expectedRep, 380, 'the whole chain is worth 380 reputation');
+
+  const claim = QUESTS.find((quest) => quest.id === 'ashen-crown-claim')!;
+  assert.deepEqual(
+    claim.objectives.map((objective) => [objective.type, objective.target]),
+    [['kill', 'cinder-knight']],
+    'the claim step breaks the keep guard',
+  );
+  assert.equal(claim.rewards.item, 'aegis-plate');
+  assert.ok(
+    ITEM_TEMPLATES.some((item) => item.id === 'aegis-plate' && item.tier === 2),
+    'the tier-two plate exists',
+  );
+
+  const ember = QUESTS.find((quest) => quest.id === 'ashen-ember')!;
+  assert.deepEqual(
+    ember.objectives.map((objective) => [objective.type, objective.target]),
+    [
+      ['gather', 'spirit-ember'],
+      ['visit', 'sunken-crypt'],
+    ],
+    'the ember step gathers and descends',
+  );
+  assert.equal(ember.rewards.title, 'Emberkeeper');
+  assert.ok(LOCATION_BY_ID.get('throne-of-ash')!.boss === 'the-ashen-king', 'the throne holds the king');
+  assert.ok(LOCATION_BY_ID.has('sunken-crypt'), 'the crypt exists');
+});
+
+test('the Chakra Vale carries the extended Softpath chain', () => {
+  const chakra = QUESTS.filter((quest) => quest.world === 'chakra-vale');
+  assert.ok(chakra.length >= 5, `expected at least 5 Chakra quests, saw ${chakra.length}`);
+
+  const ren = NPCS.find((npc) => npc.id === 'elder-ren');
+  assert.ok(ren, 'Elder Ren exists');
+  assert.equal(ren!.locationId, 'bamboo-crossing');
+  assert.deepEqual(
+    ren!.quests,
+    chakra.map((quest) => quest.id),
+    'Ren offers every Chakra quest once',
+  );
+
+  const chain = ['mist-patrol', 'scroll-recovery', 'serpent-shrine', 'vale-graduates', 'vale-scroll'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['mist-patrol'], ['scroll-recovery'], ['serpent-shrine'], ['vale-graduates']],
+    'the Softpath chain runs in one order',
+  );
+  let expectedRep = 0;
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'elder-ren', `${id} is given by Ren`);
+    assert.equal(quest.giverName, 'Elder Ren');
+    assert.equal(quest.faction, 'softpath-vale', `${id} counts for the vale`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(!quest.prereq.includes(id), `${id} does not require itself`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(expectedRep, 355, 'the whole chain is worth 355 reputation');
+
+  const graduates = QUESTS.find((quest) => quest.id === 'vale-graduates')!;
+  assert.deepEqual(
+    graduates.objectives.map((objective) => [objective.type, objective.target]),
+    [['kill', 'mist-shinobi']],
+    'the graduate step fights the mist patrols',
+  );
+
+  const scroll = QUESTS.find((quest) => quest.id === 'vale-scroll')!;
+  assert.deepEqual(
+    scroll.objectives.map((objective) => [objective.type, objective.target]),
+    [
+      ['visit', 'scroll-sanctum'],
+      ['gather', 'spirit-ember'],
+    ],
+    'the apology step returns to the sanctum',
+  );
+  assert.equal(scroll.rewards.title, 'Sanctum Reader');
+  assert.ok(LOCATION_BY_ID.get('scroll-sanctum')!.resources.includes('spirit-ember'), 'the sanctum gives up embers');
+  assert.ok(LOCATION_BY_ID.get('serpent-shrine')!.boss === 'orochi-echo', 'the shrine holds the echo');
+});
+
+test('no quest with a dependent is repeatable', () => {
+  // A claimed repeatable quest loses its row, so a quest that waits on it can
+  // never unlock. This is the Batch 6 Moonlit Hunt bug, checked for every quest.
+  const parents = new Set(QUESTS.flatMap((quest) => quest.prereq));
+  const broken = QUESTS.filter((quest) => parents.has(quest.id) && quest.repeatable).map((quest) => quest.id);
+  assert.deepEqual(broken, [], `repeatable quests with dependents:\n${broken.join('\n')}`);
+});
+
 test('every art up to level twenty-eight carries lore', () => {
   const band = ABILITIES.filter((ability) => ability.minLevel <= 28);
   assert.ok(band.length >= 30, `expected at least 30 arts up to level twenty-eight, saw ${band.length}`);
