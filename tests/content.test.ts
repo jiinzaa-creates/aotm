@@ -39,7 +39,7 @@ test('the world graph reaches the agreed minimum size', () => {
   assert.ok(ABILITIES.length >= 30, `expected at least 30 abilities, saw ${ABILITIES.length}`);
   assert.ok(ITEM_TEMPLATES.length >= 45, `expected at least 45 item templates, saw ${ITEM_TEMPLATES.length}`);
   assert.ok(QUESTS.length >= 15, `expected at least 15 quests, saw ${QUESTS.length}`);
-  assert.equal(FACTIONS.length, 10, 'nine factions plus the Row-Keepers');
+  assert.equal(FACTIONS.length, 12, 'ten factions plus the Moonfall Shrine and the Patient Court');
   assert.ok(PORTALS.length >= 15, `expected at least 15 portals, saw ${PORTALS.length}`);
   assert.ok(RECIPES.length >= 4);
 });
@@ -370,6 +370,188 @@ test('The Bell Orchard carries the Row-Keepers chain', () => {
   );
   assert.equal(mother.rewards.title, 'Bell-Taker');
   assert.equal(LOCATION_BY_ID.get('graft-heart')!.boss, 'graft-mother');
+});
+
+test('the Hollow Moon carries the Moonfall Shrine chain', () => {
+  const moon = QUESTS.filter((quest) => quest.world === 'hollow-moon');
+  assert.ok(moon.length >= 5, `expected at least 5 Hollow Moon quests, saw ${moon.length}`);
+
+  const shrine = FACTIONS.find((faction) => faction.id === 'moonfall-shrine');
+  assert.ok(shrine, 'the Moonfall Shrine exists');
+  assert.equal(shrine!.name, 'The Moonfall Shrine');
+  assert.equal(shrine!.alignment, 'balance');
+  assert.equal(shrine!.color, '#ff8f8f');
+  assert.deepEqual(shrine!.rivals, []);
+  assert.deepEqual(
+    shrine!.ranks.map((rank) => rank.rep),
+    [0, 150, 400, 1000, 2500],
+    'the shrine uses the five shrine ranks',
+  );
+  assert.ok(WORLD_BY_ID.get('hollow-moon')!.factions.includes('moonfall-shrine'), 'the moon lists the shrine');
+
+  const aoi = NPCS.find((npc) => npc.id === 'shrine-maiden-aoi');
+  assert.ok(aoi, 'Shrine Maiden Aoi exists');
+  assert.equal(aoi!.locationId, 'wisteria-road');
+  assert.deepEqual(
+    aoi!.quests,
+    moon.map((quest) => quest.id),
+    'Aoi offers every moon quest once',
+  );
+
+  const yue = NPCS.find((npc) => npc.id === 'merchant-yue');
+  assert.ok(yue, 'Yue exists');
+  assert.equal(yue!.locationId, 'wisteria-road');
+  assert.equal(yue!.role, 'merchant');
+  assert.equal(yue!.title, 'Moon-Moth Trader');
+  assert.ok(LOCATION_BY_ID.get('wisteria-road')!.npcs.includes('merchant-yue'), 'Yue stands on Wisteria Road');
+  for (const templateId of yue!.stock ?? []) {
+    assert.ok(
+      ITEM_TEMPLATES.some((item) => item.id === templateId),
+      `Yue stocks real item ${templateId}`,
+    );
+  }
+
+  // The shipped pair is untouched; the new chain waits on the last of it.
+  const hunt = QUESTS.find((quest) => quest.id === 'moonlit-hunt')!;
+  const blade = QUESTS.find((quest) => quest.id === 'echo-blade')!;
+  assert.equal(hunt.name, 'Moonlit Hunt');
+  assert.equal(hunt.repeatable, false, 'the hunt keeps its row so the blade can follow');
+  assert.equal(blade.name, 'Echo of the Final Blade');
+  assert.deepEqual(blade.prereq, ['moonlit-hunt']);
+  assert.equal(blade.faction, 'moonfall-shrine', 'the blade is the shrine’s oldest deed');
+
+  const chain = ['moonlit-hunt', 'echo-blade', 'moon-marsh', 'moon-bells', 'moon-crater'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['moonlit-hunt'], ['echo-blade'], ['moon-marsh'], ['moon-bells']],
+    'the moon chain runs in one order',
+  );
+  let newRep = 0;
+  for (const id of chain.slice(2)) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'shrine-maiden-aoi', `${id} is given by Aoi`);
+    assert.equal(quest.giverName, 'Shrine Maiden Aoi');
+    assert.equal(quest.faction, 'moonfall-shrine', `${id} counts for the shrine`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(!quest.prereq.includes(id), `${id} does not require itself`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    newRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(newRep, 205, 'the three new steps are worth 205 reputation');
+
+  // Objectives use the shipped vocabulary and real targets.
+  const marsh = QUESTS.find((quest) => quest.id === 'moon-marsh')!;
+  assert.deepEqual(
+    marsh.objectives.map((objective) => [objective.type, objective.target]),
+    [
+      ['visit', 'blooded-marsh'],
+      ['gather', 'void-shard'],
+    ],
+    'the marsh quest walks and gathers',
+  );
+  assert.ok(LOCATION_BY_ID.get('blooded-marsh')!.resources.includes('void-shard'), 'the marsh gives up void shards');
+
+  const crater = QUESTS.find((quest) => quest.id === 'moon-crater')!;
+  const hoard = QUESTS.find((quest) => quest.id === 'wrecker-hoard')!;
+  assert.deepEqual(
+    crater.objectives.map((objective) => objective.type),
+    hoard.objectives.map((objective) => objective.type),
+    'the crater mirrors the Wreckmaster hoard shape',
+  );
+  assert.equal(crater.rewards.title, 'Moonfall-Keeper');
+  assert.equal(LOCATION_BY_ID.get('moonfall-shrine')!.boss, 'moonfall-oni');
+});
+
+test('the Throne of Eternity carries the Patient Court chain', () => {
+  const throne = QUESTS.filter((quest) => quest.world === 'throne-eternity');
+  assert.ok(throne.length >= 4, `expected at least 4 Throne quests, saw ${throne.length}`);
+
+  const court = FACTIONS.find((faction) => faction.id === 'the-patient-court');
+  assert.ok(court, 'the Patient Court exists');
+  assert.equal(court!.name, 'The Patient Court');
+  assert.equal(court!.alignment, 'balance');
+  assert.equal(court!.color, '#ffe9a8');
+  assert.deepEqual(court!.rivals, []);
+  assert.deepEqual(
+    court!.ranks.map((rank) => rank.rep),
+    [0, 200, 500, 1200, 3000],
+    'the court uses the five court ranks',
+  );
+  assert.ok(WORLD_BY_ID.get('throne-eternity')!.factions.includes('the-patient-court'), 'the throne lists the court');
+
+  const herald = NPCS.find((npc) => npc.id === 'the-herald');
+  assert.ok(herald, 'The Herald exists');
+  assert.equal(herald!.locationId, 'first-gate');
+  assert.equal(herald!.role, 'quest');
+  assert.deepEqual(
+    herald!.quests,
+    throne.map((quest) => quest.id),
+    'the herald offers the whole chain',
+  );
+
+  const plinth = NPCS.find((npc) => npc.id === 'merchant-plinth');
+  assert.ok(plinth, 'the Plinth-Keeper exists');
+  assert.equal(plinth!.locationId, 'first-gate');
+  assert.equal(plinth!.role, 'merchant');
+  assert.equal(plinth!.title, 'Plinth-Keeper');
+  assert.ok(LOCATION_BY_ID.get('first-gate')!.npcs.includes('merchant-plinth'), 'the keeper stands at the First Gate');
+  for (const templateId of plinth!.stock ?? []) {
+    assert.ok(
+      ITEM_TEMPLATES.some((item) => item.id === templateId),
+      `the keeper stocks real item ${templateId}`,
+    );
+  }
+
+  const chain = ['throne-names', 'throne-shards', 'throne-plinth', 'throne-sovereign'];
+  assert.deepEqual(
+    chain.map((id) => QUESTS.find((quest) => quest.id === id)!.prereq),
+    [[], ['throne-names'], ['throne-shards'], ['throne-plinth']],
+    'the court chain runs in one order',
+  );
+  let expectedRep = 0;
+  for (const id of chain) {
+    const quest = QUESTS.find((entry) => entry.id === id)!;
+    assert.equal(quest.giver, 'the-herald', `${id} is given by the herald`);
+    assert.equal(quest.giverName, 'The Herald');
+    assert.equal(quest.faction, 'the-patient-court', `${id} counts for the court`);
+    assert.equal(quest.repeatable, false, `${id} is not repeatable`);
+    assert.ok(!quest.prereq.includes(id), `${id} does not require itself`);
+    assert.ok(
+      quest.prereq.every((p) => chain.indexOf(p) < chain.indexOf(id)),
+      `${id} waits only on earlier steps`,
+    );
+    expectedRep += quest.rewards.reputation ?? 0;
+  }
+  assert.equal(expectedRep, 320, 'the whole chain is worth 320 reputation');
+
+  const shards = QUESTS.find((quest) => quest.id === 'throne-shards')!;
+  assert.ok(LOCATION_BY_ID.get('gallery-of-gods')!.enemies.includes('god-shard'), 'the gallery holds god-shards');
+  assert.ok(LOCATION_BY_ID.get('gallery-of-gods')!.resources.includes('star-metal'), 'the gallery gives up star-metal');
+  assert.ok(
+    shards.objectives.some((objective) => objective.type === 'gather' && objective.target === 'star-metal'),
+    'the shard quest gathers star-metal',
+  );
+
+  const sovereign = QUESTS.find((quest) => quest.id === 'throne-sovereign')!;
+  const hoard = QUESTS.find((quest) => quest.id === 'wrecker-hoard')!;
+  assert.deepEqual(
+    sovereign.objectives.map((objective) => objective.type),
+    hoard.objectives.map((objective) => objective.type),
+    'the finale mirrors the Wreckmaster hoard shape',
+  );
+  assert.equal(sovereign.rewards.title, 'Heir Apparent');
+  assert.equal(LOCATION_BY_ID.get('final-throne')!.boss, 'eternity-sovereign');
+});
+
+test('every art up to level twenty-eight carries lore', () => {
+  const band = ABILITIES.filter((ability) => ability.minLevel <= 28);
+  assert.ok(band.length >= 30, `expected at least 30 arts up to level twenty-eight, saw ${band.length}`);
+  for (const ability of band) {
+    assert.ok((ability.lore ?? '').trim().length > 20, `${ability.id} has no lore`);
+  }
 });
 
 test('no coined franchise term reaches a player-facing string', () => {

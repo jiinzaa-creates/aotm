@@ -646,7 +646,7 @@ export const WORLDS: WorldDef[] = [
         ['blooded-marsh', 'oni-den', 'moonfall-shrine'],
         ['oni-brute', 'blood-moth'],
         ['beast-hide'],
-        ['shrine-maiden-aoi'],
+        ['shrine-maiden-aoi', 'merchant-yue'],
         { resting: true },
       ),
       loc(
@@ -701,7 +701,7 @@ export const WORLDS: WorldDef[] = [
       ),
     ],
     hazards: ['moon-madness', 'blood-mist'],
-    factions: [],
+    factions: ['moonfall-shrine'],
     image: '/art/world-hollowmoon.jpg',
   },
   {
@@ -808,7 +808,7 @@ export const WORLDS: WorldDef[] = [
         ['gallery-of-gods', 'final-throne'],
         [],
         [],
-        ['the-herald'],
+        ['the-herald', 'merchant-plinth'],
         { resting: true, encounterRate: 0 },
       ),
       loc(
@@ -838,7 +838,7 @@ export const WORLDS: WorldDef[] = [
       ),
     ],
     hazards: ['authority-pressure'],
-    factions: [],
+    factions: ['the-patient-court'],
     image: '/art/world-throne.jpg',
   },
   {
@@ -1216,7 +1216,17 @@ export const NPCS: NpcDef[] = [
     locationId: 'wisteria-road',
     title: 'Maiden of the Broken Moon',
     greeting: 'The moon will drop something tonight at the third bell. I would like it to meet you first.',
-    quests: ['moonlit-hunt', 'echo-blade'],
+    quests: ['moonlit-hunt', 'echo-blade', 'moon-marsh', 'moon-bells', 'moon-crater'],
+  },
+  {
+    id: 'merchant-yue',
+    name: 'Yue',
+    role: 'merchant',
+    locationId: 'wisteria-road',
+    title: 'Moon-Moth Trader',
+    greeting:
+      'The moths come down with the wisteria and leave before the hole in the moon closes. I sell what they drop, and I do not ask what it was.',
+    stock: ['minor-potion', 'greater-potion', 'antidote', 'spirit-ember', 'insight-tonic'],
   },
   {
     id: 'the-correspondent',
@@ -1230,11 +1240,22 @@ export const NPCS: NpcDef[] = [
   {
     id: 'the-herald',
     name: 'The Herald',
-    role: 'lore',
+    role: 'quest',
     locationId: 'first-gate',
     title: 'Herald of the Throne',
     greeting:
       'I have recorded every attempt since the Collapse. Yours is number nine thousand four hundred and six. I have high hopes. I always do.',
+    quests: ['throne-names', 'throne-shards', 'throne-plinth', 'throne-sovereign'],
+  },
+  {
+    id: 'merchant-plinth',
+    name: 'The Plinth-Keeper',
+    role: 'merchant',
+    locationId: 'first-gate',
+    title: 'Plinth-Keeper',
+    greeting:
+      'Every statue here lost the throne. The empty plinth is the only one still waiting. I keep it swept, and I sell to whoever is patient enough to stand on it.',
+    stock: ['minor-potion', 'greater-potion', 'antidote', 'spirit-ember', 'insight-tonic'],
   },
   {
     id: 'raid-keeper-vex',

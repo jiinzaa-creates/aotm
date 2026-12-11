@@ -223,9 +223,9 @@ test('faction wars, territory and quartermasters', async (t) => {
   prepareCharacter(ivy, 10_000, 300);
   prepareCharacter(rook, 10_000, 0);
 
-  await t.test('the war view starts with ten contested worlds and no owner', async () => {
+  await t.test('the war view starts with twelve contested worlds and no owner', async () => {
     const view = await war(ivy);
-    assert.equal(view.worlds.length, 10);
+    assert.equal(view.worlds.length, 12);
     assert.ok(view.worlds.some((world: any) => world.id === VERDANT));
     assert.ok(view.worlds.some((world: any) => world.id === ASHEN));
     assert.ok(view.worlds.every((world: any) => world.owner === null));

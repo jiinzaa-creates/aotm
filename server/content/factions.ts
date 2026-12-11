@@ -157,6 +157,38 @@ export const FACTIONS: FactionDef[] = [
       { name: 'Keeper of the First Row', rep: 2000, perk: 'Title: Keeper of the First Row.' },
     ],
   },
+  {
+    id: 'moonfall-shrine',
+    name: 'The Moonfall Shrine',
+    alignment: 'balance',
+    description:
+      'The keepers of the shrine beneath the broken moon. They read the schedule of what falls, and they keep the crater warm so nothing else wakes in it.',
+    color: '#ff8f8f',
+    rivals: [],
+    ranks: [
+      { name: 'Moth-Watcher', rep: 0, perk: 'The shrine bells answer you.' },
+      { name: 'Water-Bearer', rep: 150, perk: 'Shrine merchants sell at 5% off.' },
+      { name: 'Marsh-Warden', rep: 400, perk: 'Free resting at Wisteria Road.' },
+      { name: 'Crater-Keeper', rep: 1000, perk: 'The oni-den shelves may be read.' },
+      { name: 'Keeper of the Moonfall', rep: 2500, perk: 'Title: Keeper of the Moonfall.' },
+    ],
+  },
+  {
+    id: 'the-patient-court',
+    name: 'The Patient Court',
+    alignment: 'balance',
+    description:
+      'The last court in the multiverse. They have waited longer than the worlds have touched, and they hold that patience is the only inheritance worth passing on.',
+    color: '#ffe9a8',
+    rivals: [],
+    ranks: [
+      { name: 'Petitioner', rep: 0, perk: 'The herald knows your name and uses it kindly.' },
+      { name: 'Witness', rep: 200, perk: 'Court merchants sell at 5% off.' },
+      { name: 'Attendant', rep: 500, perk: 'Free resting at the First Gate.' },
+      { name: 'Courtier', rep: 1200, perk: 'The gallery plinths may be read.' },
+      { name: 'Heir Apparent', rep: 3000, perk: 'Title: Heir Apparent.' },
+    ],
+  },
 ];
 
 export const FACTION_BY_ID = new Map(FACTIONS.map((f) => [f.id, f]));

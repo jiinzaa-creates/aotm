@@ -333,9 +333,9 @@ export const ORIGINS: OriginDef[] = [
   {
     id: 'hollow-moon',
     name: 'Hollow Moon',
-    description: 'Demon country. You learned to sleep light and hit first.',
-    perk: '+1 Strength',
-    gold: 20,
+    description: 'You grew up under a moon with a hole in it, and learned to read the schedule of what comes down.',
+    perk: '+1 Perception',
+    gold: 40,
   },
   {
     id: 'null-expanse',
@@ -347,9 +347,9 @@ export const ORIGINS: OriginDef[] = [
   {
     id: 'throne-eternity',
     name: 'Throne of Eternity',
-    description: 'You remember being worshipped. The details are gone; the expectation remains.',
-    perk: '+1 to all attributes',
-    gold: 0,
+    description: 'You were raised in the last room of the multiverse, where patience is the only inheritance.',
+    perk: '+1 Willpower',
+    gold: 50,
   },
   {
     id: 'glass-coast',

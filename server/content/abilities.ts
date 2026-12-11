@@ -581,6 +581,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 25,
     questOnly: true,
     icon: 'meteor',
+    lore: 'It does not fall. It arrives, the way a verdict arrives.',
   }),
 
   /* -------------------------------------------------------------- cursed --- */
@@ -689,6 +690,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 28,
     questOnly: true,
     icon: 'echo',
+    lore: 'The echo wears the shape of a release it never had, and fights like it is owed one.',
   }),
 
   /* -------------------------------------------------------------- divine --- */
@@ -776,6 +778,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 22,
     trainer: 'instructor-divine',
     icon: 'wings',
+    lore: 'For a moment the body remembers being light, and the light remembers being a body.',
   }),
 
   /* ----------------------------------------------------------------- tech --- */
@@ -866,6 +869,7 @@ export const ABILITIES: AbilityDef[] = [
     minLevel: 26,
     questOnly: true,
     icon: 'orbit',
+    lore: 'The sky keeps a ledger too, and this is how it collects.',
   }),
 ];
 
