@@ -15,6 +15,7 @@ import {
   useUiPref,
   type SegmentedOption,
 } from '../ui.tsx';
+import { AvatarCard } from '../components/AvatarCard.tsx';
 import { http } from '../api.ts';
 import type { FriendsView, LootRollView, OpenPartyView, PartyInviteView, PartyView } from '../types.ts';
 import './social-kit.css';
@@ -208,7 +209,7 @@ export default function PartyPanel({ game }: PanelProps) {
             <div className="player-list">
               {invites.map((invite) => (
                 <div key={invite.id} className="player-row">
-                  <Sigil icon="thread" size={34} color="var(--gold)" />
+                  <AvatarCard avatar={invite.inviterAvatar} size="sm" />
                   <div className="player-meta">
                     <strong>{invite.inviterName}&apos;s party</strong>
                     <small>
@@ -351,14 +352,11 @@ export default function PartyPanel({ game }: PanelProps) {
                   const isSelf = member.charId === character.id;
                   return (
                     <div key={member.charId} className={`player-row ${isSelf ? 'self' : ''}`}>
-                      <Sigil icon="aura" size={34} color={member.leader ? 'var(--gold)' : 'var(--accent)'} />
+                      <AvatarCard avatar={member.avatar} size="sm" />
                       <div className="player-meta">
-                        <strong>
-                          {member.name}
-                          {isSelf ? ' (you)' : ''}
-                        </strong>
                         <small>
-                          level {member.level} · {member.species}
+                          {isSelf ? 'you · ' : ''}
+                          {member.species}
                         </small>
                       </div>
                       <div className="chips">
@@ -440,12 +438,9 @@ export default function PartyPanel({ game }: PanelProps) {
           <div className="player-list">
             {friends.incoming.map((request) => (
               <div key={request.requestId} className="player-row">
-                <Sigil icon="mask" size={34} color="var(--accent)" />
+                <AvatarCard avatar={request.avatar} size="sm" />
                 <div className="player-meta">
-                  <strong>{request.name}</strong>
-                  <small>
-                    level {request.level} · asked {timeAgo(request.createdAt)}
-                  </small>
+                  <small>asked {timeAgo(request.createdAt)}</small>
                 </div>
                 <div className="button-row">
                   <button
@@ -482,12 +477,9 @@ export default function PartyPanel({ game }: PanelProps) {
           <div className="player-list">
             {friends.friends.map((friend) => (
               <div key={friend.charId} className="player-row">
-                <Sigil icon="aura" size={34} color="var(--gold)" />
+                <AvatarCard avatar={friend.avatar} size="sm" />
                 <div className="player-meta">
-                  <strong>{friend.name}</strong>
-                  <small>
-                    level {friend.level} · friends since {timeAgo(friend.friendsSince)}
-                  </small>
+                  <small>friends since {timeAgo(friend.friendsSince)}</small>
                 </div>
                 <button
                   className="btn tiny ghost"
@@ -554,7 +546,7 @@ export default function PartyPanel({ game }: PanelProps) {
           <div className="player-list">
             {visibleOpen.map((row) => (
               <div key={row.id} className="player-row">
-                <Sigil icon="thread" size={34} color="var(--accent)" />
+                <AvatarCard avatar={row.leaderAvatar} size="sm" />
                 <div className="player-meta">
                   <strong>{row.leaderName}&apos;s party</strong>
                   <small>

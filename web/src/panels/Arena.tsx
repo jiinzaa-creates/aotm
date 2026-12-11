@@ -11,13 +11,13 @@ import {
   Panel,
   SearchInput,
   Segmented,
-  Sigil,
   SortSelect,
   timeAgo,
   useCollapse,
   useUiPref,
 } from '../ui.tsx';
 import { http } from '../api.ts';
+import { AvatarCard } from '../components/AvatarCard.tsx';
 import './gameplay.css';
 
 const TACTICS: { id: 'aggressive' | 'balanced' | 'defensive'; label: string; note: string }[] = [
@@ -258,13 +258,8 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
         <div className="arena-duel">
           <div className="arena-fighter you">
             <div className="arena-fighter-head">
-              <Sigil icon="aura" size={38} color="var(--accent)" />
-              <div>
-                <strong>{match.you.name}</strong>
-                <small>
-                  level {match.you.level} · {match.you.rating}
-                </small>
-              </div>
+              <AvatarCard avatar={match.you.avatar} size="md" showTitles={false} name={match.you.name} />
+              <small className="fineprint">rating {match.you.rating}</small>
             </div>
             <Bar value={match.you.hp} max={match.you.maxHp} color="var(--hp)" label="Health" />
             <Bar value={match.you.energy} max={match.you.maxEnergy} color="var(--energy)" thin label="Energy" />
@@ -284,13 +279,8 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
 
           <div className="arena-fighter them">
             <div className="arena-fighter-head">
-              <Sigil icon="blade" size={38} color="var(--danger)" />
-              <div>
-                <strong>{match.opponent.name}</strong>
-                <small>
-                  level {match.opponent.level} · {match.opponentRating}
-                </small>
-              </div>
+              <AvatarCard avatar={match.opponent.avatar} size="md" showTitles={false} name={match.opponent.name} />
+              <small className="fineprint">rating {match.opponentRating}</small>
             </div>
             <Bar value={match.opponent.hp} max={match.opponent.maxHp} color="var(--danger)" label="Health" />
             <Bar
@@ -681,7 +671,7 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
                   >
                     <span className="mono">{entry.rank}</span>
                     <span className="ladder-name">
-                      {entry.name}
+                      <AvatarCard avatar={entry.avatar} size="sm" name={entry.name} />
                       <small>{entry.bracket}</small>
                     </span>
                     <span className="mono">{entry.rating}</span>
@@ -696,7 +686,7 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
                   <div className="ladder-row you">
                     <span className="mono">{myRow.rank}</span>
                     <span className="ladder-name">
-                      {myRow.name}
+                      <AvatarCard avatar={myRow.avatar} size="sm" name={myRow.name} />
                       <small>you · {myRow.bracket}</small>
                     </span>
                     <span className="mono">{myRow.rating}</span>

@@ -15,6 +15,7 @@ import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { RARITY_BY_ID } from '../content/items.ts';
 import { sendToChar } from '../hub.ts';
+import { avatarsFor, type AvatarView } from './avatar.ts';
 import { addItem, parseItem, removeItem, spendGold } from './character.ts';
 import {
   GUILD_ACTIVE_MISSIONS,
@@ -62,6 +63,8 @@ export interface GuildMemberView {
   contributedGold: number;
   contributedXp: number;
   joinedAt: number;
+  /** Look for the roster row: species palette plus equipped cosmetics. */
+  avatar: AvatarView;
 }
 
 export interface GuildMissionView {
@@ -359,7 +362,7 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
   const rank = memberRank(guild, viewerCharId) ?? 'recruit';
   const permissions = permissionsFor(guild, viewerCharId);
   const leader = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', guild.leader_char_id);
-  const members = all<{
+  const memberRows = all<{
     char_id: string;
     name: string;
     level: number;
@@ -377,7 +380,9 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
                m.joined_at, c.name`,
     guild.id,
     guild.leader_char_id,
-  ).map((member) => ({
+  );
+  const avatars = avatarsFor(memberRows.map((member) => member.char_id));
+  const members: GuildMemberView[] = memberRows.map((member) => ({
     charId: member.char_id,
     name: member.name,
     level: member.level,
@@ -391,6 +396,7 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     contributedGold: member.contributed_gold,
     contributedXp: member.contributed_xp,
     joinedAt: member.joined_at,
+    avatar: avatars.get(member.char_id)!,
   }));
 
   const missions = all<MissionRow & { started_at: number }>(

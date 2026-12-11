@@ -21,8 +21,12 @@ import { busChannel, publishBus } from './bus.ts';
 import { loadCharacterByUser } from './game/character.ts';
 import { LOCATION_BY_ID } from './content/worlds.ts';
 import { logger, recordSocket } from './logger.ts';
+import { avatarsFor, type AvatarView } from './game/avatar.ts';
 
 export interface PresenceSummary {
+  charId: string;
+  /** How the player looks: species palette and equipped cosmetics. */
+  avatar: AvatarView | null;
   name: string;
   level: number;
   power: number;
@@ -118,16 +122,19 @@ export function announce(text: string): void {
 }
 
 export function presenceInWorld(worldId: string): PresenceSummary[] {
-  return [...presence.values()]
-    .filter((p) => p.worldId === worldId)
-    .map((p) => ({
-      name: p.name,
-      level: p.level,
-      power: p.power,
-      worldId: p.worldId,
-      locationId: p.locationId,
-      locationName: LOCATION_BY_ID.get(p.locationId)?.name ?? p.locationId,
-    }));
+  const players = [...presence.values()].filter((p) => p.worldId === worldId);
+  // One batched read for the whole world, so a busy plaza is still two queries.
+  const avatars = avatarsFor(players.map((p) => p.charId));
+  return players.map((p) => ({
+    charId: p.charId,
+    avatar: avatars.get(p.charId) ?? null,
+    name: p.name,
+    level: p.level,
+    power: p.power,
+    worldId: p.worldId,
+    locationId: p.locationId,
+    locationName: LOCATION_BY_ID.get(p.locationId)?.name ?? p.locationId,
+  }));
 }
 
 export function onlineCount(): number {

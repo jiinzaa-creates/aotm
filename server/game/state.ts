@@ -24,6 +24,9 @@ import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, type PresenceSummary } from '../hub.ts';
 import { equippedCosmetics } from './cosmetics.ts';
 
+/** A player in the same world, with the look their cosmetics give. */
+export type NearbyView = PresenceSummary;
+
 export interface CharacterView {
   id: string;
   name: string;
@@ -154,7 +157,7 @@ export interface GameState {
   };
   encounter: ReturnType<typeof combatView> | null;
   worldBoss: ReturnType<typeof bossStateFor> | null;
-  nearby: PresenceSummary[];
+  nearby: NearbyView[];
   factions: FactionView[];
   factionWar: FactionWarView;
   raids: RaidView[];

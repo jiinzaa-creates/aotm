@@ -8,7 +8,6 @@ import {
   Modal,
   Panel,
   SearchInput,
-  Sigil,
   Toolbar,
   makeMatcher,
   timeAgo,
@@ -17,6 +16,7 @@ import {
 } from '../ui.tsx';
 import { http } from '../api.ts';
 import type { FriendsView, Profile } from '../types.ts';
+import { AvatarCard } from '../components/AvatarCard.tsx';
 import './social-kit.css';
 
 export default function SocialPanel({ game, navigate }: PanelProps) {
@@ -139,12 +139,9 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
               <div className="player-list">
                 {requestsShown.map((request) => (
                   <div key={request.requestId} className="player-row">
-                    <Sigil icon="mask" size={34} color="var(--accent)" />
+                    <AvatarCard avatar={request.avatar} size="sm" />
                     <div className="player-meta">
-                      <strong>{request.name}</strong>
-                      <small>
-                        level {request.level} · asked {timeAgo(request.createdAt)}
-                      </small>
+                      <small>asked {timeAgo(request.createdAt)}</small>
                     </div>
                     <div className="button-row">
                       <button
@@ -194,11 +191,10 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
               <div className="player-list">
                 {friendsShown.map((friend) => (
                   <div key={friend.charId} className="player-row">
-                    <Sigil icon="aura" size={34} color="var(--gold)" />
+                    <AvatarCard avatar={friend.avatar} size="sm" />
                     <div className="player-meta">
-                      <strong>{friend.name}</strong>
                       <small>
-                        level {friend.level} · {friend.species} · friends since {timeAgo(friend.friendsSince)}
+                        {friend.species} · friends since {timeAgo(friend.friendsSince)}
                       </small>
                     </div>
                     <div className="ps-row-actions">
@@ -231,12 +227,11 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
             ) : (
               <div className="player-list">
                 {here.map((player) => (
-                  <div key={player.name} className="player-row">
-                    <Sigil icon="aura" size={36} color="var(--accent)" />
+                  <div key={player.charId} className="player-row">
+                    <AvatarCard avatar={player.avatar} size="sm" name={player.name} />
                     <div className="player-meta">
-                      <strong>{player.name}</strong>
                       <small>
-                        level {player.level} · power {player.power} · {player.locationName}
+                        power {player.power} · {player.locationName}
                       </small>
                     </div>
                     <div className="ps-row-actions">
@@ -360,7 +355,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
         {profile && (
           <div className="profile">
             <div className="profile-head">
-              <Sigil icon="aura" size={54} color="var(--gold)" />
+              <AvatarCard avatar={profile.avatar} size="md" />
               <div>
                 <h3>{profile.name}</h3>
                 <p className="fineprint">

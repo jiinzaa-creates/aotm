@@ -1,0 +1,164 @@
+/* One card, three sizes. Colours arrive as CSS variables from AvatarCard. */
+
+.avatar-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--avatar-frame);
+  box-shadow: inset 0 0 0 1px var(--avatar-frame-shadow);
+  border-radius: 12px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--avatar-wash) 55%, transparent), transparent 70%);
+  padding: 4px 8px 4px 4px;
+}
+
+.avatar-card.empty {
+  --avatar-cloth: #9aa4b2;
+  --avatar-wash: #1b2030;
+}
+
+.avatar-sm .avatar-portrait {
+  width: 38px;
+  height: 38px;
+}
+
+.avatar-md .avatar-portrait {
+  width: 92px;
+  height: 92px;
+}
+
+.avatar-lg .avatar-portrait {
+  width: 148px;
+  height: 148px;
+}
+
+/* The header already prints the name beside the look. */
+.header-avatar .avatar-card {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.avatar-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.avatar-preview .avatar-card {
+  align-self: flex-start;
+  width: fit-content;
+}
+
+/* A ladder cell is narrow; the name must clip instead of pushing the row wide. */
+.ladder-name .avatar-card,
+.player-row > .avatar-card {
+  flex: 0 1 auto;
+}
+
+.ladder-name {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* A sheet column and a 720px screen both need the hero card to stay inside. */
+.sheet-portrait .avatar-lg .avatar-portrait {
+  width: 120px;
+  height: 120px;
+}
+
+@media (max-width: 720px) {
+  .avatar-lg .avatar-portrait {
+    width: 104px;
+    height: 104px;
+  }
+  .avatar-md .avatar-portrait {
+    width: 76px;
+    height: 76px;
+  }
+  .avatar-card {
+    padding: 4px 6px 4px 4px;
+  }
+}
+
+.avatar-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  background: radial-gradient(circle at 50% 40%, var(--avatar-wash), transparent 78%);
+  overflow: visible;
+}
+
+.avatar-portrait > svg {
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--avatar-cloth) 45%, transparent));
+}
+
+/* The aura is a ring of the equipped effect's colour, drawn in CSS only. */
+.avatar-aura {
+  position: absolute;
+  inset: -4px;
+  border-radius: 12px;
+  border: 1px solid var(--avatar-aura);
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--avatar-aura) 55%, transparent),
+    inset 0 0 8px color-mix(in srgb, var(--avatar-aura-shadow) 70%, transparent);
+  pointer-events: none;
+}
+
+.avatar-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.avatar-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avatar-level {
+  color: var(--ink-3, #8b93a7);
+  font-weight: 500;
+  font-size: 0.85em;
+}
+
+.avatar-titles,
+.avatar-mount {
+  color: var(--ink-3, #8b93a7);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.avatar-md,
+.avatar-lg {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+}
+
+.avatar-md .avatar-name,
+.avatar-lg .avatar-name {
+  font-size: 1rem;
+}
+
+.avatar-lg .avatar-name {
+  font-size: 1.15rem;
+}

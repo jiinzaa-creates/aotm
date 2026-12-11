@@ -6,6 +6,7 @@ import type { Character } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { derivedFor, loadCharacter } from './character.ts';
 import { inventoryView, type ItemView } from './inventory.ts';
+import { avatarFor, avatarsFor, type AvatarView } from './avatar.ts';
 
 export interface LeaderboardEntry {
   rank: number;
@@ -13,31 +14,51 @@ export interface LeaderboardEntry {
   level: number;
   power: number;
   species: string;
+  avatar: AvatarView;
 }
 
 export function leaderboards(): {
   power: LeaderboardEntry[];
   level: LeaderboardEntry[];
-  bossDamage: { rank: number; name: string; damage: number }[];
+  bossDamage: { rank: number; name: string; damage: number; avatar: AvatarView }[];
 } {
   // Public snapshots may lag a write by one replica interval; they never include
   // the caller's private state, so they are safe to serve from a read replica.
-  const powerRows = readAll<{ name: string; level: number; power: number; species: string }>(
-    'SELECT name, level, power, species FROM characters ORDER BY power DESC, level DESC LIMIT 20',
+  const powerRows = readAll<{ id: string; name: string; level: number; power: number; species: string }>(
+    'SELECT id, name, level, power, species FROM characters ORDER BY power DESC, level DESC LIMIT 20',
   );
-  const levelRows = readAll<{ name: string; level: number; power: number; species: string }>(
-    'SELECT name, level, power, species FROM characters ORDER BY level DESC, xp DESC LIMIT 20',
+  const levelRows = readAll<{ id: string; name: string; level: number; power: number; species: string }>(
+    'SELECT id, name, level, power, species FROM characters ORDER BY level DESC, xp DESC LIMIT 20',
   );
   const damageRows = readAll<{ char_id: string; damage: number }>(
     'SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id ORDER BY damage DESC LIMIT 20',
   );
+  // One read for every name on every board, so a full ladder is still two queries.
+  const avatars = avatarsFor([
+    ...new Set([...powerRows.map((r) => r.id), ...levelRows.map((r) => r.id), ...damageRows.map((r) => r.char_id)]),
+  ]);
   return {
-    power: powerRows.map((r, i) => ({ rank: i + 1, name: r.name, level: r.level, power: r.power, species: r.species })),
-    level: levelRows.map((r, i) => ({ rank: i + 1, name: r.name, level: r.level, power: r.power, species: r.species })),
+    power: powerRows.map((r, i) => ({
+      rank: i + 1,
+      name: r.name,
+      level: r.level,
+      power: r.power,
+      species: r.species,
+      avatar: avatars.get(r.id)!,
+    })),
+    level: levelRows.map((r, i) => ({
+      rank: i + 1,
+      name: r.name,
+      level: r.level,
+      power: r.power,
+      species: r.species,
+      avatar: avatars.get(r.id)!,
+    })),
     bossDamage: damageRows.map((r, i) => ({
       rank: i + 1,
       name: loadCharacter(r.char_id)?.name ?? 'Unknown',
       damage: r.damage,
+      avatar: avatars.get(r.char_id)!,
     })),
   };
 }
@@ -56,6 +77,8 @@ export interface ProfileView {
   equipped: { slot: string; name: string; rarity: string; upgrade: number }[];
   bossDamage: number;
   createdAt: number;
+  /** Public look, so a profile shows cosmetics and not a generic sigil. */
+  avatar: AvatarView;
 }
 
 export function profileByName(name: string): ProfileView {
@@ -85,6 +108,7 @@ export function profileByName(name: string): ProfileView {
       .map(([slot, item]) => ({ slot, name: item!.name, rarity: item!.rarity, upgrade: item!.upgrade })),
     bossDamage: damage?.total ?? 0,
     createdAt: created?.created_at ?? 0,
+    avatar: avatarFor(char.id)!,
   };
 }
 

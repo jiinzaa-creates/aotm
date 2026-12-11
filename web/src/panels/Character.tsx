@@ -10,11 +10,11 @@ import {
   Panel,
   ProgressRow,
   RarityChip,
-  Sigil,
   rarityColor,
   useCollapse,
   useUiPref,
 } from '../ui.tsx';
+import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import './Character.css';
 import { Glyph, TREE_COLORS } from '../glyphs.tsx';
 
@@ -121,8 +121,7 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
         style={{ ['--p1' as string]: character.speciesPalette[0], ['--p2' as string]: character.speciesPalette[1] }}
       >
         <div className="sheet-portrait">
-          <Sigil icon="aura" size={96} color={character.speciesPalette[0]} />
-          <span className="sheet-level mono">L{character.level}</span>
+          <AvatarCard avatar={selfAvatar(character, state.cosmetics.equipped)} size="lg" />
         </div>
         <div className="sheet-body">
           <p className="kicker">

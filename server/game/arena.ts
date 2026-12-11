@@ -45,6 +45,7 @@ import {
 } from './character.ts';
 import { awardTitle, grantXp } from './progression.ts';
 import { sendToChar } from '../hub.ts';
+import { avatarsFor, type AvatarView } from './avatar.ts';
 
 /* ------------------------------------------------------------------ types -- */
 
@@ -191,6 +192,8 @@ export interface ArenaFighterView {
     heal: number;
     description: string;
   }[];
+  /** Public look, so the duel shows cosmetics instead of a generic blade. */
+  avatar: AvatarView | null;
 }
 
 export interface ArenaMatchView {
@@ -245,7 +248,15 @@ export interface ArenaView {
   defenseCap: number;
   activeMatch: ArenaMatchView | null;
   queue: { queued: boolean; since: number | null; window: number } | null;
-  ladder: { rank: number; name: string; rating: number; bracket: string; wins: number; losses: number }[];
+  ladder: {
+    rank: number;
+    name: string;
+    rating: number;
+    bracket: string;
+    wins: number;
+    losses: number;
+    avatar: AvatarView;
+  }[];
   history: ArenaHistoryEntry[];
   seasonPayout: { season: string; rank: number; gold: number } | null;
 }
@@ -438,9 +449,10 @@ function fighterFromDefense(row: DefenseRow, char: Character): Fighter {
   };
 }
 
-function fighterView(fighter: Fighter, rating: number, self: boolean): ArenaFighterView {
+function fighterView(fighter: Fighter, rating: number, self: boolean, avatar: AvatarView | null): ArenaFighterView {
   return {
     name: fighter.name,
+    avatar,
     level: fighter.level,
     rating,
     hp: Math.max(0, Math.round(fighter.hp)),
@@ -490,6 +502,7 @@ function matchView(match: MatchRow, charId: string, state: MatchState): ArenaMat
   const opponentRating = side === 'attacker' ? match.defender_rating : match.attacker_rating;
   const you = state[side];
   const opponent = state[side === 'attacker' ? 'defender' : 'attacker'];
+  const avatars = avatarsFor([you.charId, opponent.charId]);
   const outcome: ArenaMatchView['outcome'] =
     match.status === 'active'
       ? 'ongoing'
@@ -503,8 +516,8 @@ function matchView(match: MatchRow, charId: string, state: MatchState): ArenaMat
     mode: match.mode,
     status: match.status,
     round: state.round,
-    you: fighterView(you, rating, true),
-    opponent: fighterView(opponent, opponentRating, false),
+    you: fighterView(you, rating, true, avatars.get(you.charId) ?? null),
+    opponent: fighterView(opponent, opponentRating, false, avatars.get(opponent.charId) ?? null),
     opponentRating,
     waiting:
       match.status === 'active' &&
@@ -1555,6 +1568,7 @@ export function arenaView(char: Character): ArenaView {
     ARENA_HISTORY_LIMIT,
   );
   const seasonPayout = settleSeasonRewards(char, season);
+  const ladderAvatars = avatarsFor(ladderRows.map((entry) => entry.char_id));
 
   return {
     season,
@@ -1589,6 +1603,7 @@ export function arenaView(char: Character): ArenaView {
       bracket: bracketFor(entry.rating).label,
       wins: entry.wins,
       losses: entry.losses,
+      avatar: ladderAvatars.get(entry.char_id)!,
     })),
     history: history.map((entry) => {
       const mine = entry.attacker_char_id === char.id;
@@ -1608,20 +1623,23 @@ export function arenaView(char: Character): ArenaView {
 
 export function arenaLadder(limit = ARENA_LADDER_LIMIT): ArenaView['ladder'] {
   // Public ladder only; personal arena state stays on the primary.
-  return readAll<{ name: string; rating: number; wins: number; losses: number }>(
-    `SELECT c.name, r.rating, r.wins, r.losses
+  const rows = readAll<{ char_id: string; name: string; rating: number; wins: number; losses: number }>(
+    `SELECT r.char_id, c.name, r.rating, r.wins, r.losses
      FROM pvp_ratings r JOIN characters c ON c.id = r.char_id
      WHERE r.season = ? AND r.rated_matches > 0
      ORDER BY r.rating DESC, r.peak DESC LIMIT ?`,
     seasonNow(),
     clamp(limit, 1, ARENA_LADDER_LIMIT),
-  ).map((entry, index) => ({
+  );
+  const avatars = avatarsFor(rows.map((entry) => entry.char_id));
+  return rows.map((entry, index) => ({
     rank: index + 1,
     name: entry.name,
     rating: entry.rating,
     bracket: bracketFor(entry.rating).label,
     wins: entry.wins,
     losses: entry.losses,
+    avatar: avatars.get(entry.char_id)!,
   }));
 }
 

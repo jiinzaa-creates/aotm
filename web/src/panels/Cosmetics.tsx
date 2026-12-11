@@ -20,6 +20,7 @@ import {
   type SortOption,
 } from '../ui.tsx';
 import { http } from '../api.ts';
+import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 
 interface CosmeticView {
   id: string;
@@ -60,7 +61,7 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
   const [slotFilter, setSlotFilter] = useUiPref<string>('cosmetics.slot', 'all');
   const [ownFilter, setOwnFilter] = useUiPref<OwnFilter>('cosmetics.own', 'all');
   const [sort, setSort] = useUiPref<SortKey>('cosmetics.sort', 'slot');
-  const groups = useCollapse('cosmetics', { worn: true, owned: true, store: true });
+  const groups = useCollapse('cosmetics', { preview: true, worn: true, owned: true, store: true });
 
   const load = useCallback(async () => {
     try {
@@ -159,6 +160,16 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
 
   const gold = view.gold;
 
+  // The same card other players see, drawn from what is equipped right now.
+  // It follows every equip and unequip because `view` is reloaded each time.
+  const ownCharacter = game.state?.character ?? null;
+  const previewEquipped = view.slots
+    .map((slot) => view.equipped[slot.id])
+    .filter((id): id is string => Boolean(id))
+    .map((id) => view.items.find((item) => item.id === id))
+    .filter((item): item is CosmeticView => Boolean(item))
+    .map((item) => ({ slot: item.slot, id: item.id, name: item.name, colors: item.colors }));
+
   function row(item: CosmeticView) {
     const shortfall = Math.max(0, item.price - gold);
     return (
@@ -216,6 +227,21 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
       kicker="appearance only — no stats, no advantage"
       actions={<Chip color="var(--gold)">{formatCount(view.gold)} gold</Chip>}
     >
+      <Group
+        label="How others see you"
+        count={previewEquipped.length}
+        open={groups.isOpen('preview')}
+        onToggle={() => groups.toggle('preview')}
+      >
+        <div className="avatar-preview">
+          {/* fit-content keeps a wide look from stretching across the panel */}
+          <AvatarCard avatar={ownCharacter ? selfAvatar(ownCharacter, previewEquipped) : null} size="lg" />
+          <p className="fineprint">
+            Seen in party, guild, rankings, arena and on your character sheet. Nothing here changes a stat.
+          </p>
+        </div>
+      </Group>
+
       <div className="chips">
         <Chip color="var(--ink-2)">
           {counts.worn} of {view.slots.length} slots worn
@@ -242,6 +268,7 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
                 <div className="shop-meta">
                   <strong>{slot.label}</strong>
                   <small>{item ? item.name : slot.description}</small>
+                  {item && <small className="fineprint">Seen in party, guild, rankings, arena</small>}
                 </div>
                 <button
                   className="btn tiny"

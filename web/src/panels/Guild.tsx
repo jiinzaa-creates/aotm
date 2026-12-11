@@ -15,6 +15,7 @@ import {
   useUiPref,
   type SegmentedOption,
 } from '../ui.tsx';
+import { AvatarCard } from '../components/AvatarCard.tsx';
 import { http } from '../api.ts';
 import type { GuildInviteView, GuildView } from '../types.ts';
 import './social-kit.css';
@@ -415,15 +416,12 @@ export default function GuildPanel({ game }: PanelProps) {
                   const canTransfer = guild.rank === 'leader' && !member.leader && !isSelf;
                   return (
                     <div key={member.charId} className={`player-row ${isSelf ? 'self' : ''}`}>
-                      <Sigil icon="tower" size={34} color={RANK_TONE[member.rank] ?? 'var(--accent)'} />
+                      <AvatarCard avatar={member.avatar} size="sm" />
                       <div className="player-meta">
-                        <strong>
-                          {member.name}
-                          {isSelf ? ' (you)' : ''}
-                        </strong>
                         <small>
-                          level {member.level} · {member.species} · banked {member.contributedGold}g ·{' '}
-                          {member.contributedXp} guild xp · joined {timeAgo(member.joinedAt)}
+                          {isSelf ? 'you · ' : ''}
+                          {member.species} · banked {member.contributedGold}g · {member.contributedXp} guild xp · joined{' '}
+                          {timeAgo(member.joinedAt)}
                         </small>
                       </div>
                       <Chip color={RANK_TONE[member.rank] ?? '#8b93a7'}>{member.rankName}</Chip>

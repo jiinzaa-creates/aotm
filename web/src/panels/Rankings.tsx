@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Chip, Empty, FilterChips, Modal, Panel, Segmented, Sigil, Toolbar, SearchInput, useUiPref } from '../ui.tsx';
+import { Chip, Empty, FilterChips, Modal, Panel, Segmented, Toolbar, SearchInput, useUiPref } from '../ui.tsx';
+import { AvatarCard } from '../components/AvatarCard.tsx';
 import { http } from '../api.ts';
 import type { Leaderboards, Profile } from '../types.ts';
 import './gameplay.css';
@@ -197,9 +198,8 @@ export default function RankingsPanel({ game }: PanelProps) {
                   >
                     <span className="mono">{row.rank}</span>
                     <span className="ladder-name">
-                      {row.name}
+                      <AvatarCard avatar={row.avatar} size="sm" name={row.name} />
                       {isYou && <Chip color="var(--accent)">you</Chip>}
-                      {meta && <small>{meta.species}</small>}
                     </span>
                     <span className="mono">{'damage' in row ? row.damage.toLocaleString() : row.level}</span>
                     <span className="mono gold">
@@ -218,7 +218,7 @@ export default function RankingsPanel({ game }: PanelProps) {
                 <div className="ladder-row you">
                   <span className="mono">{myRow.rank}</span>
                   <span className="ladder-name">
-                    {myRow.name}
+                    <AvatarCard avatar={myRow.avatar} size="sm" name={myRow.name} />
                     <small>you</small>
                   </span>
                   <span className="mono">{'damage' in myRow ? myRow.damage.toLocaleString() : myRow.level}</span>
@@ -243,7 +243,7 @@ export default function RankingsPanel({ game }: PanelProps) {
         {profile && (
           <div className="profile-modal">
             <div className="profile-strip">
-              <Sigil icon="aura" size={44} color="var(--gold)" />
+              <AvatarCard avatar={profile.avatar} size="md" />
               <div>
                 <p className="fineprint">
                   {profile.speciesName} · {profile.factionName ?? 'unaffiliated'} · {profile.world}

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useGame } from '../useGame.ts';
 import type { PanelProps, TabId } from '../game-types.ts';
 import type { Bootstrap, CombatRewards, GameState, MeResponse } from '../types.ts';
-import { Bar, Chip, Modal, Sigil, useUiPref } from '../ui.tsx';
+import { Bar, Chip, Modal, useUiPref } from '../ui.tsx';
+import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import { Glyph } from '../glyphs.tsx';
 import ChatRoom from '../components/ChatRoom.tsx';
 import ExplorePanel from '../panels/Explore.tsx';
@@ -298,8 +299,7 @@ export default function GameShell({
             <span className="fineprint">online</span>
           </div>
           <button className="header-avatar" onClick={() => setTab('character')} title={state.character.name}>
-            <Sigil icon="aura" size={34} color={state.character.speciesPalette[0]} />
-            <span>{state.character.name}</span>
+            <AvatarCard avatar={selfAvatar(state.character, state.cosmetics.equipped)} size="sm" />
           </button>
         </div>
       </header>
@@ -360,9 +360,8 @@ export default function GameShell({
         <aside className="side">
           <section className="side-card">
             <div className="side-char">
-              <Sigil icon="aura" size={42} color={state.character.speciesPalette[0]} />
+              <AvatarCard avatar={selfAvatar(state.character, state.cosmetics.equipped)} size="sm" />
               <div>
-                <strong>{state.character.name}</strong>
                 <small>
                   {state.character.speciesName} · {state.character.backgroundName}
                 </small>

@@ -1,3 +1,24 @@
+/** One equipped cosmetic, as the avatar view publishes it. */
+export interface AvatarEquipped {
+  slot: string;
+  id: string;
+  name: string;
+  colors: [string, string];
+  rarity?: string;
+}
+
+/** A character as other players see them: palette, titles and equipped look. */
+export interface AvatarView {
+  characterId: string;
+  name: string;
+  level: number;
+  speciesId: string;
+  speciesName: string;
+  speciesPalette: [string, string];
+  titles: string[];
+  equipped: AvatarEquipped[];
+}
+
 export type AttrKey = 'str' | 'dex' | 'agi' | 'vit' | 'int' | 'wis' | 'per' | 'cha' | 'wil' | 'end';
 
 export interface AbilityView {
@@ -374,7 +395,16 @@ export interface GameState {
   };
   encounter: CombatView | null;
   worldBoss: BossState | null;
-  nearby: { name: string; level: number; power: number; worldId: string; locationId: string; locationName: string }[];
+  nearby: {
+    charId: string;
+    name: string;
+    level: number;
+    power: number;
+    worldId: string;
+    locationId: string;
+    locationName: string;
+    avatar: AvatarView | null;
+  }[];
   factions: FactionView[];
   factionWar: FactionWarView;
   raids: RaidView[];
@@ -755,6 +785,7 @@ export interface PartyMemberView {
   leader: boolean;
   ready: boolean;
   joinedAt: number;
+  avatar: AvatarView;
 }
 
 export interface PartyView {
@@ -773,6 +804,7 @@ export interface PartyView {
 export interface OpenPartyView {
   id: string;
   leaderName: string;
+  leaderAvatar: AvatarView;
   worldId: string;
   locationId: string;
   members: number;
@@ -787,6 +819,7 @@ export interface FriendEntry {
   level: number;
   species: string;
   friendsSince: number;
+  avatar: AvatarView;
 }
 
 export interface FriendRequestEntry {
@@ -796,6 +829,7 @@ export interface FriendRequestEntry {
   level: number;
   createdAt: number;
   direction: 'incoming' | 'outgoing';
+  avatar: AvatarView;
 }
 
 export interface FriendsView {
@@ -809,6 +843,7 @@ export interface PartyInviteView {
   inviterCharId: string;
   inviterName: string;
   inviterLevel: number;
+  inviterAvatar: AvatarView;
   members: number;
   maxSize: number;
   lootRule: string;
@@ -830,9 +865,9 @@ export interface LootRollView {
 }
 
 export interface Leaderboards {
-  power: { rank: number; name: string; level: number; power: number; species: string }[];
-  level: { rank: number; name: string; level: number; power: number; species: string }[];
-  bossDamage: { rank: number; name: string; damage: number }[];
+  power: { rank: number; name: string; level: number; power: number; species: string; avatar: AvatarView }[];
+  level: { rank: number; name: string; level: number; power: number; species: string; avatar: AvatarView }[];
+  bossDamage: { rank: number; name: string; damage: number; avatar: AvatarView }[];
 }
 
 export interface Profile {
@@ -847,6 +882,7 @@ export interface Profile {
   location: string;
   equipped: { slot: string; name: string; rarity: string; upgrade: number }[];
   bossDamage: number;
+  avatar: AvatarView;
 }
 
 export interface RewardItem {
@@ -880,6 +916,7 @@ export interface GuildMemberView {
   contributedGold: number;
   contributedXp: number;
   joinedAt: number;
+  avatar: AvatarView;
 }
 
 export interface GuildMissionView {
@@ -1004,6 +1041,7 @@ export interface ArenaFighterView {
   name: string;
   level: number;
   rating: number;
+  avatar: AvatarView | null;
   hp: number;
   maxHp: number;
   energy: number;
@@ -1069,7 +1107,15 @@ export interface ArenaView {
   defenseCap: number;
   activeMatch: ArenaMatchView | null;
   queue: { queued: boolean; since: number | null; window: number } | null;
-  ladder: { rank: number; name: string; rating: number; bracket: string; wins: number; losses: number }[];
+  ladder: {
+    rank: number;
+    name: string;
+    rating: number;
+    bracket: string;
+    wins: number;
+    losses: number;
+    avatar: AvatarView;
+  }[];
   history: ArenaHistoryEntry[];
   seasonPayout: { season: string; rank: number; gold: number } | null;
 }

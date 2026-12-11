@@ -16,6 +16,7 @@ import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { broadcastToWorld, sendToChar } from '../hub.ts';
 import { clearSharedFight, detachFighter } from './partycombat.ts';
+import { avatarsFor, type AvatarView } from './avatar.ts';
 
 export const LOOT_RULES = ['need_greed', 'round_robin', 'leader'] as const;
 export type LootRule = (typeof LOOT_RULES)[number];
@@ -49,6 +50,8 @@ export interface PartyMemberView {
   leader: boolean;
   ready: boolean;
   joinedAt: number;
+  /** Look for the roster: species palette plus equipped cosmetics. */
+  avatar: AvatarView;
 }
 
 export interface PartyView {
@@ -70,6 +73,7 @@ export interface PartyInviteView {
   inviterCharId: string;
   inviterName: string;
   inviterLevel: number;
+  inviterAvatar: AvatarView;
   members: number;
   maxSize: number;
   lootRule: LootRule;
@@ -82,6 +86,7 @@ export interface PartyInviteView {
 export interface OpenPartyView {
   id: string;
   leaderName: string;
+  leaderAvatar: AvatarView;
   worldId: string;
   locationId: string;
   members: number;
@@ -173,6 +178,7 @@ export function partyView(partyId: string): PartyView | null {
     partyId,
     row.leader_char_id,
   );
+  const avatars = avatarsFor(members.map((member) => member.char_id));
   return {
     id: row.id,
     leaderCharId: row.leader_char_id,
@@ -191,6 +197,7 @@ export function partyView(partyId: string): PartyView | null {
       leader: member.char_id === row.leader_char_id,
       ready: member.ready === 1,
       joinedAt: member.joined_at,
+      avatar: avatars.get(member.char_id)!,
     })),
   };
 }
@@ -403,6 +410,7 @@ export function openParties(char: Character): OpenPartyView[] {
 
   const rows = all<{
     id: string;
+    leader_char_id: string;
     leader_name: string;
     world_id: string;
     location_id: string;
@@ -411,7 +419,7 @@ export function openParties(char: Character): OpenPartyView[] {
     loot_rule: LootRule;
     created_at: number;
   }>(
-    `SELECT p.id, c.name AS leader_name, p.world_id, p.location_id,
+    `SELECT p.id, p.leader_char_id, c.name AS leader_name, p.world_id, p.location_id,
             (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) AS members,
             p.max_size, p.loot_rule, p.created_at
        FROM parties p
@@ -422,9 +430,11 @@ export function openParties(char: Character): OpenPartyView[] {
       LIMIT 20`,
     char.worldId,
   );
+  const leaderAvatars = avatarsFor(rows.map((row) => row.leader_char_id));
   return rows.map((row) => ({
     id: row.id,
     leaderName: row.leader_name,
+    leaderAvatar: leaderAvatars.get(row.leader_char_id)!,
     worldId: row.world_id,
     locationId: row.location_id,
     members: row.members,
@@ -446,7 +456,7 @@ const INVITE_ACK = 'If that adventurer is in this world and free to group, the i
 
 export function invitesFor(charId: string): PartyInviteView[] {
   run('DELETE FROM party_invites WHERE expires_at <= ?', Date.now());
-  return all<{
+  const rows = all<{
     id: string;
     party_id: string;
     inviter_char_id: string;
@@ -469,12 +479,15 @@ export function invitesFor(charId: string): PartyInviteView[] {
       WHERE i.invitee_char_id = ?
       ORDER BY i.created_at DESC`,
     charId,
-  ).map((row) => ({
+  );
+  const avatars = avatarsFor(rows.map((row) => row.inviter_char_id));
+  return rows.map((row) => ({
     id: row.id,
     partyId: row.party_id,
     inviterCharId: row.inviter_char_id,
     inviterName: row.inviter_name,
     inviterLevel: row.inviter_level,
+    inviterAvatar: avatars.get(row.inviter_char_id)!,
     members: row.members,
     maxSize: row.max_size,
     lootRule: row.loot_rule,

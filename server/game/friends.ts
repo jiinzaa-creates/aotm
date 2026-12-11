@@ -14,6 +14,7 @@ import { all, one, run } from '../db.ts';
 import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { sendToChar } from '../hub.ts';
+import { avatarsFor, type AvatarView } from './avatar.ts';
 
 export interface FriendEntry {
   charId: string;
@@ -21,6 +22,8 @@ export interface FriendEntry {
   level: number;
   species: string;
   friendsSince: number;
+  /** The look the friend sees: palette and equipped cosmetics, no gold. */
+  avatar: AvatarView;
 }
 
 export interface FriendRequestEntry {
@@ -30,6 +33,7 @@ export interface FriendRequestEntry {
   level: number;
   createdAt: number;
   direction: 'incoming' | 'outgoing';
+  avatar: AvatarView;
 }
 
 export interface FriendsView {
@@ -76,6 +80,9 @@ export function friendsView(char: Character): FriendsView {
     char.id,
   );
 
+  // One batched read for both lists, so a long friend list is still two queries.
+  const avatars = avatarsFor([...friends.map((row) => row.char_id), ...incoming.map((row) => row.char_id)]);
+
   return {
     friends: friends.map((row) => ({
       charId: row.char_id,
@@ -83,6 +90,7 @@ export function friendsView(char: Character): FriendsView {
       level: row.level,
       species: row.species,
       friendsSince: row.since,
+      avatar: avatars.get(row.char_id)!,
     })),
     incoming: incoming.map((row) => ({
       requestId: row.request_id,
@@ -91,6 +99,7 @@ export function friendsView(char: Character): FriendsView {
       level: row.level,
       createdAt: row.created_at,
       direction: 'incoming' as const,
+      avatar: avatars.get(row.char_id)!,
     })),
   };
 }
