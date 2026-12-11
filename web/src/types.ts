@@ -373,6 +373,8 @@ export interface RaidView {
 
 export interface GameState {
   character: CharacterView;
+  /** Whether today's daily reward is still waiting, for the rail badge. */
+  daily: { canClaim: boolean; streak: number; gold: number; xp: number; cosmetic: boolean };
   location: LocationView;
   world: {
     id: string;

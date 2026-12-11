@@ -18,6 +18,7 @@ import {
 import type { Character } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { loadCharacterOrThrow, saveCharacter, spendGold } from './character.ts';
+import { awardFor } from './achievements.ts';
 
 export interface CosmeticView extends CosmeticDef {
   owned: boolean;
@@ -113,6 +114,8 @@ export function buyCosmetic(
       def.price,
     );
     audit(char.id, 'cosmetic.buy', { cosmeticId: def.id, price: def.price });
+    // A purchase is the event: the five-item collection is counted here.
+    awardFor(char.id);
     return {
       view: cosmeticsFor(char),
       message: `Bought ${def.name} for ${def.price} gold.`,
@@ -137,6 +140,8 @@ export function equipCosmetic(charId: string, cosmeticId: string): { view: Cosme
       Date.now(),
     );
     audit(char.id, 'cosmetic.equip', { cosmeticId: def.id, slot: def.slot });
+    // Wearing one in every slot is read from cosmetic_equipped right now.
+    awardFor(char.id);
     return { view: cosmeticsFor(char), message: `${def.name} equipped.` };
   });
 }

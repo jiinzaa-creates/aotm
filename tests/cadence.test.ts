@@ -31,7 +31,9 @@ import { travel } from '../server/game/world.ts';
 import { derivedFor, loadCharacterOrThrow } from '../server/game/character.ts';
 import { HttpError } from '../server/errors.ts';
 
-const NOW = Date.UTC(2026, 11, 9, 12);
+// The clock is the real one: `travel()` reads `Date.now()` itself, so a fixed
+// date would let a hold expire between the test's clock and the game's.
+const NOW = Date.now();
 const ADMIN = 'c-cadence-admin';
 let seq = 0;
 

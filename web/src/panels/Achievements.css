@@ -1,0 +1,84 @@
+/* Achievements: one row per record with its own progress. */
+
+.ach-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ach-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.ach-row.ready {
+  border-color: rgba(232, 193, 90, 0.45);
+}
+
+.ach-row.done {
+  border-color: rgba(120, 220, 150, 0.4);
+}
+
+.ach-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.ach-icon.lit {
+  color: var(--gold);
+  border-color: rgba(232, 193, 90, 0.5);
+}
+
+.ach-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ach-meta strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ach-meta small {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.ach-reward {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .ach-row {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+
+  .ach-reward {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+  }
+}

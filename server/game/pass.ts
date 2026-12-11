@@ -27,6 +27,7 @@ import {
 import type { Character } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { loadCharacterOrThrow } from './character.ts';
+import { awardFor } from './achievements.ts';
 
 export interface PassRewardView {
   id: string;
@@ -218,6 +219,8 @@ export function claimPassTier(charId: string, tier: number, now = Date.now()): {
       );
     }
     audit(char.id, 'pass.claim', { season, tier, cosmeticId: cosmetic.id });
+    // Points were synced above, so the tier check reads the season as it stands.
+    awardFor(char.id, [], now);
     return { view: passFor(char, now), message: `Claimed ${cosmetic.name}.` };
   });
 }

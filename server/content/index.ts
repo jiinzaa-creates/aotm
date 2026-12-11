@@ -13,6 +13,13 @@ import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUS
 import { BACKGROUNDS } from './species.ts';
 import { CROSS_BOSSES } from './crossboss.ts';
 import { CADENCE_DAYS, CADENCE_EPOCH_MS, WORLD_WINDOWS } from './cadence.ts';
+import {
+  ACHIEVEMENTS,
+  ACHIEVEMENT_CATEGORIES,
+  ACHIEVEMENT_GOLD_MAX,
+  ACHIEVEMENT_GOLD_MIN,
+  ACHIEVEMENT_ICONS,
+} from './achievements.ts';
 
 export const CONTENT_VERSION = '1.0.0';
 
@@ -39,6 +46,7 @@ export function validateContent(): string[] {
   for (const r of RAIDS) unique('raid', r.id);
   for (const c of COSMETICS) unique('cosmetic', c.id);
   for (const b of CROSS_BOSSES) unique('cross boss', b.id);
+  for (const a of ACHIEVEMENTS) unique('achievement', a.id);
 
   for (const i of ITEM_TEMPLATES) {
     if (i.setId && !ITEM_SET_BY_ID.has(i.setId)) errors.push(`Item ${i.id} belongs to unknown set ${i.setId}`);
@@ -382,6 +390,64 @@ export function validateContent(): string[] {
   for (const r of RECIPES) {
     if (!ITEM_BY_ID.has(r.output)) errors.push(`Recipe ${r.id} output missing ${r.output}`);
     for (const m of r.materials) if (!ITEM_BY_ID.has(m.id)) errors.push(`Recipe ${r.id} material missing ${m.id}`);
+  }
+
+  // Achievements may only name data that exists: a glyph the client draws, a
+  // quest, a title, a dialogue, a pass tier. Gold stays inside the band so an
+  // achievement is never a balance lever, and no title is granted twice.
+  const icons = new Set<string>(ACHIEVEMENT_ICONS);
+  const categories = new Set<string>(ACHIEVEMENT_CATEGORIES.map((entry) => entry.id));
+  const grantedTitles = new Map<string, string>();
+  const questTitles = new Set(
+    QUESTS.map((quest) => quest.rewards.title).filter((title): title is string => Boolean(title)),
+  );
+  for (const achievement of ACHIEVEMENTS) {
+    if (!icons.has(achievement.icon)) {
+      errors.push(`Achievement ${achievement.id} uses unknown glyph ${achievement.icon}`);
+    }
+    if (!categories.has(achievement.category)) {
+      errors.push(`Achievement ${achievement.id} has unknown category ${String(achievement.category)}`);
+    }
+    if (!Number.isInteger(achievement.gold) || achievement.gold < ACHIEVEMENT_GOLD_MIN) {
+      errors.push(`Achievement ${achievement.id} pays under ${ACHIEVEMENT_GOLD_MIN} gold`);
+    }
+    if (achievement.gold > ACHIEVEMENT_GOLD_MAX) {
+      errors.push(`Achievement ${achievement.id} pays over ${ACHIEVEMENT_GOLD_MAX} gold`);
+    }
+    if (achievement.title) {
+      if (achievement.title.trim().length === 0 || achievement.title.length > 40) {
+        errors.push(`Achievement ${achievement.id} needs a title of 1 to 40 characters`);
+      }
+      const other = grantedTitles.get(achievement.title);
+      if (other)
+        errors.push(`Achievement ${achievement.id} grants the title ${achievement.title}, also given by ${other}`);
+      grantedTitles.set(achievement.title, achievement.id);
+    }
+    const check = achievement.check;
+    if (check.kind === 'quest' && !QUESTS.some((quest) => quest.id === check.questId)) {
+      errors.push(`Achievement ${achievement.id} names unknown quest ${check.questId}`);
+    }
+    if (check.kind === 'title' && !questTitles.has(check.title)) {
+      errors.push(`Achievement ${achievement.id} names unknown title ${check.title}`);
+    }
+    if (check.kind === 'dialogue_flag' && !DIALOGUES.some((dialogue) => dialogue.id === check.dialogueId)) {
+      errors.push(`Achievement ${achievement.id} names unknown dialogue ${check.dialogueId}`);
+    }
+    if (check.kind === 'pass_tier' && !PASS_TIERS.some((tier) => tier.tier === check.tier)) {
+      errors.push(`Achievement ${achievement.id} names unknown pass tier ${check.tier}`);
+    }
+    if (check.kind === 'chain' && (check.length < 2 || check.length > QUESTS.length)) {
+      errors.push(`Achievement ${achievement.id} needs a chain of 2 to ${QUESTS.length} quests`);
+    }
+    if (check.kind === 'chain_worlds' && (check.worlds < 2 || check.worlds > WORLDS.length)) {
+      errors.push(`Achievement ${achievement.id} needs 2 to ${WORLDS.length} worlds`);
+    }
+    if (check.kind === 'arena_streak' && check.streak < 1) {
+      errors.push(`Achievement ${achievement.id} needs a positive arena streak`);
+    }
+    if (check.kind === 'cosmetics' && check.count < 1) {
+      errors.push(`Achievement ${achievement.id} needs a positive cosmetic count`);
+    }
   }
 
   return errors;

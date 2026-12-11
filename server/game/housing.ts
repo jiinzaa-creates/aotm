@@ -22,6 +22,7 @@ import {
 import { uid, type Character, type InventoryRow } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { loadCharacterOrThrow, parseItem, saveCharacter, spendGold } from './character.ts';
+import { awardFor } from './achievements.ts';
 
 export interface PlacedView {
   slot: number;
@@ -273,6 +274,7 @@ export function buyHouse(
       now,
     );
     audit(char.id, 'house.buy', { houseType: def.id, price: def.price });
+    awardFor(char.id);
     return { view: houseFor(char), message: `${def.name} bought for ${def.price} gold.`, character: char };
   });
 }

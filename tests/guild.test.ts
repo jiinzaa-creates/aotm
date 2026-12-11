@@ -290,7 +290,8 @@ test('guilds are server-authoritative', async (t) => {
       founded.body.guild.missions.every((mission: any) => mission.status === 'active'),
       true,
     );
-    assert.equal((await api(alice, '/api/state')).body.character.gold, 4500, 'the founding price was charged');
+    // 5000 - 500 for the charter, plus the 100 the Guilded record pays once.
+    assert.equal((await api(alice, '/api/state')).body.character.gold, 4600, 'the founding price was charged');
 
     expectError(
       await api(brin, '/api/guild/create', { name: 'iron choir', tag: 'ASH' }),

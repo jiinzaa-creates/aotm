@@ -193,6 +193,13 @@ export function useGame(initial: GameState | null): GameApi {
           // or disappears on the next frame, not on the next action.
           void refresh();
           for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'achievement') {
+          // The notification log: an unlock is announced wherever the player is.
+          const name = String(event.name ?? 'Achievement');
+          const gold = Number(event.gold ?? 0);
+          toast(`Achievement: ${name} (+${gold} gold)`, 'good');
+          void refresh();
+          for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'player') {
           // An operator changed this character's gold, experience or inventory.
           void refresh();

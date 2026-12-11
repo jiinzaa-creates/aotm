@@ -15,6 +15,7 @@ import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
+import { awardFor } from './achievements.ts';
 
 export interface FriendEntry {
   charId: string;
@@ -190,8 +191,12 @@ export function respondToFriendRequest(char: Character, requestId: string, accep
   );
   // Accepting changes both lists. Declining is private to the addressee, whose
   // inbox shrinks — announcing it would turn a silent "no" into an answer.
-  if (accept) notifyFriends([row.addressee_char_id, row.requester_char_id], 'accepted');
-  else notifyFriends([row.addressee_char_id], 'declined');
+  if (accept) {
+    notifyFriends([row.addressee_char_id, row.requester_char_id], 'accepted');
+    // Both sides now keep a friend, so both checks are read against the row.
+    awardFor(row.addressee_char_id);
+    awardFor(row.requester_char_id);
+  } else notifyFriends([row.addressee_char_id], 'declined');
   return friendsView(char);
 }
 

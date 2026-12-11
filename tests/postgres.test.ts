@@ -152,12 +152,12 @@ test(
 
     let charId = '';
 
-    await t.test('health reports Postgres, migration 0024 and a bounded pool', async () => {
+    await t.test('health reports Postgres, migration 0025 and a bounded pool', async () => {
       const health = await api('/api/health');
       assert.equal(health.status, 200, JSON.stringify(health.body));
       assert.equal(health.body.db, 'ok');
       assert.equal(health.body.ready, true);
-      assert.equal(health.body.migrations.current, '0024');
+      assert.equal(health.body.migrations.current, '0025');
       assert.equal(health.body.migrations.pending, 0);
       const metrics = await api('/api/metrics');
       assert.equal(metrics.body.database.kind, 'postgres');
@@ -202,7 +202,7 @@ test(
         );
         assert.match(role.rows[0]!.column_default, /'player'/);
         const version = await db.query<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-        assert.equal(version.rows[0]!.value, '24');
+        assert.equal(version.rows[0]!.value, '25');
         const windows = await db.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'world_windows'",
         );
@@ -336,7 +336,7 @@ test(
         encoding: 'utf8',
       });
       assert.equal(status.status, 0, status.stderr);
-      assert.match(status.stdout, /"current": "0024"/);
+      assert.match(status.stdout, /"current": "0025"/);
       assert.match(status.stdout, /"engine": "postgres"/);
 
       const rollback = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'rollback'], {
@@ -345,12 +345,12 @@ test(
         encoding: 'utf8',
       });
       assert.equal(rollback.status, 0, rollback.stderr);
-      assert.match(rollback.stdout, /rolled back 0024/);
+      assert.match(rollback.stdout, /rolled back 0025/);
 
-      // Rolling back 0024 drops the two dialogue tables and keeps the respec
-      // flag, the world calendar, the guestbook, the house-name column, the
-      // contribution world column, the housing tables, the season cap and the
-      // cosmetics.
+      // Rolling back 0025 drops the daily and achievement tables and keeps the
+      // dialogue tables, the respec flag, the world calendar, the guestbook, the
+      // house-name column, the contribution world column, the housing tables, the
+      // season cap and the cosmetics.
       const afterQuestRollback = client();
       await afterQuestRollback.connect();
       try {
@@ -403,15 +403,23 @@ test(
         const respec = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'characters' AND column_name = 'respec_used'",
         );
-        assert.equal(Number(respec.rows[0]!.n), 1, 'the respec flag survives a 0024 rollback');
+        assert.equal(Number(respec.rows[0]!.n), 1, 'the respec flag survives a 0025 rollback');
         const dialogue = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('character_dialogue_visits', 'character_dialogue_state')",
         );
-        assert.equal(Number(dialogue.rows[0]!.n), 0, 'the dialogue tables are gone after their own rollback');
+        assert.equal(Number(dialogue.rows[0]!.n), 2, '0024 survives a 0025 rollback');
+        const rewards = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('character_daily', 'character_achievements')",
+        );
+        assert.equal(
+          Number(rewards.rows[0]!.n),
+          0,
+          'the daily and achievement tables are gone after their own rollback',
+        );
         const version = await afterQuestRollback.query<{ value: string }>(
           "SELECT value FROM meta WHERE key = 'schema_version'",
         );
-        assert.equal(version.rows[0]!.value, '23', 'the schema version moves back with the rollback');
+        assert.equal(version.rows[0]!.value, '24', 'the schema version moves back with the rollback');
         // 0013 is still applied, so the quest channel survives a 0014 rollback.
         await afterQuestRollback.query(
           "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-quest-rollback', 'quest', 'Double quest gold', 2, 1, 2, 1)",
@@ -456,6 +464,7 @@ test(
             '0022',
             '0023',
             '0024',
+            '0025',
           ],
         );
         const cosmetics = await reapplied.query<{ n: string }>(

@@ -12,6 +12,7 @@ import { generateItem } from './loot.ts';
 import { grantXp } from './progression.ts';
 import { track } from './telemetry.ts';
 import { tx } from '../db.ts';
+import { awardFor } from './achievements.ts';
 
 interface QuestRow {
   id: string;
@@ -280,6 +281,9 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
     else run('UPDATE quests SET status = ?, completed_at = ? WHERE id = ?', 'claimed', Date.now(), row.id);
   });
   track('quest_claimed', { charId: char.id, userId: char.userId, props: { questId: def.id } });
+  // A turn-in is the event: titles, chains and the first-door quest are checked
+  // here, against what the database now holds.
+  awardFor(char.id);
 
   return result;
 }

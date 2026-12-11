@@ -171,7 +171,9 @@ test('furniture is bought, placed in one free slot, and removed', () => {
 
   const bought = buyFurniture(charId, 'tallow-lamp');
   assert.equal(bought.message, 'Bought Tallow Lamp for 150 gold.');
-  assert.equal(bought.character.gold, 18_650);
+  // 20 000 - 1 200 for the house - 150 for the lamp, plus the 150 the Homeowner
+  // record paid when the house was bought.
+  assert.equal(bought.character.gold, 18_800);
   const owned = houseFor(loadCharacterOrThrow(charId)).ownedFurniture.find((item) => item.id === 'tallow-lamp');
   assert.equal(owned?.qty, 1);
   assert.equal(owned?.placed, 0);

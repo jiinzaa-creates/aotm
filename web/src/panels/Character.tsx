@@ -159,6 +159,21 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
         </div>
       </article>
 
+      {state.daily.canClaim && (
+        <div className="daily-ready">
+          <div>
+            <strong>Daily reward ready</strong>
+            <small>
+              Day {Math.min(state.daily.streak + 1, 7)} · +{state.daily.gold} gold, +{state.daily.xp} XP
+              {state.daily.cosmetic ? ', plus a cosmetic' : ''}
+            </small>
+          </div>
+          <button className="btn tiny primary" onClick={() => navigate('daily')}>
+            Open Daily
+          </button>
+        </div>
+      )}
+
       <Panel
         title="Equipment"
         kicker={`${SLOT_ORDER.filter((slot) => state.inventory.equipped[slot]).length} of ${SLOT_ORDER.length} slots filled`}

@@ -46,6 +46,7 @@ import {
 import { awardTitle, grantXp } from './progression.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
+import { awardFor } from './achievements.ts';
 
 /* ------------------------------------------------------------------ types -- */
 
@@ -1088,6 +1089,9 @@ function settleMatch(
       };
       apply(attackerRating, attacker, attackerDelta, attackerDelta > 0);
       apply(defenderRating, defender, defenderDelta, defenderDelta > 0);
+      // The streak is written: a five-win run is read from the row, not counted here.
+      awardFor(attacker.id);
+      awardFor(defender.id);
 
       const [lo, hi] = pairKey(attacker.id, defender.id);
       run(

@@ -23,6 +23,7 @@ import { raidViewsFor, type RaidView } from './raids.ts';
 import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, type PresenceSummary } from '../hub.ts';
 import { equippedCosmetics } from './cosmetics.ts';
+import { dailySummary, type DailySummary } from './daily.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -135,6 +136,8 @@ export interface AbilityView {
 
 export interface GameState {
   character: CharacterView;
+  /** One line for the rail badge: whether today's reward is still waiting. */
+  daily: DailySummary;
   location: LocationView;
   world: {
     id: string;
@@ -392,6 +395,7 @@ export function buildState(charId: string): GameState {
 
   return {
     character: buildCharacterView(char, recovery),
+    daily: dailySummary(char),
     location,
     world: {
       id: world?.id ?? char.worldId,

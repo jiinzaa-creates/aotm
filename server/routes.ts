@@ -53,6 +53,8 @@ import { RAID_BY_ID } from './content/raids.ts';
 import { COSMETIC_SLOTS, type CosmeticSlot } from './content/cosmetics.ts';
 import { buyCosmetic, cosmeticsFor, equipCosmetic, unequipCosmetic } from './game/cosmetics.ts';
 import { claimPassTier, passFor } from './game/pass.ts';
+import { claimDaily, dailyFor } from './game/daily.ts';
+import { achievementsFor } from './game/achievements.ts';
 import {
   buyFurniture,
   buyHouse,
@@ -1807,6 +1809,28 @@ export const routes: RouteDef[] = [
       const result = claimPassTier(char.id, body.tier);
       return { state: buildState(char.id), message: result.message };
     },
+  },
+  /* ---------------------------------------------------------- daily reward --- */
+  {
+    method: 'GET',
+    path: '/api/daily',
+    handler: (ctx) => dailyFor(activeChar(ctx)),
+  },
+  {
+    method: 'POST',
+    path: '/api/daily/claim',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`daily:${char.id}`, 10, 60_000);
+      const result = claimDaily(char.id);
+      return { state: buildState(char.id), daily: result.view, message: result.message, rewards: result.reward };
+    },
+  },
+  /* ---------------------------------------------------------- achievements --- */
+  {
+    method: 'GET',
+    path: '/api/achievements',
+    handler: (ctx) => achievementsFor(activeChar(ctx)),
   },
   {
     method: 'GET',

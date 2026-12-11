@@ -16,6 +16,8 @@ import WorldMapPanel from '../panels/WorldMap.tsx';
 import MarketPanel from '../panels/Market.tsx';
 import CosmeticsPanel from '../panels/Cosmetics.tsx';
 import PassPanel from '../panels/Pass.tsx';
+import DailyPanel from '../panels/Daily.tsx';
+import AchievementsPanel from '../panels/Achievements.tsx';
 import HousingPanel from '../panels/Housing.tsx';
 import CrossBossPanel from '../panels/CrossBoss.tsx';
 import FactionsPanel from '../panels/Factions.tsx';
@@ -58,6 +60,8 @@ const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = [
       { id: 'cosmetics', label: 'Cosmetics', icon: 'moth' },
       { id: 'housing', label: 'Housing', icon: 'home' },
       { id: 'pass', label: 'Pass', icon: 'phial' },
+      { id: 'daily', label: 'Daily', icon: 'light' },
+      { id: 'achievements', label: 'Achievements', icon: 'crown' },
     ],
   },
   {
@@ -148,6 +152,9 @@ export default function GameShell({
   if (state.quests.counts.complete > 0) badges.quests = state.quests.counts.complete;
   const unspent = state.character.attributePoints + state.character.skillPoints;
   if (unspent > 0) badges.character = unspent;
+  // One reward is waiting today; the badge sits on the tab that claims it and the
+  // character sheet says so in words.
+  if (state.daily.canClaim) badges.daily = 1;
 
   const navGroups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -224,6 +231,10 @@ export default function GameShell({
         return <CosmeticsPanel {...panelProps} />;
       case 'pass':
         return <PassPanel {...panelProps} />;
+      case 'daily':
+        return <DailyPanel {...panelProps} />;
+      case 'achievements':
+        return <AchievementsPanel {...panelProps} />;
       case 'housing':
         return <HousingPanel {...panelProps} />;
       case 'crossboss':

@@ -20,6 +20,8 @@ import type {
 import { chance, pick, rollFloat, uid } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { track } from './telemetry.ts';
+import { awardFor } from './achievements.ts';
+import type { AchievementEvent } from '../content/achievements.ts';
 import {
   addItem,
   countMaterials,
@@ -847,6 +849,14 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     }
 
     saveCharacter(char);
+    if (outcome === 'victory') {
+      // The fight is over and the tables are written: first blood, a boss kill
+      // and a world-boss contribution are all read here, at the event.
+      const events: AchievementEvent[] = ['combat_win'];
+      if (state.kind === 'boss') events.push('boss_win');
+      if (state.kind === 'worldboss') events.push('world_boss');
+      awardFor(charId, events);
+    }
     if (outcome === 'victory' || outcome === 'defeat') {
       track(outcome === 'victory' ? 'combat_victory' : 'combat_defeat', {
         charId,
@@ -1092,6 +1102,8 @@ function settleWorldBossVictory(char: Character, state: EncounterState, logs: Lo
     const member = participant.charId === char.id ? char : loadCharacterOrThrow(participant.charId);
     const contribution = recordFactionKill(member, state.enemy.level, row.world_id);
     if (contribution > 0) warLines.push(`${participant.name} +${contribution}`);
+    // Every contributor was paid, so every contributor has the event.
+    awardFor(participant.charId, ['world_boss']);
   }
   if (warLines.length > 0) {
     const worldName = WORLD_BY_ID.get(row.world_id)?.name ?? row.world_id;

@@ -16,6 +16,7 @@ import type { Character } from '../core.ts';
 import { RARITY_BY_ID } from '../content/items.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
+import { awardFor } from './achievements.ts';
 import { addItem, parseItem, removeItem, spendGold } from './character.ts';
 import {
   GUILD_ACTIVE_MISSIONS,
@@ -637,6 +638,8 @@ export function createGuild(char: Character, input: { name: string; tag: string;
   const guild = guildRow(id)!;
   const view = guildView(guild, char.id);
   notifyGuild(rosterIds(id), 'created', char);
+  // The roster row exists now, so the Guilded check has something to read.
+  awardFor(char.id);
   return view;
 }
 
@@ -734,6 +737,7 @@ export function respondToGuildInvite(char: Character, inviteId: string, accept: 
   const view = guildView(guild, char.id);
   notifyGuild(rosterIds(guild.id), 'joined', char);
   notifyGuild([char.id], 'joined', char);
+  awardFor(char.id);
   return {
     guild: view,
     invites: [],

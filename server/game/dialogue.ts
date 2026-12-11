@@ -12,6 +12,7 @@ import type { Character, DialogueDef, DialogueNodeDef } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { safeJson } from './character.ts';
 import { questsFor } from './quests.ts';
+import { awardFor } from './achievements.ts';
 
 export interface DialogueChoiceView {
   id: string;
@@ -176,6 +177,9 @@ export function chooseDialogue(
   if (choice.nextNodeId === null) {
     // Closing the conversation clears the current node but keeps the flags.
     saveState(char.id, def.id, '', [...flags], at);
+    // The end of a tree is the event: finish, all fourteen, and the Oracle's
+    // number are checked from these two tables, never from the client.
+    awardFor(char.id);
     return { ended: true, node: null, flags: [...flags] };
   }
 
@@ -183,5 +187,8 @@ export function chooseDialogue(
   if (!next) throw new HttpError(400, 'That point in the conversation does not exist.', 'no_node');
   recordVisit(char.id, def.id, next.id, at);
   saveState(char.id, def.id, next.id, [...flags], at);
+  // A branch can set a flag that is a record of its own (the Oracle's number),
+  // so every answered choice is checked, not only the one that ends the tree.
+  awardFor(char.id);
   return { ended: false, node: viewOf(char, next), flags: [...flags] };
 }

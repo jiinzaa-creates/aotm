@@ -11,6 +11,8 @@ export type TabId =
   | 'market'
   | 'cosmetics'
   | 'pass'
+  | 'daily'
+  | 'achievements'
   | 'housing'
   | 'crossboss'
   | 'factions'
