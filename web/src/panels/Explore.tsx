@@ -12,6 +12,13 @@ const THREATS: { id: ThreatId; label: string }[] = [
   { id: 'above', label: 'Above you' },
 ];
 
+interface DialogueNodeView {
+  id: string;
+  speaker: string;
+  text: string;
+  choices: { id: string; label: string }[];
+}
+
 const ROLE_LABEL: Record<string, string> = {
   trainer: 'trainer',
   merchant: 'merchant',
@@ -24,11 +31,37 @@ const ROLE_LABEL: Record<string, string> = {
 export default function ExplorePanel({ game, navigate }: PanelProps) {
   const state = game.state!;
   const [selectedNpc, setSelectedNpc] = useState<string | null>(null);
+  const [talk, setTalk] = useState<{ npcId: string; dialogueId: string; node: DialogueNodeView } | null>(null);
   const [threat, setThreat] = useUiPref<ThreatId>('explore.threat', 'all');
   const [bagAll, setBagAll] = useUiPref<boolean>('explore.bagAll', false);
   const { isOpen, toggle } = useCollapse('explore', { heal: true, energy: true, recovery: true });
   const { location, world, character, worldBoss, nearby } = state;
   const npc = location.npcs.find((n) => n.id === selectedNpc) ?? location.npcs[0];
+
+  // Talk is server-authoritative: every step posts the choice, and the node in
+  // the answer is the only node the panel shows. The current node lives on the
+  // server, so a reload or a second Talk resumes where the character stood.
+  const startTalk = async (personId: string) => {
+    const result = await game.act('/api/dialogue/start', { npcId: personId });
+    const node = result?.node as DialogueNodeView | undefined;
+    if (!result || !node) return;
+    setTalk({ npcId: personId, dialogueId: String(result.dialogueId), node });
+  };
+  const chooseLine = async (choiceId: string) => {
+    if (!talk) return;
+    const result = await game.act('/api/dialogue/choose', {
+      dialogueId: talk.dialogueId,
+      nodeId: talk.node.id,
+      choiceId,
+    });
+    if (!result) return;
+    const node = result.node as DialogueNodeView | undefined;
+    if (result.ended || !node) {
+      setTalk(null);
+      return;
+    }
+    setTalk({ ...talk, node });
+  };
 
   const threatOf = (level: number): Exclude<ThreatId, 'all'> =>
     level < character.level - 1 ? 'below' : level > character.level + 1 ? 'above' : 'even';
@@ -277,7 +310,37 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
               </button>
             ))}
           </div>
-          {npc && (
+          {npc && talk?.npcId === npc.id && (
+            <div className="npc-card dialogue-view">
+              <div className="chips">
+                <Chip color="var(--accent)">{talk.node.speaker === 'player' ? character.name : npc.name}</Chip>
+                <Chip>in conversation</Chip>
+              </div>
+              <p className="kicker mt">{npc.title}</p>
+              <h3>{npc.name}</h3>
+              <p className="dialogue-line">{talk.node.text}</p>
+              <div className="dialogue-choices">
+                {talk.node.choices.map((choice) => (
+                  <button
+                    key={choice.id}
+                    className="btn small"
+                    disabled={game.busy}
+                    onClick={() => void chooseLine(choice.id)}
+                  >
+                    {choice.label}
+                  </button>
+                ))}
+                {/* The tree ends on its own Leave line; this button only covers a
+                    branch that offers no way out. */}
+                {!talk.node.choices.some((choice) => choice.label === 'Leave') && (
+                  <button className="btn ghost small" disabled={game.busy} onClick={() => setTalk(null)}>
+                    Leave
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {npc && !(talk?.npcId === npc.id) && (
             <div className="npc-card">
               <div className="chips">
                 <Chip color="var(--accent)">{ROLE_LABEL[npc.role] ?? npc.role}</Chip>
@@ -287,6 +350,11 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
               <h3>{npc.name}</h3>
               <p className="npc-greeting">“{npc.greeting}”</p>
               <div className="button-row">
+                {npc.dialogueId && (
+                  <button className="btn small primary" disabled={game.busy} onClick={() => void startTalk(npc.id)}>
+                    Talk
+                  </button>
+                )}
                 {npc.role === 'trainer' && (
                   <button className="btn small" onClick={() => navigate('abilities')}>
                     Study under them

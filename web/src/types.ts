@@ -121,6 +121,8 @@ export interface NpcView {
   role: string;
   greeting: string;
   quests: string[];
+  /** Set only for an NPC with a dialogue tree; null hides the Talk button. */
+  dialogueId: string | null;
 }
 
 export interface LocationView {

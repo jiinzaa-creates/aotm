@@ -6,6 +6,7 @@ import { ITEM_BY_ID } from '../content/items.ts';
 import { ENEMY_BY_ID, WORLD_BOSSES } from '../content/enemies.ts';
 import { LOCATION_BY_ID, NPC_BY_ID, PORTALS_FROM, WORLD_BY_ID } from '../content/worlds.ts';
 import { QUEST_BY_ID } from '../content/quests.ts';
+import { DIALOGUE_BY_NPC } from '../content/dialogues.ts';
 import type { Character, Element, StatusInstance } from '../core.ts';
 import { derivedFor, knownAbilityIds, loadCharacterOrThrow, refundablePoints, respecCost } from './character.ts';
 import { applyOutOfCombatStaminaRegen, travelStaminaCost, type StaminaRecovery } from './stamina.ts';
@@ -96,7 +97,16 @@ export interface LocationView {
     staminaCost: number;
     locked: string | null;
   }[];
-  npcs: { id: string; name: string; title: string; role: string; greeting: string; quests: string[] }[];
+  npcs: {
+    id: string;
+    name: string;
+    title: string;
+    role: string;
+    greeting: string;
+    quests: string[];
+    /** Set only for an NPC with a dialogue tree; the Talk button reads this. */
+    dialogueId: string | null;
+  }[];
   resources: { id: string; name: string }[];
   enemies: { id: string; name: string; level: number; archetype: string; hp: number; icon: string }[];
   boss: { id: string; name: string; level: number; worldBoss: boolean; hp: number; maxHp: number | null } | null;
@@ -311,6 +321,7 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
       role: n.role,
       greeting: n.greeting,
       quests: n.quests ?? [],
+      dialogueId: DIALOGUE_BY_NPC.get(n.id)?.id ?? null,
     })),
     resources: location.resources.map((id) => ({ id, name: ITEM_BY_ID.get(id)?.name ?? id })),
     enemies: location.enemies

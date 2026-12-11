@@ -370,6 +370,31 @@ export interface WorldDef {
   image: string;
 }
 
+export interface DialogueChoiceDef {
+  id: string;
+  label: string;
+  /** The node this choice opens. `null` ends the conversation. */
+  nextNodeId: string | null;
+  /** Only shown when the character has claimed or completed this quest. */
+  requiresQuest?: string;
+  /** Remembered on the character when the choice is taken. */
+  setsFlag?: string;
+}
+
+export interface DialogueNodeDef {
+  id: string;
+  speaker: 'oracle' | 'player';
+  text: string;
+  choices: DialogueChoiceDef[];
+}
+
+export interface DialogueDef {
+  id: string;
+  npcId: string;
+  startNodeId: string;
+  nodes: DialogueNodeDef[];
+}
+
 export interface QuestObjective {
   id: string;
   type: 'kill' | 'gather' | 'visit' | 'boss';

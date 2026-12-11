@@ -4,6 +4,7 @@ import { BOSSES, ENEMIES, WORLD_BOSSES } from './enemies.ts';
 import { ITEM_BY_ID, ITEM_SET_BY_ID, ITEM_SETS, ITEM_TEMPLATES, RECIPES } from './items.ts';
 import { NPCS, PORTALS, LOCATION_BY_ID, LOCATIONS, WORLD_BY_ID, WORLDS } from './worlds.ts';
 import { QUESTS } from './quests.ts';
+import { DIALOGUES, DIALOGUE_LABEL_LIMIT, DIALOGUE_TEXT_LIMIT } from './dialogues.ts';
 import { FACTIONS } from './factions.ts';
 import { RAIDS } from './raids.ts';
 import { COSMETIC_BY_ID, COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
@@ -32,6 +33,7 @@ export function validateContent(): string[] {
   for (const s of ITEM_SETS) unique('item set', s.id);
   for (const n of NPCS) unique('npc', n.id);
   for (const q of QUESTS) unique('quest', q.id);
+  for (const d of DIALOGUES) unique('dialogue', d.id);
   for (const f of FACTIONS) unique('faction', f.id);
   for (const p of PORTALS) unique('portal', p.id);
   for (const r of RAIDS) unique('raid', r.id);
@@ -228,6 +230,88 @@ export function validateContent(): string[] {
       if (!QUESTS.some((x) => x.id === pre)) errors.push(`Quest ${q.id} prereq missing: ${pre}`);
   }
 
+  const dialogueNpcs = new Map<string, string>();
+  for (const d of DIALOGUES) {
+    if (!NPCS.some((n) => n.id === d.npcId)) errors.push(`Dialogue ${d.id} npc missing: ${d.npcId}`);
+    else if (dialogueNpcs.has(d.npcId)) {
+      errors.push(`NPC ${d.npcId} has two dialogues: ${dialogueNpcs.get(d.npcId)} and ${d.id}`);
+    } else dialogueNpcs.set(d.npcId, d.id);
+
+    const nodes = new Map<string, (typeof d.nodes)[number]>();
+    for (const node of d.nodes) {
+      if (nodes.has(node.id)) errors.push(`Dialogue ${d.id} node ${node.id} is defined twice`);
+      nodes.set(node.id, node);
+    }
+    // Links are checked once every node is known, so order in the file is free.
+    for (const node of d.nodes) {
+      if (node.text.trim().length === 0) errors.push(`Dialogue ${d.id} node ${node.id} has no text`);
+      if (node.text.length > DIALOGUE_TEXT_LIMIT) {
+        errors.push(`Dialogue ${d.id} node ${node.id} text is over ${DIALOGUE_TEXT_LIMIT} characters`);
+      }
+      if (node.choices.length === 0) errors.push(`Dialogue ${d.id} node ${node.id} has no choices`);
+      if (node.choices.length > 3) errors.push(`Dialogue ${d.id} node ${node.id} has more than three choices`);
+      const choiceIds = new Set<string>();
+      for (const choice of node.choices) {
+        if (choiceIds.has(choice.id)) {
+          errors.push(`Dialogue ${d.id} node ${node.id} has duplicate choice id ${choice.id}`);
+        }
+        choiceIds.add(choice.id);
+        if (choice.label.trim().length === 0 || choice.label.length > DIALOGUE_LABEL_LIMIT) {
+          errors.push(`Dialogue ${d.id} choice ${choice.id} needs a label of 1 to ${DIALOGUE_LABEL_LIMIT} characters`);
+        }
+        if (choice.nextNodeId !== null && !nodes.has(choice.nextNodeId)) {
+          errors.push(`Dialogue ${d.id} choice ${choice.id} points at unknown node ${choice.nextNodeId}`);
+        }
+        if (choice.requiresQuest && !QUESTS.some((q) => q.id === choice.requiresQuest)) {
+          errors.push(`Dialogue ${d.id} choice ${choice.id} needs unknown quest ${choice.requiresQuest}`);
+        }
+      }
+    }
+
+    if (!nodes.has(d.startNodeId)) {
+      errors.push(`Dialogue ${d.id} start node missing: ${d.startNodeId}`);
+      continue;
+    }
+
+    // Links may only loop through the start node: a branch can offer
+    // "ask something else" back to the root, and nothing else may close a cycle.
+    const onPath = new Set<string>();
+    const seen = new Set<string>();
+    const walk = (id: string): void => {
+      const node = nodes.get(id);
+      if (!node) return;
+      if (onPath.has(id)) {
+        errors.push(`Dialogue ${d.id} links back to ${id} without passing through the start node`);
+        return;
+      }
+      if (seen.has(id)) return;
+      seen.add(id);
+      onPath.add(id);
+      for (const choice of node.choices) {
+        const next = choice.nextNodeId;
+        if (next === null || next === d.startNodeId) continue;
+        walk(next);
+      }
+      onPath.delete(id);
+    };
+    walk(d.startNodeId);
+
+    const reached = new Set<string>();
+    const stack = [d.startNodeId];
+    while (stack.length) {
+      const id = stack.pop()!;
+      if (reached.has(id)) continue;
+      reached.add(id);
+      for (const choice of nodes.get(id)?.choices ?? []) {
+        if (choice.nextNodeId !== null) stack.push(choice.nextNodeId);
+      }
+    }
+    for (const node of d.nodes) {
+      if (!reached.has(node.id))
+        errors.push(`Dialogue ${d.id} node ${node.id} cannot be reached from ${d.startNodeId}`);
+    }
+  }
+
   for (const b of BACKGROUNDS) {
     if (!ABILITY_BY_ID.has(b.ability)) errors.push(`Background ${b.id} ability missing: ${b.ability}`);
     if (!ITEM_BY_ID.has(b.itemTemplate)) errors.push(`Background ${b.id} item missing: ${b.itemTemplate}`);
@@ -318,6 +402,7 @@ export * from './enemies.ts';
 export * from './items.ts';
 export * from './species.ts';
 export * from './quests.ts';
+export * from './dialogues.ts';
 export * from './factions.ts';
 export * from './raids.ts';
 export * from './crossboss.ts';

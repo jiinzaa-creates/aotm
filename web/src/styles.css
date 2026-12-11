@@ -1391,6 +1391,23 @@ textarea {
   flex-wrap: wrap;
   gap: 7px;
 }
+.dialogue-line {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 6px 0 10px;
+  overflow-wrap: anywhere;
+}
+.dialogue-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dialogue-choices .btn {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
 
 .route-list {
   display: flex;

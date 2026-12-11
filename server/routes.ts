@@ -78,6 +78,7 @@ import {
   updateContent,
 } from './game/contentadmin.ts';
 import { raidViewsFor } from './game/raids.ts';
+import { chooseDialogue, startDialogue } from './game/dialogue.ts';
 import {
   EVENT_KINDS,
   activeEventViews,
@@ -1453,6 +1454,32 @@ export const routes: RouteDef[] = [
         message: `Quest complete. +${result.xp} XP, +${result.gold} gold${result.ability ? `, learned ${result.ability}` : ''}.`,
         rewards: result,
       };
+    },
+  },
+  /* ------------------------------------------------------------ dialogue --- */
+  {
+    method: 'POST',
+    path: '/api/dialogue/start',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`dialogue:${char.id}`, 30, 60_000);
+      const body = (ctx.body ?? {}) as { npcId?: string };
+      return startDialogue(char, str(body.npcId, 'NPC', 64));
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/dialogue/choose',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`dialogue:${char.id}`, 30, 60_000);
+      const body = (ctx.body ?? {}) as { dialogueId?: string; nodeId?: string; choiceId?: string };
+      return chooseDialogue(
+        char,
+        str(body.dialogueId, 'Dialogue', 64),
+        str(body.nodeId, 'Node', 64),
+        str(body.choiceId, 'Choice', 64),
+      );
     },
   },
   /* ------------------------------------------------------------ inventory --- */
