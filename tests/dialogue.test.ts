@@ -1,7 +1,7 @@
 /**
- * Dialogue: seven trees on one engine.
+ * Dialogue: ten trees on one engine.
  *
- * Content rules: one tree per NPC, the Oracle's 7–9 nodes and the six chain
+ * Content rules: one tree per NPC, the Oracle's 7–9 nodes and the nine chain
  * givers at 5–7, every link resolving, the only cycles running back to a root,
  * and each giver naming their real quest chain in its real order.
  *
@@ -45,7 +45,10 @@ const elder = DIALOGUES.find((tree) => tree.id === 'elder-first-talk')!;
 const lu = DIALOGUES.find((tree) => tree.id === 'lu-first-talk')!;
 const correspondent = DIALOGUES.find((tree) => tree.id === 'correspondent-first-talk')!;
 const sella = DIALOGUES.find((tree) => tree.id === 'sella-first-talk')!;
-const newcomers = [holt, foreman, elder, lu, correspondent, sella];
+const maelin = DIALOGUES.find((tree) => tree.id === 'maelin-first-talk')!;
+const vale = DIALOGUES.find((tree) => tree.id === 'vale-first-talk')!;
+const ren = DIALOGUES.find((tree) => tree.id === 'ren-first-talk')!;
+const newcomers = [holt, foreman, elder, lu, correspondent, sella, maelin, vale, ren];
 
 function nodeMap(def: DialogueDef): Map<string, DialogueDef['nodes'][number]> {
   return new Map(def.nodes.map((node) => [node.id, node]));
@@ -64,7 +67,7 @@ function chainFor(npcId: string) {
   return chain;
 }
 
-test('there are seven trees, one per chain giver, and each stands where its NPC does', () => {
+test('there are ten trees, one per chain giver, and each stands where its NPC does', () => {
   assert.deepEqual(
     DIALOGUES.map((tree) => tree.id).sort(),
     [
@@ -73,12 +76,15 @@ test('there are seven trees, one per chain giver, and each stands where its NPC 
       'foreman-first-talk',
       'holt-first-talk',
       'lu-first-talk',
+      'maelin-first-talk',
       'oracle-first-talk',
+      'ren-first-talk',
       'sella-first-talk',
+      'vale-first-talk',
     ],
-    'seven trees and no more',
+    'ten trees and no more',
   );
-  assert.equal(DIALOGUE_BY_NPC.size, 7, 'one tree per NPC, never two');
+  assert.equal(DIALOGUE_BY_NPC.size, 10, 'one tree per NPC, never two');
   const posts: [DialogueDef, string, string][] = [
     [oracle, 'the-oracle', 'nexus-plaza'],
     [holt, 'captain-holt', 'uptown-precinct'],
@@ -87,6 +93,9 @@ test('there are seven trees, one per chain giver, and each stands where its NPC 
     [lu, 'archivist-lu', 'paper-ward'],
     [correspondent, 'the-correspondent', 'event-horizon'],
     [sella, 'registrar-sella', 'mirror-harbour'],
+    [maelin, 'warden-maelin', 'hedgegate'],
+    [vale, 'sister-vale', 'cinderfall'],
+    [ren, 'elder-ren', 'bamboo-crossing'],
   ];
   for (const [def, npcId, locationId] of posts) {
     assert.equal(def.npcId, npcId);
@@ -170,6 +179,9 @@ test('each new tree sets only asked-* flags and no line needs a quest', () => {
     'lu-first-talk': ['asked-cull', 'asked-keep', 'asked-warden'],
     'correspondent-first-talk': ['asked-choir', 'asked-letters', 'asked-name'],
     'sella-first-talk': ['asked-hook', 'asked-lights', 'asked-petyr'],
+    'maelin-first-talk': ['asked-hedge', 'asked-ledger', 'asked-rootmother'],
+    'vale-first-talk': ['asked-ember', 'asked-settle', 'asked-throne'],
+    'ren-first-talk': ['asked-graduates', 'asked-mist', 'asked-shrine'],
   };
   for (const def of newcomers) {
     const flags = def.nodes.flatMap((node) =>
@@ -193,6 +205,9 @@ test('each new tree names its real quest chain, in the order the game unlocks it
     [lu, 'lu-cull', 'archivist-lu'],
     [correspondent, 'correspondent-letters', 'the-correspondent'],
     [sella, 'sella-hook', 'registrar-sella'],
+    [maelin, 'maelin-hedge', 'warden-maelin'],
+    [vale, 'vale-throne', 'sister-vale'],
+    [ren, 'ren-mist', 'elder-ren'],
   ];
   for (const [def, nodeId, npcId] of speakers) {
     const chain = chainFor(npcId);
@@ -620,6 +635,78 @@ test('the second roll-out trees play over HTTP at their own posts', { timeout: 1
     const wick = await start('keeper-wick');
     assert.equal(wick.status, 404);
     assert.equal(wick.body.error.code, 'no_dialogue');
+  });
+});
+
+test('the third roll-out trees play over HTTP at their own posts', { timeout: 120_000 }, async (t) => {
+  await startServer();
+  t.after(async () => {
+    await stopServer();
+  });
+
+  const player = await newPlayer();
+  cookie = player.session;
+  charId = player.id;
+
+  await t.test('Maelin answers at Hedgegate', async () => {
+    standAt(charId, 'hedgegate');
+    const started = await start('warden-maelin');
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.equal(started.body.dialogueId, 'maelin-first-talk');
+    assert.equal(started.body.node.id, 'maelin-root');
+    assert.deepEqual(
+      started.body.node.choices.map((choice: any) => choice.label),
+      ['What is the hedge pushing at?', 'Who is the Rootmother?', 'What did the ledger find?'],
+    );
+
+    const hedge = await choose('maelin-root', 'ask-hedge', 'maelin-first-talk');
+    assert.equal(hedge.body.node.id, 'maelin-hedge');
+    assert.deepEqual(hedge.body.flags, ['asked-hedge']);
+    assert.ok(hedge.body.node.text.includes('What the Silence Is For'), 'the branch names the real middle steps');
+    assert.equal((await choose('maelin-hedge', 'ask-weather', 'maelin-first-talk')).body.node.id, 'maelin-weather');
+    assert.equal((await choose('maelin-weather', 'again', 'maelin-first-talk')).body.node.id, 'maelin-root');
+    assert.equal((await choose('maelin-root', 'ask-ledger', 'maelin-first-talk')).body.node.id, 'maelin-ledger');
+    const ended = await choose('maelin-ledger', 'leave', 'maelin-first-talk');
+    assert.equal(ended.body.ended, true);
+    assert.deepEqual(ended.body.flags, ['asked-hedge', 'asked-ledger']);
+  });
+
+  await t.test('Vale answers at Cinderfall', async () => {
+    standAt(charId, 'cinderfall');
+    const started = await start('sister-vale');
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.equal(started.body.dialogueId, 'vale-first-talk');
+    assert.equal(started.body.node.id, 'vale-root');
+
+    const throne = await choose('vale-root', 'ask-throne', 'vale-first-talk');
+    assert.equal(throne.body.node.id, 'vale-throne');
+    assert.deepEqual(throne.body.flags, ['asked-throne']);
+    assert.equal((await choose('vale-throne', 'ask-worth', 'vale-first-talk')).body.node.id, 'vale-worth');
+    assert.equal((await choose('vale-worth', 'again', 'vale-first-talk')).body.node.id, 'vale-root');
+    assert.equal((await choose('vale-root', 'ask-ember', 'vale-first-talk')).body.node.id, 'vale-ember');
+    assert.equal((await choose('vale-ember', 'leave', 'vale-first-talk')).body.ended, true);
+  });
+
+  await t.test('Ren answers at the Bamboo Crossing', async () => {
+    standAt(charId, 'bamboo-crossing');
+    const started = await start('elder-ren');
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.equal(started.body.dialogueId, 'ren-first-talk');
+    assert.equal(started.body.node.id, 'ren-root');
+
+    const shrine = await choose('ren-root', 'ask-shrine', 'ren-first-talk');
+    assert.equal(shrine.body.node.id, 'ren-shrine');
+    assert.deepEqual(shrine.body.flags, ['asked-shrine']);
+    assert.equal((await choose('ren-shrine', 'ask-echo', 'ren-first-talk')).body.node.id, 'ren-echo');
+    assert.equal((await choose('ren-echo', 'again', 'ren-first-talk')).body.node.id, 'ren-root');
+    assert.equal((await choose('ren-root', 'ask-graduates', 'ren-first-talk')).body.node.id, 'ren-graduates');
+    assert.equal((await choose('ren-graduates', 'leave', 'ren-first-talk')).body.ended, true);
+  });
+
+  await t.test('a quest giver still without a tree answers 404', async () => {
+    const aoi = await start('shrine-maiden-aoi');
+    assert.equal(aoi.status, 404);
+    assert.equal(aoi.body.error.code, 'no_dialogue');
   });
 });
 

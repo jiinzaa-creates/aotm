@@ -514,6 +514,223 @@ export const DIALOGUES: DialogueDef[] = [
       },
     ],
   },
+  {
+    id: 'maelin-first-talk',
+    npcId: 'warden-maelin',
+    startNodeId: 'maelin-root',
+    nodes: [
+      {
+        id: 'maelin-root',
+        speaker: 'npc',
+        text: 'The hedge moved eleven feet last night. I have stopped calling it the hedge and started calling it the situation. Ask what you came to ask. I have been up since the wall leaned.',
+        choices: [
+          {
+            id: 'ask-hedge',
+            label: 'What is the hedge pushing at?',
+            nextNodeId: 'maelin-hedge',
+            setsFlag: 'asked-hedge',
+          },
+          {
+            id: 'ask-rootmother',
+            label: 'Who is the Rootmother?',
+            nextNodeId: 'maelin-rootmother',
+            setsFlag: 'asked-rootmother',
+          },
+          {
+            id: 'ask-ledger',
+            label: 'What did the ledger find?',
+            nextNodeId: 'maelin-ledger',
+            setsFlag: 'asked-ledger',
+          },
+        ],
+      },
+      {
+        id: 'maelin-hedge',
+        speaker: 'npc',
+        text: "At the gate, mostly. Every hedge in the frontier is one plant, and it has leaned on us since before the gate crew was born. Farmers look at weather the way I look at it: not to argue, to be ready. The work runs Hedge Patrol, The Hollow Ledger, The Rootmother Rite, What the Silence Is For, The Ledger That Wasn't There.",
+        choices: [
+          { id: 'ask-weather', label: 'How do you read it?', nextNodeId: 'maelin-weather' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'maelin-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'maelin-weather',
+        speaker: 'npc',
+        text: 'Wind in the leaves when there is no wind. A whisper that matches your pace. A gate that leans when nobody has hung anything on it. None of that is weather. All of it is a warning, and a warning is only useful before.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'maelin-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'maelin-rootmother',
+        speaker: 'npc',
+        text: 'The heart of the hedge. A grove that walked, and a rite that walked with it. I sent people in before you, and they came back quieter than they went. Face her, and do not take her silence for agreement.',
+        choices: [
+          { id: 'ask-rite', label: 'What does the rite ask?', nextNodeId: 'maelin-rite' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'maelin-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'maelin-rite',
+        speaker: 'npc',
+        text: 'It asks you to stand still while something older than the gate decides what you are. Most people fail it by talking. You will do better with a blade and no speech.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'maelin-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'maelin-ledger',
+        speaker: 'npc',
+        text: 'Nothing. That is what I keep coming back to. No ledger in the Hollow, only a crew selling hedge-wood to somebody in the capital. A ledger that is not there leaves a particular kind of ash, and I have been thinking about it instead of sleeping.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'maelin-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'vale-first-talk',
+    npcId: 'sister-vale',
+    startNodeId: 'vale-root',
+    nodes: [
+      {
+        id: 'vale-root',
+        speaker: 'npc',
+        text: 'The king is still in there. He has not aged, which is the least of his problems. Say what you came to say. The ash does not mind, and I have stopped minding most things.',
+        choices: [
+          { id: 'ask-throne', label: 'What is the Ashen Throne?', nextNodeId: 'vale-throne', setsFlag: 'asked-throne' },
+          { id: 'ask-settle', label: 'What settles here?', nextNodeId: 'vale-settling', setsFlag: 'asked-settle' },
+          { id: 'ask-ember', label: 'What is the ember?', nextNodeId: 'vale-ember', setsFlag: 'asked-ember' },
+        ],
+      },
+      {
+        id: 'vale-throne',
+        speaker: 'npc',
+        text: "A chair in a burned capital, and a king who burned it to deny an enemy already dead. He has been sitting there ever since, waiting to be told it was worth it. The work runs Cinder Salvage, The Ashen Throne, Let the Ash Settle, A Kingdom Needs a King, The Ember That Didn't Go Out.",
+        choices: [
+          { id: 'ask-worth', label: 'Was it worth it?', nextNodeId: 'vale-worth' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'vale-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'vale-worth',
+        speaker: 'npc',
+        text: 'No. He knows it. That is why he is still sitting there. A man who is certain does not wait eight years for one more opinion.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'vale-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'vale-settling',
+        speaker: 'npc',
+        text: 'Ash. It falls evenly here, which is not how weather works, and it has started to settle. I did not think I would live to see it settle, and I am not sure the king did either. Bring iron, and we will put a crown on something that holds its shape.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'vale-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'vale-ember',
+        speaker: 'npc',
+        text: 'There is one left that did not go out when the capital did. It is in the crypt, under the water line, waiting for someone with a reason to carry it. Bring two for the shrine, walk down, and come back up. Coming back up is the whole ceremony.',
+        choices: [
+          { id: 'ask-crypt', label: 'What is down there?', nextNodeId: 'vale-crypt' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'vale-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'vale-crypt',
+        speaker: 'npc',
+        text: 'Water, dark, and a light that has been patient longer than the kingdom. Do not let the dark talk you into staying. It is very good at that, and it has had practice with better company than you.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'vale-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ren-first-talk',
+    npcId: 'elder-ren',
+    startNodeId: 'ren-root',
+    nodes: [
+      {
+        id: 'ren-root',
+        speaker: 'npc',
+        text: 'You are here about the mist. Everyone is here about the mist. The mist does not take appointments, so you will have to take mine. Ask.',
+        choices: [
+          { id: 'ask-mist', label: 'What is in the mist?', nextNodeId: 'ren-mist', setsFlag: 'asked-mist' },
+          {
+            id: 'ask-shrine',
+            label: 'What is the serpent shrine?',
+            nextNodeId: 'ren-shrine',
+            setsFlag: 'asked-shrine',
+          },
+          {
+            id: 'ask-graduates',
+            label: 'Who graduates from the Vale?',
+            nextNodeId: 'ren-graduates',
+            setsFlag: 'asked-graduates',
+          },
+        ],
+      },
+      {
+        id: 'ren-mist',
+        speaker: 'npc',
+        text: "Patrols under our colours, run by people who never earned them. The mist fills the gorge every four minutes, like breathing, and somebody has learned the rhythm. The work runs Mist Patrol, Scroll Recovery, What the Shrine Keeps, A Class That Graduated After the School Closed, The Sanctum's Apology.",
+        choices: [
+          { id: 'ask-sealed', label: 'Why did the sanctum seal?', nextNodeId: 'ren-sealed' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'ren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'ren-sealed',
+        speaker: 'npc',
+        text: 'Because it was ashamed of what it kept. Two embers will embarrass the wards into opening. Read what they leave open; you will have earned the part that is not forbidden.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'ren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'ren-shrine',
+        speaker: 'npc',
+        text: 'It is not the serpent. It is the promise the serpent made, still being kept by something with no memory of making it. Promises outlive their makers. That is the whole problem with them.',
+        choices: [
+          { id: 'ask-echo', label: 'What does the echo want?', nextNodeId: 'ren-echo' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'ren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'ren-echo',
+        speaker: 'npc',
+        text: 'To be released without being broken. It cannot be given that, so silence it. I have tried the other way. I am still here, and it is still keeping the promise.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'ren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'ren-graduates',
+        speaker: 'npc',
+        text: 'Children who kept training because nobody told them the war was over. They graduated after the school closed, and five of them still run patrols in the gorge. Go and tell them the war is over. They fight well; that was the problem. We taught them to.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'ren-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
 ];
 
 export const DIALOGUE_BY_ID = new Map(DIALOGUES.map((d) => [d.id, d]));
