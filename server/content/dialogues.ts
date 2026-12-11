@@ -307,6 +307,213 @@ export const DIALOGUES: DialogueDef[] = [
       },
     ],
   },
+  {
+    id: 'lu-first-talk',
+    npcId: 'archivist-lu',
+    startNodeId: 'lu-root',
+    nodes: [
+      {
+        id: 'lu-root',
+        speaker: 'npc',
+        text: 'You have an entry. Do not worry; so does everyone. Yours is short, for now. Ask. I will answer in the same number of words I would write, and no more.',
+        choices: [
+          { id: 'ask-cull', label: 'What is a paper cull?', nextNodeId: 'lu-cull', setsFlag: 'asked-cull' },
+          { id: 'ask-warden', label: 'Who is the Warden?', nextNodeId: 'lu-warden', setsFlag: 'asked-warden' },
+          { id: 'ask-keep', label: 'What does the Court keep?', nextNodeId: 'lu-keep', setsFlag: 'asked-keep' },
+        ],
+      },
+      {
+        id: 'lu-cull',
+        speaker: 'npc',
+        text: "A cull is not a burning. A burning loses the entry, and a lost entry is a debt nobody can ever collect. A cull is filing in the correct medium. The queue is Paper Cull, The Warden's Audit, Notes, Not Voices, The Rows Face the Empty Alcove, Echo Keeper. In that order. I do not reorder a queue.",
+        choices: [
+          { id: 'ask-medium', label: 'Wrong medium?', nextNodeId: 'lu-medium' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'lu-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'lu-medium',
+        speaker: 'npc',
+        text: 'They complain in voices, in a building that only reads. It is not their fault. Nobody told them the court changed. File them and the complaints become notes, and a note can be answered. A voice can only be heard.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'lu-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'lu-warden',
+        speaker: 'npc',
+        text: 'The Warden is the audit. It holds your name and a definition of debt older than your family. Go and discuss the entry, and bring your own definition. It respects nothing else, including politeness.',
+        choices: [
+          { id: 'ask-verdict', label: 'What did it rule?', nextNodeId: 'lu-verdict' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'lu-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'lu-verdict',
+        speaker: 'npc',
+        text: 'Uncollectable. That is the kindest sentence this building has ever written about anyone. It means the debt is real and nobody will ever come for it. I stamped it twice, which I do only when I agree.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'lu-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'lu-keep',
+        speaker: 'npc',
+        text: 'Everything written, and everything owed. Here those are the same archive. The Court keeps the notes the market passes, the writs the shrine collects, and the verdicts it repeats. Nothing is destroyed. Things are moved to a colder shelf.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'lu-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'correspondent-first-talk',
+    npcId: 'the-correspondent',
+    startNodeId: 'correspondent-root',
+    nodes: [
+      {
+        id: 'correspondent-root',
+        speaker: 'npc',
+        text: 'I am the only thing here that answers letters. That should concern you more than it does. Ask. I answer in writing, because I have no mouth and no interest in pretending otherwise.',
+        choices: [
+          {
+            id: 'ask-letters',
+            label: 'Why do you answer letters?',
+            nextNodeId: 'correspondent-letters',
+            setsFlag: 'asked-letters',
+          },
+          { id: 'ask-name', label: 'What is unnameable?', nextNodeId: 'correspondent-name', setsFlag: 'asked-name' },
+          {
+            id: 'ask-choir',
+            label: 'What does the Choir sing?',
+            nextNodeId: 'correspondent-choir',
+            setsFlag: 'asked-choir',
+          },
+        ],
+      },
+      {
+        id: 'correspondent-letters',
+        speaker: 'npc',
+        text: 'A letter is a shape someone made to be read, and the Expanse has stopped making shapes. I answer so that one thing in this place still arrives where it was sent. The work runs The Unnameable Rite, Adjacent, Attending, Singing the Shape You Had, Unnameable. Four entries. Do not skip the middle.',
+        choices: [
+          { id: 'ask-first', label: 'What was the first rite?', nextNodeId: 'correspondent-first' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'correspondent-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'correspondent-first',
+        speaker: 'npc',
+        text: 'It is not hunting you. It is reading you. The difference matters to the Expanse and to nobody else. Go and be read, and bring nothing back. The filing is my work, not yours.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'correspondent-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'correspondent-name',
+        speaker: 'npc',
+        text: 'A name is a shape that survives being said. Unnameable is a shape that survives being looked at. It attended once, and it has been attending ever since. There is no second rite, only the same attention arriving again.',
+        choices: [
+          { id: 'ask-attend', label: 'If I attend again?', nextNodeId: 'correspondent-attend' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'correspondent-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'correspondent-attend',
+        speaker: 'npc',
+        text: 'Stand where the floor would be. Let it finish the sentence it started. Then come back and tell me what it called you, and I will write it down. That is the whole job. It is also the only job here I have never done.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'correspondent-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'correspondent-choir',
+        speaker: 'npc',
+        text: 'It does not sing at you. It sings the shape you used to have, and the shards have learned the harmony. Four of them carry your old outline around the Expanse and show it to things. Break four, and bring nothing back. I would rather not see it.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'correspondent-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'sella-first-talk',
+    npcId: 'registrar-sella',
+    startNodeId: 'sella-root',
+    nodes: [
+      {
+        id: 'sella-root',
+        speaker: 'npc',
+        text: 'Name, ship, and what the coast took from you. Everyone arrives owing one of the three. I write it down either way. Which one are you here about?',
+        choices: [
+          {
+            id: 'ask-lights',
+            label: 'What are the glass lights?',
+            nextNodeId: 'sella-lights',
+            setsFlag: 'asked-lights',
+          },
+          { id: 'ask-hook', label: 'What is a ledger hook?', nextNodeId: 'sella-hook', setsFlag: 'asked-hook' },
+          { id: 'ask-petyr', label: 'Who is Old Petyr?', nextNodeId: 'sella-petyr', setsFlag: 'asked-petyr' },
+        ],
+      },
+      {
+        id: 'sella-lights',
+        speaker: 'npc',
+        text: 'They are memories the coast cut loose and hung in the lamps. The harbour burns other people\u2019s years so the ships can find their reflections. Keeper Wick tends the lamp and the ledger of missing lights, and will not say which one he is protecting. Two embers keep him talking.',
+        choices: [
+          { id: 'ask-wick', label: 'What does his book say?', nextNodeId: 'sella-wick' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'sella-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'sella-wick',
+        speaker: 'npc',
+        text: 'That more lights are missing than pages. Every year the wreckers cut, the book thins. Wick has started writing in the margins because the columns are full. He will want you when the hoard is ready. I will keep your page open until then.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'sella-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'sella-hook',
+        speaker: 'npc',
+        text: 'A hook is a question the ledger asks with iron. The wreckers hang stolen lights on them, and honest iron rings when you tap it. The book runs What the Coast Took, Iron for the Hooks, Things That Cut, An Ember for the Lamp, The Sound of Hooks. Five entries, eight to twelve, in that order.',
+        choices: [
+          { id: 'ask-trench', label: 'What hangs in the trench?', nextNodeId: 'sella-trench' },
+          { id: 'again', label: 'Ask something else', nextNodeId: 'sella-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'sella-trench',
+        speaker: 'npc',
+        text: 'Lights. All of them still burning. The scavengers strip the flats ahead of the Wreckmaster\u2019s next cutting, so the trench fills faster than the book empties. Stand at the mouth and listen. Then come back and I will write down what you heard.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'sella-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+      {
+        id: 'sella-petyr',
+        speaker: 'npc',
+        text: 'Old Petyr sells salvage off the third row at the Landing. Everything on his stall was someone\u2019s, and now it is priced. He charges for the difference, which is the most honest thing on this coast. He knew your name before you gave it.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'sella-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
+        ],
+      },
+    ],
+  },
 ];
 
 export const DIALOGUE_BY_ID = new Map(DIALOGUES.map((d) => [d.id, d]));
