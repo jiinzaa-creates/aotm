@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AvatarFeature, AvatarView, CharacterView } from '../types.ts';
+import type { AvatarCustomization, AvatarFeature, AvatarPick, AvatarView, CharacterView } from '../types.ts';
 import { Glyph } from '../glyphs.tsx';
 import './avatar.css';
 
@@ -8,9 +8,11 @@ export type AvatarSize = 'sm' | 'md' | 'lg';
 /**
  * One card for a character, whatever the size.
  *
- * The look comes from the server's avatar view: species palette underneath,
- * then the equipped outfit, aura and frame on top. Nothing here is owned state,
- * so the same component draws the owner's sheet and a stranger on a ladder.
+ * The look comes from the server's avatar view: the base body, then the chosen
+ * skin tone, ears, eyes, expression and hair, then the species anatomy, then the
+ * worn equipment. Nothing here is owned state, so the same component draws the
+ * owner's sheet and a stranger on a ladder, and a missing art file hides its own
+ * layer instead of breaking the card.
  */
 export function AvatarCard({
   avatar,
@@ -42,14 +44,19 @@ export function AvatarCard({
   // A 38px portrait cannot show layers legibly, so the small list card keeps the
   // Batch 15 sigil. md and lg stack the real art instead.
   const layered = size !== 'sm';
-  const baseArt = layered ? (avatar?.baseArt ?? null) : null;
+  const customization = layered ? (avatar?.customization ?? null) : null;
+  // The build decides the base file; older views without customization fall back
+  // to the plain species base.
+  const baseArt = layered ? (customization?.baseArt ?? avatar?.baseArt ?? null) : null;
   const features = layered ? (avatar?.features ?? []) : [];
   const behind = features.filter((feature) => feature.layer === 'behind' && feature.art);
-  const front = features.filter((feature) => feature.layer !== 'behind' && feature.art);
+  const body = features.filter((feature) => feature.layer === 'body' && feature.art);
+  const front = features.filter((feature) => feature.layer === 'front' && feature.art);
   // A configured base whose file is missing must not leave an empty tile: the
   // sigil stays underneath until the base image actually loads.
   const [baseLoaded, setBaseLoaded] = useState(false);
   const worn = layered ? (avatar?.layers ?? []) : [];
+  const chips = layered ? (avatar?.chips ?? []) : [];
   const bodyLayers = worn.filter((layer) => layer.slot !== 'weapon');
   const weaponLayers = worn.filter((layer) => layer.slot === 'weapon');
 
@@ -71,8 +78,29 @@ export function AvatarCard({
       <span className="avatar-portrait">
         {(!baseArt || !baseLoaded) && <Glyph name="aura" size={glyph} style={{ color: cloth }} />}
         {baseArt && <LayerImage art={baseArt} kind="base" onLoad={() => setBaseLoaded(true)} />}
+        {/* Skin tone is a tint of the base silhouette only: it is drawn before
+            every other layer, so equipment is never recoloured. */}
+        {baseArt && customization && customization.skinTone.tint && (
+          <span
+            className="avatar-layer avatar-skin"
+            aria-hidden="true"
+            style={{
+              background: customization.skinTone.tint,
+              maskImage: artUrl(baseArt),
+              WebkitMaskImage: artUrl(baseArt),
+            }}
+          />
+        )}
         {behind.map((feature) => (
           <FeatureImage key={`behind-${feature.id}`} feature={feature} />
+        ))}
+        <PickLayer pick={customization?.ears} kind="ears" />
+        <PickLayer pick={customization?.eyes} kind="eyes" />
+        <PickLayer pick={customization?.smile} kind="smile" />
+        {/* Hair sits under the head slot, so a helm covers it where they overlap. */}
+        <HairLayer pick={customization?.hairStyle} tint={customization?.hairColor.tint ?? null} />
+        {body.map((feature) => (
+          <FeatureImage key={`body-${feature.id}`} feature={feature} />
         ))}
         {bodyLayers.map((layer) => (
           <LayerImage key={`slot-${layer.slot}`} art={layer.art} kind="equipment" label={layer.itemName} />
@@ -92,9 +120,28 @@ export function AvatarCard({
         </span>
         {titles.length > 0 && <span className="avatar-titles">{titles.slice(0, titleLimit).join(' · ')}</span>}
         {mount && size !== 'sm' && <span className="avatar-mount">Rides: {mount.name}</span>}
+        {/* A ring is invisible at body scale, so it is a named chip instead. */}
+        {chips.length > 0 && (
+          <span className="avatar-chips">
+            {chips.map((chip) => (
+              <span key={chip.slot} className="avatar-chip" title={`${chip.slot}: ${chip.itemName}`}>
+                <img src={artUrl(chip.art)} alt={chip.itemName} draggable={false} onError={hideImage} />
+                <span>{chip.itemName}</span>
+              </span>
+            ))}
+          </span>
+        )}
       </span>
     </div>
   );
+}
+
+function artUrl(art: string): string {
+  return `/art/avatar/${art}`;
+}
+
+function hideImage(event: React.SyntheticEvent<HTMLImageElement>): void {
+  event.currentTarget.style.display = 'none';
 }
 
 /**
@@ -108,14 +155,14 @@ function LayerImage({
   onLoad,
 }: {
   art: string;
-  kind: 'base' | 'equipment' | 'feature';
+  kind: 'base' | 'equipment' | 'feature' | 'ears' | 'eyes' | 'smile';
   label?: string;
   onLoad?: () => void;
 }) {
   return (
     <img
       className={`avatar-layer avatar-${kind}`}
-      src={`/art/avatar/${art}`}
+      src={artUrl(art)}
       alt=""
       aria-hidden="true"
       draggable={false}
@@ -133,6 +180,29 @@ function FeatureImage({ feature }: { feature: AvatarFeature }) {
   return <LayerImage art={feature.art} kind="feature" label={feature.label} />;
 }
 
+/** An ears, eyes or smile pick: one file, drawn where the server says it goes. */
+function PickLayer({ pick, kind }: { pick: AvatarPick | undefined; kind: 'ears' | 'eyes' | 'smile' }) {
+  if (!pick?.art) return null;
+  return <LayerImage art={pick.art} kind={kind} label={pick.label} />;
+}
+
+/**
+ * Hair is one mask file per style, coloured by the chosen tone. The mask keeps
+ * the drawn silhouette; the colour comes from the option list, never from the
+ * player, and a missing mask leaves the face clear.
+ */
+function HairLayer({ pick, tint }: { pick: AvatarPick | undefined; tint: string | null }) {
+  if (!pick?.art) return null;
+  return (
+    <span
+      className="avatar-layer avatar-hair"
+      aria-hidden="true"
+      title={tint ? `${pick.label} hair` : pick.label}
+      style={{ background: tint ?? 'currentColor', maskImage: artUrl(pick.art), WebkitMaskImage: artUrl(pick.art) }}
+    />
+  );
+}
+
 /** The owner's own card, built from the sheet and the cosmetics they wear. */
 export function selfAvatar(
   character: CharacterView,
@@ -147,5 +217,8 @@ export function selfAvatar(
     speciesPalette: character.speciesPalette,
     titles: character.titles,
     equipped,
+    baseArt: null,
+    customization: undefined as AvatarCustomization | undefined,
+    chips: [],
   };
 }

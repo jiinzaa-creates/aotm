@@ -25,6 +25,29 @@ export interface AvatarFeature {
   layer: 'behind' | 'body' | 'front';
 }
 
+/** One resolved customization pick: an option id, its label, art and tint. */
+export interface AvatarPick {
+  id: string;
+  label: string;
+  art: string | null;
+  tint: string | null;
+}
+
+/** Hair, eyes, face, ears, build and skin, resolved server-side. */
+export interface AvatarCustomization {
+  hairStyle: AvatarPick;
+  hairColor: AvatarPick;
+  eyes: AvatarPick;
+  smile: AvatarPick;
+  ears: AvatarPick;
+  bodyShape: AvatarPick;
+  skinTone: AvatarPick;
+  /** Base body file for this species and build. */
+  baseArt: string;
+  /** True when the species owns its ears and a pick is refused. */
+  earsLocked: boolean;
+}
+
 /** A slot whose look is set by the wardrobe, not by what is equipped. */
 export interface AvatarWardrobe {
   slot: string;
@@ -43,10 +66,13 @@ export interface AvatarView {
   speciesPalette: [string, string];
   titles: string[];
   equipped: AvatarEquipped[];
-  /** Species base art, or null when this species has none yet. */
+  /** Base body art for this species and build; the file may be missing. */
   baseArt?: string | null;
+  customization?: AvatarCustomization;
   features?: AvatarFeature[];
   layers?: AvatarLayer[];
+  /** Ring, amulet and relic icons, drawn as a chip row rather than on the body. */
+  chips?: AvatarLayer[];
   wardrobe?: AvatarWardrobe[];
 }
 
@@ -535,6 +561,32 @@ export interface Bootstrap {
   attributeKeys: AttrKey[];
   rarities: { id: string; name: string; color: string; affixes: number; multiplier: number }[];
   trees: string[];
+  /** The creation step and the Mirror read the same option catalog. */
+  customization: CustomizationCatalog;
+}
+
+export interface CustomizationOption {
+  id: string;
+  label: string;
+  art?: string;
+  tint?: string;
+}
+
+export interface CustomizationField {
+  id: string;
+  label: string;
+  kind: 'art' | 'tint' | 'base';
+  layer: string;
+  options: CustomizationOption[];
+}
+
+export interface CustomizationCatalog {
+  fields: CustomizationField[];
+  /** Species id -> the look every character of that species starts with. */
+  defaults: Record<string, Record<string, string>>;
+  /** Species id -> build id -> base body file. */
+  bases: Record<string, Record<string, string>>;
+  earsLocked: string[];
 }
 
 export interface Codex {

@@ -1,12 +1,12 @@
 /**
- * The layered avatar: species bases and features, one layer per worn item that
- * has art, and the wardrobe override that changes the look without touching the
- * stats.
+ * The layered avatar: species bases and features, one layer per worn item, the
+ * wardrobe override that changes the look without touching the stats, and the
+ * chip row that stands in for a ring, amulet or relic.
  *
- * The art files themselves are not shipped in this batch, so these tests check
- * the contract the client renders against: a path or null, a feature list with a
- * layer, layers in draw order, and an override that is validated server-side and
- * never moves power or gold.
+ * The art files themselves are not shipped, so these tests check the contract
+ * the client renders against: a path, a feature list with a layer, layers in
+ * draw order, chips for the small slots, and an override that is validated
+ * server-side and never moves power or gold.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -111,10 +111,12 @@ function codeOf(fn: () => void): string {
   return 'no_error';
 }
 
-test('a slice species carries a base image and its features in draw order', () => {
+test('a slice species carries a build base image and its features in draw order', () => {
   const { charId } = seedCharacter('vaelin');
   const avatar = avatarFor(charId)!;
-  assert.equal(avatar.baseArt, 'bases/vaelin.png');
+  // Every species has one base file per build; Vaelin's default build is athletic.
+  assert.equal(avatar.baseArt, 'bases/vaelin-athletic.png');
+  assert.equal(avatar.customization.baseArt, avatar.baseArt);
   assert.equal(avatar.speciesPalette[0], SPECIES_BY_ID.get('vaelin')!.palette[0]);
   assert.deepEqual(
     avatar.features.map((feature) => feature.id),
@@ -125,10 +127,11 @@ test('a slice species carries a base image and its features in draw order', () =
   assert.equal(avatar.features[0]!.layer, 'body');
 });
 
-test('a species without art still reports its feature data, with no path', () => {
+test('a species without feature art still reports its feature data, with no path', () => {
   const { charId } = seedCharacter('demonborn');
   const avatar = avatarFor(charId)!;
-  assert.equal(avatar.baseArt, null, 'no base art means the client draws the sigil');
+  // The base path exists for every species and build; the file may be missing.
+  assert.equal(avatar.baseArt, 'bases/demonborn-broad.png', 'a Demonborn defaults to a broad build');
   assert.deepEqual(
     avatar.features.map((feature) => [feature.id, feature.layer, feature.art]),
     [
@@ -139,14 +142,14 @@ test('a species without art still reports its feature data, with no path', () =>
   );
 });
 
-test('human is the baseline: a base image and no features', () => {
+test('human is the baseline: an athletic base image and no features', () => {
   const { charId } = seedCharacter('human');
   const avatar = avatarFor(charId)!;
-  assert.equal(avatar.baseArt, 'bases/human.png');
+  assert.equal(avatar.baseArt, 'bases/human-athletic.png');
   assert.deepEqual(avatar.features, []);
 });
 
-test('a worn item with art becomes a layer, and one without art does not', () => {
+test('every equippable item becomes a layer and a consumable does not', () => {
   const { charId } = seedCharacter();
   equipItem(charId, 'scrap-sword');
   const withArt = avatarFor(charId)!;
@@ -158,10 +161,14 @@ test('a worn item with art becomes a layer, and one without art does not', () =>
     art: 'equipment/weapon-scrap-sword.png',
   });
 
-  // Hunter Knife is a real item with no appearance block.
+  // Hunter Knife used to be the example of an item with no art; batch 22 gave
+  // every equippable item its own file path, so it layers like the rest.
   const { charId: other } = seedCharacter();
   equipItem(other, 'hunter-knife');
-  assert.deepEqual(avatarFor(other)!.layers, []);
+  assert.deepEqual(
+    avatarFor(other)!.layers.map((layer) => layer.art),
+    ['equipment/weapon-hunter-knife.png'],
+  );
 });
 
 test('layers come out in the order the compositor draws them', () => {
@@ -173,6 +180,29 @@ test('layers come out in the order the compositor draws them', () => {
   equipItem(charId, 'frontier-vest');
   const slots = avatarFor(charId)!.layers.map((layer) => layer.slot);
   assert.deepEqual(slots, ['legs', 'feet', 'chest', 'head', 'weapon']);
+});
+
+test('a ring is a chip, never a body layer', () => {
+  const { charId } = seedCharacter();
+  equipItem(charId, 'copper-band');
+  equipItem(charId, 'aether-pendant');
+  equipItem(charId, 'echo-relic');
+  equipItem(charId, 'frontier-vest');
+  const avatar = avatarFor(charId)!;
+  assert.deepEqual(
+    avatar.layers.map((layer) => layer.slot),
+    ['chest'],
+    'only the vest draws on the body',
+  );
+  assert.deepEqual(
+    avatar.chips.map((chip) => [chip.slot, chip.art]),
+    [
+      ['ring', 'equipment/chip-copper-band.png'],
+      ['amulet', 'equipment/chip-aether-pendant.png'],
+      ['relic', 'equipment/chip-echo-relic.png'],
+    ],
+    'chips come in slot order, each with its own icon file',
+  );
 });
 
 test('the wardrobe shows an owned look while the stats stay on the worn item', () => {
@@ -213,12 +243,11 @@ test('the wardrobe shows an owned look while the stats stay on the worn item', (
   assert.equal(avatarFor(charId)!.layers[0]!.itemId, 'pulse-pistol', 'the worn item shows again');
 });
 
-test('an override needs an owned item with art, in the right slot', () => {
+test('an override needs an owned item in the right slot, or an owned outfit', () => {
   const { charId } = seedCharacter();
   const { charId: stranger } = seedCharacter();
   equipItem(charId, 'scrap-sword');
   const foreign = equipItem(stranger, 'frontier-vest');
-  equipItem(charId, 'hunter-knife');
 
   assert.equal(
     codeOf(() => setWardrobeOverride(charId, 'chest', 'item', foreign)),
@@ -233,15 +262,8 @@ test('an override needs an owned item with art, in the right slot', () => {
     'bad_source',
   );
 
-  // A real item with no art cannot stand in for anything.
-  const plain = equipItem(charId, 'hunter-knife');
-  run('UPDATE inventory SET slot = NULL WHERE char_id = ? AND id = ?', charId, plain);
-  assert.equal(
-    codeOf(() => setWardrobeOverride(charId, 'weapon', 'item', plain)),
-    'no_appearance',
-  );
-
-  // A cosmetic override needs an owned outfit, not a mount or a frame.
+  // Every item now has art, so `no_appearance` is reachable only for a cosmetic
+  // that is not an outfit; the item branch keeps its guard for future content.
   assert.equal(
     codeOf(() => setWardrobeOverride(charId, 'chest', 'cosmetic', 'tidecaller-robes')),
     'not_owned',
@@ -268,7 +290,7 @@ test('an owned outfit can stand in for a slot and is labelled', () => {
   assert.equal(avatar.equipped.length, 0, 'the cosmetic field still lists only equipped cosmetics');
 });
 
-test('the batched read is four queries for any list of characters', () => {
+test('the batched read is five queries for any list of characters', () => {
   const first = seedCharacter();
   const second = seedCharacter('veyra');
   const third = seedCharacter('vaelin');
@@ -279,11 +301,11 @@ test('the batched read is four queries for any list of characters', () => {
   const batch = avatarsFor([first.charId, second.charId, third.charId]);
   const count = queryStats().total;
   assert.equal(batch.size, 3);
-  assert.equal(count, 4, 'characters, cosmetics, worn items and wardrobe: four queries, no N+1');
+  assert.equal(count, 5, 'characters, cosmetics, worn items, wardrobe and appearance: five queries, no N+1');
 
   resetProfiling();
   avatarsFor([first.charId, first.charId, second.charId]);
-  assert.equal(queryStats().total, 4, 'a repeated id does not add a query');
+  assert.equal(queryStats().total, 5, 'a repeated id does not add a query');
 
   // The batched entry is the same payload the single read returns.
   assert.deepEqual(batch.get(first.charId), avatarFor(first.charId));
@@ -293,8 +315,9 @@ test('a character with no art anywhere still gets a complete view', () => {
   const { charId, name } = seedCharacter();
   const avatar = avatarFor(charId)!;
   assert.equal(avatar.name, name);
-  assert.equal(avatar.baseArt, 'bases/human.png');
+  assert.equal(avatar.baseArt, 'bases/human-athletic.png');
   assert.deepEqual(avatar.layers, []);
+  assert.deepEqual(avatar.chips, []);
   assert.deepEqual(avatar.wardrobe, []);
   assert.ok(avatar.speciesPalette.every((color) => /^#[0-9a-f]{6}$/i.test(color)));
 

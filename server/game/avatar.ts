@@ -22,9 +22,11 @@
  */
 import { all, audit, one, run } from '../db.ts';
 import { COSMETIC_BY_ID, COSMETIC_SLOTS, type CosmeticRarity, type CosmeticSlot } from '../content/cosmetics.ts';
-import { ITEM_BY_ID } from '../content/items.ts';
+import { CHIP_SLOTS, ITEM_BY_ID } from '../content/items.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
+import type { AvatarCustomizationView, Customization } from '../content/customization.ts';
 import { HttpError } from '../http.ts';
+import { avatarCustomization, storedLooks } from './appearance.ts';
 import { EQUIP_SLOTS } from './inventory.ts';
 
 export interface AvatarEquipped {
@@ -72,12 +74,19 @@ export interface AvatarView {
   /** The same three the character sheet prints, in the same order. */
   titles: string[];
   equipped: AvatarEquipped[];
-  /** Species base image, or null when this species has no art yet. */
-  baseArt: string | null;
+  /**
+   * The base body image for this character's species and build. The file may
+   * be missing; the card then falls back to the sigil.
+   */
+  baseArt: string;
+  /** Hair, eyes, face, ears, skin and build, resolved by the server. */
+  customization: AvatarCustomizationView;
   /** Anatomy in draw order: behind, body, front. */
   features: AvatarFeatureView[];
-  /** Worn equipment art, bottom layer first. */
+  /** Worn armour art, bottom layer first. Ring, amulet and relic never draw here. */
   layers: AvatarLayer[];
+  /** Ring, amulet and relic icons: too small to wear, so the card shows a chip. */
+  chips: AvatarLayer[];
   /** Slots whose look is overridden, so the client can label them. */
   wardrobe: AvatarWardrobeView[];
 }
@@ -143,9 +152,14 @@ function featuresOf(speciesId: string): AvatarFeatureView[] {
 function layersFor(
   worn: { slot: string; templateId: string }[],
   overrides: Map<string, ResolvedWardrobe>,
-): { layers: AvatarLayer[]; wardrobe: AvatarWardrobeView[] } {
+): { layers: AvatarLayer[]; chips: AvatarLayer[]; wardrobe: AvatarWardrobeView[] } {
   const layers: AvatarLayer[] = [];
+  const chips: AvatarLayer[] = [];
   const wardrobe: AvatarWardrobeView[] = [];
+  const put = (slot: string, layer: AvatarLayer): void => {
+    if (CHIP_SLOTS.includes(slot as never)) chips.push(layer);
+    else layers.push(layer);
+  };
 
   for (const [slot, override] of overrides) {
     wardrobe.push({ slot, source: override.source, sourceId: override.source_id, label: override.label });
@@ -156,7 +170,7 @@ function layersFor(
     const override = overrides.get(item.slot);
     if (override) {
       if (override.source === 'item' && override.art && override.templateId) {
-        layers.push({
+        put(item.slot, {
           slot: item.slot,
           itemId: override.templateId,
           itemName: override.label,
@@ -166,7 +180,7 @@ function layersFor(
       continue;
     }
     if (!template?.appearance) continue;
-    layers.push({
+    put(item.slot, {
       slot: item.slot,
       itemId: template.id,
       itemName: template.name,
@@ -175,8 +189,9 @@ function layersFor(
   }
 
   layers.sort((a, b) => LAYER_ORDER.indexOf(a.slot) - LAYER_ORDER.indexOf(b.slot));
+  chips.sort((a, b) => CHIP_SLOTS.indexOf(a.slot as never) - CHIP_SLOTS.indexOf(b.slot as never));
   wardrobe.sort((a, b) => EQUIP_SLOTS.indexOf(a.slot as never) - EQUIP_SLOTS.indexOf(b.slot as never));
-  return { layers, wardrobe };
+  return { layers, chips, wardrobe };
 }
 
 function build(
@@ -184,9 +199,11 @@ function build(
   equipped: AvatarEquipped[],
   worn: { slot: string; templateId: string }[],
   overrides: Map<string, ResolvedWardrobe>,
+  stored: Partial<Customization>,
 ): AvatarView {
   const species = SPECIES_BY_ID.get(row.species);
-  const { layers, wardrobe } = layersFor(worn, overrides);
+  const customization = avatarCustomization(row.species, stored);
+  const { layers, chips, wardrobe } = layersFor(worn, overrides);
   return {
     characterId: row.id,
     name: row.name,
@@ -196,9 +213,11 @@ function build(
     speciesPalette: species?.palette ?? ['#9aa4b2', '#1b2030'],
     titles: parseTitles(row.titles_json),
     equipped,
-    baseArt: species?.baseArt ?? null,
+    baseArt: customization.baseArt,
+    customization,
     features: featuresOf(row.species),
     layers,
+    chips,
     wardrobe,
   };
 }
@@ -281,8 +300,8 @@ function overridesFor(charIds: string[]): Map<string, Map<string, ResolvedWardro
 }
 
 /**
- * Every avatar for a set of characters, in four queries: characters, cosmetics,
- * worn equipment and wardrobe overrides. Never one query per member.
+ * Every avatar for a set of characters, in five queries: characters, cosmetics,
+ * worn equipment, wardrobe overrides and appearance. Never one query per member.
  */
 export function avatarsFor(charIds: string[]): Map<string, AvatarView> {
   const ids = [...new Set(charIds.filter(Boolean))];
@@ -296,8 +315,18 @@ export function avatarsFor(charIds: string[]): Map<string, AvatarView> {
   const equipped = equippedFor(ids);
   const worn = wornFor(ids);
   const overrides = overridesFor(ids);
+  const looks = storedLooks(ids);
   for (const row of rows) {
-    out.set(row.id, build(row, equipped.get(row.id) ?? [], worn.get(row.id) ?? [], overrides.get(row.id) ?? new Map()));
+    out.set(
+      row.id,
+      build(
+        row,
+        equipped.get(row.id) ?? [],
+        worn.get(row.id) ?? [],
+        overrides.get(row.id) ?? new Map(),
+        looks.get(row.id) ?? {},
+      ),
+    );
   }
   return out;
 }

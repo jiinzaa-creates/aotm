@@ -6,6 +6,8 @@ import { generateItem } from './loot.ts';
 import { addItem, characterFromRow, loadItemBonuses, teachAbility } from './character.ts';
 import { deriveStats, emptyBonuses } from './formulas.ts';
 import { assertWorldOpen } from './cadence.ts';
+import { normalizeCustomization } from '../content/customization.ts';
+import { writeCustomization } from './appearance.ts';
 import { run, one, tx } from '../db.ts';
 import { HttpError } from '../http.ts';
 import { ATTR_KEYS, type Attributes, type Character, type CharacterRow, uid, weightedPick } from '../core.ts';
@@ -17,6 +19,8 @@ export interface CreateInput {
   background: string;
   alignment: string;
   attributes: Partial<Record<string, number>>;
+  /** Optional look from the creation step; the species default fills any gap. */
+  appearance?: unknown;
 }
 
 const NAME_RE = /^[A-Za-z][A-Za-z' -]{2,15}$/;
@@ -57,6 +61,10 @@ export function createCharacter(userId: string, input: CreateInput): Character {
   const origin = ORIGINS_BY_ID.get(input.origin);
   if (!origin) throw new HttpError(400, 'Unknown origin world.', 'bad_origin');
   const alignment = ['order', 'balance', 'chaos'].includes(input.alignment) ? input.alignment : 'balance';
+  // Checked before anything is written: a bad look refuses the character, it
+  // never half-creates one. Omitted looks store nothing and use the species
+  // default, so every existing creation call keeps working.
+  const look = input.appearance === undefined ? null : normalizeCustomization(species.id, {}, input.appearance);
 
   let spent = 0;
   const alloc: Record<string, number> = {};
@@ -173,6 +181,8 @@ export function createCharacter(userId: string, input: CreateInput): Character {
       now,
       now,
     );
+
+    if (look) writeCustomization(id, look, now);
 
     for (const abilityId of startingAbilitiesFor(background.id)) teachAbility(id, abilityId);
 

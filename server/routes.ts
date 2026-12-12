@@ -57,6 +57,8 @@ import { claimPassTier, passFor } from './game/pass.ts';
 import { claimDaily, claimWelcomeBundle, dailyFor } from './game/daily.ts';
 import { achievementsFor, syncAchievementRewards } from './game/achievements.ts';
 import { clearWardrobeOverride, setWardrobeOverride } from './game/avatar.ts';
+import { setCustomization } from './game/appearance.ts';
+import { customizationCatalog } from './content/customization.ts';
 import { goalsFor, pinGoal, unpinGoal } from './game/goals.ts';
 import {
   buyFurniture,
@@ -214,6 +216,8 @@ const characterSchema = schema.object({
   background: schema.string({ min: 1, max: 64 }),
   alignment: schema.string({ min: 1, max: 32 }).optional(),
   attributes: schema.record(schema.number({ min: 0, max: 99 })).optional(),
+  /** Option ids only. The server resolves the art; a path here is just an id it rejects. */
+  appearance: schema.record(schema.string({ min: 1, max: 64 })).optional(),
 });
 
 /* Social bodies: ids are targets only. The actor always comes from the session. */
@@ -681,6 +685,9 @@ export const routes: RouteDef[] = [
       attributeKeys: ATTR_KEYS,
       rarities: RARITIES,
       trees: ['martial', 'ki', 'arcane', 'cursed', 'divine', 'tech'],
+      // The creation step and the Mirror read the same catalog: option ids,
+      // labels, art and tints, the species defaults and one base path per build.
+      customization: customizationCatalog(),
     }),
   },
   {
@@ -1286,6 +1293,7 @@ export const routes: RouteDef[] = [
         background: body.background,
         alignment: body.alignment ?? 'balance',
         attributes: body.attributes ?? {},
+        appearance: body.appearance,
       });
       track('character_created', { charId: created.id, userId: created.userId, props: { species: created.species } });
       setActiveCharacter(ctx.session!.userId, created.id);
@@ -1756,6 +1764,21 @@ export const routes: RouteDef[] = [
       const body = (ctx.body ?? {}) as { slot?: string };
       clearWardrobeOverride(char.id, str(body.slot, 'Slot', 20));
       return { state: buildState(char.id), message: 'Look restored.' };
+    },
+  },
+  /* ------------------------------------------------------------- appearance --- */
+  {
+    // The Mirror. Free, unlimited, no cooldown: a look is never bought. The
+    // server checks every option id and the species anatomy, then stores the
+    // pick. No stat is read or written, so this cannot change power or gold.
+    method: 'POST',
+    path: '/api/appearance',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`appearance:${char.id}`, 30, 60_000);
+      const body = (ctx.body ?? {}) as { appearance?: unknown };
+      const view = setCustomization(char.id, body.appearance);
+      return { state: buildState(char.id), customization: view, message: 'Your look is set.' };
     },
   },
   /* --------------------------------------------------------------- housing --- */

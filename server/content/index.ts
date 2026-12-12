@@ -11,6 +11,7 @@ import { COSMETIC_BY_ID, COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
 import { PASS_TIERS, passRewardErrors } from './pass.ts';
 import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUSE_STORAGE } from './housing.ts';
 import { BACKGROUNDS, speciesFeatureErrors } from './species.ts';
+import { customizationContentErrors } from './customization.ts';
 import { CROSS_BOSSES } from './crossboss.ts';
 import { CADENCE_DAYS, CADENCE_EPOCH_MS, WORLD_WINDOWS } from './cadence.ts';
 import {
@@ -25,7 +26,8 @@ import {
 import { GOALS, GOAL_GOLD, GOAL_HORIZONS, GOAL_ICONS, GOAL_KINDS, GOAL_PROFESSIONS } from './goals.ts';
 import { GUILD_LEVELS, GUILD_MISSION_BY_KEY } from './guilds.ts';
 
-export const CONTENT_VERSION = '1.0.0';
+/** Bumped when the bootstrap payload gains content, so a cached client refetches it. */
+export const CONTENT_VERSION = '1.1.0';
 
 export function validateContent(): string[] {
   const errors: string[] = [];
@@ -538,6 +540,7 @@ export function validateContent(): string[] {
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());
+  errors.push(...customizationContentErrors());
 
   return errors;
 }

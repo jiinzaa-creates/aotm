@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { AvatarView } from '../types.ts';
-import { http } from '../api.ts';
+import type { AvatarView, CustomizationCatalog } from '../types.ts';
+import { ApiError, http } from '../api.ts';
 import type { PanelProps } from '../game-types.ts';
 import { ATTR_LABELS } from '../game-types.ts';
 import {
@@ -9,6 +9,7 @@ import {
   ConfirmDialog,
   Empty,
   Group,
+  Modal,
   Panel,
   ProgressRow,
   RarityChip,
@@ -17,6 +18,13 @@ import {
   useUiPref,
 } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
+import {
+  AppearancePicker,
+  defaultPicks,
+  picksFromView,
+  previewAvatar,
+  type AppearancePicks,
+} from '../components/AppearancePicker.tsx';
 import './Character.css';
 import { Glyph, TREE_COLORS } from '../glyphs.tsx';
 
@@ -40,7 +48,7 @@ const ALLOCATE_PER_REQUEST = 10;
 /** Same order the server uses for equipment slots. */
 const SLOT_ORDER = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
 
-export default function CharacterPanel({ game, navigate }: PanelProps) {
+export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
   const state = game.state!;
   const character = state.character;
   const faction = character.faction;
@@ -59,6 +67,8 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
   // It is re-read when the equipment changes, so a swap shows without a reload.
   const equippedKey = SLOT_ORDER.map((slot) => state.inventory.equipped[slot]?.inventoryId ?? '').join(',');
   const [avatar, setAvatar] = useState<AvatarView | null>(null);
+  // Bumped after a Mirror save, so the sheet redraws without a reload.
+  const [avatarKey, setAvatarKey] = useState(0);
   useEffect(() => {
     let live = true;
     http<{ avatar: AvatarView }>(`/api/profile/${encodeURIComponent(character.name)}`)
@@ -71,7 +81,39 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
     return () => {
       live = false;
     };
-  }, [character.name, equippedKey]);
+  }, [character.name, equippedKey, avatarKey]);
+
+  // The Mirror: the same option catalog the creation step uses. A cached
+  // bootstrap from an older deploy may not carry it, so the button hides.
+  const catalog = (boot.customization as CustomizationCatalog | undefined) ?? null;
+  const [mirrorOpen, setMirrorOpen] = useState(false);
+  const [mirrorPicks, setMirrorPicks] = useState<AppearancePicks>({});
+  const [mirrorError, setMirrorError] = useState('');
+  const [mirrorBusy, setMirrorBusy] = useState(false);
+
+  function openMirror() {
+    if (!catalog) return;
+    const current = picksFromView(avatar?.customization);
+    setMirrorPicks(Object.keys(current).length > 0 ? current : defaultPicks(catalog, character.species));
+    setMirrorError('');
+    setMirrorOpen(true);
+  }
+
+  async function saveMirror() {
+    if (mirrorBusy) return;
+    setMirrorBusy(true);
+    setMirrorError('');
+    try {
+      await http('/api/appearance', { appearance: mirrorPicks });
+      await game.refresh();
+      setAvatarKey((key) => key + 1);
+      setMirrorOpen(false);
+    } catch (err) {
+      setMirrorError(err instanceof ApiError ? err.message : 'The mirror refused the change.');
+    } finally {
+      setMirrorBusy(false);
+    }
+  }
 
   const sections = useCollapse('character', {
     vitals: true,
@@ -619,11 +661,28 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
           title="Look"
           kicker="cosmetics change nothing but the view"
           actions={
-            <button className="btn tiny" onClick={() => navigate('cosmetics')}>
-              Wardrobe
-            </button>
+            <>
+              {catalog && (
+                <button
+                  className="btn tiny primary"
+                  onClick={openMirror}
+                  title="Change your face, hair, ears and build"
+                >
+                  Mirror
+                </button>
+              )}
+              <button className="btn tiny" onClick={() => navigate('cosmetics')}>
+                Wardrobe
+              </button>
+            </>
           }
         >
+          {catalog && (
+            <p className="fineprint">
+              The Mirror is free and unlimited: change your look as often as you like. It never costs gold and never
+              changes a stat.
+            </p>
+          )}
           {state.cosmetics.equipped.length === 0 ? (
             <Empty
               action={
@@ -645,6 +704,48 @@ export default function CharacterPanel({ game, navigate }: PanelProps) {
           )}
         </Panel>
       </div>
+
+      {catalog && (
+        <Modal open={mirrorOpen} onClose={() => setMirrorOpen(false)} title="Mirror" wide>
+          <p className="fineprint">
+            Free and unlimited. Pick a look; the server checks every choice. Nothing here changes power, gold or
+            experience.
+          </p>
+          <div className="appearance-mirror">
+            <AppearancePicker
+              catalog={catalog}
+              species={character.species}
+              picks={mirrorPicks}
+              onChange={setMirrorPicks}
+              disabled={mirrorBusy}
+            />
+            <div className="appearance-mirror-preview">
+              <AvatarCard
+                avatar={previewAvatar({
+                  catalog,
+                  speciesId: character.species,
+                  speciesName: character.speciesName,
+                  speciesPalette: character.speciesPalette,
+                  name: character.name,
+                  picks: mirrorPicks,
+                })}
+                size="md"
+                showTitles={false}
+              />
+              <small className="fineprint">Live preview</small>
+            </div>
+          </div>
+          {mirrorError && <p className="appearance-mirror-error">{mirrorError}</p>}
+          <div className="modal-actions">
+            <button className="btn primary" disabled={mirrorBusy} onClick={() => void saveMirror()}>
+              {mirrorBusy ? 'Setting the look…' : 'Save look'}
+            </button>
+            <button className="btn ghost" disabled={mirrorBusy} onClick={() => setMirrorOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

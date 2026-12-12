@@ -1,6 +1,13 @@
 import { useMemo, useState } from 'react';
 import { ApiError, http } from '../api.ts';
-import type { AttrKey, Bootstrap, MeResponse } from '../types.ts';
+import type { AttrKey, Bootstrap, CustomizationCatalog, MeResponse } from '../types.ts';
+import { AvatarCard } from '../components/AvatarCard.tsx';
+import {
+  AppearancePicker,
+  defaultPicks,
+  previewAvatar,
+  type AppearancePicks,
+} from '../components/AppearancePicker.tsx';
 
 const ATTR_LABELS: Record<AttrKey, string> = {
   str: 'Strength',
@@ -48,6 +55,13 @@ export default function CreationScreen({
   const [background, setBackground] = useState(boot.backgrounds[0]?.id ?? 'street-orphan');
   const [alignment, setAlignment] = useState<'order' | 'balance' | 'chaos'>('balance');
   const [alloc, setAlloc] = useState<Record<AttrKey, number>>({ ...ZERO });
+  // The appearance catalog ships with the bootstrap. A cached bootstrap from an
+  // older deploy may not carry it, so the step hides rather than crashes and the
+  // character is created with its species default look.
+  const catalog = (boot.customization as CustomizationCatalog | undefined) ?? null;
+  const [picks, setPicks] = useState<AppearancePicks>(() =>
+    catalog ? defaultPicks(catalog, boot.species[0]?.id ?? 'human') : {},
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -83,7 +97,15 @@ export default function CreationScreen({
     setBusy(true);
     setError('');
     try {
-      await http('/api/characters', { name, species, origin, background, alignment, attributes: alloc });
+      await http('/api/characters', {
+        name,
+        species,
+        origin,
+        background,
+        alignment,
+        attributes: alloc,
+        appearance: catalog ? picks : undefined,
+      });
       const me = await http<MeResponse>('/api/me');
       onCreated(me);
     } catch (err) {
@@ -171,7 +193,11 @@ export default function CreationScreen({
                 key={option.id}
                 className={`species-card ${species === option.id ? 'active' : ''}`}
                 style={{ borderColor: species === option.id ? option.palette[0] : undefined }}
-                onClick={() => setSpecies(option.id)}
+                onClick={() => {
+                  setSpecies(option.id);
+                  // A new species starts from its own look, not the last one's.
+                  if (catalog) setPicks(defaultPicks(catalog, option.id));
+                }}
               >
                 <span
                   className="species-swatch"
@@ -186,6 +212,39 @@ export default function CreationScreen({
             ))}
           </div>
         </section>
+
+        {catalog && (
+          <section className="panel wide appearance-step">
+            <h2 className="panel-title">
+              Appearance <span className="fineprint">optional</span>
+            </h2>
+            <p className="fineprint">
+              Hair, eyes, face, ears, build and skin. Change nothing and your species look is used. Every option is free
+              and can be changed later at the Mirror on your character sheet.
+            </p>
+            <div className="appearance-mirror">
+              <AppearancePicker catalog={catalog} species={species} picks={picks} onChange={setPicks} disabled={busy} />
+              <div className="appearance-mirror-preview">
+                <AvatarCard
+                  avatar={previewAvatar({
+                    catalog,
+                    speciesId: selectedSpecies.id,
+                    speciesName: selectedSpecies.name,
+                    speciesPalette: selectedSpecies.palette,
+                    name,
+                    picks,
+                  })}
+                  size="md"
+                  showTitles={false}
+                />
+                <small className="fineprint">
+                  Live preview · the same layered card the game draws. Art that is not drawn yet falls back to the
+                  sigil.
+                </small>
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="panel">
           <h2 className="panel-title">Background</h2>

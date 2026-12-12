@@ -137,9 +137,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0029',
       '0030',
       '0031',
+      '0032',
     ],
   );
-  assert.equal(status.current, '0031');
+  assert.equal(status.current, '0032');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -161,6 +162,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'character_reward_grant',
     'character_access',
     'wardrobe_override',
+    'character_customization',
     'world_windows',
     'guilds',
     'guild_members',
@@ -265,7 +267,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '31');
+  assert.equal(version.value, '32');
   // The streak grace, the freezes, the bank and the welcome bundle live beside
   // the streak they belong to; the age attestation is one stamp on the account.
   const dailyColumns = (db.prepare("SELECT name FROM pragma_table_info('character_daily')").all() as { name: string }[])
@@ -329,7 +331,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0031');
+  assert.equal(migrationStatus(db).current, '0032');
   db.close();
 });
 
@@ -1166,8 +1168,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0032',
       '0031',
       '0030',
       '0029',
@@ -1664,6 +1668,41 @@ test('the raid schema enforces one lockout per character, raid and week', () => 
     (db.prepare("SELECT COUNT(*) AS n FROM raid_lockouts WHERE char_id = 'c1'").get() as { n: number }).n,
     0,
     'lockouts cascade with the character',
+  );
+  db.close();
+});
+
+test('a customization row is one per character, bounded and carried away with it', () => {
+  const db = fresh();
+  seedCharacter(db, 'c1', 'Aria');
+  seedCharacter(db, 'c2', 'Bram');
+  const insert = db.prepare(
+    'INSERT INTO character_customization (character_id, customization_json, updated_at) VALUES (?, ?, ?)',
+  );
+  insert.run('c1', '{"hairStyle":"long"}', NOW);
+  assert.throws(
+    () => insert.run('c1', '{"hairStyle":"short"}', NOW),
+    /UNIQUE constraint failed|PRIMARY KEY/,
+    'one look per character',
+  );
+  assert.throws(() => insert.run('c2', '', NOW), /CHECK constraint failed/, 'an empty look is not a look');
+  assert.throws(
+    () => insert.run('missing', '{"eyes":"round"}', NOW),
+    /FOREIGN KEY constraint failed/,
+    'a look belongs to a real character',
+  );
+  // Replacing the look keeps the row count at one: the Mirror overwrites.
+  db.prepare(
+    `INSERT INTO character_customization (character_id, customization_json, updated_at)
+     VALUES ('c1', '{"hairStyle":"braided"}', ?)
+     ON CONFLICT(character_id) DO UPDATE SET customization_json = excluded.customization_json`,
+  ).run(NOW);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM character_customization').get() as { n: number }).n, 1);
+  db.prepare("DELETE FROM characters WHERE id = 'c1'").run();
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM character_customization').get() as { n: number }).n,
+    0,
+    'the look goes with the character',
   );
   db.close();
 });

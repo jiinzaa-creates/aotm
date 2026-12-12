@@ -15,31 +15,55 @@ export interface ItemTemplate {
   desc: string;
   effect?: { heal?: number; energy?: number; stamina?: number; cure?: string; xp?: number; teaches?: string };
   /**
-   * Layered avatar art, when this item has any. `art` is a path under
-   * `web/public/art/avatar/` and `layer` is the equipment slot it draws on. An
-   * item without this field contributes no layer: the card falls back to the
-   * sigil, exactly as it did before layered art existed.
+   * Layered avatar art. `art` is a path under `web/public/art/avatar/` and
+   * `layer` is where it draws: the equipment slot for worn gear, or `chip` for a
+   * ring, amulet or relic, which are too small to read on a full body and show
+   * as a small chip on the card instead. Every equippable item carries this
+   * field (Batch 22); a consumable or material carries none, because it is
+   * never worn or held. The file itself may still be missing — the card then
+   * drops that layer and falls back, so data and art can ship apart.
    */
   appearance?: { art: string; layer: string };
   setId?: string;
 }
 
+/** Slots too small to read on a full body: they show as a card chip, not a layer. */
+export const CHIP_SLOTS = ['ring', 'amulet', 'relic'] as const;
+
 /**
  * Avatar art paths are checked at boot: a path must stay inside
- * `web/public/art/avatar/` (no parent hops, no absolute path, a .png name) and
- * the layer it draws on must be the slot the item is worn in. A missing file is
- * allowed — the card falls back — but a path that could escape the tree is not.
+ * `web/public/art/avatar/` (no parent hops, no absolute path, a .png name), the
+ * file name must start with the slot it draws on (`chip-` for a ring, amulet or
+ * relic), and the layer must be that slot or `chip` for those three. Every
+ * equippable item needs the field and a `slot: 'none'` item must not carry one:
+ * a potion is never worn. A missing file is allowed — the card falls back — but
+ * a path that could escape the tree, or data that claims a layer it cannot
+ * draw, is not.
  */
 export function itemAppearanceErrors(): string[] {
   const errors: string[] = [];
+  const chip = (slot: string): boolean => (CHIP_SLOTS as readonly string[]).includes(slot);
   for (const item of ITEM_TEMPLATES) {
-    if (!item.appearance) continue;
+    if (item.slot === 'none') {
+      if (item.appearance) errors.push(`Item ${item.id} is never worn but carries an appearance layer`);
+      continue;
+    }
+    if (!item.appearance) {
+      errors.push(`Item ${item.id} is equippable but has no appearance art`);
+      continue;
+    }
     const { art, layer } = item.appearance;
     if (!/^[a-z0-9-]+\/[a-z0-9-]+\.png$/.test(art)) {
       errors.push(`Item ${item.id} has an avatar art path outside the avatar tree: ${art}`);
+      continue;
     }
-    if (layer !== item.slot) {
+    const expected = chip(item.slot) ? 'chip' : item.slot;
+    if (layer !== expected) {
       errors.push(`Item ${item.id} draws on layer ${layer} but its slot is ${item.slot}`);
+    }
+    const prefix = chip(item.slot) ? 'chip' : item.slot;
+    if (!art.startsWith(`equipment/${prefix}-`)) {
+      errors.push(`Item ${item.id} has art ${art} but a ${item.slot} file starts with ${prefix}-`);
     }
   }
   return errors;
@@ -194,6 +218,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'knife',
     minLevel: 1,
     desc: 'Short, sharp, and used mostly for opening crates.',
+    appearance: { art: 'equipment/weapon-hunter-knife.png', layer: 'weapon' },
   },
   {
     id: 'apprentice-staff',
@@ -220,6 +245,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'fist',
     minLevel: 1,
     desc: 'A knuckle-duster for people who fight uphill.',
+    appearance: { art: 'equipment/weapon-iron-gauntlet.png', layer: 'weapon' },
   },
   {
     id: 'pulse-pistol',
@@ -246,6 +272,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'spear',
     minLevel: 1,
     desc: 'Light, springy, and older than the empire that banned it.',
+    appearance: { art: 'equipment/weapon-bamboo-spear.png', layer: 'weapon' },
   },
   {
     id: 'chakra-kunai',
@@ -259,6 +286,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'arcane',
     minLevel: 5,
     desc: 'The blade remembers being thrown. It arrives early.',
+    appearance: { art: 'equipment/weapon-chakra-kunai.png', layer: 'weapon' },
   },
   {
     id: 'vibro-blade',
@@ -271,6 +299,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'sword',
     minLevel: 5,
     desc: 'Cuts by disagreement at the molecular level.',
+    appearance: { art: 'equipment/weapon-vibro-blade.png', layer: 'weapon' },
   },
   {
     id: 'arc-runner-rifle',
@@ -284,6 +313,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'tech',
     minLevel: 5,
     desc: 'Standard issue on a station that no longer has standards.',
+    appearance: { art: 'equipment/weapon-arc-runner-rifle.png', layer: 'weapon' },
   },
   {
     id: 'spirit-katana',
@@ -297,6 +327,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'shadow',
     minLevel: 12,
     desc: 'Forged from a promise. It is heavier than steel and harder to put down.',
+    appearance: { art: 'equipment/weapon-spirit-katana.png', layer: 'weapon' },
   },
   {
     id: 'thunder-wraps',
@@ -310,6 +341,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'lightning',
     minLevel: 12,
     desc: 'Cloth that has been struck by lightning often enough to enjoy it.',
+    appearance: { art: 'equipment/weapon-thunder-wraps.png', layer: 'weapon' },
   },
   {
     id: 'void-scythe',
@@ -323,6 +355,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'void',
     minLevel: 14,
     desc: 'The blade is a gap in the air, held open by will.',
+    appearance: { art: 'equipment/weapon-void-scythe.png', layer: 'weapon' },
   },
   {
     id: 'wrecker-hook',
@@ -336,6 +369,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'holy',
     minLevel: 13,
     desc: 'A boat hook with a lantern lashed to the barb. The lantern burns a year that already ended.',
+    appearance: { art: 'equipment/weapon-wrecker-hook.png', layer: 'weapon' },
   },
   {
     id: 'grafting-lancet',
@@ -348,6 +382,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'knife',
     minLevel: 14,
     desc: 'The knife that ties every cutting to the root. It has never once been clean, and it still expects to be handed back.',
+    appearance: { art: 'equipment/weapon-grafting-lancet.png', layer: 'weapon' },
   },
   {
     id: 'starfall-glaive',
@@ -361,6 +396,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'holy',
     minLevel: 22,
     desc: 'A piece of a dead star, still falling, still loyal.',
+    appearance: { art: 'equipment/weapon-starfall-glaive.png', layer: 'weapon' },
   },
   {
     id: 'singularity-orb',
@@ -374,6 +410,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'void',
     minLevel: 24,
     desc: 'It hums the way a held breath hums.',
+    appearance: { art: 'equipment/weapon-singularity-orb.png', layer: 'weapon' },
   },
   {
     id: 'eternity-edge',
@@ -387,6 +424,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'arcane',
     minLevel: 35,
     desc: 'The first blade. Every other sword is an argument with it.',
+    appearance: { art: 'equipment/weapon-eternity-edge.png', layer: 'weapon' },
   },
 
   /* armour --------------------------------------------------------------- */
@@ -499,6 +537,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'legs',
     minLevel: 6,
     desc: 'Knee joints rated for falling buildings.',
+    appearance: { art: 'equipment/legs-aegis-greaves.png', layer: 'legs' },
     setId: 'aegis',
   },
   {
@@ -512,6 +551,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'gloves',
     minLevel: 6,
     desc: 'Grip strength of a small crane.',
+    appearance: { art: 'equipment/hands-aegis-gauntlets.png', layer: 'hands' },
     setId: 'aegis',
   },
   {
@@ -525,6 +565,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'boots',
     minLevel: 6,
     desc: 'Magnetic soles. Useful on billboards.',
+    appearance: { art: 'equipment/feet-aegis-boots.png', layer: 'feet' },
     setId: 'aegis',
   },
   {
@@ -538,6 +579,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'robe',
     minLevel: 14,
     desc: 'Woven from the quiet between two heartbeats.',
+    appearance: { art: 'equipment/chest-spirit-weave-robe.png', layer: 'chest' },
     setId: 'spiritweave',
   },
   {
@@ -551,6 +593,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'hood',
     minLevel: 14,
     desc: 'Hides the face. Also hides the surprise.',
+    appearance: { art: 'equipment/head-spirit-weave-hood.png', layer: 'head' },
     setId: 'spiritweave',
   },
   {
@@ -564,6 +607,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'legs',
     minLevel: 14,
     desc: 'Movement without sound.',
+    appearance: { art: 'equipment/legs-spirit-weave-leggings.png', layer: 'legs' },
     setId: 'spiritweave',
   },
   {
@@ -577,6 +621,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'gloves',
     minLevel: 14,
     desc: 'Each thread is a name nobody says anymore.',
+    appearance: { art: 'equipment/hands-spirit-weave-wraps.png', layer: 'hands' },
     setId: 'spiritweave',
   },
   {
@@ -590,6 +635,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'boots',
     minLevel: 14,
     desc: 'Step lightly or not at all.',
+    appearance: { art: 'equipment/feet-spirit-weave-sandals.png', layer: 'feet' },
     setId: 'spiritweave',
   },
   {
@@ -603,6 +649,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'robe',
     minLevel: 24,
     desc: 'Armour made of absence. It fits perfectly.',
+    appearance: { art: 'equipment/chest-void-mantle.png', layer: 'chest' },
     setId: 'voidmantle',
   },
   {
@@ -616,6 +663,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'hood',
     minLevel: 24,
     desc: 'Wearers report hearing their own names from far away.',
+    appearance: { art: 'equipment/head-void-crown.png', layer: 'head' },
     setId: 'voidmantle',
   },
   {
@@ -629,6 +677,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'boots',
     minLevel: 24,
     desc: 'Stand anywhere, including nowhere.',
+    appearance: { art: 'equipment/feet-void-treads.png', layer: 'feet' },
     setId: 'voidmantle',
   },
   {
@@ -642,6 +691,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'legs',
     minLevel: 24,
     desc: 'They were already wearing you. You only agreed to it.',
+    appearance: { art: 'equipment/legs-void-leggings.png', layer: 'legs' },
     setId: 'voidmantle',
   },
   {
@@ -655,6 +705,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'gloves',
     minLevel: 24,
     desc: 'Grip something long enough and it stops being there.',
+    appearance: { art: 'equipment/hands-void-gauntlets.png', layer: 'hands' },
     setId: 'voidmantle',
   },
   {
@@ -668,6 +719,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'chest',
     minLevel: 35,
     desc: 'Cut from the throne room floor. It does not dent because it does not agree that it can.',
+    appearance: { art: 'equipment/chest-eternity-plate.png', layer: 'chest' },
     setId: 'eternity',
   },
   {
@@ -681,6 +733,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'helm',
     minLevel: 35,
     desc: 'A ring of light that the sovereign set aside. It still turns, and it still counts time.',
+    appearance: { art: 'equipment/head-eternity-halo.png', layer: 'head' },
     setId: 'eternity',
   },
   {
@@ -694,6 +747,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'legs',
     minLevel: 35,
     desc: 'Each step lands in a room where you have already stood.',
+    appearance: { art: 'equipment/legs-eternity-greaves.png', layer: 'legs' },
     setId: 'eternity',
   },
   {
@@ -707,6 +761,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'gloves',
     minLevel: 35,
     desc: 'They close slowly and hold on forever, which is the same thing at the end.',
+    appearance: { art: 'equipment/hands-eternity-gauntlets.png', layer: 'hands' },
     setId: 'eternity',
   },
   {
@@ -720,6 +775,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'boots',
     minLevel: 35,
     desc: 'The last floor is always under them.',
+    appearance: { art: 'equipment/feet-eternity-sabatons.png', layer: 'feet' },
     setId: 'eternity',
   },
 
@@ -735,6 +791,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'ring',
     minLevel: 1,
     desc: "A ring with someone else's initials. You never asked.",
+    appearance: { art: 'equipment/chip-copper-band.png', layer: 'chip' },
   },
   {
     id: 'aether-pendant',
@@ -747,6 +804,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'amulet',
     minLevel: 1,
     desc: 'A shard of something that used to be a door.',
+    appearance: { art: 'equipment/chip-aether-pendant.png', layer: 'chip' },
   },
   {
     id: 'hunter-tag',
@@ -759,6 +817,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'tag',
     minLevel: 5,
     desc: 'License, identification, and emergency snack, all in one.',
+    appearance: { art: 'equipment/chip-hunter-tag.png', layer: 'chip' },
   },
   {
     id: 'sage-beads',
@@ -771,6 +830,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'beads',
     minLevel: 13,
     desc: 'One bead per lesson survived.',
+    appearance: { art: 'equipment/chip-sage-beads.png', layer: 'chip' },
   },
   {
     id: 'void-signet',
@@ -783,6 +843,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'ring',
     minLevel: 23,
     desc: 'It signs documents in a language you do not read.',
+    appearance: { art: 'equipment/chip-void-signet.png', layer: 'chip' },
   },
 
   /* relics --------------------------------------------------------------- */
@@ -797,6 +858,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'relic',
     minLevel: 8,
     desc: 'A stone that repeats the last thing you did, slightly better.',
+    appearance: { art: 'equipment/chip-echo-relic.png', layer: 'chip' },
   },
   {
     id: 'ashen-heart',
@@ -809,6 +871,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'relic',
     minLevel: 16,
     desc: 'Still warm. Still beating. Not yours.',
+    appearance: { art: 'equipment/chip-ashen-heart.png', layer: 'chip' },
   },
   {
     id: 'ledger-lantern',
@@ -821,6 +884,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'relic',
     minLevel: 13,
     desc: 'A lamp that lists every light it has taken. The list is warm to hold.',
+    appearance: { art: 'equipment/chip-ledger-lantern.png', layer: 'chip' },
   },
   {
     id: 'hollow-bell',
@@ -833,6 +897,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'relic',
     minLevel: 14,
     desc: 'Cast from the first bell she took down. It rings once for every cutting that took, and the tree keeps the rest of the note.',
+    appearance: { art: 'equipment/chip-hollow-bell.png', layer: 'chip' },
   },
   {
     id: 'null-relic',
@@ -845,6 +910,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'relic',
     minLevel: 26,
     desc: 'An object that insists it does not exist.',
+    appearance: { art: 'equipment/chip-null-relic.png', layer: 'chip' },
   },
   {
     id: 'eternity-relic',
@@ -857,6 +923,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'relic',
     minLevel: 35,
     desc: 'A relic from the throne. It expects to be carried.',
+    appearance: { art: 'equipment/chip-eternity-relic.png', layer: 'chip' },
   },
 
   /* materials ------------------------------------------------------------ */
@@ -1045,6 +1112,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     element: 'fire',
     minLevel: 10,
     desc: 'The spine of the archive, ground down to an edge. It remembers every page it burned.',
+    appearance: { art: 'equipment/weapon-ember-archive-blade.png', layer: 'weapon' },
   },
   {
     id: 'cinder-fox-mantle',
@@ -1057,6 +1125,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'chest',
     minLevel: 10,
     desc: 'A fox that walked through the archive fire and kept its coat. The coat kept it back.',
+    appearance: { art: 'equipment/chest-cinder-fox-mantle.png', layer: 'chest' },
   },
   {
     id: 'solar-eclipse-signet',
@@ -1069,6 +1138,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'orb',
     minLevel: 15,
     desc: 'Two suns, one ring, and the moment between them pressed flat.',
+    appearance: { art: 'equipment/chip-solar-eclipse-signet.png', layer: 'chip' },
     setId: 'ember-year',
   },
   {
@@ -1082,6 +1152,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     icon: 'scroll',
     minLevel: 20,
     desc: 'A promise written in a language that only spends itself when it is kept.',
+    appearance: { art: 'equipment/chip-archivists-oath.png', layer: 'chip' },
     setId: 'archivists-oath',
   },
 ];

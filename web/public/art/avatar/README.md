@@ -4,50 +4,197 @@ Layered character art for the avatar card. Every file here is optional: when one
 is missing the card hides that layer and falls back to what is underneath, so the
 game renders with or without this folder.
 
+## Art direction (canon, World Bible §7b)
+
+Grounded anime cel — Naruto base, Dragon Ball Super energy. Bold cel shading,
+clean strong linework, expressive large eyes, practical dark outfits with ONE
+vivid accent colour per character, and ONE glowing element (aura, weapon edge,
+halo, wisps). Grounded first, heroic second. Species features must read instantly
+at 38px. The mix-demonborn proof is the reference: dark crimson practical armour,
+horns and tail unmistakable, red aura along the blade only. Original characters
+only. Never a named character, costume or design from an existing anime.
+
 ## Provenance
 
-- Batch 21 ships **no binary files**. Every file listed below is expected but not
-  yet drawn, so every layer falls back today (species base -> sigil).
-- Provenance for every asset, when it lands: **hand-made** by the owner. The itch
-  AI disclosure is "No". If a later batch generates any of these images, it must
-  say so here, file by file, before the file is committed. Never mix generated art
-  in silently with hand-made art.
+- Batch 22 ships **no binary files**. Every path below is expected but not yet
+  drawn, so every layer falls back today (base -> sigil).
+- Expected files: 56 base bodies, 24 customization layers, 2 species features, 57 item assets (44 worn, 13 chips).
+- Provenance for every asset, when it lands: **hand-made** by the owner. Do not
+  commit generated or stock art under these names without changing this file.
+- Never commit a placeholder and call it art. A path with no file is honest;
+  a grey box claimed as a portrait is not.
 
-## Expected files
+## Layer order
 
-512x512 transparent PNG, ink line and cel wash, colour held inside the species
-palette.
+base body (species + build) -> skin tone (tint masked to the base) -> behind
+features -> ears -> eyes -> expression -> hair -> species body/front features ->
+legs -> feet -> chest -> hands -> head -> weapon -> aura -> frame.
 
-Species bases (`bases/<species-id>.png`):
+Occlusion: hair is drawn under the head slot, so an opaque helm covers it. Skin
+tone is drawn before every equipment layer, so it never recolours gear. The
+weapon draws after the hands, so the grip overlaps the hand. Ring, amulet and
+relic never draw on the body; they are chips beside the name.
 
-1. `bases/human.png`
-2. `bases/vaelin.png`
-3. `bases/veyra.png`
+## Base bodies (56)
 
-Species features (`features/<species-id>-<feature-id>.png`):
+`bases/<species>-<build>.png`, one per species and build, 512x512 transparent PNG.
 
-4. `features/vaelin-war-markings.png`
-5. `features/veyra-mind-wisps.png`
+1. `bases/human-slim.png`
+2. `bases/human-athletic.png`
+3. `bases/human-broad.png`
+4. `bases/human-stocky.png`
+5. `bases/vaelin-slim.png`
+6. `bases/vaelin-athletic.png`
+7. `bases/vaelin-broad.png`
+8. `bases/vaelin-stocky.png`
+9. `bases/veyra-slim.png`
+10. `bases/veyra-athletic.png`
+11. `bases/veyra-broad.png`
+12. `bases/veyra-stocky.png`
+13. `bases/demonborn-slim.png`
+14. `bases/demonborn-athletic.png`
+15. `bases/demonborn-broad.png`
+16. `bases/demonborn-stocky.png`
+17. `bases/seraphim-slim.png`
+18. `bases/seraphim-athletic.png`
+19. `bases/seraphim-broad.png`
+20. `bases/seraphim-stocky.png`
+21. `bases/nightblood-slim.png`
+22. `bases/nightblood-athletic.png`
+23. `bases/nightblood-broad.png`
+24. `bases/nightblood-stocky.png`
+25. `bases/moonhowl-slim.png`
+26. `bases/moonhowl-athletic.png`
+27. `bases/moonhowl-broad.png`
+28. `bases/moonhowl-stocky.png`
+29. `bases/sylvan-slim.png`
+30. `bases/sylvan-athletic.png`
+31. `bases/sylvan-broad.png`
+32. `bases/sylvan-stocky.png`
+33. `bases/deepstone-slim.png`
+34. `bases/deepstone-athletic.png`
+35. `bases/deepstone-broad.png`
+36. `bases/deepstone-stocky.png`
+37. `bases/beastkin-slim.png`
+38. `bases/beastkin-athletic.png`
+39. `bases/beastkin-broad.png`
+40. `bases/beastkin-stocky.png`
+41. `bases/synthetic-slim.png`
+42. `bases/synthetic-athletic.png`
+43. `bases/synthetic-broad.png`
+44. `bases/synthetic-stocky.png`
+45. `bases/revenant-slim.png`
+46. `bases/revenant-athletic.png`
+47. `bases/revenant-broad.png`
+48. `bases/revenant-stocky.png`
+49. `bases/umbral-slim.png`
+50. `bases/umbral-athletic.png`
+51. `bases/umbral-broad.png`
+52. `bases/umbral-stocky.png`
+53. `bases/celestial-slim.png`
+54. `bases/celestial-athletic.png`
+55. `bases/celestial-broad.png`
+56. `bases/celestial-stocky.png`
 
-Equipment layers (`equipment/<slot>-<item-slug>.png`):
+## Customization layers (24)
 
-6. `equipment/weapon-scrap-sword.png`
-7. `equipment/weapon-apprentice-staff.png`
-8. `equipment/weapon-pulse-pistol.png`
-9. `equipment/head-frontier-cap.png`
-10. `equipment/chest-frontier-vest.png`
-11. `equipment/legs-frontier-greaves.png`
-12. `equipment/hands-frontier-gloves.png`
-13. `equipment/feet-frontier-boots.png`
-14. `equipment/head-aegis-helm.png`
-15. `equipment/chest-aegis-plate.png`
+Hair files are silhouettes the client tints with the chosen colour, so eight
+colours need no extra files. Skin tone is a tint of the base file and has no file.
+
+1. `custom/hair-short.png`
+2. `custom/hair-long.png`
+3. `custom/hair-tied.png`
+4. `custom/hair-spiked.png`
+5. `custom/hair-shaved.png`
+6. `custom/hair-braided.png`
+7. `custom/hair-wild.png`
+8. `custom/hair-topknot.png`
+9. `custom/eyes-round.png`
+10. `custom/eyes-sharp.png`
+11. `custom/eyes-narrow.png`
+12. `custom/eyes-wide.png`
+13. `custom/eyes-glowing.png`
+14. `custom/eyes-heterochromia.png`
+15. `custom/smile-smile.png`
+16. `custom/smile-grin.png`
+17. `custom/smile-serious.png`
+18. `custom/smile-smirk.png`
+19. `custom/smile-open.png`
+20. `custom/smile-neutral.png`
+21. `custom/ears-human.png`
+22. `custom/ears-pointed.png`
+23. `custom/ears-long.png`
+24. `custom/ears-small.png`
+
+## Species features (2)
+
+1. `features/vaelin-war-markings.png`
+2. `features/veyra-mind-wisps.png`
+
+## Item assets (57)
+
+Worn slots (`equipment/<slot>-<item-id>.png`), drawn in the slot they belong to:
+
+1. `[object Object]`
+2. `[object Object]`
+3. `[object Object]`
+4. `[object Object]`
+5. `[object Object]`
+6. `[object Object]`
+7. `[object Object]`
+8. `[object Object]`
+9. `[object Object]`
+10. `[object Object]`
+11. `[object Object]`
+12. `[object Object]`
+13. `[object Object]`
+14. `[object Object]`
+15. `[object Object]`
+16. `[object Object]`
+17. `[object Object]`
+18. `[object Object]`
+19. `[object Object]`
+20. `[object Object]`
+21. `[object Object]`
+22. `[object Object]`
+23. `[object Object]`
+24. `[object Object]`
+25. `[object Object]`
+26. `[object Object]`
+27. `[object Object]`
+28. `[object Object]`
+29. `[object Object]`
+30. `[object Object]`
+31. `[object Object]`
+32. `[object Object]`
+33. `[object Object]`
+34. `[object Object]`
+35. `[object Object]`
+36. `[object Object]`
+37. `[object Object]`
+38. `[object Object]`
+39. `[object Object]`
+40. `[object Object]`
+41. `[object Object]`
+42. `[object Object]`
+43. `[object Object]`
+44. `[object Object]`
+
+Chips (`equipment/chip-<item-id>.png`), shown beside the name at md/lg:
+
+1. `[object Object]`
+2. `[object Object]`
+3. `[object Object]`
+4. `[object Object]`
+5. `[object Object]`
+6. `[object Object]`
+7. `[object Object]`
+8. `[object Object]`
+9. `[object Object]`
+10. `[object Object]`
+11. `[object Object]`
+12. `[object Object]`
+13. `[object Object]`
 
 Paths are relative to this folder. The server refuses any path that leaves the
 tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
-
-## Draw order
-
-Species base, then species features with layer `behind`, then legs, feet, chest,
-hands, head, then features with layer `body` or `front`, then the weapon, then
-the aura ring. A hat therefore covers horns only where its art says so; nothing
-here implements hidden occlusion rules.

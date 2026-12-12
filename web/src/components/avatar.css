@@ -86,6 +86,7 @@
 
 .avatar-portrait {
   position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -114,6 +115,30 @@
   pointer-events: none;
   user-select: none;
   z-index: 2;
+}
+
+/*
+ * Hair and skin are mask tints: one drawn silhouette, coloured by an option the
+ * server chose. The mask keeps the line art's shape; a file that is missing
+ * masks nothing and the layer stays invisible.
+ */
+.avatar-layer.avatar-skin,
+.avatar-layer.avatar-hair {
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+}
+
+.avatar-layer.avatar-skin {
+  opacity: 0.55;
+  mix-blend-mode: color;
+}
+
+.avatar-layer.avatar-hair {
+  opacity: 0.92;
 }
 
 .avatar-layer.avatar-base {
@@ -157,6 +182,42 @@
   color: var(--ink-3, #8b93a7);
   font-weight: 500;
   font-size: 0.85em;
+}
+
+/* A ring, amulet or relic is too small to draw on the body, so it is a chip. */
+.avatar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.avatar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 7px 1px 3px;
+  border: 1px solid var(--line, #2a2f3d);
+  border-radius: 999px;
+  color: var(--ink-3, #8b93a7);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.avatar-chip img {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.avatar-chip span {
+  min-width: 0;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .avatar-titles,
