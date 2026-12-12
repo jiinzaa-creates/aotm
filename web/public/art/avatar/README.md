@@ -382,3 +382,4 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Creator overhaul: celestial-slim-{masculine,feminine,androgynous} blank-face bases + skin masks (generated, magenta-keyed).
 - Creator overhaul: celestial-broad-{masculine,feminine,androgynous} blank-face bases + skin masks (generated).
 - Bodysuit base (Jawanza Dec 12, supersedes training outfit; feminine gear/assets sexier direction): human-athletic-{masculine,feminine,androgynous} blank mannequin bases + masks (generated).
+- Bodysuit base: celestial-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
