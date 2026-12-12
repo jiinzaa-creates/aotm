@@ -450,6 +450,124 @@ test('faction wars, territory and quartermasters', async (t) => {
     );
   });
 
+  await t.test('the four new quartermasters answer the oath and keep their counters', async () => {
+    const { FACTION_WAR } = await import('../server/content/war.ts');
+    const { priceFor } = await import('../server/game/shop.ts');
+    const marked = (templateId: string): number => Math.round(priceFor(templateId) * FACTION_WAR.vendorMarkup);
+
+    const clerk = await registerCharacter('Ivo');
+    const keeper = await registerCharacter('Maud');
+    prepareCharacter(clerk, 10_000, 0);
+    prepareCharacter(keeper, 10_000, 0);
+    const lightOath = await api(clerk, '/api/faction/join', { factionId: 'light-ledger' });
+    assert.equal(lightOath.status, 200, JSON.stringify(lightOath.body));
+    const rowOath = await api(keeper, '/api/faction/join', { factionId: 'row-keepers' });
+    assert.equal(rowOath.status, 200, JSON.stringify(rowOath.body));
+    moveCharacter(clerk, 'glass-coast', 'mirror-harbour');
+    moveCharacter(keeper, 'bell-orchard', 'orchard-yard');
+
+    const light = await war(clerk);
+    const lightVendor = light.vendor;
+    assert.ok(lightVendor, 'a sworn Ledger member has a counter');
+    assert.equal(lightVendor.npcName, 'Clerk Ivo');
+    assert.equal(lightVendor.title, 'Harbour Ledger Stores');
+    assert.match(lightVendor.greeting, /recorded twice/);
+    assert.equal(lightVendor.factionName, 'The Ledger of Lights');
+    assert.match(lightVendor.location.worldName, /Glass Coast/);
+    assert.equal(lightVendor.location.locationId, 'mirror-harbour');
+    assert.equal(lightVendor.accessible, true);
+    assert.equal(lightVendor.items.length, 3);
+
+    const lockedLantern = lightVendor.items.find((entry: any) => entry.templateId === 'ledger-lantern');
+    assert.equal(lockedLantern.unlocked, false, '300 rep is required for the lantern');
+    assert.equal(lockedLantern.rankName, 'Lightwarden');
+    expectError(
+      await api(clerk, '/api/faction/vendor/buy', { factionId: 'light-ledger', templateId: 'ledger-lantern' }),
+      403,
+      'low_rep',
+      'the lantern before the rank',
+    );
+
+    const pendant = lightVendor.items.find((entry: any) => entry.templateId === 'aether-pendant');
+    assert.equal(pendant.price, marked('aether-pendant'), 'the markup is exactly 1.4');
+    assert.equal(pendant.basePrice, marked('aether-pendant'), 'no territory discount is marked');
+    const goldBefore = (await api(clerk, '/api/state')).body.character.gold as number;
+    const bought = await api(clerk, '/api/faction/vendor/buy', {
+      factionId: 'light-ledger',
+      templateId: 'aether-pendant',
+    });
+    assert.equal(bought.status, 200, JSON.stringify(bought.body));
+    const pendantItem = bought.body.state.inventory.items.find((entry: any) => entry.templateId === 'aether-pendant');
+    assert.equal(pendantItem.rarity, 'uncommon', 'the declared rarity is the rolled rarity');
+    assert.equal(goldBefore - (bought.body.state.character.gold as number), pendant.price, 'the full marked price is paid');
+    assert.equal(
+      pendant.price,
+      Math.round(priceFor('aether-pendant') * FACTION_WAR.vendorMarkup),
+      'the rank-two 5% perk is not silently applied',
+    );
+
+    const handle = db();
+    const entry = handle
+      .prepare(
+        "SELECT detail_json FROM audit_log WHERE actor_char_id = ? AND event = 'faction_vendor_buy' ORDER BY rowid DESC LIMIT 1",
+      )
+      .get(clerk.charId) as { detail_json: string };
+    handle.close();
+    const detail = JSON.parse(entry.detail_json) as { factionId: string; templateId: string; price: number };
+    assert.deepEqual(detail, { factionId: 'light-ledger', templateId: 'aether-pendant', price: pendant.price, discount: false } as any);
+
+    expectError(
+      await api(keeper, '/api/faction/vendor/buy', { factionId: 'light-ledger', templateId: 'aether-pendant' }),
+      403,
+      'wrong_faction',
+      'a Row-Keeper buying from the Ledger',
+    );
+
+    const unlock = db();
+    unlock.prepare('UPDATE characters SET faction_rep = 300 WHERE id = ?').run(clerk.charId);
+    unlock.close();
+    const unlocked = await war(clerk);
+    assert.equal(unlocked.vendor.items.find((item: any) => item.templateId === 'ledger-lantern').unlocked, true);
+    const epic = await api(clerk, '/api/faction/vendor/buy', { factionId: 'light-ledger', templateId: 'ledger-lantern' });
+    assert.equal(epic.status, 200, JSON.stringify(epic.body));
+    assert.equal(
+      epic.body.state.inventory.items.find((item: any) => item.templateId === 'ledger-lantern').rarity,
+      'epic',
+      'the signature is epic',
+    );
+
+    const territory = db();
+    territory
+      .prepare(
+        `INSERT INTO faction_territories (world_id, faction_id, control_since, updated_at)
+         VALUES ('glass-coast', 'light-ledger', ?, ?)
+         ON CONFLICT(world_id) DO UPDATE SET faction_id = excluded.faction_id, updated_at = excluded.updated_at`,
+      )
+      .run(Date.now(), Date.now());
+    territory.close();
+    const held = await war(clerk);
+    assert.equal(held.vendor.discount, true, 'holding the coast marks the shelf down');
+    const tonic = held.vendor.items.find((entry: any) => entry.templateId === 'insight-tonic');
+    assert.equal(tonic.price, Math.max(1, Math.round(marked('insight-tonic') * (1 - FACTION_WAR.vendorDiscount))));
+    assert.ok(tonic.price <= tonic.basePrice, 'the held-world price never beats the marked price');
+    const discounted = await api(clerk, '/api/faction/vendor/buy', {
+      factionId: 'light-ledger',
+      templateId: 'insight-tonic',
+    });
+    assert.equal(discounted.status, 200, JSON.stringify(discounted.body));
+    assert.match(discounted.body.message, /territory discount/);
+
+    const keepers = await war(keeper);
+    assert.equal(keepers.vendor.npcName, 'Grafter Maud');
+    assert.equal(keepers.vendor.accessible, true);
+    assert.equal(keepers.vendor.items.length, 3);
+    const lancet = keepers.vendor.items.find((entry: any) => entry.templateId === 'grafting-lancet');
+    assert.equal(lancet.unlocked, false);
+    assert.equal(lancet.rankName, 'Bell-Taker');
+    const spear = keepers.vendor.items.find((entry: any) => entry.templateId === 'bamboo-spear');
+    assert.equal(spear.price, marked('bamboo-spear'));
+  });
+
   await t.test('every party member earns war contribution for one shared kill', async () => {
     moveCharacter(ivy, 'chakra-vale', 'mistfall-gorge');
     moveCharacter(rook, 'chakra-vale', 'mistfall-gorge');

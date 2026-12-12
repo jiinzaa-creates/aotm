@@ -174,6 +174,50 @@ export const FACTION_VENDORS: FactionVendorDef[] = [
       { templateId: 'greater-potion', rep: 0, rarity: 'uncommon' },
     ],
   },
+  {
+    factionId: 'light-ledger',
+    npcName: 'Clerk Ivo',
+    title: 'Harbour Ledger Stores',
+    greeting: 'Everything here is recorded twice. Once for the harbour, once for the light.',
+    stock: [
+      { templateId: 'aether-pendant', rep: 0, rarity: 'uncommon' },
+      { templateId: 'ledger-lantern', rep: 300, rarity: 'epic' },
+      { templateId: 'insight-tonic', rep: 0, rarity: 'uncommon' },
+    ],
+  },
+  {
+    factionId: 'row-keepers',
+    npcName: 'Grafter Maud',
+    title: 'Orchard Yard Stores',
+    greeting: 'Take only what you will tend. The rows remember the rest.',
+    stock: [
+      { templateId: 'bamboo-spear', rep: 0, rarity: 'uncommon' },
+      { templateId: 'grafting-lancet', rep: 300, rarity: 'epic' },
+      { templateId: 'greater-potion', rep: 0, rarity: 'uncommon' },
+    ],
+  },
+  {
+    factionId: 'moonfall-shrine',
+    npcName: 'Bell-Keeper Yuna',
+    title: 'Shrine Bell Stores',
+    greeting: 'The bells are quiet today. That is the best price I can offer you.',
+    stock: [
+      { templateId: 'apprentice-staff', rep: 0, rarity: 'uncommon' },
+      { templateId: 'echo-relic', rep: 400, rarity: 'epic' },
+      { templateId: 'energy-tonic', rep: 0, rarity: 'uncommon' },
+    ],
+  },
+  {
+    factionId: 'the-patient-court',
+    npcName: 'Usher Pell',
+    title: 'First Gate Stores',
+    greeting: 'The Court has waited this long to sell you a hook. It can wait for you to decide.',
+    stock: [
+      { templateId: 'copper-band', rep: 0, rarity: 'uncommon' },
+      { templateId: 'wrecker-hook', rep: 500, rarity: 'epic' },
+      { templateId: 'greater-potion', rep: 0, rarity: 'uncommon' },
+    ],
+  },
 ];
 
 export const FACTION_VENDOR_BY_ID = new Map(FACTION_VENDORS.map((vendor) => [vendor.factionId, vendor]));
