@@ -137,18 +137,23 @@ test('the top bar readouts live on in the summary card', () => {
 
 test('a hero number is never cut and never overlaps', () => {
   const stats = rule(CSS, '.sheet-stats');
-  assert.match(stats, /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/, 'four equal tracks that may shrink');
+  assert.match(stats, /display:\s*flex/, 'the hero row is a flex row');
+  assert.match(stats, /flex-wrap:\s*wrap/, 'a row that runs out of space wraps, it does not squeeze');
   assert.match(stats, /gap:\s*var\(--sp-3\)/, 'the cells keep a real gap');
-  assert.match(stats, /container-type:\s*inline-size/, 'the hero block answers to its own width');
-  assert.match(rule(CSS, '.sheet-stats > div'), /min-width:\s*0/, 'a cell may shrink below its content');
+  const cell = rule(CSS, '.sheet-stats > div');
+  assert.match(cell, /flex:\s*1 1 115px/, 'four cells share one row on a wide sheet');
+  assert.match(cell, /min-width:\s*min-content/, 'a cell can never be narrower than its own figure');
   const value = rule(CSS, '.sheet-stats strong');
-  // Batch 24 traded a collision for an unreadable "125,…". Both are banned now:
-  // the figure wraps or the block widens, and nothing is cut off.
+  // Batch 24 traded a collision for an unreadable "125,…"; Batch 25 traded it
+  // for a figure broken over two lines ("125,7" over "53"). All three are banned.
   assert.doesNotMatch(value, /text-overflow:\s*ellipsis/, 'an ellipsis hides the player own gold');
-  assert.doesNotMatch(value, /white-space:\s*nowrap/, 'a nowrap figure runs into the next label');
   assert.doesNotMatch(value, /overflow:\s*hidden/, 'hidden overflow is the same cut');
-  assert.match(value, /overflow-wrap:\s*break-word/, 'a long figure wraps instead of vanishing');
-  assert.match(value, /white-space:\s*normal/);
+  assert.doesNotMatch(
+    value,
+    /break-word|overflow-wrap:\s*anywhere/,
+    'a break in the middle of a figure is a wrong number',
+  );
+  assert.match(value, /white-space:\s*nowrap/, 'the figure holds one line');
   // The sheet trusts the fields, so the whole value reaches the DOM.
   assert.match(SHEET, /<strong className="mono big">\{character\.power\}<\/strong>/, 'power is printed whole');
   assert.match(
@@ -158,12 +163,25 @@ test('a hero number is never cut and never overlaps', () => {
   );
 });
 
-test('the hero numbers move to two wide cells when the sheet is narrow', () => {
-  const start = CSS.indexOf('@container (max-width: 460px)');
-  assert.ok(start > 0, 'a narrow hero block has its own rule');
-  const block = CSS.slice(start, CSS.indexOf('}', CSS.indexOf('}', start) + 1) + 1);
-  assert.match(block, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/, 'four cells become two wide ones');
-  assert.match(block, /font-size:\s*18px/, 'and the figure steps down a little');
+test('every hero number holds one line, with its label, at every width', () => {
+  // Batch 26 addendum: the owner read "125,7" over "53", and "54843" over "0".
+  // A figure is one token, so each cell is floored at the width of its content.
+  const value = rule(CSS, '.sheet-stats strong');
+  assert.match(value, /font-variant-numeric:\s*tabular-nums/, 'digits keep one width');
+  assert.match(value, /line-height:\s*1\.15/, 'a single line sets the cell height');
+  assert.match(value, /white-space:\s*nowrap/, 'the figure cannot break in the middle');
+  assert.match(rule(CSS, '.sheet-stats span'), /white-space:\s*nowrap/, 'the label stays on one line too');
+  // The mechanism works in every browser: no container query decides this.
+  assert.doesNotMatch(rule(CSS, '.sheet-stats'), /container-type/, 'the row does not wait for a container query');
+  assert.ok(!CSS.includes('@container (max-width: 560px)'), 'no container query holds the four figures');
+  // Two figures share a phone row, and the figure steps down a little.
+  const phone = media('(max-width: 720px)');
+  assert.match(
+    phone,
+    /\.sheet-stats > div \{\s*flex-basis:\s*calc\(50% - var\(--sp-2\)\);\s*\}/,
+    'two cells share one phone row',
+  );
+  assert.match(phone, /\.sheet-stats strong \{\s*font-size:\s*18px;\s*\}/, 'the figure steps down on a phone');
 });
 
 test('Batch 26: the navigation is one sticky header at the top', () => {
