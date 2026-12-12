@@ -365,3 +365,4 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Creator overhaul Dec 12, 2026: human-athletic-{masculine,feminine,androgynous}.png blank-face presentation bases + skin masks (generated, magenta-keyed); eyes/smile layers rescaled/re-anchored to blank-face anchor.
 - Creator overhaul: celestial-athletic-{masculine,feminine,androgynous} blank-face bases + skin masks (generated, magenta-keyed).
 - Creator overhaul: demonborn-athletic-{masculine,feminine,androgynous} blank-face bases + skin masks (generated, magenta-keyed).
+- Creator overhaul: seraphim-athletic-{masculine,feminine,androgynous} blank-face bases + skin masks (generated, magenta-keyed).
