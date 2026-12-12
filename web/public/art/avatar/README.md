@@ -388,3 +388,4 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Bodysuit base: seraphim-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 - Bodysuit base: nightblood-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 - Bodysuit base: moonhowl-broad-{masculine,feminine,androgynous} blank mannequin + masks (generated).
+- Bodysuit base: deepstone-stocky-{masculine,feminine,androgynous} blank mannequin + masks (generated).
