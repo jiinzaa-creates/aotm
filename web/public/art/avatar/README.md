@@ -384,3 +384,4 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Bodysuit base (Jawanza Dec 12, supersedes training outfit; feminine gear/assets sexier direction): human-athletic-{masculine,feminine,androgynous} blank mannequin bases + masks (generated).
 - Bodysuit base: celestial-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 - Equipment fit feminine variants (fitted alluring): chest-eternity-plate-feminine, chest-frontier-vest-feminine (generated).
+- Bodysuit base: demonborn-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
