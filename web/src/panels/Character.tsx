@@ -650,9 +650,9 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
               label="Professions"
               open={sections.isOpen('professions')}
               onToggle={() => sections.toggle('professions')}
-              count={Object.keys(character.professions).length}
+              count={character.professionDetail?.length ?? 0}
             >
-              {Object.keys(character.professions).length === 0 ? (
+              {!character.professionDetail?.length ? (
                 <Empty
                   action={
                     <button className="btn tiny" onClick={() => navigate('map')}>
@@ -664,14 +664,21 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                 </Empty>
               ) : (
                 <div className="profession-list">
-                  {Object.entries(character.professions).map(([key, value]) => (
-                    <ProgressRow
-                      key={key}
-                      label={`${key} · rank ${Math.floor(value / 10)} · ${value} points`}
-                      value={value % 10}
-                      max={10}
-                      color="var(--good)"
-                    />
+                  {character.professionDetail.map((trade) => (
+                    <div key={trade.id} className="profession-entry">
+                      <ProgressRow
+                        label={`${trade.label} · ${trade.tierName} · ${trade.points} points`}
+                        value={Math.round(trade.progress * 100)}
+                        max={100}
+                        color="var(--good)"
+                      />
+                      <p className="fineprint">
+                        {trade.nextTierAt === null
+                          ? `Top tier. ${trade.title} earned.`
+                          : `${trade.nextTierAt - trade.points} points to ${trade.nextTierName}.`}
+                      </p>
+                      <p className="fineprint">Unlocks: {trade.unlocks.join(' ')}</p>
+                    </div>
                   ))}
                 </div>
               )}

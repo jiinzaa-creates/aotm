@@ -426,9 +426,26 @@ export function validateContent(): string[] {
     }
   }
 
+  const trades = new Set(['smithing', 'alchemy']);
+  const discoveries = new Set(['known', 'tier', 'gather', 'salvage']);
   for (const r of RECIPES) {
     if (!ITEM_BY_ID.has(r.output)) errors.push(`Recipe ${r.id} output missing ${r.output}`);
     for (const m of r.materials) if (!ITEM_BY_ID.has(m.id)) errors.push(`Recipe ${r.id} material missing ${m.id}`);
+    if (!trades.has(r.profession)) errors.push(`Recipe ${r.id} names unknown trade ${String(r.profession)}`);
+    if (!Number.isInteger(r.tier) || r.tier < 1 || r.tier > 5) {
+      errors.push(`Recipe ${r.id} has a tier outside 1 to 5: ${r.tier}`);
+    }
+    if (!discoveries.has(r.discovery)) errors.push(`Recipe ${r.id} names unknown discovery ${String(r.discovery)}`);
+    if (r.discovery === 'tier' && r.tier < 1) errors.push(`Recipe ${r.id} is found at a tier it can never reach`);
+    if (r.discovery === 'gather' || r.discovery === 'salvage') {
+      const condition = r.discoverOn;
+      if (!condition) errors.push(`Recipe ${r.id} is discovered by a condition it does not name`);
+      else if (condition.kind === 'gather' && !ITEM_BY_ID.has(condition.itemId)) {
+        errors.push(`Recipe ${r.id} is discovered by gathering missing ${condition.itemId}`);
+      } else if (condition.kind === 'salvage' && (condition.minTier < 1 || condition.minTier > 5)) {
+        errors.push(`Recipe ${r.id} is discovered by an impossible salvage tier`);
+      }
+    }
   }
 
   // Achievements may only name data that exists: a glyph the client draws, a

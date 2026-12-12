@@ -207,6 +207,7 @@ export default function InventoryPanel({ game }: PanelProps) {
   const [hideEquipped, setHideEquipped] = useUiPref<boolean>('inventory.hideEquipped', false);
   const [search, setSearch] = useUiPref<string>('inventory.search', '');
   const [craftOrder, setCraftOrder] = useUiPref<'ready' | 'all'>('inventory.craftOrder', 'ready');
+  const [craftTrade, setCraftTrade] = useUiPref<'all' | 'smithing' | 'alchemy'>('inventory.craftTrade', 'all');
   const collapse = useCollapse('inventory');
 
   const [selectedId, setSelectedId] = useState<string | null>(() => focusFromHash());
@@ -399,7 +400,16 @@ export default function InventoryPanel({ game }: PanelProps) {
 
   const itemName = useMemo(() => new Map((codex?.items ?? []).map((entry) => [entry.id, entry.name])), [codex]);
 
+  const tradeTiers = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of state.character.professionDetail ?? []) map.set(entry.id, entry.tier);
+    return map;
+  }, [state.character.professionDetail]);
+
   const recipes = useMemo(() => {
+    const qualityTable = codex?.crafting?.quality ?? [];
+    const refundTable = codex?.crafting?.refund ?? [];
+    const alchemyBonusTier = codex?.crafting?.alchemyBonusTier ?? 4;
     return (codex?.recipes ?? []).map((recipe) => {
       const materials = recipe.materials.map((material) => ({
         id: material.id,
@@ -410,6 +420,18 @@ export default function InventoryPanel({ game }: PanelProps) {
       const missing = materials.filter((material) => material.owned < material.qty);
       const levelOk = state.character.level >= recipe.minLevel;
       const goldOk = state.character.gold >= recipe.gold;
+      const tradeTier = tradeTiers.get(recipe.profession) ?? 1;
+      // The server sends the exact refusal; the bench never guesses a gate.
+      const locked = recipe.learned === false || tradeTier < recipe.tier;
+      const unlock =
+        recipe.learned === false
+          ? recipe.unlock
+          : tradeTier < recipe.tier
+            ? `Requires ${recipe.profession} tier ${recipe.tier}.`
+            : null;
+      const chances = qualityTable.find((entry) => entry.tier === tradeTier)?.chances ?? [];
+      const refund = refundTable.find((entry) => entry.tier === tradeTier)?.chance ?? 0;
+      const bonusDose = recipe.profession === 'alchemy' && recipe.qty >= 2 && tradeTier >= alchemyBonusTier;
       return {
         ...recipe,
         outputName: itemName.get(recipe.output) ?? recipe.output,
@@ -417,20 +439,30 @@ export default function InventoryPanel({ game }: PanelProps) {
         missing,
         levelOk,
         goldOk,
-        can: levelOk && goldOk && missing.length === 0,
+        tradeTier,
+        locked,
+        unlock,
+        chances,
+        refund,
+        bonusDose,
+        can: !locked && levelOk && goldOk && missing.length === 0,
       };
     });
-  }, [codex, itemName, ownedByTemplate, state.character.level, state.character.gold]);
+  }, [codex, itemName, ownedByTemplate, state.character.level, state.character.gold, tradeTiers]);
 
   const readyCount = recipes.filter((recipe) => recipe.can).length;
   const orderedRecipes = useMemo(() => {
-    const rows = [...recipes];
+    const rows = recipes.filter((recipe) => craftTrade === 'all' || recipe.profession === craftTrade);
     rows.sort((a, b) => {
-      if (a.can !== b.can) return a.can ? -1 : 1;
-      return a.minLevel - b.minLevel || a.name.localeCompare(b.name);
+      if (a.profession !== b.profession) return a.profession.localeCompare(b.profession);
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      if (a.locked !== b.locked) return a.locked ? 1 : -1;
+      return Number(a.can) === Number(b.can) ? a.name.localeCompare(b.name) : a.can ? -1 : 1;
     });
-    return craftOrder === 'ready' ? rows.filter((recipe) => recipe.can || recipe.missing.length <= 2) : rows;
-  }, [recipes, craftOrder]);
+    return craftOrder === 'ready'
+      ? rows.filter((recipe) => recipe.locked || recipe.can || recipe.missing.length <= 2)
+      : rows;
+  }, [recipes, craftOrder, craftTrade]);
 
   return (
     <div className="inventory-panel">
@@ -874,15 +906,27 @@ export default function InventoryPanel({ game }: PanelProps) {
         kicker={recipes.length ? `${readyCount} of ${recipes.length} ready to craft` : 'recipe book'}
         className="span-2"
         actions={
-          <Segmented
-            value={craftOrder}
-            onChange={setCraftOrder}
-            label="Recipe order"
-            options={[
-              { id: 'ready', label: 'Craftable first' },
-              { id: 'all', label: 'Every recipe' },
-            ]}
-          />
+          <div className="craft-actions">
+            <Segmented
+              value={craftTrade}
+              onChange={setCraftTrade}
+              label="Trade"
+              options={[
+                { id: 'all', label: 'Both trades' },
+                { id: 'smithing', label: 'Smithing' },
+                { id: 'alchemy', label: 'Alchemy' },
+              ]}
+            />
+            <Segmented
+              value={craftOrder}
+              onChange={setCraftOrder}
+              label="Recipe order"
+              options={[
+                { id: 'ready', label: 'Craftable first' },
+                { id: 'all', label: 'Every recipe' },
+              ]}
+            />
+          </div>
         }
       >
         {codexError && <p className="error-banner">{codexError}</p>}
@@ -900,63 +944,98 @@ export default function InventoryPanel({ game }: PanelProps) {
           </Empty>
         )}
         <div className="craft-list">
-          {orderedRecipes.map((recipe) => (
-            <article key={recipe.id} className={`craft-row ${recipe.can ? 'ready' : ''}`}>
-              <div className="craft-main">
-                <div className="craft-head">
-                  <strong>{recipe.name}</strong>
-                  <span className="fineprint">
-                    makes {recipe.qty} × {recipe.outputName}
-                  </span>
-                </div>
-                <div className="chips">
-                  <Chip color="var(--gold)">{formatCount(recipe.gold)} gold</Chip>
-                  <Chip color={recipe.levelOk ? undefined : 'var(--danger)'}>level {recipe.minLevel}</Chip>
-                  {recipe.materials.map((material) => (
-                    <Chip
-                      key={material.id}
-                      color={material.owned >= material.qty ? 'var(--good)' : 'var(--danger)'}
-                      title={`${material.owned} owned, ${material.qty} needed`}
-                    >
-                      {material.name} {material.owned}/{material.qty}
+          {orderedRecipes.map((recipe) =>
+            recipe.locked ? (
+              <article key={recipe.id} className="craft-row locked">
+                <div className="craft-main">
+                  <div className="craft-head">
+                    <strong>Undiscovered {recipe.profession} recipe</strong>
+                    <span className="fineprint">tier {recipe.tier}</span>
+                  </div>
+                  <div className="chips">
+                    <Chip color="var(--muted)">
+                      {recipe.profession} · tier {recipe.tier}
                     </Chip>
-                  ))}
+                  </div>
+                  <p className="fineprint">Unlock: {recipe.unlock}</p>
                 </div>
-                {recipe.can ? (
-                  <p className="fineprint">Everything is in the bag.</p>
-                ) : (
-                  <p className="fineprint">
-                    Missing:{' '}
-                    {[
-                      ...recipe.missing.map((material) => `${material.qty - material.owned} × ${material.name}`),
-                      ...(recipe.goldOk ? [] : [`${formatCount(recipe.gold - state.character.gold)} gold`]),
-                      ...(recipe.levelOk ? [] : [`level ${recipe.minLevel}`]),
-                    ].join(', ')}
+                <button className="btn small" disabled title={`Not discovered: ${recipe.unlock}`}>
+                  Locked
+                </button>
+              </article>
+            ) : (
+              <article key={recipe.id} className={`craft-row ${recipe.can ? 'ready' : ''}`}>
+                <div className="craft-main">
+                  <div className="craft-head">
+                    <strong>{recipe.name}</strong>
+                    <span className="fineprint">
+                      makes {recipe.qty} × {recipe.outputName}
+                      {recipe.bonusDose ? ' (one extra at your tier)' : ''}
+                    </span>
+                  </div>
+                  <div className="chips">
+                    <Chip color="var(--muted)">
+                      {recipe.profession} · tier {recipe.tier}
+                    </Chip>
+                    <Chip color="var(--gold)">+{recipe.tier} points</Chip>
+                    <Chip color="var(--gold)">{formatCount(recipe.gold)} gold</Chip>
+                    <Chip color={recipe.levelOk ? undefined : 'var(--danger)'}>level {recipe.minLevel}</Chip>
+                    {recipe.materials.map((material) => (
+                      <Chip
+                        key={material.id}
+                        color={material.owned >= material.qty ? 'var(--good)' : 'var(--danger)'}
+                        title={`${material.owned} owned, ${material.qty} needed`}
+                      >
+                        {material.name} {material.owned}/{material.qty}
+                      </Chip>
+                    ))}
+                  </div>
+                  {recipe.can ? (
+                    <p className="fineprint">Everything is in the bag.</p>
+                  ) : (
+                    <p className="fineprint">
+                      Missing:{' '}
+                      {[
+                        ...recipe.missing.map((material) => `${material.qty - material.owned} × ${material.name}`),
+                        ...(recipe.goldOk ? [] : [`${formatCount(recipe.gold - state.character.gold)} gold`]),
+                        ...(recipe.levelOk ? [] : [`level ${recipe.minLevel}`]),
+                      ].join(', ')}
+                    </p>
+                  )}
+                  <p className="fineprint craft-odds">
+                    {!recipe.rollsQuality
+                      ? 'Consumables and materials never roll quality.'
+                      : recipe.chances.length > 0
+                        ? `Quality: ${recipe.chances.map((entry) => `${Math.round(entry.chance * 100)}% ${entry.rarity}`).join(', ')}.`
+                        : 'No quality roll at this tier.'}{' '}
+                    {recipe.refund > 0
+                      ? `Refund: ${Math.round(recipe.refund * 100)}% chance of 1 × the most plentiful input.`
+                      : 'No material refund at this tier.'}
                   </p>
-                )}
-                {recipe.can && (
-                  <Bar
-                    value={recipe.materials.length}
-                    max={Math.max(1, recipe.materials.length)}
-                    color="var(--good)"
-                    thin
-                  />
-                )}
-              </div>
-              <button
-                className="btn small"
-                disabled={game.busy || !recipe.can}
-                title={
-                  recipe.can
-                    ? 'Craft'
-                    : `Needs ${[...recipe.missing.map((m) => m.name), ...(recipe.goldOk ? [] : ['gold']), ...(recipe.levelOk ? [] : ['level'])].join(', ')}`
-                }
-                onClick={() => game.act('/api/craft', { recipeId: recipe.id })}
-              >
-                Craft
-              </button>
-            </article>
-          ))}
+                  {recipe.can && (
+                    <Bar
+                      value={recipe.materials.length}
+                      max={Math.max(1, recipe.materials.length)}
+                      color="var(--good)"
+                      thin
+                    />
+                  )}
+                </div>
+                <button
+                  className="btn small"
+                  disabled={game.busy || !recipe.can}
+                  title={
+                    recipe.can
+                      ? 'Craft'
+                      : `Needs ${[...recipe.missing.map((m) => m.name), ...(recipe.goldOk ? [] : ['gold']), ...(recipe.levelOk ? [] : ['level'])].join(', ')}`
+                  }
+                  onClick={() => game.act('/api/craft', { recipeId: recipe.id })}
+                >
+                  Craft
+                </button>
+              </article>
+            ),
+          )}
         </div>
         <p className="fineprint">
           Gathering ranks up as you collect; materials come from locations, enemies and the market.

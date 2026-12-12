@@ -999,6 +999,42 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     minLevel: 20,
     desc: 'Mined from a star that died politely.',
   },
+  {
+    id: 'iron-ingot',
+    name: 'Iron Ingot',
+    slot: 'none',
+    kind: 'material',
+    tier: 2,
+    power: 0,
+    defense: 0,
+    icon: 'ingot',
+    minLevel: 1,
+    desc: 'Two loads of ore, one bar. The middle of the smithing chain.',
+  },
+  {
+    id: 'ember-glass',
+    name: 'Ember Glass',
+    slot: 'none',
+    kind: 'material',
+    tier: 3,
+    power: 0,
+    defense: 0,
+    icon: 'ember',
+    minLevel: 1,
+    desc: 'A spirit ember cooled into a pane that still knows it was fire.',
+  },
+  {
+    id: 'void-filament',
+    name: 'Void Filament',
+    slot: 'none',
+    kind: 'material',
+    tier: 4,
+    power: 0,
+    defense: 0,
+    icon: 'shard',
+    minLevel: 20,
+    desc: 'A shard drawn thin enough to sew. It resents the needle.',
+  },
 
   /* consumables ---------------------------------------------------------- */
   {
@@ -1191,6 +1227,18 @@ export const AFFIXES: AffixDef[] = [
 
 export const AFFIX_BY_ID = new Map(AFFIXES.map((a) => [a.id, a]));
 
+/**
+ * A recipe belongs to one trade, sits at one tier of it, and is found in one of
+ * four ways. `known` is learned from the first day (the four recipes that always
+ * shipped); `tier` is learned the moment the trade reaches that tier; `gather`
+ * and `salvage` are learned once by doing the named thing and are then kept
+ * forever. Discovery is deterministic: no roll ever decides whether a recipe is
+ * known, so no player pays for a rumour.
+ */
+export type RecipeProfession = 'smithing' | 'alchemy';
+export type RecipeDiscovery = 'known' | 'tier' | 'gather' | 'salvage';
+export type RecipeCondition = { kind: 'gather'; itemId: string } | { kind: 'salvage'; minTier: number };
+
 export interface RecipeDef {
   id: string;
   name: string;
@@ -1200,8 +1248,20 @@ export interface RecipeDef {
   materials: { id: string; qty: number }[];
   minLevel: number;
   description: string;
+  /** Which trade the craft advances, and which tier gates it. */
+  profession: RecipeProfession;
+  tier: number;
+  discovery: RecipeDiscovery;
+  /** The exact thing that reveals a `gather` or `salvage` recipe. */
+  discoverOn?: RecipeCondition;
 }
 
+/**
+ * The recipe book. Refined materials are the middle of the supply chain: raw
+ * stock becomes an ingot, glass or filament, and every finished piece names one.
+ * Nothing here makes a best-in-slot item, so the bench is a route to gear, never
+ * the only route to the best gear.
+ */
 export const RECIPES: RecipeDef[] = [
   {
     id: 'brew-minor',
@@ -1212,6 +1272,9 @@ export const RECIPES: RecipeDef[] = [
     materials: [{ id: 'aether-dust', qty: 2 }],
     minLevel: 1,
     description: "Two doses of the frontier's favourite optimism.",
+    profession: 'alchemy',
+    tier: 1,
+    discovery: 'known',
   },
   {
     id: 'brew-greater',
@@ -1225,6 +1288,9 @@ export const RECIPES: RecipeDef[] = [
     ],
     minLevel: 5,
     description: 'Field medicine for people who fight things with teeth.',
+    profession: 'alchemy',
+    tier: 2,
+    discovery: 'known',
   },
   {
     id: 'brew-tonic',
@@ -1238,6 +1304,9 @@ export const RECIPES: RecipeDef[] = [
     ],
     minLevel: 6,
     description: 'Bottled lightning with an aftertaste of regret.',
+    profession: 'alchemy',
+    tier: 2,
+    discovery: 'known',
   },
   {
     id: 'forge-pendant',
@@ -1251,7 +1320,214 @@ export const RECIPES: RecipeDef[] = [
     ],
     minLevel: 10,
     description: "A focus for the multiverse's thinner seams.",
+    profession: 'smithing',
+    tier: 3,
+    discovery: 'known',
+  },
+  /* ---------------------------------------------------------- refining --- */
+  {
+    id: 'refine-iron-ingot',
+    name: 'Smelt Iron Ingot',
+    output: 'iron-ingot',
+    qty: 1,
+    gold: 15,
+    materials: [{ id: 'iron-ore', qty: 2 }],
+    minLevel: 1,
+    description: 'Two loads of ore, one honest bar. The first thing every smith learns to make.',
+    profession: 'smithing',
+    tier: 2,
+    discovery: 'gather',
+    discoverOn: { kind: 'gather', itemId: 'iron-ore' },
+  },
+  {
+    id: 'refine-ember-glass',
+    name: 'Melt Ember Glass',
+    output: 'ember-glass',
+    qty: 1,
+    gold: 20,
+    materials: [
+      { id: 'spirit-ember', qty: 1 },
+      { id: 'aether-dust', qty: 1 },
+    ],
+    minLevel: 1,
+    description: 'A spirit ember held still in dust until it cools into a pane that remembers being fire.',
+    profession: 'alchemy',
+    tier: 2,
+    discovery: 'gather',
+    discoverOn: { kind: 'gather', itemId: 'spirit-ember' },
+  },
+  {
+    id: 'refine-void-filament',
+    name: 'Draw Void Filament',
+    output: 'void-filament',
+    qty: 1,
+    gold: 40,
+    materials: [
+      { id: 'void-shard', qty: 1 },
+      { id: 'beast-hide', qty: 1 },
+    ],
+    minLevel: 20,
+    description: 'A shard pulled thin against a hide until it becomes thread. It does not want to be worn.',
+    profession: 'smithing',
+    tier: 3,
+    discovery: 'salvage',
+    discoverOn: { kind: 'salvage', minTier: 2 },
+  },
+  /* ----------------------------------------------------------- smithing --- */
+  {
+    id: 'forge-scrap-sword',
+    name: 'Forge Scrap Sword',
+    output: 'scrap-sword',
+    qty: 1,
+    gold: 20,
+    materials: [
+      { id: 'iron-ore', qty: 1 },
+      { id: 'beast-hide', qty: 1 },
+    ],
+    minLevel: 1,
+    description: 'The blade every smith makes first, and the one every smith pretends to have outgrown.',
+    profession: 'smithing',
+    tier: 1,
+    discovery: 'tier',
+  },
+  {
+    id: 'forge-hunter-tag',
+    name: 'Forge Hunter Tag',
+    output: 'hunter-tag',
+    qty: 1,
+    gold: 60,
+    materials: [
+      { id: 'iron-ingot', qty: 1 },
+      { id: 'beast-hide', qty: 1 },
+    ],
+    minLevel: 5,
+    description: 'Stamped iron on a hide cord. The guild that issued it is long gone; the licence still works.',
+    profession: 'smithing',
+    tier: 2,
+    discovery: 'tier',
+  },
+  {
+    id: 'forge-vibro-blade',
+    name: 'Forge Vibro Blade',
+    output: 'vibro-blade',
+    qty: 1,
+    gold: 90,
+    materials: [
+      { id: 'iron-ingot', qty: 1 },
+      { id: 'iron-ore', qty: 1 },
+    ],
+    minLevel: 5,
+    description: 'The tang is the trick. Get the tang right and the edge argues for itself.',
+    profession: 'smithing',
+    tier: 2,
+    discovery: 'tier',
+  },
+  {
+    id: 'forge-spirit-katana',
+    name: 'Forge Spirit Katana',
+    output: 'spirit-katana',
+    qty: 1,
+    gold: 140,
+    materials: [
+      { id: 'ember-glass', qty: 1 },
+      { id: 'spirit-ember', qty: 1 },
+      { id: 'iron-ingot', qty: 1 },
+    ],
+    minLevel: 12,
+    description: 'A promise folded into the steel. It is heavier than it looks, and it looks heavy.',
+    profession: 'smithing',
+    tier: 3,
+    discovery: 'tier',
+  },
+  {
+    id: 'forge-spirit-hood',
+    name: 'Weave Spirit Hood',
+    output: 'spirit-weave-hood',
+    qty: 1,
+    gold: 130,
+    materials: [
+      { id: 'ember-glass', qty: 2 },
+      { id: 'beast-hide', qty: 1 },
+    ],
+    minLevel: 14,
+    description: 'Glass thread over hide. The hood hides a face; the glass hides the rest.',
+    profession: 'smithing',
+    tier: 3,
+    discovery: 'tier',
+  },
+  {
+    id: 'forge-starfall-glaive',
+    name: 'Forge Starfall Glaive',
+    output: 'starfall-glaive',
+    qty: 1,
+    gold: 260,
+    materials: [
+      { id: 'star-metal', qty: 1 },
+      { id: 'iron-ingot', qty: 1 },
+      { id: 'void-filament', qty: 1 },
+    ],
+    minLevel: 22,
+    description:
+      'A dead star on a long haft. The smith who first made one said it was still falling; it has not landed yet.',
+    profession: 'smithing',
+    tier: 4,
+    discovery: 'tier',
+  },
+  {
+    id: 'forge-void-crown',
+    name: 'Forge Void Crown',
+    output: 'void-crown',
+    qty: 1,
+    gold: 240,
+    materials: [
+      { id: 'void-filament', qty: 1 },
+      { id: 'void-shard', qty: 1 },
+      { id: 'star-metal', qty: 1 },
+    ],
+    minLevel: 24,
+    description: 'A circlet with nothing inside it. Wearers say the nothing is the part that fits.',
+    profession: 'smithing',
+    tier: 4,
+    discovery: 'tier',
+  },
+  /* ------------------------------------------------------------ alchemy --- */
+  {
+    id: 'brew-antidote',
+    name: 'Brew Cleansing Antidote',
+    output: 'antidote',
+    qty: 2,
+    gold: 25,
+    materials: [
+      { id: 'ember-glass', qty: 1 },
+      { id: 'aether-dust', qty: 1 },
+    ],
+    minLevel: 2,
+    description: 'The glass is ground into the dust and the dust does the work. Two doses, no aftertaste worth naming.',
+    profession: 'alchemy',
+    tier: 2,
+    discovery: 'salvage',
+    discoverOn: { kind: 'salvage', minTier: 3 },
+  },
+  {
+    id: 'distill-insight',
+    name: 'Distill Insight Tonic',
+    output: 'insight-tonic',
+    qty: 1,
+    gold: 90,
+    materials: [
+      { id: 'spirit-ember', qty: 1 },
+      { id: 'ember-glass', qty: 1 },
+      { id: 'aether-dust', qty: 1 },
+    ],
+    minLevel: 5,
+    description: 'Clarity, borrowed. The trick is not drinking it all at once.',
+    profession: 'alchemy',
+    tier: 3,
+    discovery: 'gather',
+    discoverOn: { kind: 'gather', itemId: 'aether-dust' },
   },
 ];
+
+export const RECIPE_BY_ID = new Map(RECIPES.map((recipe) => [recipe.id, recipe]));
 
 export const MATERIAL_IDS = ITEM_TEMPLATES.filter((t) => t.kind === 'material').map((t) => t.id);

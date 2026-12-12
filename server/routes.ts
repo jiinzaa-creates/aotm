@@ -25,7 +25,15 @@ import { SESSION_COOKIE } from './http.ts';
 import { CONTENT_VERSION } from './content/index.ts';
 import { SPECIES, BACKGROUNDS, ORIGINS, TALENTS, PHYSIQUES, BLOODLINES } from './content/species.ts';
 import { ABILITIES } from './content/abilities.ts';
-import { ITEM_TEMPLATES, RARITIES, RECIPES } from './content/items.ts';
+import { EQUIPMENT_KINDS, ITEM_BY_ID, ITEM_TEMPLATES, RARITIES, RECIPES } from './content/items.ts';
+import {
+  ALCHEMY_BONUS_TIER,
+  GATHER_BONUS_TIER,
+  TIER_THRESHOLDS,
+  qualityChances,
+  refundChance,
+} from './content/professions.ts';
+import { discoveryHint, learnedRecipeIds, professionViews, recipeLearned, recipeLock } from './game/professions.ts';
 import { WORLDS, LOCATIONS, LOCATION_BY_ID, NPCS, PORTALS, WORLD_BY_ID } from './content/worlds.ts';
 import { ENEMIES, BOSSES, WORLD_BOSSES } from './content/enemies.ts';
 import { QUESTS } from './content/quests.ts';
@@ -695,101 +703,139 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/codex',
     public: true,
-    handler: () => ({
-      worlds: WORLDS.map((w) => ({
-        id: w.id,
-        name: w.name,
-        tier: w.tier,
-        tagline: w.tagline,
-        lore: w.lore,
-        minPower: w.minPower,
-        hazards: w.hazards,
-        palette: w.palette,
-        image: w.image,
-        locations: w.locations.map((l) => ({
+    // A signed-in reader also gets their own discovery state and tiers. A guest
+    // gets the catalogue with every recipe visible, because nothing here is a
+    // secret: discovery only decides what this character may craft.
+    handler: (ctx) => {
+      const char = ctx.session ? loadCharacterByUser(ctx.session.userId) : null;
+      const learned = char ? learnedRecipeIds(char.id) : new Set<string>();
+      return {
+        worlds: WORLDS.map((w) => ({
+          id: w.id,
+          name: w.name,
+          tier: w.tier,
+          tagline: w.tagline,
+          lore: w.lore,
+          minPower: w.minPower,
+          hazards: w.hazards,
+          palette: w.palette,
+          image: w.image,
+          locations: w.locations.map((l) => ({
+            id: l.id,
+            name: l.name,
+            kind: l.kind,
+            danger: l.danger,
+            description: l.description,
+          })),
+        })),
+        abilities: ABILITIES.map((a) => ({
+          id: a.id,
+          name: a.name,
+          tree: a.tree,
+          category: a.category,
+          rarity: a.rarity,
+          description: a.description,
+          power: a.power,
+          element: a.element,
+          cost: a.cost,
+          cooldown: a.cooldown,
+          minLevel: a.minLevel,
+          questOnly: Boolean(a.questOnly),
+          icon: a.icon,
+        })),
+        bestiary: [...ENEMIES, ...BOSSES].map((e) => ({
+          id: e.id,
+          name: e.name,
+          level: e.level,
+          archetype: e.archetype,
+          lore: e.lore,
+          icon: e.icon,
+          isBoss: 'isBoss' in e,
+          weak: e.weak,
+          resist: e.resist,
+        })),
+        items: ITEM_TEMPLATES.map((i) => ({
+          id: i.id,
+          name: i.name,
+          kind: i.kind,
+          slot: i.slot,
+          tier: i.tier,
+          icon: i.icon,
+          minLevel: i.minLevel,
+          desc: i.desc,
+        })),
+        rarities: RARITIES,
+        factions: FACTIONS,
+        quests: QUESTS.map((q) => ({
+          id: q.id,
+          name: q.name,
+          world: q.world,
+          minLevel: q.minLevel,
+          giverName: q.giverName,
+          text: q.text,
+        })),
+        locations: LOCATIONS.map((l) => ({
           id: l.id,
           name: l.name,
+          worldId: l.worldId,
           kind: l.kind,
           danger: l.danger,
-          description: l.description,
         })),
-      })),
-      abilities: ABILITIES.map((a) => ({
-        id: a.id,
-        name: a.name,
-        tree: a.tree,
-        category: a.category,
-        rarity: a.rarity,
-        description: a.description,
-        power: a.power,
-        element: a.element,
-        cost: a.cost,
-        cooldown: a.cooldown,
-        minLevel: a.minLevel,
-        questOnly: Boolean(a.questOnly),
-        icon: a.icon,
-      })),
-      bestiary: [...ENEMIES, ...BOSSES].map((e) => ({
-        id: e.id,
-        name: e.name,
-        level: e.level,
-        archetype: e.archetype,
-        lore: e.lore,
-        icon: e.icon,
-        isBoss: 'isBoss' in e,
-        weak: e.weak,
-        resist: e.resist,
-      })),
-      items: ITEM_TEMPLATES.map((i) => ({
-        id: i.id,
-        name: i.name,
-        kind: i.kind,
-        slot: i.slot,
-        tier: i.tier,
-        icon: i.icon,
-        minLevel: i.minLevel,
-        desc: i.desc,
-      })),
-      rarities: RARITIES,
-      factions: FACTIONS,
-      quests: QUESTS.map((q) => ({
-        id: q.id,
-        name: q.name,
-        world: q.world,
-        minLevel: q.minLevel,
-        giverName: q.giverName,
-        text: q.text,
-      })),
-      locations: LOCATIONS.map((l) => ({ id: l.id, name: l.name, worldId: l.worldId, kind: l.kind, danger: l.danger })),
-      npcs: NPCS.map((n) => ({
-        id: n.id,
-        name: n.name,
-        title: n.title,
-        role: n.role,
-        locationId: n.locationId,
-        greeting: n.greeting,
-      })),
-      portals: PORTALS.map((p) => ({
-        id: p.id,
-        from: p.from,
-        to: p.to,
-        name: p.name,
-        requirement: p.requirement,
-        toll: p.toll,
-        flavor: p.flavor,
-      })),
-      worldBosses: WORLD_BOSSES.map((w) => ({
-        id: w.id,
-        bossId: w.bossId,
-        worldId: w.worldId,
-        locationId: w.locationId,
-        maxHp: w.maxHp,
-        respawnMinutes: w.respawnMinutes,
-        callToArms: w.callToArms,
-      })),
-      recipes: RECIPES,
-      xpCurve: Array.from({ length: 12 }, (_, i) => ({ level: i + 1, xp: xpToNext(i + 1) })),
-    }),
+        npcs: NPCS.map((n) => ({
+          id: n.id,
+          name: n.name,
+          title: n.title,
+          role: n.role,
+          locationId: n.locationId,
+          greeting: n.greeting,
+        })),
+        portals: PORTALS.map((p) => ({
+          id: p.id,
+          from: p.from,
+          to: p.to,
+          name: p.name,
+          requirement: p.requirement,
+          toll: p.toll,
+          flavor: p.flavor,
+        })),
+        worldBosses: WORLD_BOSSES.map((w) => ({
+          id: w.id,
+          bossId: w.bossId,
+          worldId: w.worldId,
+          locationId: w.locationId,
+          maxHp: w.maxHp,
+          respawnMinutes: w.respawnMinutes,
+          callToArms: w.callToArms,
+        })),
+        recipes: RECIPES.map((recipe) => ({
+          id: recipe.id,
+          name: recipe.name,
+          output: recipe.output,
+          qty: recipe.qty,
+          gold: recipe.gold,
+          materials: recipe.materials,
+          minLevel: recipe.minLevel,
+          description: recipe.description,
+          profession: recipe.profession,
+          tier: recipe.tier,
+          discovery: recipe.discovery,
+          // Only gear rolls quality; a potion or a bar never does.
+          rollsQuality: (EQUIPMENT_KINDS as readonly string[]).includes(ITEM_BY_ID.get(recipe.output)?.kind ?? ''),
+          unlock: discoveryHint(recipe),
+          learned: char ? recipeLearned(char, learned, recipe) : true,
+          locked: char ? recipeLock(char, learned, recipe) : null,
+        })),
+        professions: char ? professionViews(char) : [],
+        crafting: {
+          tierThresholds: TIER_THRESHOLDS,
+          quality: TIER_THRESHOLDS.map((_, index) => ({ tier: index + 1, chances: qualityChances(index + 1) })),
+          refund: TIER_THRESHOLDS.map((_, index) => ({ tier: index + 1, chance: refundChance(index + 1) })),
+          gatherBonusTier: GATHER_BONUS_TIER,
+          alchemyBonusTier: ALCHEMY_BONUS_TIER,
+        },
+        xpCurve: Array.from({ length: 12 }, (_, i) => ({ level: i + 1, xp: xpToNext(i + 1) })),
+      };
+    },
   },
   {
     method: 'POST',
@@ -1646,7 +1692,16 @@ export const routes: RouteDef[] = [
       const char = activeChar(ctx);
       const body = (ctx.body ?? {}) as { recipeId?: string };
       const result = craft(char.id, str(body.recipeId, 'Recipe', 64));
-      return { state: buildState(char.id), message: result.message };
+      return {
+        state: buildState(char.id),
+        message: result.message,
+        quality: result.quality,
+        qualityLabel: result.qualityLabel,
+        refunded: result.refunded,
+        professionPoints: result.professionPoints,
+        tierUp: result.tierUp,
+        learned: result.learned,
+      };
     },
   },
   /* --------------------------------------------------------------- market --- */

@@ -195,6 +195,14 @@ export function useGame(initial: GameState | null): GameApi {
           // or disappears on the next frame, not on the next action.
           void refresh();
           for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'profession') {
+          // The notification log: a tier reached or a recipe found is announced
+          // wherever the player is, not only on the bench they may have closed.
+          const name = String(event.tierName ?? event.name ?? 'Profession');
+          if (event.reason === 'tier') toast(`${String(event.profession ?? 'Trade')} reached ${name}.`, 'good');
+          else toast(`New recipe: ${name}`, 'good');
+          void refresh();
+          for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'achievement') {
           // The notification log: an unlock is announced wherever the player is,
           // and it names what was paid, not only the gold.

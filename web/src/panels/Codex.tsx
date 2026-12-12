@@ -440,12 +440,16 @@ export default function CodexPanel({ boot, game }: PanelProps) {
                 </p>
                 <p>{recipe.description}</p>
                 <div className="chips">
+                  <Chip color="var(--muted)">
+                    {recipe.profession} · tier {recipe.tier}
+                  </Chip>
                   {recipe.materials.map((material) => (
                     <Chip key={material.id} title={material.id}>
                       {itemName(material.id)} ×{material.qty}
                     </Chip>
                   ))}
                 </div>
+                {recipe.locked && <p className="fineprint">Locked for you — {recipe.unlock}</p>}
               </div>
             </article>
           ))}

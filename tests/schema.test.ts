@@ -139,9 +139,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0031',
       '0032',
       '0033',
+      '0034',
     ],
   );
-  assert.equal(status.current, '0033');
+  assert.equal(status.current, '0034');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -164,6 +165,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'character_access',
     'wardrobe_override',
     'character_customization',
+    'character_recipes',
     'world_windows',
     'guilds',
     'guild_members',
@@ -260,6 +262,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_boss_damage_world',
     'idx_house_guestbook_house',
     'idx_world_windows_opens',
+    'idx_character_recipes_char',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -273,7 +276,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '33');
+  assert.equal(version.value, '34');
   // The streak grace, the freezes, the bank and the welcome bundle live beside
   // the streak they belong to; the age attestation is one stamp on the account.
   const dailyColumns = (db.prepare("SELECT name FROM pragma_table_info('character_daily')").all() as { name: string }[])
@@ -337,7 +340,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0033');
+  assert.equal(migrationStatus(db).current, '0034');
   db.close();
 });
 
@@ -1176,8 +1179,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0034',
       '0033',
       '0032',
       '0031',

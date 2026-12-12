@@ -3,7 +3,8 @@ import { all, one, run, tx } from '../db.ts';
 import { LOCATION_BY_ID, NPC_BY_ID, NPCS_AT, PORTALS_FROM, WORLD_BY_ID } from '../content/worlds.ts';
 import { ABILITY_BY_ID, abilityCostGold } from '../content/abilities.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
-import { ITEM_BY_ID } from '../content/items.ts';
+import { ITEM_BY_ID, RECIPES } from '../content/items.ts';
+import { PROFESSION_LABELS, gatherExtraChance } from '../content/professions.ts';
 import type { AbilityDef, Character, EncounterState, LocationDef, NpcDef } from '../core.ts';
 import { chance, pick, rollInt } from '../core.ts';
 import { HttpError } from '../http.ts';
@@ -15,6 +16,7 @@ import {
   knownAbilityIds,
   loadCharacterOrThrow,
   refreshDerived,
+  saveCharacter,
   spendGold,
   teachAbility,
 } from './character.ts';
@@ -24,6 +26,7 @@ import { startWildEncounter } from './combat.ts';
 import { track } from './telemetry.ts';
 import { travelStaminaCost } from './stamina.ts';
 import { consumeAccess, hasAccess } from './achievements.ts';
+import { grantProfessionPoints, learnRecipe, professionTier } from './professions.ts';
 import { QUEST_BY_ID } from '../content/quests.ts';
 import { assertWorldOpen } from './cadence.ts';
 
@@ -232,6 +235,8 @@ export interface GatherResult {
   qty: number;
   stamina: number;
   gathering: number;
+  learned: string[];
+  tierUp: number | null;
 }
 
 export function gather(charId: string, itemId: string): GatherResult {
@@ -247,27 +252,43 @@ export function gather(charId: string, itemId: string): GatherResult {
     char.stamina -= 6;
 
     const stats = derivedFor(char);
-    const qty = 1 + (chance(0.2 + stats.attrs.per * 0.01) ? 1 : 0);
+    // The trade tier is read before the points this gather pays: a tier earned
+    // here unlocks the next gather, never the one that earned it.
+    const tradeTier = professionTier(char, 'gathering');
+    const qty = 1 + (chance(gatherExtraChance(stats.attrs.per, tradeTier)) ? 1 : 0);
     addItem(charId, generateItem(itemId, 'common'), qty);
-    char.professions.gathering = (char.professions.gathering ?? 0) + qty;
-    run(
-      'UPDATE characters SET stamina = ?, profession_json = ? WHERE id = ?',
-      Math.round(char.stamina),
-      JSON.stringify(char.professions),
-      charId,
-    );
+
+    // A gather that names a recipe's condition reveals that recipe for good.
+    const learned: string[] = [];
+    for (const recipe of RECIPES) {
+      if (recipe.discovery !== 'gather' || recipe.discoverOn?.kind !== 'gather') continue;
+      if (recipe.discoverOn.itemId !== itemId) continue;
+      const name = learnRecipe(charId, recipe.id, 'gather');
+      if (name) learned.push(name);
+    }
+
+    const points = qty + (template.tier >= 3 ? 1 : 0);
+    const award = grantProfessionPoints(char, 'gathering', points);
+    saveCharacter(char);
 
     for (const p of progressQuestObjectives(charId, 'gather', itemId, qty)) {
       void p;
     }
 
+    const parts = [`You gather ${qty} × ${template.name}.`];
+    if (award.tierUp) parts.push(`${PROFESSION_LABELS.gathering} reached ${award.tierName}.`);
+    const revealed = [...award.learned, ...learned];
+    if (revealed.length > 0) parts.push(`New recipe: ${revealed.join(', ')}.`);
+
     return {
-      message: `You gather ${qty} × ${template.name}.`,
+      message: parts.join(' '),
       itemId,
       itemName: template.name,
       qty,
       stamina: Math.round(char.stamina),
-      gathering: char.professions.gathering,
+      gathering: char.professions.gathering ?? 0,
+      learned: revealed,
+      tierUp: award.tierUp,
     };
   });
 }

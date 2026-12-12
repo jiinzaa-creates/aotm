@@ -155,6 +155,20 @@
   border-color: #2f6b4d;
   background: linear-gradient(180deg, #12241c, #0d1613);
 }
+/* A recipe the character has not found yet: the condition is printed, the
+   ingredients and the output are not. */
+.craft-row.locked {
+  border-style: dashed;
+  opacity: 0.72;
+}
+.craft-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.craft-odds {
+  color: var(--ink-3);
+}
 .craft-main {
   display: flex;
   flex-direction: column;
@@ -221,6 +235,9 @@
   .craft-row {
     flex-direction: column;
     align-items: stretch;
+  }
+  .craft-actions {
+    width: 100%;
   }
   .craft-row .btn {
     min-height: 36px;

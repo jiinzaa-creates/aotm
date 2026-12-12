@@ -25,6 +25,7 @@ import { presenceInWorld, type PresenceSummary } from '../hub.ts';
 import { equippedCosmetics } from './cosmetics.ts';
 import { dailySummary, type DailySummary } from './daily.ts';
 import { goalCue } from './goals.ts';
+import { professionViewsFor, type ProfessionView } from '../content/professions.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -77,6 +78,8 @@ export interface CharacterView {
   bloodline: { name: string; description: string };
   faction: FactionView | null;
   professions: Record<string, number>;
+  /** The same counters read as tiers, thresholds and unlocks. Server-derived. */
+  professionDetail: ProfessionView[];
   worldId: string;
   locationId: string;
   prestige: number;
@@ -238,6 +241,7 @@ export function buildCharacterView(
     bloodline: { name: bloodline?.name ?? 'Unknown', description: bloodline?.description ?? '' },
     faction: factions.find((f) => f.joined) ?? null,
     professions: char.professions,
+    professionDetail: professionViewsFor(char.professions),
     worldId: char.worldId,
     locationId: char.locationId,
     prestige: char.prestige,

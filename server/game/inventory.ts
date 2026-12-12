@@ -1,7 +1,19 @@
 /** Equipment, enhancement, salvage, crafting, market. All transactional. */
 import { all, one, run, tx, audit } from '../db.ts';
-import { EQUIPMENT_KINDS, ITEM_BY_ID, RECIPES } from '../content/items.ts';
+import { EQUIPMENT_KINDS, ITEM_BY_ID, RECIPE_BY_ID, RECIPES } from '../content/items.ts';
 import { RARITY_BY_ID } from '../content/items.ts';
+import { PROFESSION_LABELS, tierFor } from '../content/professions.ts';
+import {
+  craftRefundChance,
+  craftedQty,
+  grantProfessionPoints,
+  learnRecipe,
+  learnedRecipeIds,
+  professionTier,
+  recipeLock,
+  refundInput,
+  rollCraftRarity,
+} from './professions.ts';
 import { isPassOnlyItem } from '../content/pass.ts';
 import type { Character, InventoryRow, ItemInstance, Slot } from '../core.ts';
 import { chance, uid } from '../core.ts';
@@ -167,7 +179,7 @@ export function sell(charId: string, inventoryId: string): { character: Characte
 export function salvage(
   charId: string,
   inventoryId: string,
-): { character: Character; message: string; dust: number; gold: number } {
+): { character: Character; message: string; dust: number; gold: number; learned: string[]; tierUp: number | null } {
   return tx(() => {
     const char = loadCharacterOrThrow(charId);
     const row = ownedRow(charId, inventoryId);
@@ -175,14 +187,38 @@ export function salvage(
     const item = parseItem(row.item_json);
     refusePassOnly(item);
     if (item.kind === 'material') throw new HttpError(400, 'Materials cannot be salvaged.', 'bad_item');
-    const dust = 1 + item.tier + item.affixes.length;
+    // The smithing trade learns a little from every wreck: a second-tier piece
+    // teaches the salvage recipes it can reveal, and tier 4 on the trade returns
+    // one more unit of dust.
+    const equipment = (EQUIPMENT_KINDS as readonly string[]).includes(item.kind);
+    const tradeTier = tierFor(char.professions.smithing ?? 0);
+    const learned: string[] = [];
+    for (const recipe of RECIPES) {
+      if (recipe.discovery !== 'salvage' || !equipment) continue;
+      const condition = recipe.discoverOn;
+      if (!condition || condition.kind !== 'salvage' || item.tier < condition.minTier) continue;
+      const name = learnRecipe(charId, recipe.id, 'salvage');
+      if (name) learned.push(name);
+    }
+    const dust = 1 + item.tier + item.affixes.length + (tradeTier >= 4 ? 1 : 0);
     const gold = Math.round(sellValue(item) * 0.35);
     run('DELETE FROM inventory WHERE id = ?', row.id);
     addItem(charId, generateItem('aether-dust', 'common'), dust);
     grantGold(char, gold);
+    const award = equipment && item.tier >= 2 ? grantProfessionPoints(char, 'smithing', 1) : null;
     saveCharacter(char);
-    audit(charId, 'salvage', { item: item.name, dust, gold });
-    return { character: char, message: `Salvaged ${item.name} into ${dust} Aether Dust and ${gold} gold.`, dust, gold };
+    audit(charId, 'salvage', { item: item.name, dust, gold, points: equipment && item.tier >= 2 ? 1 : 0 });
+    const parts = [`Salvaged ${item.name} into ${dust} Aether Dust and ${gold} gold.`];
+    if (award?.tierUp) parts.push(`${PROFESSION_LABELS.smithing} reached ${award.tierName}.`);
+    if (learned.length > 0) parts.push(`New recipe: ${learned.join(', ')}.`);
+    return {
+      character: char,
+      message: parts.join(' '),
+      dust,
+      gold,
+      learned,
+      tierUp: award?.tierUp ?? null,
+    };
   });
 }
 
@@ -269,11 +305,35 @@ function consumeMaterial(charId: string, templateId: string, qty: number): void 
   if (remaining > 0) throw new HttpError(400, 'Not enough materials.', 'no_materials');
 }
 
-export function craft(charId: string, recipeId: string): { character: Character; message: string; output: string } {
+export interface CraftResult {
+  character: Character;
+  message: string;
+  output: string;
+  /** Server-rolled quality of the crafted instance. Materials and potions stay common. */
+  quality: string;
+  qualityLabel: string;
+  /** Name of the one unit a refund returned, or null. */
+  refunded: string | null;
+  /** Points this craft paid the trade. */
+  professionPoints: number;
+  tierUp: number | null;
+  learned: string[];
+}
+
+/**
+ * Craft one recipe. The client sends a recipe id and nothing else: the tier, the
+ * quality roll, the refund, the points and the quantity are all resolved here,
+ * inside one transaction. A recipe the character has not discovered, or a tier
+ * the trade has not reached, is refused before a coin or a unit is spent.
+ */
+export function craft(charId: string, recipeId: string): CraftResult {
   return tx(() => {
     const char = loadCharacterOrThrow(charId);
-    const recipe = RECIPES.find((r) => r.id === recipeId);
+    const recipe = RECIPE_BY_ID.get(recipeId);
     if (!recipe) throw new HttpError(404, 'Unknown recipe.', 'no_recipe');
+    const learnedRows = learnedRecipeIds(charId);
+    const lock = recipeLock(char, learnedRows, recipe);
+    if (lock) throw new HttpError(400, lock, 'recipe_locked');
     if (char.level < recipe.minLevel) throw new HttpError(400, `Requires level ${recipe.minLevel}.`, 'low_level');
     if (char.gold < recipe.gold) throw new HttpError(400, `Crafting costs ${recipe.gold} gold.`, 'insufficient_gold');
     for (const material of recipe.materials) {
@@ -285,19 +345,55 @@ export function craft(charId: string, recipeId: string): { character: Character;
         );
       }
     }
+
+    const tier = professionTier(char, recipe.profession);
     spendGold(char, recipe.gold);
     for (const material of recipe.materials) consumeMaterial(charId, material.id, material.qty);
-    const item = generateItem(recipe.output, 'common');
-    addItem(charId, item, recipe.qty);
-    // Smithing is the equipment trade: forging a piece of gear advances it,
-    // while brewing a draught or tonic still advances alchemy.
+
     const outputKind = ITEM_BY_ID.get(recipe.output)?.kind;
-    const profession =
-      outputKind && (EQUIPMENT_KINDS as readonly string[]).includes(outputKind) ? 'smithing' : 'alchemy';
-    char.professions[profession] = (char.professions[profession] ?? 0) + 1;
+    const equipment = Boolean(outputKind && (EQUIPMENT_KINDS as readonly string[]).includes(outputKind));
+    const quality = equipment ? rollCraftRarity(tier) : 'common';
+    const item = generateItem(recipe.output, quality);
+    const qty = craftedQty(recipe, tier);
+    addItem(charId, item, qty);
+
+    // A refund returns one unit of the most plentiful input, in the same
+    // transaction. It is a chance the bench prints, never a hidden bonus.
+    let refunded: string | null = null;
+    const input = refundInput(recipe);
+    if (input && chance(craftRefundChance(tier))) {
+      addItem(charId, generateItem(input.id, 'common'), 1);
+      refunded = ITEM_BY_ID.get(input.id)?.name ?? input.id;
+    }
+
+    const award = grantProfessionPoints(char, recipe.profession, recipe.tier);
     saveCharacter(char);
-    audit(charId, 'craft', { recipe: recipe.id, output: recipe.output, qty: recipe.qty });
-    return { character: char, message: `Crafted ${recipe.qty} × ${item.name}.`, output: item.name };
+    audit(charId, 'craft', {
+      recipe: recipe.id,
+      output: recipe.output,
+      qty,
+      quality,
+      refunded,
+      points: recipe.tier,
+    });
+
+    const qualityLabel = RARITY_BY_ID.get(quality)?.name ?? quality;
+    const parts = [`Crafted ${qty} × ${item.name}${quality !== 'common' ? ` (${qualityLabel})` : ''}.`];
+    if (refunded) parts.push(`Refunded 1 × ${refunded}.`);
+    if (award.tierUp) parts.push(`${PROFESSION_LABELS[recipe.profession]} reached ${award.tierName}.`);
+    if (award.learned.length > 0) parts.push(`New recipe: ${award.learned.join(', ')}.`);
+
+    return {
+      character: char,
+      message: parts.join(' '),
+      output: item.name,
+      quality,
+      qualityLabel,
+      refunded,
+      professionPoints: recipe.tier,
+      tierUp: award.tierUp,
+      learned: award.learned,
+    };
   });
 }
 

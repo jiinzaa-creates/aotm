@@ -496,6 +496,12 @@ test('items equip, consume, stack, craft and trade as their own instances', asyn
 
   // ----------------------------------------------------------- smithing ---
   await t.test('forging equipment advances smithing, not alchemy', async () => {
+    // The pendant is a tier 3 smithing recipe, so the smith must reach tier 3
+    // before the bench will take the work: the tier gate is server-side.
+    const ranked = await api(bob, `/api/admin/characters/${alice.charId}/customization`, {
+      professions: { smithing: 30 },
+    });
+    assert.equal(ranked.status, 200, JSON.stringify(ranked.body));
     const before = await stateFor(alice);
     const smithingBefore = before.character.professions.smithing ?? 0;
     const alchemyBefore = before.character.professions.alchemy ?? 0;
@@ -516,7 +522,11 @@ test('items equip, consume, stack, craft and trade as their own instances', asyn
 
     const crafted = await api(alice, '/api/craft', { recipeId: 'forge-pendant' });
     assert.equal(crafted.status, 200, JSON.stringify(crafted.body));
-    assert.equal(crafted.body.state.character.professions.smithing, smithingBefore + 1, 'smithing advanced');
+    assert.equal(
+      crafted.body.state.character.professions.smithing,
+      smithingBefore + 3,
+      'smithing advanced by the recipe tier',
+    );
     assert.equal(crafted.body.state.character.professions.alchemy, alchemyBefore, 'alchemy did not move');
     assert.ok(
       crafted.body.state.inventory.items.some((item: any) => item.templateId === 'aether-pendant'),

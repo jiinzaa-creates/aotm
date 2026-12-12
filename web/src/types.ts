@@ -189,9 +189,26 @@ export interface CharacterView {
   bloodline: { name: string; description: string };
   faction: FactionView | null;
   professions: Record<string, number>;
+  /** The same counters as tiers and unlocks, derived on the server. */
+  professionDetail: ProfessionView[];
   worldId: string;
   locationId: string;
   prestige: number;
+}
+
+/** One trade's tier, progress and unlocks, as the server derives them. */
+export interface ProfessionView {
+  id: 'gathering' | 'smithing' | 'alchemy';
+  label: string;
+  points: number;
+  tier: number;
+  tierName: string;
+  nextTierAt: number | null;
+  nextTierName: string | null;
+  progress: number;
+  unlocks: string[];
+  nextUnlocks: string[];
+  title: string;
 }
 
 export interface NpcView {
@@ -656,7 +673,26 @@ export interface Codex {
     materials: { id: string; qty: number }[];
     minLevel: number;
     description: string;
+    profession: 'smithing' | 'alchemy';
+    tier: number;
+    discovery: 'known' | 'tier' | 'gather' | 'salvage';
+    /** True when the output is gear, so quality can roll. */
+    rollsQuality: boolean;
+    /** The exact condition that reveals an undiscovered recipe. */
+    unlock: string;
+    /** True when this character may craft it. Always true for a guest. */
+    learned: boolean;
+    /** Why it is refused right now, or null. */
+    locked: string | null;
   }[];
+  professions: ProfessionView[];
+  crafting: {
+    tierThresholds: number[];
+    quality: { tier: number; chances: { rarity: string; chance: number }[] }[];
+    refund: { tier: number; chance: number }[];
+    gatherBonusTier: number;
+    alchemyBonusTier: number;
+  };
   xpCurve: { level: number; xp: number }[];
 }
 
