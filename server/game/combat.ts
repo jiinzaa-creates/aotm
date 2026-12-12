@@ -1,6 +1,7 @@
 /** Server-authoritative turn-based combat. The client only chooses an action. */
 import { all, one, run, tx } from '../db.ts';
 import { ABILITY_BY_ID } from '../content/abilities.ts';
+import { speciesPercent } from '../content/species.ts';
 import { BOSS_BY_ID, ENEMY_BY_ID } from '../content/enemies.ts';
 import { RAID_BY_ID } from '../content/raids.ts';
 import type {
@@ -511,6 +512,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
       bonuses,
       masteryBonus(charId),
       companion ? { channel: companion.channel, pct: companion.pct } : null,
+      speciesPercent(char.species),
     );
     char.hp = Math.min(char.hp, stats.maxHp);
     char.energy = Math.min(char.energy, stats.maxEnergy);

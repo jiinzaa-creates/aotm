@@ -1,5 +1,13 @@
 /** Character creation: validation, server-side fate rolls, starting kit. */
-import { BACKGROUNDS_BY_ID, BLOODLINES, ORIGINS_BY_ID, PHYSIQUES, SPECIES_BY_ID, TALENTS } from '../content/species.ts';
+import {
+  BACKGROUNDS_BY_ID,
+  BLOODLINES,
+  ORIGINS_BY_ID,
+  PHYSIQUES,
+  SPECIES_BY_ID,
+  TALENTS,
+  speciesPercent,
+} from '../content/species.ts';
 import { startingAbilitiesFor } from '../content/abilities.ts';
 import { WORLD_BY_ID } from '../content/worlds.ts';
 import { generateItem } from './loot.ts';
@@ -188,7 +196,7 @@ export function createCharacter(userId: string, input: CreateInput): Character {
     professions: profession,
     respecUsed: false,
   };
-  const stats = deriveStats(char, emptyBonuses());
+  const stats = deriveStats(char, emptyBonuses(), 0, null, speciesPercent(char.species));
   char.hp = stats.maxHp;
   char.energy = stats.maxEnergy;
   char.stamina = stats.maxStamina;
@@ -244,7 +252,7 @@ export function createCharacter(userId: string, input: CreateInput): Character {
   const row = one<CharacterRow>('SELECT * FROM characters WHERE id = ?', id)!;
   const created = characterFromRow(row);
   const bonuses = loadItemBonuses(id);
-  const finalStats = deriveStats(created, bonuses);
+  const finalStats = deriveStats(created, bonuses, 0, null, speciesPercent(created.species));
   created.power = finalStats.power;
   run('UPDATE characters SET power = ? WHERE id = ?', created.power, id);
   return created;

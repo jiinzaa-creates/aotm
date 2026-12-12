@@ -938,6 +938,12 @@ textarea {
   color: var(--ink-2);
 }
 
+/* Born strength: the percentage line the server prints for a species. */
+.species-percent {
+  font-size: 10.5px;
+  color: var(--accent);
+}
+
 .attr-alloc {
   display: flex;
   flex-direction: column;

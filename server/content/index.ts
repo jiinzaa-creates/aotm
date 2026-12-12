@@ -10,7 +10,7 @@ import { RAIDS } from './raids.ts';
 import { COSMETIC_BY_ID, COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
 import { PASS_TIERS, passRewardErrors } from './pass.ts';
 import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUSE_STORAGE } from './housing.ts';
-import { BACKGROUNDS, speciesFeatureErrors } from './species.ts';
+import { BACKGROUNDS, speciesFeatureErrors, speciesPercentErrors } from './species.ts';
 import { customizationContentErrors } from './customization.ts';
 import { CROSS_BOSSES } from './crossboss.ts';
 import { CADENCE_DAYS, CADENCE_EPOCH_MS, WORLD_WINDOWS } from './cadence.ts';
@@ -614,6 +614,7 @@ export function validateContent(): string[] {
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());
+  errors.push(...speciesPercentErrors());
   errors.push(...customizationContentErrors());
 
   return errors;

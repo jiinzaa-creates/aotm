@@ -185,7 +185,8 @@ export default function CreationScreen({
         <section className="panel wide">
           <h2 className="panel-title">Species</h2>
           <p className="fineprint">
-            Every species carries an innate trait and an affinity: arts of that tree cost 25% less to train.
+            Every species carries an innate trait and an affinity: arts of that tree cost 25% less to train. It also
+            carries a born strength, a percentage of the attributes you finish with.
           </p>
           <div className="species-grid">
             {boot.species.map((option) => (
@@ -208,6 +209,7 @@ export default function CreationScreen({
                 <span className="species-trait">
                   <strong>{option.trait.name}</strong> · affinity {option.affinity}
                 </span>
+                <span className="species-percent">{option.percentText}</span>
               </button>
             ))}
           </div>

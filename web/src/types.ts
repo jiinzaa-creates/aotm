@@ -292,6 +292,9 @@ export interface CharacterView {
   speciesPalette: [string, string];
   affinity: string;
   trait: { name: string; description: string };
+  /** Born strength as fractions; the server also sends the line it prints. */
+  speciesPercent: Partial<Record<string, number>>;
+  speciesPercentText: string;
   origin: string;
   originName: string;
   background: string;
@@ -700,6 +703,10 @@ export interface Bootstrap {
     name: string;
     description: string;
     modifiers: Partial<Record<AttrKey, number>>;
+    /** Born strength, as fractions of the finished sheet. */
+    percentBonus: Partial<Record<AttrKey, number>>;
+    /** The same bonus written out for the card, e.g. "+8% Strength · …". */
+    percentText: string;
     trait: { name: string; description: string; effect: Partial<Record<AttrKey, number>> };
     affinity: string;
     palette: [string, string];

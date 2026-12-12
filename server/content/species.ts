@@ -1,5 +1,6 @@
 /** Species, origins, backgrounds, and the server-side "fate" rolls. */
 import type { Attributes, BackgroundDef, SpeciesDef, Tree } from '../core.ts';
+import { ATTR_KEYS, ATTR_LABELS } from '../core.ts';
 
 export const SPECIES: SpeciesDef[] = [
   {
@@ -7,6 +8,8 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Human',
     description: 'Unremarkable in every statistic, which is exactly why the multiverse underestimated them.',
     modifiers: { str: 1, dex: 1, agi: 1, vit: 1, int: 1, wis: 1, per: 1, cha: 2, wil: 1, end: 1 },
+    // The baseline people: a small slice of everything.
+    percentBonus: { str: 0.02, dex: 0.02, agi: 0.02, vit: 0.02, int: 0.02, wis: 0.02, per: 0.02, cha: 0.02, wil: 0.02, end: 0.02 },
     trait: {
       name: 'Adaptive Will',
       description: '+2 Charisma and +1 Willpower: humans talk their way into places gods cannot enter.',
@@ -22,6 +25,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Vaelin',
     description: 'A warrior species from a shattered star. Their blood remembers dying, and refuses the memory.',
     modifiers: { str: 3, agi: 2, vit: 2, int: -1, cha: -1 },
+    percentBonus: { str: 0.08, vit: 0.05, agi: 0.03, int: -0.03 },
     trait: {
       name: 'War Blood',
       description: '+3 Strength, +2 Vitality. Vaelin grow stronger the longer a fight lasts.',
@@ -38,6 +42,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Veyra',
     description: 'Grey-skinned psions from a world of dim gravity. They find thoughts louder than voices.',
     modifiers: { int: 3, wis: 2, per: 2, agi: 1, str: -2 },
+    percentBonus: { int: 0.08, per: 0.05, wis: 0.03, str: -0.03 },
     trait: {
       name: 'Open Mind',
       description: '+3 Intelligence, +2 Perception. Veyra sense intentions before movements.',
@@ -54,6 +59,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Demonborn',
     description: 'Born of hellfire and inheritance disputes. Their hearts burn a little hotter than healthy.',
     modifiers: { str: 3, vit: 3, wil: 2, cha: -1 },
+    percentBonus: { str: 0.08, vit: 0.05, wil: 0.03, cha: -0.03 },
     trait: {
       name: 'Infernal Frame',
       description: '+3 Strength, +3 Vitality. Demonborn resist burning ground and bad bargains.',
@@ -72,6 +78,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Seraphim',
     description: 'Wings folded into a human silhouette. Exiled from a bureaucracy too holy to admit error.',
     modifiers: { wil: 3, wis: 2, vit: 2, cha: 2, str: -1 },
+    percentBonus: { wil: 0.08, wis: 0.05, cha: 0.03, str: -0.03 },
     trait: {
       name: 'Unfallen',
       description: '+3 Willpower, +2 Wisdom. Their minds are difficult doors to break.',
@@ -86,6 +93,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Nightblood',
     description: 'Vampiric nobility with impeccable manners and a dietary problem.',
     modifiers: { agi: 3, per: 3, cha: 1, vit: -1 },
+    percentBonus: { agi: 0.08, per: 0.05, cha: 0.03, vit: -0.03 },
     trait: {
       name: 'Predator Sense',
       description: '+3 Agility, +3 Perception. Nightblood find the throat in any formation.',
@@ -103,6 +111,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Moonhowl',
     description: 'Werekin who kept the strength and lost the curse — mostly. Still not invited to quiet dinners.',
     modifiers: { str: 4, end: 3, vit: 2, int: -2 },
+    percentBonus: { str: 0.08, end: 0.05, vit: 0.03, int: -0.03 },
     trait: {
       name: 'Tireless Hide',
       description: '+4 Strength, +3 Endurance. They run all night and hit like a door falling.',
@@ -120,6 +129,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Sylvan',
     description: 'Long-lived archers of a forest that has opinions. Precise, patient, and mildly condescending.',
     modifiers: { dex: 3, per: 3, agi: 2, vit: -2 },
+    percentBonus: { dex: 0.08, per: 0.05, agi: 0.03, vit: -0.03 },
     trait: {
       name: 'Keen Sight',
       description: '+3 Dexterity, +3 Perception. Sylvan hit what they aim at, from absurd distances.',
@@ -137,6 +147,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Deepstone',
     description: 'Dwarven engineers of a mountain that was actually a buried god. They consider this a minor detail.',
     modifiers: { vit: 4, end: 3, str: 2, int: 1, agi: -2 },
+    percentBonus: { vit: 0.08, end: 0.05, str: 0.03, agi: -0.03 },
     trait: {
       name: 'Furnace Born',
       description: '+4 Vitality, +3 Endurance. Heat, pressure and blunt trauma are hobbies.',
@@ -152,6 +163,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Beastkin',
     description: 'Furred, feathered, scaled — a hundred peoples who all agree the multiverse smells terrible.',
     modifiers: { dex: 3, agi: 3, per: 2, int: -1 },
+    percentBonus: { agi: 0.08, dex: 0.05, per: 0.03, int: -0.03 },
     trait: {
       name: 'Wild Reflex',
       description: '+3 Agility, +3 Dexterity. Danger arrives as a smell, a quarter second early.',
@@ -169,6 +181,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Synthetic',
     description: 'Built, then left running. Nobody recorded the purpose, so they chose one.',
     modifiers: { int: 4, per: 2, end: 2, cha: -2, wis: -1 },
+    percentBonus: { int: 0.08, per: 0.05, end: 0.03, cha: -0.03 },
     trait: {
       name: 'Cold Logic',
       description: '+4 Intelligence, +2 Perception. Fear is a subroutine they edited out.',
@@ -186,6 +199,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Revenant',
     description: 'Died with unfinished business and a strong opinion about the afterlife.',
     modifiers: { wil: 4, vit: 3, per: 1, cha: -3 },
+    percentBonus: { wil: 0.08, vit: 0.05, per: 0.03, cha: -0.03 },
     trait: {
       name: 'Deathless Will',
       description: '+4 Willpower, +3 Vitality. Pain reports are filed and ignored.',
@@ -203,6 +217,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Umbral Spirit',
     description: 'A shadow that got tired of standing behind someone and walked off.',
     modifiers: { agi: 4, per: 3, wil: 2, str: -2 },
+    percentBonus: { agi: 0.08, per: 0.05, wil: 0.03, str: -0.03 },
     trait: {
       name: 'Between Spaces',
       description: '+4 Agility, +3 Perception. Hard to hit, harder to find.',
@@ -217,6 +232,7 @@ export const SPECIES: SpeciesDef[] = [
     name: 'Celestial',
     description: 'Starlight given a body, then given chores. Their divine paperwork is legendary.',
     modifiers: { wil: 3, wis: 3, vit: 2, cha: 2, str: -2 },
+    percentBonus: { wis: 0.08, wil: 0.05, cha: 0.03, str: -0.03 },
     trait: {
       name: 'Star Authority',
       description: '+3 Wisdom, +3 Willpower. Cosmic energy answers them more politely.',
@@ -232,6 +248,83 @@ export const SPECIES: SpeciesDef[] = [
 ];
 
 export const SPECIES_BY_ID = new Map(SPECIES.map((s) => [s.id, s]));
+
+/** A percent bonus must stay small: five percent back, ten percent up. */
+export const PERCENT_BONUS_MIN = -0.05;
+export const PERCENT_BONUS_MAX = 0.1;
+/** Every species but the human baseline spends the same points on its gifts. */
+export const PERCENT_BONUS_BUDGET = 0.16;
+
+/** The percent bonus a character's species brings, or an empty one. */
+export function speciesPercent(speciesId: string): Partial<Attributes> {
+  return SPECIES_BY_ID.get(speciesId)?.percentBonus ?? {};
+}
+
+/**
+ * The one line every surface shows for a species: biggest gift first, then the
+ * weakness, with a true minus sign. A species that raises every attribute the
+ * same amount is said in one clause rather than ten.
+ */
+export function speciesPercentLine(percent: Partial<Attributes> | null | undefined): string {
+  if (!percent) return '';
+  const entries = ATTR_KEYS.map((key) => [key, percent[key] ?? 0] as const)
+    .filter(([, value]) => value !== 0)
+    .sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return '';
+  const first = entries[0]![1];
+  if (entries.length === ATTR_KEYS.length && entries.every(([, value]) => value === first)) {
+    return `${first > 0 ? '+' : '−'}${Math.abs(Math.round(first * 100))}% to all attributes`;
+  }
+  return entries
+    .map(([key, value]) => `${value > 0 ? '+' : '−'}${Math.abs(Math.round(value * 100))}% ${ATTR_LABELS[key]}`)
+    .join(' · ');
+}
+
+/**
+ * Boot checks for the born strength of every species: real attribute keys,
+ * small fractions, and the same budget everywhere but the human baseline.
+ */
+export function speciesPercentErrors(): string[] {
+  const errors: string[] = [];
+  for (const species of SPECIES) {
+    const percent = species.percentBonus ?? {};
+    const keys = Object.keys(percent);
+    if (keys.length === 0) {
+      errors.push(`Species ${species.id} has no percent bonus.`);
+      continue;
+    }
+    for (const key of keys) {
+      if (!(ATTR_KEYS as string[]).includes(key)) {
+        errors.push(`Species ${species.id} percent bonus names unknown attribute ${key}.`);
+        continue;
+      }
+      const value = percent[key as keyof Attributes]!;
+      if (!Number.isFinite(value) || value < PERCENT_BONUS_MIN || value > PERCENT_BONUS_MAX) {
+        errors.push(
+          `Species ${species.id} percent bonus for ${key} is outside ${PERCENT_BONUS_MIN} to ${PERCENT_BONUS_MAX}: ${String(value)}.`,
+        );
+      }
+    }
+    if (species.id === 'human') {
+      if (!ATTR_KEYS.every((key) => (percent[key] ?? 0) > 0)) {
+        errors.push('Species human must carry a positive percent bonus in every attribute.');
+      }
+      continue;
+    }
+    const positives = ATTR_KEYS.filter((key) => (percent[key] ?? 0) > 0);
+    const negatives = ATTR_KEYS.filter((key) => (percent[key] ?? 0) < 0);
+    if (positives.length !== 3 || negatives.length !== 1) {
+      errors.push(
+        `Species ${species.id} needs exactly three positive percent bonuses and one negative; saw ${positives.length} and ${negatives.length}.`,
+      );
+    }
+    const budget = Number(positives.reduce((sum, key) => sum + (percent[key] ?? 0), 0).toFixed(4));
+    if (budget !== PERCENT_BONUS_BUDGET) {
+      errors.push(`Species ${species.id} positive percent budget is ${budget}, not ${PERCENT_BONUS_BUDGET}.`);
+    }
+  }
+  return errors;
+}
 
 const AVATAR_ART_PATH = /^[a-z0-9-]+\/[a-z0-9-]+\.png$/;
 const FEATURE_LAYERS = new Set(['behind', 'body', 'front']);

@@ -232,6 +232,12 @@ export interface SpeciesDef {
   name: string;
   description: string;
   modifiers: Partial<Attributes>;
+  /**
+   * The born strength of the species, as fractions of the finished sheet, e.g.
+   * `{ str: 0.08 }` for eight percent. It scales the derived sheet; the stored
+   * attribute row is never written with it.
+   */
+  percentBonus: Partial<Attributes>;
   trait: { name: string; description: string; effect: Partial<Attributes> };
   affinity: Tree;
   palette: [string, string];

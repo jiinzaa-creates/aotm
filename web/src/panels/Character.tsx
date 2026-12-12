@@ -858,6 +858,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                 <span className="kicker">species trait</span>
                 <strong>{character.trait.name}</strong>
                 <p>{character.trait.description}</p>
+                <p className="fineprint">{character.speciesPercentText}</p>
               </div>
               <div className="fate-card">
                 <span className="kicker">talent</span>

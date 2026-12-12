@@ -15,6 +15,7 @@ import { all, audit, one, run, tx } from '../db.ts';
 import { ATTR_KEYS, type Attributes, type Character, type InventoryRow, type ItemInstance } from '../core.ts';
 import { ATTR_LABELS } from '../core.ts';
 import { HttpError } from '../http.ts';
+import { speciesPercent } from '../content/species.ts';
 import {
   ATTRIBUTE_KEEPSAKE_BONUS,
   ATTRIBUTE_KEEPSAKE_CAP,
@@ -287,7 +288,7 @@ function planPrestige(char: Character, rows: KeepsakeRow[], choice: PrestigeChoi
     attributePoints: 0,
     respecUsed: false,
   };
-  const stats = deriveStats(preview, bonuses, masteryBonus(char.id));
+  const stats = deriveStats(preview, bonuses, masteryBonus(char.id), null, speciesPercent(preview.species));
 
   const professionGain = choice.keepsake === 'profession' && choice.detail ? PROFESSION_KEEPSAKE_POINTS : null;
   const titleGain = choice.keepsake === 'title' ? keepsakeTitle(nextJourney) : null;

@@ -68,6 +68,30 @@ export function effectiveAttributes(base: Attributes, bonuses: ItemBonuses): Att
   return out;
 }
 
+/**
+ * Species percent bonuses are born strength: they scale the whole sheet once,
+ * after gear has added its flat points and before any derived number reads an
+ * attribute. The caller passes the fractions from the species content, so this
+ * stays a pure function. A scaled weakness keeps at least one point, and a
+ * strong attribute is never capped. The base object is not written.
+ */
+export function applySpeciesPercent(
+  attrs: Attributes,
+  percent: Partial<Attributes> | null | undefined,
+): Attributes {
+  const out = { ...attrs };
+  if (!percent) return out;
+  for (const key of ATTR_KEYS) {
+    const pct = percent[key] ?? 0;
+    if (pct === 0) continue;
+    const scaled = Math.round(attrs[key] * (1 + pct));
+    // A weakness takes a share but never the last point; a gift never invents
+    // a point where the sheet had none.
+    out[key] = pct < 0 ? Math.max(1, scaled) : scaled;
+  }
+  return out;
+}
+
 export function xpToNext(level: number): number {
   return Math.round(80 * Math.pow(level, 1.7));
 }
@@ -127,8 +151,9 @@ export function deriveStats(
   bonuses: ItemBonuses,
   masteryBonus = 0,
   companion: CompanionModifier | null = null,
+  speciesPercent: Partial<Attributes> | null = null,
 ): DerivedStats {
-  const attrs = effectiveAttributes(char.attrs, bonuses);
+  const attrs = applySpeciesPercent(effectiveAttributes(char.attrs, bonuses), speciesPercent);
   const maxHp = Math.round((60 + char.level * 10 + attrs.vit * 12 + bonuses.hp) * companionFactor(companion, 'health'));
   const maxEnergy = Math.round(24 + char.level * 2 + attrs.wis * 3 + bonuses.energy);
   const maxStamina = Math.round(40 + char.level * 2 + attrs.end * 4);

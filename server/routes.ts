@@ -23,7 +23,15 @@ import {
 } from './auth.ts';
 import { SESSION_COOKIE } from './http.ts';
 import { CONTENT_VERSION } from './content/index.ts';
-import { SPECIES, BACKGROUNDS, ORIGINS, TALENTS, PHYSIQUES, BLOODLINES } from './content/species.ts';
+import {
+  SPECIES,
+  BACKGROUNDS,
+  ORIGINS,
+  TALENTS,
+  PHYSIQUES,
+  BLOODLINES,
+  speciesPercentLine,
+} from './content/species.ts';
 import { ABILITIES } from './content/abilities.ts';
 import { EQUIPMENT_KINDS, ITEM_BY_ID, ITEM_TEMPLATES, RARITIES, RECIPES } from './content/items.ts';
 import {
@@ -822,7 +830,12 @@ export const routes: RouteDef[] = [
     etag: () => `"bootstrap-${CONTENT_VERSION}"`,
     handler: () => ({
       contentVersion: CONTENT_VERSION,
-      species: SPECIES,
+      // Born strength travels with the species card, plus the line the card
+      // prints, so the client never formats a percentage itself.
+      species: SPECIES.map((species) => ({
+        ...species,
+        percentText: speciesPercentLine(species.percentBonus),
+      })),
       backgrounds: BACKGROUNDS,
       origins: ORIGINS,
       talents: TALENTS.map(({ id, name, description }) => ({ id, name, description })),

@@ -1,7 +1,15 @@
 /** Assembles the authoritative world state DTO the client renders. */
 import { all, one } from '../db.ts';
 import { ABILITY_BY_ID } from '../content/abilities.ts';
-import { BACKGROUNDS_BY_ID, BLOODLINES, ORIGINS_BY_ID, PHYSIQUES, SPECIES_BY_ID, TALENTS } from '../content/species.ts';
+import {
+  BACKGROUNDS_BY_ID,
+  BLOODLINES,
+  ORIGINS_BY_ID,
+  PHYSIQUES,
+  SPECIES_BY_ID,
+  TALENTS,
+  speciesPercentLine,
+} from '../content/species.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
 import { ENEMY_BY_ID, WORLD_BOSSES } from '../content/enemies.ts';
 import { LOCATION_BY_ID, NPC_BY_ID, PORTALS_FROM, WORLD_BY_ID } from '../content/worlds.ts';
@@ -43,6 +51,10 @@ export interface CharacterView {
   speciesPalette: [string, string];
   affinity: string;
   trait: { name: string; description: string };
+  /** Born strength, as fractions, so the client never guesses a number. */
+  speciesPercent: Partial<Record<string, number>>;
+  /** The same line the creation cards and the Codex entry show. */
+  speciesPercentText: string;
   origin: string;
   originName: string;
   background: string;
@@ -215,6 +227,8 @@ export function buildCharacterView(
     speciesPalette: species?.palette ?? ['#9aa4b2', '#1b2030'],
     affinity: species?.affinity ?? 'martial',
     trait: species?.trait ?? { name: 'Unknown', description: '' },
+    speciesPercent: species?.percentBonus ?? {},
+    speciesPercentText: speciesPercentLine(species?.percentBonus),
     origin: char.origin,
     originName: ORIGINS_BY_ID.get(char.origin)?.name ?? char.origin,
     background: char.background,

@@ -11,6 +11,7 @@ import {
   type Slot,
 } from '../core.ts';
 import { ITEM_SETS } from '../content/items.ts';
+import { speciesPercent } from '../content/species.ts';
 import { HttpError } from '../http.ts';
 import { activeCompanionBonus } from './companionbonus.ts';
 import { deriveStats, emptyBonuses, type DerivedStats, type ItemBonuses } from './formulas.ts';
@@ -263,6 +264,9 @@ export function derivedFor(char: Character): DerivedStats {
     loadItemBonuses(char.id),
     masteryBonus(char.id),
     companion ? { channel: companion.channel, pct: companion.pct } : null,
+    // Born strength: read from the species on every derivation, never stored on
+    // the character, so a sheet saved before this rule gains it at once.
+    speciesPercent(char.species),
   );
 }
 
