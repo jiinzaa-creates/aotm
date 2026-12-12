@@ -127,6 +127,21 @@ only. Never a named character, costume or design from an existing anime.
   `custom/ears-small.png`. All 24 customization layers now exist; only the
   42 remaining base builds are outstanding. The itch AI disclosure note
   above still applies: the disclosure decision is the owner's.
+- **GENERATED — Dec 11, 2026 (Muse), slim build for all 14 species:**
+  AI-generated in the same locked direction, each redrawn from its species'
+  existing default base (same face, hair, skin, species features and plain
+  dark training outfit; only the build is leaner), chroma-keyed to 512x512
+  transparent PNGs, each verified on the game's dark background beside its
+  default build: `bases/human-slim.png`, `bases/vaelin-slim.png`,
+  `bases/veyra-slim.png`, `bases/demonborn-slim.png`,
+  `bases/seraphim-slim.png`, `bases/nightblood-slim.png`,
+  `bases/moonhowl-slim.png`, `bases/sylvan-slim.png`,
+  `bases/deepstone-slim.png`, `bases/beastkin-slim.png`,
+  `bases/synthetic-slim.png`, `bases/revenant-slim.png`,
+  `bases/umbral-slim.png`, `bases/celestial-slim.png`. 28 of 56 base bodies
+  now exist; 28 base builds (broad/stocky sets) remain outstanding. The itch
+  AI disclosure note above still applies: the disclosure decision is the
+  owner's.
 - Expected files: 56 base bodies, 24 customization layers, 2 species features, 57 item assets (44 worn, 13 chips).
 - Provenance for every asset, when it lands, is recorded here file by file.
   Do not commit generated or stock art under these names without changing
