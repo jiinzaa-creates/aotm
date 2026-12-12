@@ -19,10 +19,19 @@ import {
 } from '../ui.tsx';
 import { ELEMENT_COLORS, TREE_COLORS } from '../glyphs.tsx';
 import { http } from '../api.ts';
-import type { Codex, CompanionRosterView } from '../types.ts';
+import type { Codex, CompanionRosterView, MentorshipView } from '../types.ts';
 import { CompanionSigil } from '../components/CompanionChip.tsx';
 
-type TabId = 'worlds' | 'bestiary' | 'abilities' | 'items' | 'recipes' | 'quests' | 'factions' | 'companions';
+type TabId =
+  | 'worlds'
+  | 'bestiary'
+  | 'abilities'
+  | 'items'
+  | 'recipes'
+  | 'quests'
+  | 'factions'
+  | 'companions'
+  | 'mentorship';
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'worlds', label: 'Worlds' },
@@ -33,6 +42,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'quests', label: 'Quests' },
   { id: 'factions', label: 'Factions' },
   { id: 'companions', label: 'Companions' },
+  { id: 'mentorship', label: 'Mentorship' },
 ];
 
 const SORTS: Record<TabId, { id: string; label: string }[]> = {
@@ -78,11 +88,13 @@ const SORTS: Record<TabId, { id: string; label: string }[]> = {
     { id: 'name', label: 'Name' },
     { id: 'world', label: 'World' },
   ],
+  mentorship: [{ id: 'points', label: 'Honour' }],
 };
 
 export default function CodexPanel({ boot, game }: PanelProps) {
   const [codex, setCodex] = useState<Codex | null>(null);
   const [roster, setRoster] = useState<CompanionRosterView | null>(null);
+  const [mentorship, setMentorship] = useState<MentorshipView | null>(null);
   const [tab, setTab] = useUiPref<TabId>('codex.tab', 'worlds');
   const [search, setSearch] = useUiPref<string>('codex.search', '');
   const [sorts, setSorts] = useUiPref<Record<string, string>>('codex.sort', {});
@@ -97,6 +109,9 @@ export default function CodexPanel({ boot, game }: PanelProps) {
     http<CompanionRosterView>('/api/companions')
       .then(setRoster)
       .catch(() => setRoster(null));
+    http<MentorshipView>('/api/mentorship')
+      .then(setMentorship)
+      .catch(() => setMentorship(null));
   }, []);
 
   const sort = sorts[tab] ?? SORTS[tab][0]!.id;
@@ -204,6 +219,7 @@ export default function CodexPanel({ boot, game }: PanelProps) {
     quests: codex?.quests.length ?? 0,
     factions: codex?.factions.length ?? 0,
     companions: roster?.companions.length ?? 0,
+    mentorship: mentorship?.catalog.milestones.length ?? 0,
   };
 
   const clearSearch = () => setSearch('');
@@ -588,6 +604,70 @@ export default function CodexPanel({ boot, game }: PanelProps) {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {tab === 'mentorship' && (
+        <div className="codex-grid">
+          {!mentorship && <Empty>Reading the road…</Empty>}
+          {mentorship && (
+            <Panel
+              title="A hand on the road"
+              kicker={`mentor level ${mentorship.catalog.caps.mentorMinLevel}+ or a Second Journey · mentee level ${mentorship.catalog.caps.menteeMaxLevel} or below`}
+            >
+              <p className="lede">
+                One established character walks with one new character. The mentee earns a small purse and an ordinary
+                potion at each milestone. The mentor earns honour and titles only: no gold, no item, no stat, no
+                experience and no better drop.
+              </p>
+              <p className="fineprint">
+                A mentor holds at most {mentorship.catalog.caps.maxMentees} active mentees and takes at most{' '}
+                {mentorship.catalog.caps.maxNewPerDay} new pair per UTC day. A request waits{' '}
+                {mentorship.catalog.caps.requestTtlDays} days. Either side may end a pair at any time; claimed
+                milestones are kept and unclaimed ones are forfeited. A mentor who ends a pair waits until the next UTC
+                day to take another.
+              </p>
+              <div className="chips mt">
+                <Chip color="var(--gold)">{mentorship.catalog.caps.goldTotal} gold total to a mentee</Chip>
+                <Chip color="var(--accent)">{mentorship.catalog.caps.pointsTotal} honour total to a mentor</Chip>
+                <Chip>graduation at level {mentorship.catalog.caps.graduationLevel}</Chip>
+              </div>
+              <div className="codex-grid mt">
+                {mentorship.catalog.milestones
+                  .filter((milestone) => match(milestone.label, milestone.description, milestone.itemName))
+                  .map((milestone) => (
+                    <article key={milestone.id} className="codex-card">
+                      <div>
+                        <h3>{milestone.label}</h3>
+                        <p>{milestone.description}</p>
+                        <div className="chips">
+                          <Chip color="var(--gold)">{milestone.gold} gold</Chip>
+                          <Chip color="var(--accent)">{milestone.itemName}</Chip>
+                          <Chip>{milestone.points} honour</Chip>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+              </div>
+              <p className="kicker mt">mentor titles</p>
+              <div className="chips">
+                {mentorship.catalog.mentorMilestoneTitles.map((entry) => (
+                  <Chip key={entry.title} color="var(--gold)">
+                    {entry.title} · {entry.at} milestones
+                  </Chip>
+                ))}
+                {mentorship.catalog.lifetimeTitles.map((entry) => (
+                  <Chip key={entry.title}>
+                    {entry.title} · {entry.points} lifetime honour
+                  </Chip>
+                ))}
+              </div>
+              <p className="fineprint mt">
+                No clean free cosmetic exists to grant, so the mentor's cosmetic-side reward is a title at each lifetime
+                threshold. Honour never buys a stat, gold, experience, a drop or a price.
+              </p>
+            </Panel>
+          )}
         </div>
       )}
 

@@ -15,7 +15,7 @@ import {
   useUiPref,
 } from '../ui.tsx';
 import { http } from '../api.ts';
-import type { FriendsView, MailEntry, MailInbox, Profile } from '../types.ts';
+import type { FriendsView, MailEntry, MailInbox, MentorshipView, Profile } from '../types.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import './social-kit.css';
 
@@ -41,10 +41,14 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   } | null>(null);
   const [mailBusy, setMailBusy] = useState('');
   const [pending, setPending] = useState('');
+  const [mentorship, setMentorship] = useState<MentorshipView | null>(null);
+  const [mentorName, setMentorName] = useState('');
+  const [mentorBusy, setMentorBusy] = useState('');
   const { isOpen, toggle } = useCollapse('social', {
     letters: true,
     requests: true,
     friends: true,
+    mentorship: true,
     blocked: true,
     nearby: true,
   });
@@ -67,15 +71,25 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     }
   }, []);
 
+  const loadMentorship = useCallback(async () => {
+    try {
+      setMentorship(await http<MentorshipView>('/api/mentorship'));
+    } catch {
+      /* the rest of People still works when the road is unavailable */
+    }
+  }, []);
+
   const { onSocial } = game;
   useEffect(() => {
     void loadFriends();
     void loadMail();
+    void loadMentorship();
     return onSocial((event) => {
       void loadFriends();
       if (event.type === 'mail') void loadMail();
+      if (event.type === 'mentorship') void loadMentorship();
     });
-  }, [loadFriends, loadMail, onSocial]);
+  }, [loadFriends, loadMail, loadMentorship, onSocial]);
 
   const matches = useMemo(() => makeMatcher(query), [query]);
 
@@ -144,6 +158,25 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     } finally {
       setPending('');
     }
+  }
+
+  async function mentorshipAct(path: string, body: Record<string, unknown> = {}) {
+    if (mentorBusy) return;
+    setMentorBusy(path);
+    try {
+      const result = await game.act(path, body);
+      const view = result?.view as MentorshipView | undefined;
+      if (view) setMentorship(view);
+      else await loadMentorship();
+    } finally {
+      setMentorBusy('');
+    }
+  }
+
+  function askMentor(e: React.FormEvent) {
+    e.preventDefault();
+    if (!mentorName.trim()) return;
+    void mentorshipAct('/api/mentorship/request', { name: mentorName.trim() }).then(() => setMentorName(''));
   }
 
   async function openMail(letter: MailEntry) {
@@ -416,6 +449,176 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
           </Group>
 
           <Group
+            label="Mentorship"
+            count={mentorship?.pairs.length ?? 0}
+            open={isOpen('mentorship')}
+            onToggle={() => toggle('mentorship')}
+          >
+            {!mentorship ? (
+              <Empty>Reading the road…</Empty>
+            ) : (
+              <>
+                <p className="fineprint">{mentorship.eligibility.reason}</p>
+                <div className="chips mt">
+                  <Chip color="var(--gold)">{mentorship.points.mentorPoints} honour</Chip>
+                  {mentorship.role && (
+                    <Chip color="var(--accent)">
+                      {mentorship.role === 'mentor' ? 'mentor' : 'mentee'}
+                    </Chip>
+                  )}
+                  {mentorship.eligibility.canMentor && (
+                    <Chip>
+                      {mentorship.activeMentees}/{mentorship.maxMentees} mentees · {mentorship.acceptedToday} new today
+                    </Chip>
+                  )}
+                  {mentorship.points.nextLifetime && (
+                    <Chip>
+                      next title {mentorship.points.nextLifetime.title} at {mentorship.points.nextLifetime.points}
+                    </Chip>
+                  )}
+                </div>
+
+                {mentorship.incoming.length > 0 && (
+                  <div className="mentorship-requests">
+                    <p className="kicker">waiting on you</p>
+                    {mentorship.incoming.map((request) => (
+                      <div key={request.id} className="player-row">
+                        <div className="player-meta">
+                          <strong>{request.name}</strong>
+                          <small>
+                            level {request.level} · asks you as {request.role} · {timeAgo(request.createdAt)}
+                          </small>
+                        </div>
+                        <div className="button-row">
+                          <button
+                            className="btn tiny primary"
+                            disabled={Boolean(mentorBusy)}
+                            onClick={() => void mentorshipAct('/api/mentorship/accept', { id: request.id })}
+                          >
+                            Accept
+                          </button>
+                          <button
+                            className="btn tiny ghost"
+                            disabled={Boolean(mentorBusy)}
+                            onClick={() => void mentorshipAct('/api/mentorship/decline', { id: request.id })}
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {mentorship.outgoing.length > 0 && (
+                  <div className="mentorship-requests">
+                    <p className="kicker">your request</p>
+                    {mentorship.outgoing.map((request) => (
+                      <p key={request.id} className="fineprint">
+                        {request.name} · level {request.level} · as {request.role} · waits until{' '}
+                        {new Date(request.expiresAt).toLocaleDateString()}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                {mentorship.pairs.length === 0 ? (
+                  <Empty>No active pair. A hand on the road starts with a name.</Empty>
+                ) : (
+                  mentorship.pairs.map((pair) => (
+                    <div key={pair.id} className="mentorship-pair">
+                      <div className="ps-section-title">
+                        <strong>
+                          {pair.role === 'mentor' ? 'Mentor to' : 'Mentee of'} {pair.otherName}
+                        </strong>
+                        <span className="fineprint">
+                          level {pair.otherLevel} · {pair.claimedCount} claimed · {pair.pointsEarned} honour
+                        </span>
+                      </div>
+                      <ul className="mentorship-checklist">
+                        {pair.milestones.map((milestone) => (
+                          <li
+                            key={milestone.id}
+                            className={`${milestone.claimed ? 'claimed' : ''} ${milestone.reached ? 'reached' : ''}`}
+                          >
+                            <span className="mentorship-mark">
+                              {milestone.claimed ? '✓' : milestone.reached ? '•' : '○'}
+                            </span>
+                            <span className="mentorship-label">
+                              {milestone.label}
+                              <small>
+                                {milestone.claimed
+                                  ? 'claimed'
+                                  : milestone.preMet
+                                    ? 'already true before pairing — pays nothing'
+                                    : milestone.reached
+                                      ? `${milestone.gold} gold + ${milestone.itemName} · ${milestone.points} honour`
+                                      : milestone.description}
+                              </small>
+                            </span>
+                            {milestone.reached && !milestone.claimed && (
+                              <button
+                                className="btn tiny primary"
+                                disabled={Boolean(mentorBusy)}
+                                onClick={() =>
+                                  void mentorshipAct(`/api/mentorship/milestones/${pair.id}/claim`, {
+                                    milestoneId: milestone.id,
+                                  })
+                                }
+                              >
+                                Claim
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        className="btn tiny danger"
+                        disabled={Boolean(mentorBusy)}
+                        onClick={() => void mentorshipAct('/api/mentorship/end', { id: pair.id })}
+                      >
+                        End pair
+                      </button>
+                    </div>
+                  ))
+                )}
+
+                <form className="mentorship-ask" onSubmit={askMentor}>
+                  <label className="field">
+                    <span>Ask by name</span>
+                    <input
+                      value={mentorName}
+                      onChange={(e) => setMentorName(e.target.value)}
+                      maxLength={40}
+                      placeholder="exact character name"
+                    />
+                  </label>
+                  <button className="btn small primary" type="submit" disabled={!mentorName.trim() || Boolean(mentorBusy)}>
+                    Ask to walk together
+                  </button>
+                </form>
+                <p className="fineprint">
+                  A request waits {mentorship.catalog.caps.requestTtlDays} days. Either side may end a pair at any time;
+                  claimed milestones are kept and the rest are forfeited. A mentor who ends a pair cannot take a new one
+                  until the next UTC day.
+                </p>
+
+                {mentorship.history.length > 0 && (
+                  <div className="mentorship-history">
+                    <p className="kicker">recent roads</p>
+                    {mentorship.history.slice(0, 3).map((pair) => (
+                      <p key={pair.id} className="fineprint">
+                        {pair.role === 'mentor' ? 'Mentored' : 'Walked with'} {pair.otherName} · {pair.status} ·{' '}
+                        {pair.claimedCount} claimed
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </Group>
+
+          <Group
             label="Blocked"
             count={friends.blocked.length}
             open={isOpen('blocked')}
@@ -593,6 +796,13 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 <p className="fineprint">
                   {profile.factionName ?? 'unaffiliated'} · boss damage {profile.bossDamage.toLocaleString()}
                 </p>
+                {profile.mentorship && (
+                  <p className="fineprint">
+                    <Chip color="var(--gold)">
+                      {profile.mentorship.role === 'mentor' ? 'mentor to' : 'mentee of'} {profile.mentorship.name}
+                    </Chip>
+                  </p>
+                )}
               </div>
             </div>
             {profile.titles.length > 0 && (

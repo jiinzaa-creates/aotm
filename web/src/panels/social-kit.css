@@ -176,6 +176,79 @@
   width: 76px;
 }
 
+/* Mentorship: a short checklist, not a second character sheet. */
+.mentorship-pair {
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  border-radius: 6px;
+  background: var(--panel-2, rgba(255, 255, 255, 0.02));
+}
+
+.mentorship-checklist {
+  list-style: none;
+  margin: 6px 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mentorship-checklist li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+}
+
+.mentorship-checklist li.reached,
+.mentorship-checklist li.claimed {
+  color: var(--ink-2);
+}
+
+.mentorship-checklist li.claimed .mentorship-mark {
+  color: var(--good);
+}
+
+.mentorship-checklist li.reached .mentorship-mark {
+  color: var(--gold);
+}
+
+.mentorship-mark {
+  font-family: var(--mono);
+  text-align: center;
+}
+
+.mentorship-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+}
+
+.mentorship-label small {
+  color: var(--ink-3);
+  font-size: 10.5px;
+}
+
+.mentorship-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.mentorship-ask .field {
+  flex: 1 1 180px;
+}
+
+.mentorship-requests,
+.mentorship-history {
+  margin-top: 10px;
+}
+
 @media (max-width: 720px) {
   .mail-row {
     grid-template-columns: 1fr;

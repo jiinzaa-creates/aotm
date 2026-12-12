@@ -4,6 +4,7 @@ import type {
   CompanionRosterView,
   CustomizationCatalog,
   ExpeditionView,
+  MentorshipView,
   PrestigePreview,
 } from '../types.ts';
 import { PrestigePips } from '../components/PrestigePips.tsx';
@@ -201,6 +202,24 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
   const activeCompanion = roster?.companions.find((entry) => entry.active) ?? null;
   const topBond = roster?.caps.bondTiers[roster.caps.bondTiers.length - 1] ?? 1200;
 
+  // The sheet shows one mentorship line: role and name only. The full checklist
+  // lives in People, so the sheet stays a sheet.
+  const [mentorship, setMentorship] = useState<MentorshipView | null>(null);
+  useEffect(() => {
+    let live = true;
+    http<MentorshipView>('/api/mentorship')
+      .then((data) => {
+        if (live) setMentorship(data);
+      })
+      .catch(() => {
+        if (live) setMentorship(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [character.name]);
+  const mentorshipPair = mentorship?.pairs[0] ?? null;
+
   async function companionAct(path: string, body: Record<string, unknown> = {}) {
     if (companionBusy) return;
     setCompanionBusy(path);
@@ -342,6 +361,13 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
               />
               <span>
                 {activeCompanion.name} · {activeCompanion.species} · {activeCompanion.tierName}
+              </span>
+            </p>
+          )}
+          {mentorshipPair && (
+            <p className="companion-active-chip mentorship-chip">
+              <span>
+                {mentorshipPair.role === 'mentor' ? 'Mentor to' : 'Mentee of'} {mentorshipPair.otherName}
               </span>
             </p>
           )}

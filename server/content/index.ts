@@ -30,6 +30,7 @@ import { EXPEDITIONS } from './expeditions.ts';
 import { bountyContentErrors } from './bounties.ts';
 import { rotationContentErrors } from './rotation.ts';
 import { companionContentErrors } from './companions.ts';
+import { mentorshipContentErrors } from './mentorship.ts';
 
 /** Bumped when the bootstrap payload gains content, so a cached client refetches it. */
 export const CONTENT_VERSION = '1.1.0';
@@ -608,6 +609,8 @@ export function validateContent(): string[] {
   // Companions name real worlds, quests, items and trades, and their bond
   // rewards are titles and a pose only.
   errors.push(...companionContentErrors());
+  // Mentorship names real consumables and keeps its honour titles unique.
+  errors.push(...mentorshipContentErrors());
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());
@@ -638,3 +641,4 @@ export * from './expeditions.ts';
 export * from './crossboss.ts';
 export * from './cadence.ts';
 export * from './companions.ts';
+export * from './mentorship.ts';

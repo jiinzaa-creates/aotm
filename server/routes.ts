@@ -103,6 +103,13 @@ import {
   renameCompanion,
 } from './game/companions.ts';
 import {
+  claimMentorshipMilestone,
+  endMentorship,
+  mentorshipView,
+  requestMentorship,
+  respondMentorship,
+} from './game/mentorship.ts';
+import {
   EVENT_KINDS,
   activeEventViews,
   createEvent,
@@ -745,6 +752,62 @@ export const routes: RouteDef[] = [
       rateLimit(`companions:${char.id}`, 30, 60_000);
       const body = validateBody(schema.object({ inventoryId: schema.string({ min: 1, max: 80 }) }), ctx.body);
       return feedCompanion(char.id, String(ctx.params.id ?? ''), body.inventoryId);
+    },
+  },
+  /* ------------------------------------------------------------ mentorship --- */
+  {
+    method: 'GET',
+    path: '/api/mentorship',
+    handler: (ctx) => mentorshipView(activeChar(ctx).id),
+  },
+  {
+    method: 'POST',
+    path: '/api/mentorship/request',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`mentorship:${char.id}`, 20, 60_000);
+      const body = validateBody(schema.object({ name: schema.string({ min: 1, max: 40 }) }), ctx.body);
+      return requestMentorship(char, body.name);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/mentorship/accept',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`mentorship:${char.id}`, 20, 60_000);
+      const body = validateBody(schema.object({ id: schema.string({ min: 1, max: 80 }) }), ctx.body);
+      return respondMentorship(char, body.id, true);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/mentorship/decline',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`mentorship:${char.id}`, 20, 60_000);
+      const body = validateBody(schema.object({ id: schema.string({ min: 1, max: 80 }) }), ctx.body);
+      return respondMentorship(char, body.id, false);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/mentorship/end',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`mentorship:${char.id}`, 20, 60_000);
+      const body = validateBody(schema.object({ id: schema.string({ min: 1, max: 80 }) }), ctx.body);
+      return endMentorship(char, body.id);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/mentorship/milestones/:id/claim',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`mentorship:${char.id}`, 20, 60_000);
+      const body = validateBody(schema.object({ milestoneId: schema.string({ min: 1, max: 40 }) }), ctx.body);
+      return claimMentorshipMilestone(char, String(ctx.params.id ?? ''), body.milestoneId);
     },
   },
   {

@@ -8,6 +8,7 @@ import { derivedFor, loadCharacter } from './character.ts';
 import { inventoryView, type ItemView } from './inventory.ts';
 import { avatarFor, avatarsFor, type AvatarView } from './avatar.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
+import { mentorshipChip, type MentorshipChipView } from './mentorship.ts';
 
 export interface LeaderboardEntry {
   rank: number;
@@ -101,6 +102,8 @@ export interface ProfileView {
   createdAt: number;
   /** Public look, so a profile shows cosmetics and not a generic sigil. */
   avatar: AvatarView;
+  /** Role and name only: no location, presence or account detail. */
+  mentorship: MentorshipChipView | null;
 }
 
 export function profileByName(name: string): ProfileView {
@@ -131,6 +134,7 @@ export function profileByName(name: string): ProfileView {
     bossDamage: damage?.total ?? 0,
     createdAt: created?.created_at ?? 0,
     avatar: avatarFor(char.id)!,
+    mentorship: mentorshipChip(char.id),
   };
 }
 

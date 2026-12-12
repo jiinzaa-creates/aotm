@@ -1076,6 +1076,81 @@ export interface CompanionRosterView {
   today: string;
 }
 
+export interface MentorshipChipView {
+  role: 'mentor' | 'mentee';
+  name: string;
+}
+
+export interface MentorshipMilestoneView {
+  id: string;
+  label: string;
+  description: string;
+  points: number;
+  gold: number;
+  itemName: string;
+  reached: boolean;
+  preMet: boolean;
+  claimed: boolean;
+  graduates: boolean;
+}
+
+export interface MentorshipPairView {
+  id: string;
+  role: 'mentor' | 'mentee';
+  otherName: string;
+  otherLevel: number;
+  status: 'pending' | 'active' | 'ended' | 'graduated' | 'expired';
+  createdAt: number;
+  acceptedAt: number | null;
+  closedAt: number | null;
+  claimedCount: number;
+  pointsEarned: number;
+  milestones: MentorshipMilestoneView[];
+}
+
+export interface MentorshipRequestView {
+  id: string;
+  name: string;
+  level: number;
+  role: 'mentor' | 'mentee';
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface MentorshipView {
+  role: 'mentor' | 'mentee' | null;
+  eligibility: { canMentor: boolean; canMentee: boolean; graduated: boolean; reason: string };
+  points: {
+    mentorPoints: number;
+    nextLifetime: { points: number; title: string } | null;
+    lifetimeTitles: { points: number; title: string; earned: boolean }[];
+    milestoneTitles: { at: number; title: string; earned: boolean }[];
+  };
+  activeMentees: number;
+  maxMentees: number;
+  acceptedToday: number;
+  maxNewPerDay: number;
+  pairs: MentorshipPairView[];
+  incoming: MentorshipRequestView[];
+  outgoing: MentorshipRequestView[];
+  history: MentorshipPairView[];
+  catalog: {
+    milestones: { id: string; label: string; description: string; points: number; gold: number; itemName: string }[];
+    mentorMilestoneTitles: { at: number; title: string }[];
+    lifetimeTitles: { points: number; title: string }[];
+    caps: {
+      mentorMinLevel: number;
+      menteeMaxLevel: number;
+      graduationLevel: number;
+      maxMentees: number;
+      maxNewPerDay: number;
+      requestTtlDays: number;
+      goldTotal: number;
+      pointsTotal: number;
+    };
+  };
+}
+
 export interface PartyMemberView {
   charId: string;
   name: string;
@@ -1273,6 +1348,8 @@ export interface Profile {
   equipped: { slot: string; name: string; rarity: string; upgrade: number }[];
   bossDamage: number;
   avatar: AvatarView;
+  /** Role and name only: no location, presence or account detail. */
+  mentorship: MentorshipChipView | null;
 }
 
 export interface RewardItem {
