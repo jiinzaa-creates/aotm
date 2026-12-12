@@ -161,6 +161,25 @@ only. Never a named character, costume or design from an existing anime.
   (stocky for 13 species, athletic for moonhowl and deepstone). The itch AI
   disclosure note above still applies: the disclosure decision is the
   owner's.
+- **GENERATED — Dec 11, 2026 (Muse), final base builds — manifest
+  complete:** AI-generated in the same locked direction, each redrawn from
+  its species' existing default base (same face, hair, skin, species
+  features and plain dark training outfit; only the build changes — stocky
+  is shorter, compact and heavy-framed, athletic is the standard fit build),
+  chroma-keyed to 512x512 transparent PNGs, each verified on the game's dark
+  background beside its default and other builds; several were regenerated
+  for flaws (beastkin muzzle/grey hair, nightblood aura colour, moonhowl
+  hair/eyes, deepstone skin keying): `bases/human-stocky.png`,
+  `bases/vaelin-stocky.png`, `bases/veyra-stocky.png`,
+  `bases/demonborn-stocky.png`, `bases/seraphim-stocky.png`,
+  `bases/nightblood-stocky.png`, `bases/moonhowl-stocky.png`,
+  `bases/moonhowl-athletic.png`, `bases/sylvan-stocky.png`,
+  `bases/beastkin-stocky.png`, `bases/synthetic-stocky.png`,
+  `bases/revenant-stocky.png`, `bases/umbral-stocky.png`,
+  `bases/celestial-stocky.png`, `bases/deepstone-athletic.png`. All 56 base
+  bodies now exist — **the avatar art manifest is complete at 139 of 139
+  files.** The itch AI disclosure note above still applies: the disclosure
+  decision is the owner's.
 - Expected files: 56 base bodies, 24 customization layers, 2 species features, 57 item assets (44 worn, 13 chips).
 - Provenance for every asset, when it lands, is recorded here file by file.
   Do not commit generated or stock art under these names without changing
