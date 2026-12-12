@@ -49,6 +49,18 @@ only. Never a named character, costume or design from an existing anime.
   (single boot mirrored to both feet), `equipment/head-aegis-helm.png`,
   `equipment/chest-aegis-plate.png`. The itch AI disclosure note above still
   applies: the disclosure decision is the owner's.
+- **GENERATED — Dec 11, 2026 (Muse), next 12 item assets (all weapons):**
+  12 more equipment layers, AI-generated in the same locked direction,
+  chroma-keyed and placed by `avatar-place.py`, each verified composited over
+  `bases/human-athletic.png` on the game's dark background:
+  `equipment/weapon-hunter-knife.png`, `equipment/weapon-iron-gauntlet.png`,
+  `equipment/weapon-bamboo-spear.png`, `equipment/weapon-chakra-kunai.png`,
+  `equipment/weapon-vibro-blade.png`, `equipment/weapon-arc-runner-rifle.png`,
+  `equipment/weapon-spirit-katana.png`, `equipment/weapon-thunder-wraps.png`
+  (single wrap mirrored to both hands), `equipment/weapon-void-scythe.png`,
+  `equipment/weapon-wrecker-hook.png`, `equipment/weapon-grafting-lancet.png`,
+  `equipment/weapon-starfall-glaive.png`. The itch AI disclosure note above
+  still applies: the disclosure decision is the owner's.
 - Expected files: 56 base bodies, 24 customization layers, 2 species features, 57 item assets (44 worn, 13 chips).
 - Provenance for every asset, when it lands, is recorded here file by file.
   Do not commit generated or stock art under these names without changing
