@@ -272,15 +272,18 @@
 .rail-group {
   display: contents;
 }
+/* The longest group name has to sit inside the narrow nav column. */
 .rail-group-label {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 10px 0 4px;
-  padding: 0 10px;
+  padding: 0 8px;
+  min-width: 0;
+  white-space: nowrap;
   font-family: var(--mono);
-  font-size: 9.5px;
-  letter-spacing: 0.18em;
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-3);
   opacity: 0.75;

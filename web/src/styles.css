@@ -1124,7 +1124,8 @@ textarea {
 
 .game-body {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) 288px;
+  /* The nav column holds the longest group label without spilling. */
+  grid-template-columns: 96px minmax(0, 1fr) 288px;
   gap: var(--sp-4);
   padding: var(--sp-4);
   align-items: start;
@@ -1158,8 +1159,12 @@ textarea {
   border-radius: 10px;
   background: none;
   color: var(--ink-3);
-  font-size: 9.5px;
-  letter-spacing: 0.02em;
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-align: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition:
     color 0.12s,
@@ -1546,22 +1551,29 @@ textarea {
 
 /* ------------------------------------------------------------------ side -- */
 
+/* One card: the tab strip is attached to the content, and the sections inside
+   it are separated by rules, not by their own frames. */
 .side {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: 0;
   position: sticky;
   top: 76px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: #0d0d19;
+  overflow: hidden;
 }
 /* Three tabs, one visible group: the rail never competes with the main panel. */
 .side-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--line-soft);
-  border-radius: 12px;
-  background: #0a0a14e6;
+  padding: var(--sp-2);
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: #0a0a14;
 }
 .side-tab {
   position: relative;
@@ -1606,13 +1618,16 @@ textarea {
   color: var(--ink-3);
 }
 .side-card {
-  border: 1px solid var(--line-soft);
-  border-radius: 14px;
-  background: #0d0d19;
+  border: 0;
+  border-radius: 0;
+  background: none;
   padding: var(--sp-4);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+}
+.side-card + .side-card {
+  border-top: 1px solid var(--line-soft);
 }
 .side-char {
   display: flex;
@@ -1633,8 +1648,9 @@ textarea {
   flex-direction: column;
   gap: 5px;
 }
+/* The boss keeps its alarm colour as a tinted band, not as a second card. */
 .worldboss-card {
-  border-color: #5a2420;
+  border-top: 1px solid #5a2420;
   background: linear-gradient(180deg, #220e12, #0d0d19);
 }
 .presence-card .presence-list {
@@ -1671,8 +1687,8 @@ textarea {
 .chat {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-soft);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 0;
   background: #0b0b16;
   min-height: 300px;
   /* Alone in the rail, chat is a panel and not the page: it keeps its own
@@ -2046,6 +2062,8 @@ textarea {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-3) var(--sp-4);
   margin-top: var(--sp-3);
+  /* The hero numbers answer to the space they are given, not to the page. */
+  container-type: inline-size;
 }
 .sheet-stats > div {
   min-width: 0;
@@ -2053,22 +2071,46 @@ textarea {
 .sheet-stats span {
   display: block;
 }
-/* A long gold figure shortens instead of running into the next label. */
+/* A hero number is always whole: it may wrap onto a second line or shrink, but
+   it is never cut to an ellipsis and never runs into the next label. */
 .sheet-stats strong {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 20px;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+  white-space: normal;
 }
 .big {
   font-size: 20px;
+}
+/* Two cells are wider than four on a narrow sheet, so the full figure fits. */
+@container (max-width: 460px) {
+  .sheet-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sheet-stats strong {
+    font-size: 18px;
+  }
+}
+@container (max-width: 260px) {
+  .sheet-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .character-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-4);
+  align-items: start;
+}
+/* Two real columns, so a short panel never stretches to match a long one. */
+.character-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
 }
 .attr-grid {
   display: grid;
@@ -3246,7 +3288,7 @@ html.reduce-motion .orbit-ring {
 
 @media (max-width: 1280px) {
   .game-body {
-    grid-template-columns: 72px minmax(0, 1fr) 280px;
+    grid-template-columns: 92px minmax(0, 1fr) 280px;
   }
   .header-bar {
     grid-template-columns: repeat(2, minmax(54px, 1fr));
@@ -3278,7 +3320,7 @@ html.reduce-motion .orbit-ring {
     position: static;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
+    gap: 0;
   }
   .chat {
     grid-column: auto;

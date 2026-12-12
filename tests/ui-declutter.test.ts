@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const CSS = readFileSync('web/src/styles.css', 'utf8');
+const UI_CSS = readFileSync('web/src/ui.css', 'utf8');
 const SHELL = readFileSync('web/src/screens/GameShell.tsx', 'utf8');
 const SHEET = readFileSync('web/src/panels/Character.tsx', 'utf8');
 const SHEET_CSS = readFileSync('web/src/panels/Character.css', 'utf8');
@@ -125,15 +126,96 @@ test('the top bar readouts live on in the summary card', () => {
   assert.match(SHELL, /label="stamina"/, 'stamina is in the summary card');
 });
 
-test('the stat row cannot collide, whatever the numbers', () => {
+test('a hero number is never cut and never overlaps', () => {
   const stats = rule(CSS, '.sheet-stats');
   assert.match(stats, /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/, 'four equal tracks that may shrink');
   assert.match(stats, /gap:\s*var\(--sp-3\)/, 'the cells keep a real gap');
+  assert.match(stats, /container-type:\s*inline-size/, 'the hero block answers to its own width');
   assert.match(rule(CSS, '.sheet-stats > div'), /min-width:\s*0/, 'a cell may shrink below its content');
   const value = rule(CSS, '.sheet-stats strong');
-  assert.match(value, /white-space:\s*nowrap/, 'a figure stays on one line');
-  assert.match(value, /text-overflow:\s*ellipsis/, 'a long figure shortens instead of overlapping');
-  assert.match(value, /overflow:\s*hidden/);
+  // Batch 24 traded a collision for an unreadable "125,…". Both are banned now:
+  // the figure wraps or the block widens, and nothing is cut off.
+  assert.doesNotMatch(value, /text-overflow:\s*ellipsis/, 'an ellipsis hides the player own gold');
+  assert.doesNotMatch(value, /white-space:\s*nowrap/, 'a nowrap figure runs into the next label');
+  assert.doesNotMatch(value, /overflow:\s*hidden/, 'hidden overflow is the same cut');
+  assert.match(value, /overflow-wrap:\s*break-word/, 'a long figure wraps instead of vanishing');
+  assert.match(value, /white-space:\s*normal/);
+  // The sheet trusts the fields, so the whole value reaches the DOM.
+  assert.match(SHEET, /<strong className="mono big">\{character\.power\}<\/strong>/, 'power is printed whole');
+  assert.match(
+    SHEET,
+    /<strong className="mono big gold">\{character\.gold\.toLocaleString\(\)\}<\/strong>/,
+    'gold is printed whole',
+  );
+});
+
+test('the hero numbers move to two wide cells when the sheet is narrow', () => {
+  const start = CSS.indexOf('@container (max-width: 460px)');
+  assert.ok(start > 0, 'a narrow hero block has its own rule');
+  const block = CSS.slice(start, CSS.indexOf('}', CSS.indexOf('}', start) + 1) + 1);
+  assert.match(block, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/, 'four cells become two wide ones');
+  assert.match(block, /font-size:\s*18px/, 'and the figure steps down a little');
+});
+
+test('every nav label fits inside the rail', () => {
+  const body = rule(CSS, '.game-body');
+  const rail = Number(/(\d+)px minmax\(0, 1fr\)/.exec(body)?.[1]);
+  assert.ok(rail >= 88, `the nav column is ${rail}px, too narrow for the longest label`);
+  const narrow = media('(max-width: 1280px)');
+  const railNarrow = Number(/(\d+)px minmax\(0, 1fr\)/.exec(narrow)?.[1]);
+  assert.ok(railNarrow >= 88, `the nav column is ${railNarrow}px at 1280, too narrow for its labels`);
+  const label = rule(UI_CSS, '.rail-group-label');
+  const size = Number(/font-size:\s*([\d.]+)px/.exec(label)?.[1]);
+  const tracking = Number(/letter-spacing:\s*([\d.]+)em/.exec(label)?.[1]);
+  assert.ok(size <= 9, `the group label is ${size}px, which spills out of the rail`);
+  assert.ok(tracking <= 0.12, `letter-spacing ${tracking}em makes the group label too wide`);
+  assert.match(label, /white-space:\s*nowrap/, 'a group label stays on one line inside the rail');
+  const button = rule(CSS, '.rail-btn');
+  assert.match(button, /overflow-wrap:\s*anywhere/, 'a long tab name wraps inside its button');
+  assert.ok(Number(/font-size:\s*([\d.]+)px/.exec(button)?.[1]) <= 9.5, 'the tab name stays small');
+});
+
+test('the right rail is one card, not a stack of cards', () => {
+  const side = rule(CSS, '.side');
+  assert.match(side, /border:\s*1px solid var\(--line-soft\)/, 'the rail carries one border');
+  assert.match(side, /border-radius:\s*14px/, 'and one rounded frame');
+  assert.match(side, /background:\s*#0d0d19/, 'and one panel colour');
+  assert.match(side, /gap:\s*0/, 'no gap between the tabs and the content');
+  const tabs = rule(CSS, '.side-tabs');
+  assert.match(tabs, /border:\s*0/, 'the tab strip is not its own card');
+  assert.match(tabs, /border-bottom:\s*1px solid var\(--line-soft\)/, 'it is joined to the content by a rule');
+  assert.match(tabs, /border-radius:\s*0/);
+  const card = rule(CSS, '.side-card');
+  assert.match(card, /border:\s*0/, 'a section inside the rail has no frame');
+  assert.match(card, /background:\s*none/);
+  assert.match(
+    rule(CSS, '.side-card + .side-card'),
+    /border-top:\s*1px solid var\(--line-soft\)/,
+    'World sections divide, they do not stack',
+  );
+  assert.match(rule(CSS, '.chat'), /border:\s*0/, 'chat sits inside the same card');
+});
+
+test('the two sheet columns are balanced, not stretched', () => {
+  assert.match(
+    rule(CSS, '.character-grid'),
+    /align-items:\s*start/,
+    'a short panel does not stretch to match a long one',
+  );
+  const col = rule(CSS, '.character-col');
+  assert.match(col, /display:\s*flex/);
+  assert.match(col, /flex-direction:\s*column/);
+  assert.match(col, /gap:\s*var\(--sp-4\)/);
+  assert.equal((SHEET.match(/className="character-col"/g) ?? []).length, 2, 'the sheet has exactly two columns');
+  // Nothing was dropped: every sheet block is still rendered once.
+  for (const block of ['title="Attributes"', 'title="Origin & fate"', 'title="Faction"', 'title="Look"']) {
+    assert.ok(SHEET.includes(block), `${block} is still on the sheet`);
+    assert.equal(
+      (SHEET.match(new RegExp(block.replace(/["/]/g, '\\$&'), 'g')) ?? []).length,
+      1,
+      `${block} is rendered once`,
+    );
+  }
 });
 
 test('fewer nested borders: empty slots and stat tiles go quiet', () => {

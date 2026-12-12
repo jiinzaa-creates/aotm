@@ -298,406 +298,414 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
         </div>
       </Panel>
 
+      {/* Two real columns: the short panels share the page with the long ones,
+          so no cell is stretched into a tall empty box. */}
       <div className="character-grid">
-        <Panel
-          title="Attributes"
-          kicker={`${character.attributePoints} point(s) unspent`}
-          actions={<span className="fineprint">+3 per level</span>}
-        >
-          <div className="attr-plan">
-            <span className="fineprint">
-              {points === 0
-                ? 'No points to spend. Earn 3 each level; every kill counts toward it.'
-                : planned > 0
-                  ? `${planned} of ${points} point(s) staged · ${left} left after spending`
-                  : `${points} point(s) ready · 1 point = +1 in that attribute`}
-            </span>
-            {planned > 0 && (
-              <span className="attr-plan-actions">
-                <button className="btn tiny ghost" disabled={locked} onClick={() => setPlan({})}>
-                  Clear
-                </button>
-                <button className="btn small" disabled={locked} onClick={() => void spendPlan()}>
-                  Spend {planned}
-                </button>
+        <div className="character-col">
+          <Panel
+            title="Attributes"
+            kicker={`${character.attributePoints} point(s) unspent`}
+            actions={<span className="fineprint">+3 per level</span>}
+          >
+            <div className="attr-plan">
+              <span className="fineprint">
+                {points === 0
+                  ? 'No points to spend. Earn 3 each level; every kill counts toward it.'
+                  : planned > 0
+                    ? `${planned} of ${points} point(s) staged · ${left} left after spending`
+                    : `${points} point(s) ready · 1 point = +1 in that attribute`}
               </span>
-            )}
-          </div>
-          <div className="attr-grid">
-            {Object.entries(character.attrs).map(([key, value]) => {
-              const staged = plan[key] ?? 0;
-              const label = ATTR_LABELS[key] ?? key;
-              return (
-                <div key={key} className="attr-tile" data-staged={staged > 0 ? 'yes' : undefined}>
-                  <span className="attr-abbr mono">{key.toUpperCase()}</span>
-                  <strong className="mono">
-                    {value}
-                    {staged > 0 && <span className="attr-after"> → {value + staged}</span>}
-                  </strong>
-                  <span className="attr-name">
-                    {label} · {ATTR_EFFECTS[key] ?? 'power +2'}
-                  </span>
-                  <span className="attr-actions">
-                    <button
-                      className="btn tiny"
-                      disabled={locked || left < 1}
-                      onClick={() => stage(key, 1)}
-                      title={`Stage 1 ${label}`}
-                      aria-label={`Stage 1 point in ${label}`}
-                    >
-                      +1
-                    </button>
-                    <button
-                      className="btn tiny ghost"
-                      disabled={locked || left < 1}
-                      onClick={() => stage(key, 5)}
-                      title={`Stage up to 5 ${label}`}
-                      aria-label={`Stage 5 points in ${label}`}
-                    >
-                      +5
-                    </button>
-                    <button
-                      className="btn tiny ghost"
-                      disabled={locked || left < 1}
-                      onClick={() => stage(key, left)}
-                      title={`Stage all ${left} remaining point(s) in ${label}`}
-                      aria-label={`Stage all remaining points in ${label}`}
-                    >
-                      all
-                    </button>
-                    {staged > 0 && (
+              {planned > 0 && (
+                <span className="attr-plan-actions">
+                  <button className="btn tiny ghost" disabled={locked} onClick={() => setPlan({})}>
+                    Clear
+                  </button>
+                  <button className="btn small" disabled={locked} onClick={() => void spendPlan()}>
+                    Spend {planned}
+                  </button>
+                </span>
+              )}
+            </div>
+            <div className="attr-grid">
+              {Object.entries(character.attrs).map(([key, value]) => {
+                const staged = plan[key] ?? 0;
+                const label = ATTR_LABELS[key] ?? key;
+                return (
+                  <div key={key} className="attr-tile" data-staged={staged > 0 ? 'yes' : undefined}>
+                    <span className="attr-abbr mono">{key.toUpperCase()}</span>
+                    <strong className="mono">
+                      {value}
+                      {staged > 0 && <span className="attr-after"> → {value + staged}</span>}
+                    </strong>
+                    <span className="attr-name">
+                      {label} · {ATTR_EFFECTS[key] ?? 'power +2'}
+                    </span>
+                    <span className="attr-actions">
+                      <button
+                        className="btn tiny"
+                        disabled={locked || left < 1}
+                        onClick={() => stage(key, 1)}
+                        title={`Stage 1 ${label}`}
+                        aria-label={`Stage 1 point in ${label}`}
+                      >
+                        +1
+                      </button>
                       <button
                         className="btn tiny ghost"
-                        disabled={locked}
-                        onClick={() => unstage(key)}
-                        title={`Take back 1 ${label}`}
-                        aria-label={`Take back 1 point from ${label}`}
+                        disabled={locked || left < 1}
+                        onClick={() => stage(key, 5)}
+                        title={`Stage up to 5 ${label}`}
+                        aria-label={`Stage 5 points in ${label}`}
                       >
-                        −
+                        +5
                       </button>
-                    )}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="attr-plan">
-            <span className="fineprint">
-              {character.respec.refund === 0
-                ? 'No allocated points to refund yet.'
-                : `${character.respec.refund} point(s) can be refunded. ` +
-                  (character.respec.free
-                    ? 'The first respec is free.'
-                    : `This one costs ${character.respec.cost} gold.`)}
-            </span>
-            <span className="attr-plan-actions">
-              <button
-                className="btn small ghost"
-                disabled={
-                  locked ||
-                  character.respec.refund === 0 ||
-                  (!character.respec.free && character.gold < character.respec.cost)
-                }
-                title={character.respec.free ? 'Free, once per character' : `Costs ${character.respec.cost} gold`}
-                onClick={() => setRespecOpen(true)}
-              >
-                Respec attributes
-              </button>
-            </span>
-          </div>
-          <ConfirmDialog
-            open={respecOpen}
-            title="Refund every attribute point?"
-            confirmLabel={character.respec.free ? 'Respec free' : `Pay ${character.respec.cost} gold`}
-            busy={game.busy}
-            danger={!character.respec.free}
-            onClose={() => setRespecOpen(false)}
-            onConfirm={() => {
-              setRespecOpen(false);
-              void game.act('/api/character/respec', {});
-            }}
-          >
-            All {character.respec.refund} allocated point(s) return to the pool. Your level, experience and equipment
-            stay exactly as they are.{' '}
-            {character.respec.free ? 'This first respec is free.' : `This respec costs ${character.respec.cost} gold.`}
-          </ConfirmDialog>
-        </Panel>
+                      <button
+                        className="btn tiny ghost"
+                        disabled={locked || left < 1}
+                        onClick={() => stage(key, left)}
+                        title={`Stage all ${left} remaining point(s) in ${label}`}
+                        aria-label={`Stage all remaining points in ${label}`}
+                      >
+                        all
+                      </button>
+                      {staged > 0 && (
+                        <button
+                          className="btn tiny ghost"
+                          disabled={locked}
+                          onClick={() => unstage(key)}
+                          title={`Take back 1 ${label}`}
+                          aria-label={`Take back 1 point from ${label}`}
+                        >
+                          −
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="attr-plan">
+              <span className="fineprint">
+                {character.respec.refund === 0
+                  ? 'No allocated points to refund yet.'
+                  : `${character.respec.refund} point(s) can be refunded. ` +
+                    (character.respec.free
+                      ? 'The first respec is free.'
+                      : `This one costs ${character.respec.cost} gold.`)}
+              </span>
+              <span className="attr-plan-actions">
+                <button
+                  className="btn small ghost"
+                  disabled={
+                    locked ||
+                    character.respec.refund === 0 ||
+                    (!character.respec.free && character.gold < character.respec.cost)
+                  }
+                  title={character.respec.free ? 'Free, once per character' : `Costs ${character.respec.cost} gold`}
+                  onClick={() => setRespecOpen(true)}
+                >
+                  Respec attributes
+                </button>
+              </span>
+            </div>
+            <ConfirmDialog
+              open={respecOpen}
+              title="Refund every attribute point?"
+              confirmLabel={character.respec.free ? 'Respec free' : `Pay ${character.respec.cost} gold`}
+              busy={game.busy}
+              danger={!character.respec.free}
+              onClose={() => setRespecOpen(false)}
+              onConfirm={() => {
+                setRespecOpen(false);
+                void game.act('/api/character/respec', {});
+              }}
+            >
+              All {character.respec.refund} allocated point(s) return to the pool. Your level, experience and equipment
+              stay exactly as they are.{' '}
+              {character.respec.free
+                ? 'This first respec is free.'
+                : `This respec costs ${character.respec.cost} gold.`}
+            </ConfirmDialog>
+          </Panel>
 
-        <div className="character-groups">
-          <Group label="Vitals" open={sections.isOpen('vitals')} onToggle={() => sections.toggle('vitals')}>
-            <Bar
-              value={character.hp}
-              max={character.maxHp}
-              color="var(--hp)"
-              label="Health"
-              right={`${character.hp} / ${character.maxHp}`}
-            />
-            <Bar
-              value={character.energy}
-              max={character.maxEnergy}
-              color="var(--energy)"
-              label="Energy"
-              right={`${character.energy} / ${character.maxEnergy}`}
-            />
-            <Bar
-              value={character.stamina}
-              max={character.maxStamina}
-              color="var(--stamina)"
-              label="Stamina"
-              right={`${character.stamina} / ${character.maxStamina}`}
-            />
-            <p className="fineprint">
-              Stamina returns 1 point every {Math.max(1, Math.round(character.staminaRegenMs / 60_000))} min while you
-              are not in a fight. Travel costs 4 stamina plus the destination's danger.
+          <Panel title="Origin & fate" kicker="rolled at creation">
+            <div className="fate-grid">
+              <div className="fate-card">
+                <span className="kicker">species trait</span>
+                <strong>{character.trait.name}</strong>
+                <p>{character.trait.description}</p>
+              </div>
+              <div className="fate-card">
+                <span className="kicker">talent</span>
+                <strong>{character.talent.name}</strong>
+                <p>{character.talent.description}</p>
+              </div>
+              <div className="fate-card">
+                <span className="kicker">physique</span>
+                <strong>{character.physique.name}</strong>
+                <p>{character.physique.description}</p>
+              </div>
+              <div className="fate-card">
+                <span className="kicker">bloodline</span>
+                <strong>{character.bloodline.name}</strong>
+                <p>{character.bloodline.description}</p>
+              </div>
+            </div>
+            <p className="fineprint mt">
+              From {character.originName}. Hidden potential exists and is not shown — the Oracle in the Crossroads will
+              speak of it.
             </p>
-          </Group>
+          </Panel>
 
-          <Group label="Offence" open={sections.isOpen('offence')} onToggle={() => sections.toggle('offence')}>
-            <div className="stat-list compact">
-              <div>
-                <span>Attack</span>
-                <strong className="mono">{character.attack}</strong>
-              </div>
-              <div>
-                <span>Spell power</span>
-                <strong className="mono">{character.spellPower}</strong>
-              </div>
-              <div>
-                <span>Critical</span>
-                <strong className="mono">{Math.round(character.crit * 100)}%</strong>
-              </div>
-              <div>
-                <span>Speed</span>
-                <strong className="mono">{character.speed}</strong>
-              </div>
-            </div>
-            <p className="fineprint">Strength is damage, perception finds the opening.</p>
-          </Group>
+          <Panel title="Faction" kicker={faction ? `${faction.name} · ${faction.rankName}` : 'unaffiliated'}>
+            {faction ? (
+              <>
+                <div className="faction-line">
+                  <Chip color={faction.color}>{faction.alignment}</Chip>
+                  <span className="mono">{faction.reputation} reputation</span>
+                </div>
+                <p className="fineprint">{faction.description}</p>
+                {faction.nextRank ? (
+                  <>
+                    <Bar
+                      value={faction.reputation}
+                      max={faction.nextRank.rep}
+                      color={faction.color}
+                      label={`Next: ${faction.nextRank.name}`}
+                    />
+                    <p className="fineprint">{faction.nextRank.rep - faction.reputation} reputation to go.</p>
+                  </>
+                ) : (
+                  <p className="fineprint">Highest rank achieved.</p>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="fineprint">
+                  You answer to nobody, which is convenient and lonely. Eight factions will take you at level 3.
+                </p>
+                <button className="btn small" onClick={() => navigate('factions')}>
+                  Browse factions
+                </button>
+              </>
+            )}
+          </Panel>
+        </div>
 
-          <Group label="Defence" open={sections.isOpen('defence')} onToggle={() => sections.toggle('defence')}>
-            <div className="stat-list compact">
-              <div>
-                <span>Defence</span>
-                <strong className="mono">{character.defense}</strong>
-              </div>
-              <div>
-                <span>Evasion</span>
-                <strong className="mono">{Math.round(character.evasion * 100)}%</strong>
-              </div>
-              <div>
-                <span>Damage over time cut</span>
-                <strong className="mono">{Math.round(character.dotResist * 100)}%</strong>
-              </div>
-            </div>
-            <p className="fineprint">Vitality is survival; the rest is arithmetic.</p>
-          </Group>
+        <div className="character-col">
+          <div className="character-groups">
+            <Group label="Vitals" open={sections.isOpen('vitals')} onToggle={() => sections.toggle('vitals')}>
+              <Bar
+                value={character.hp}
+                max={character.maxHp}
+                color="var(--hp)"
+                label="Health"
+                right={`${character.hp} / ${character.maxHp}`}
+              />
+              <Bar
+                value={character.energy}
+                max={character.maxEnergy}
+                color="var(--energy)"
+                label="Energy"
+                right={`${character.energy} / ${character.maxEnergy}`}
+              />
+              <Bar
+                value={character.stamina}
+                max={character.maxStamina}
+                color="var(--stamina)"
+                label="Stamina"
+                right={`${character.stamina} / ${character.maxStamina}`}
+              />
+              <p className="fineprint">
+                Stamina returns 1 point every {Math.max(1, Math.round(character.staminaRegenMs / 60_000))} min while you
+                are not in a fight. Travel costs 4 stamina plus the destination's danger.
+              </p>
+            </Group>
 
-          <Group label="Utility" open={sections.isOpen('utility')} onToggle={() => sections.toggle('utility')}>
-            <div className="stat-list compact">
-              <div>
-                <span>Energy per round</span>
-                <strong className="mono">{character.energyRegen}</strong>
+            <Group label="Offence" open={sections.isOpen('offence')} onToggle={() => sections.toggle('offence')}>
+              <div className="stat-list compact">
+                <div>
+                  <span>Attack</span>
+                  <strong className="mono">{character.attack}</strong>
+                </div>
+                <div>
+                  <span>Spell power</span>
+                  <strong className="mono">{character.spellPower}</strong>
+                </div>
+                <div>
+                  <span>Critical</span>
+                  <strong className="mono">{Math.round(character.crit * 100)}%</strong>
+                </div>
+                <div>
+                  <span>Speed</span>
+                  <strong className="mono">{character.speed}</strong>
+                </div>
               </div>
-              <div>
-                <span>Willpower</span>
-                <strong className="mono">{wil}</strong>
+              <p className="fineprint">Strength is damage, perception finds the opening.</p>
+            </Group>
+
+            <Group label="Defence" open={sections.isOpen('defence')} onToggle={() => sections.toggle('defence')}>
+              <div className="stat-list compact">
+                <div>
+                  <span>Defence</span>
+                  <strong className="mono">{character.defense}</strong>
+                </div>
+                <div>
+                  <span>Evasion</span>
+                  <strong className="mono">{Math.round(character.evasion * 100)}%</strong>
+                </div>
+                <div>
+                  <span>Damage over time cut</span>
+                  <strong className="mono">{Math.round(character.dotResist * 100)}%</strong>
+                </div>
               </div>
-              <div>
-                <span>Charisma</span>
-                <strong className="mono">{cha}</strong>
+              <p className="fineprint">Vitality is survival; the rest is arithmetic.</p>
+            </Group>
+
+            <Group label="Utility" open={sections.isOpen('utility')} onToggle={() => sections.toggle('utility')}>
+              <div className="stat-list compact">
+                <div>
+                  <span>Energy per round</span>
+                  <strong className="mono">{character.energyRegen}</strong>
+                </div>
+                <div>
+                  <span>Willpower</span>
+                  <strong className="mono">{wil}</strong>
+                </div>
+                <div>
+                  <span>Charisma</span>
+                  <strong className="mono">{cha}</strong>
+                </div>
+                <div>
+                  <span>Gear score</span>
+                  <strong className="mono">{character.gearScore}</strong>
+                </div>
               </div>
-              <div>
-                <span>Gear score</span>
-                <strong className="mono">{character.gearScore}</strong>
+              <ul className="stat-notes">
+                <li>
+                  Willpower {wil}: refills {energyShare}% of your energy each round and cuts damage over time by{' '}
+                  {Math.round(character.dotResist * 100)}%.
+                </li>
+                <li>
+                  Charisma {cha}: merchant prices {Math.min(100, cha)}% lower and sale value {(cha * 0.5).toFixed(1)}%
+                  higher.
+                </li>
+              </ul>
+            </Group>
+
+            <Group
+              label="Professions"
+              open={sections.isOpen('professions')}
+              onToggle={() => sections.toggle('professions')}
+              count={Object.keys(character.professions).length}
+            >
+              {Object.keys(character.professions).length === 0 ? (
+                <Empty
+                  action={
+                    <button className="btn tiny" onClick={() => navigate('map')}>
+                      Find materials
+                    </button>
+                  }
+                >
+                  No trade practised yet. Gather, craft or salvage to start one.
+                </Empty>
+              ) : (
+                <div className="profession-list">
+                  {Object.entries(character.professions).map(([key, value]) => (
+                    <ProgressRow
+                      key={key}
+                      label={`${key} · rank ${Math.floor(value / 10)} · ${value} points`}
+                      value={value % 10}
+                      max={10}
+                      color="var(--good)"
+                    />
+                  ))}
+                </div>
+              )}
+              <div className="button-row">
+                <button className="btn small" onClick={() => navigate('map')}>
+                  Find materials
+                </button>
+                <button className="btn small ghost" onClick={() => navigate('inventory')}>
+                  Craft & salvage
+                </button>
               </div>
-            </div>
-            <ul className="stat-notes">
-              <li>
-                Willpower {wil}: refills {energyShare}% of your energy each round and cuts damage over time by{' '}
-                {Math.round(character.dotResist * 100)}%.
-              </li>
-              <li>
-                Charisma {cha}: merchant prices {Math.min(100, cha)}% lower and sale value {(cha * 0.5).toFixed(1)}%
-                higher.
-              </li>
-            </ul>
-          </Group>
+            </Group>
+          </div>
 
           <Group
-            label="Professions"
-            open={sections.isOpen('professions')}
-            onToggle={() => sections.toggle('professions')}
-            count={Object.keys(character.professions).length}
+            label="Titles"
+            count={titles.length}
+            open={sections.isOpen('titles')}
+            onToggle={() => sections.toggle('titles')}
           >
-            {Object.keys(character.professions).length === 0 ? (
+            {titles.length === 0 ? (
+              <Empty>None yet. The multiverse is stingy with epithets until you do something.</Empty>
+            ) : (
+              <>
+                <div className="chips">
+                  {visibleTitles.map((title) => (
+                    <Chip key={title} color="var(--gold)">
+                      <Glyph name="light" size={12} /> {title}
+                    </Chip>
+                  ))}
+                </div>
+                {titles.length > titleLimit && (
+                  <button className="btn tiny ghost mt" onClick={() => setTitlesOpen(!titlesOpen)}>
+                    {titlesOpen ? 'Show first 6' : `Show all ${titles.length}`}
+                  </button>
+                )}
+              </>
+            )}
+          </Group>
+
+          <Panel
+            title="Look"
+            kicker="cosmetics change nothing but the view"
+            actions={
+              <>
+                {catalog && (
+                  <button
+                    className="btn tiny primary"
+                    onClick={openMirror}
+                    title="Change your face, hair, ears and build"
+                  >
+                    Mirror
+                  </button>
+                )}
+                <button className="btn tiny" onClick={() => navigate('cosmetics')}>
+                  Wardrobe
+                </button>
+              </>
+            }
+          >
+            {catalog && (
+              <p className="fineprint">
+                The Mirror is free and unlimited: change your look as often as you like. It never costs gold and never
+                changes a stat.
+              </p>
+            )}
+            {state.cosmetics.equipped.length === 0 ? (
               <Empty
                 action={
-                  <button className="btn tiny" onClick={() => navigate('map')}>
-                    Find materials
+                  <button className="btn tiny" onClick={() => navigate('cosmetics')}>
+                    Open the wardrobe
                   </button>
                 }
               >
-                No trade practised yet. Gather, craft or salvage to start one.
+                Nothing worn. The wardrobe sells outfits, mounts, auras and frames.
               </Empty>
             ) : (
-              <div className="profession-list">
-                {Object.entries(character.professions).map(([key, value]) => (
-                  <ProgressRow
-                    key={key}
-                    label={`${key} · rank ${Math.floor(value / 10)} · ${value} points`}
-                    value={value % 10}
-                    max={10}
-                    color="var(--good)"
-                  />
-                ))}
-              </div>
-            )}
-            <div className="button-row">
-              <button className="btn small" onClick={() => navigate('map')}>
-                Find materials
-              </button>
-              <button className="btn small ghost" onClick={() => navigate('inventory')}>
-                Craft & salvage
-              </button>
-            </div>
-          </Group>
-        </div>
-
-        <Panel title="Origin & fate" kicker="rolled at creation">
-          <div className="fate-grid">
-            <div className="fate-card">
-              <span className="kicker">species trait</span>
-              <strong>{character.trait.name}</strong>
-              <p>{character.trait.description}</p>
-            </div>
-            <div className="fate-card">
-              <span className="kicker">talent</span>
-              <strong>{character.talent.name}</strong>
-              <p>{character.talent.description}</p>
-            </div>
-            <div className="fate-card">
-              <span className="kicker">physique</span>
-              <strong>{character.physique.name}</strong>
-              <p>{character.physique.description}</p>
-            </div>
-            <div className="fate-card">
-              <span className="kicker">bloodline</span>
-              <strong>{character.bloodline.name}</strong>
-              <p>{character.bloodline.description}</p>
-            </div>
-          </div>
-          <p className="fineprint mt">
-            From {character.originName}. Hidden potential exists and is not shown — the Oracle in the Crossroads will
-            speak of it.
-          </p>
-        </Panel>
-
-        <Panel title="Faction" kicker={faction ? `${faction.name} · ${faction.rankName}` : 'unaffiliated'}>
-          {faction ? (
-            <>
-              <div className="faction-line">
-                <Chip color={faction.color}>{faction.alignment}</Chip>
-                <span className="mono">{faction.reputation} reputation</span>
-              </div>
-              <p className="fineprint">{faction.description}</p>
-              {faction.nextRank ? (
-                <>
-                  <Bar
-                    value={faction.reputation}
-                    max={faction.nextRank.rep}
-                    color={faction.color}
-                    label={`Next: ${faction.nextRank.name}`}
-                  />
-                  <p className="fineprint">{faction.nextRank.rep - faction.reputation} reputation to go.</p>
-                </>
-              ) : (
-                <p className="fineprint">Highest rank achieved.</p>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="fineprint">
-                You answer to nobody, which is convenient and lonely. Eight factions will take you at level 3.
-              </p>
-              <button className="btn small" onClick={() => navigate('factions')}>
-                Browse factions
-              </button>
-            </>
-          )}
-        </Panel>
-
-        <Group
-          label="Titles"
-          count={titles.length}
-          open={sections.isOpen('titles')}
-          onToggle={() => sections.toggle('titles')}
-        >
-          {titles.length === 0 ? (
-            <Empty>None yet. The multiverse is stingy with epithets until you do something.</Empty>
-          ) : (
-            <>
               <div className="chips">
-                {visibleTitles.map((title) => (
-                  <Chip key={title} color="var(--gold)">
-                    <Glyph name="light" size={12} /> {title}
+                {state.cosmetics.equipped.map((item) => (
+                  <Chip key={item.slot} color={item.colors[0]}>
+                    {item.name}
                   </Chip>
                 ))}
               </div>
-              {titles.length > titleLimit && (
-                <button className="btn tiny ghost mt" onClick={() => setTitlesOpen(!titlesOpen)}>
-                  {titlesOpen ? 'Show first 6' : `Show all ${titles.length}`}
-                </button>
-              )}
-            </>
-          )}
-        </Group>
-
-        <Panel
-          title="Look"
-          kicker="cosmetics change nothing but the view"
-          actions={
-            <>
-              {catalog && (
-                <button
-                  className="btn tiny primary"
-                  onClick={openMirror}
-                  title="Change your face, hair, ears and build"
-                >
-                  Mirror
-                </button>
-              )}
-              <button className="btn tiny" onClick={() => navigate('cosmetics')}>
-                Wardrobe
-              </button>
-            </>
-          }
-        >
-          {catalog && (
-            <p className="fineprint">
-              The Mirror is free and unlimited: change your look as often as you like. It never costs gold and never
-              changes a stat.
-            </p>
-          )}
-          {state.cosmetics.equipped.length === 0 ? (
-            <Empty
-              action={
-                <button className="btn tiny" onClick={() => navigate('cosmetics')}>
-                  Open the wardrobe
-                </button>
-              }
-            >
-              Nothing worn. The wardrobe sells outfits, mounts, auras and frames.
-            </Empty>
-          ) : (
-            <div className="chips">
-              {state.cosmetics.equipped.map((item) => (
-                <Chip key={item.slot} color={item.colors[0]}>
-                  {item.name}
-                </Chip>
-              ))}
-            </div>
-          )}
-        </Panel>
+            )}
+          </Panel>
+        </div>
       </div>
 
       {catalog && (
