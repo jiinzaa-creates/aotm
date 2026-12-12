@@ -96,6 +96,13 @@ import {
 import { raidViewsFor } from './game/raids.ts';
 import { chooseDialogue, startDialogue } from './game/dialogue.ts';
 import {
+  activateCompanion,
+  claimCompanion,
+  companionRoster,
+  feedCompanion,
+  renameCompanion,
+} from './game/companions.ts';
+import {
   EVENT_KINDS,
   activeEventViews,
   createEvent,
@@ -693,6 +700,52 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/events/upcoming',
     handler: (ctx) => ({ upcoming: upcomingEventViews(activeChar(ctx).worldId) }),
+  },
+  /* ------------------------------------------------------------ companions --- */
+  {
+    // The roster is authenticated but static: all six cards, locked ones with
+    // their printed condition. No id here is trusted as ownership.
+    method: 'GET',
+    path: '/api/companions',
+    handler: (ctx) => companionRoster(activeChar(ctx).id),
+  },
+  {
+    method: 'POST',
+    path: '/api/companions/:id/claim',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`companions:${char.id}`, 30, 60_000);
+      return claimCompanion(char.id, String(ctx.params.id ?? ''));
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/companions/:id/activate',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`companions:${char.id}`, 30, 60_000);
+      return { roster: activateCompanion(char.id, String(ctx.params.id ?? '')), message: 'Companion switched.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/companions/:id/rename',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`companions:${char.id}`, 30, 60_000);
+      const body = validateBody(schema.object({ name: schema.string({ max: 40 }) }), ctx.body);
+      return renameCompanion(char.id, String(ctx.params.id ?? ''), body.name);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/companions/:id/feed',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`companions:${char.id}`, 30, 60_000);
+      const body = validateBody(schema.object({ inventoryId: schema.string({ min: 1, max: 80 }) }), ctx.body);
+      return feedCompanion(char.id, String(ctx.params.id ?? ''), body.inventoryId);
+    },
   },
   {
     method: 'GET',

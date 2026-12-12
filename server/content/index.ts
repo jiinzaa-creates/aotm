@@ -29,6 +29,7 @@ import { GUILD_LEVELS, GUILD_MISSION_BY_KEY } from './guilds.ts';
 import { EXPEDITIONS } from './expeditions.ts';
 import { bountyContentErrors } from './bounties.ts';
 import { rotationContentErrors } from './rotation.ts';
+import { companionContentErrors } from './companions.ts';
 
 /** Bumped when the bootstrap payload gains content, so a cached client refetches it. */
 export const CONTENT_VERSION = '1.1.0';
@@ -604,6 +605,9 @@ export function validateContent(): string[] {
   // The rotation is the published calendar: unique labels, real worlds and a
   // pool large enough that a fortnight never repeats a label.
   errors.push(...rotationContentErrors());
+  // Companions name real worlds, quests, items and trades, and their bond
+  // rewards are titles and a pose only.
+  errors.push(...companionContentErrors());
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());
@@ -633,3 +637,4 @@ export * from './raids.ts';
 export * from './expeditions.ts';
 export * from './crossboss.ts';
 export * from './cadence.ts';
+export * from './companions.ts';

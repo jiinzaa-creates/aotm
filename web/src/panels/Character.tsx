@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { AvatarView, CustomizationCatalog, ExpeditionView, PrestigePreview } from '../types.ts';
+import type {
+  AvatarView,
+  CompanionRosterView,
+  CustomizationCatalog,
+  ExpeditionView,
+  PrestigePreview,
+} from '../types.ts';
 import { PrestigePips } from '../components/PrestigePips.tsx';
 import { ApiError, http } from '../api.ts';
 import type { PanelProps } from '../game-types.ts';
@@ -20,6 +26,7 @@ import {
   UI_PREF_PREFIX,
 } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
+import { CompanionSigil } from '../components/CompanionChip.tsx';
 import {
   AppearancePicker,
   defaultPicks,
@@ -171,6 +178,41 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
   });
   const [titlesOpen, setTitlesOpen] = useUiPref('character.titlesAll', false);
 
+  // Companions: the roster is the server's view. A locked card prints its
+  // condition; a claimed card shows bond, meals left and the feed list.
+  const [roster, setRoster] = useState<CompanionRosterView | null>(null);
+  const [companionBusy, setCompanionBusy] = useState('');
+  const [renaming, setRenaming] = useState('');
+  const [renameValue, setRenameValue] = useState('');
+  const [feedChoice, setFeedChoice] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    http<CompanionRosterView>('/api/companions')
+      .then((data) => {
+        if (live) setRoster(data);
+      })
+      .catch(() => {
+        if (live) setRoster(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [character.name]);
+  const activeCompanion = roster?.companions.find((entry) => entry.active) ?? null;
+  const topBond = roster?.caps.bondTiers[roster.caps.bondTiers.length - 1] ?? 1200;
+
+  async function companionAct(path: string, body: Record<string, unknown> = {}) {
+    if (companionBusy) return;
+    setCompanionBusy(path);
+    try {
+      const result = await game.act(path, body);
+      const next = result?.roster as CompanionRosterView | undefined;
+      if (next) setRoster(next);
+    } finally {
+      setCompanionBusy('');
+    }
+  }
+
   // The API can repeat a title; the sheet shows each one once.
   const titles = [...new Set(character.titles)];
   const titleLimit = 6;
@@ -290,6 +332,19 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
             </p>
           )}
           <p className="titles">{titles.slice(0, 3).join(' · ') || 'No titles yet'}</p>
+          {activeCompanion && (
+            <p className="companion-active-chip">
+              <CompanionSigil
+                palette={activeCompanion.palette}
+                art={activeCompanion.art}
+                name={activeCompanion.name}
+                size={22}
+              />
+              <span>
+                {activeCompanion.name} · {activeCompanion.species} · {activeCompanion.tierName}
+              </span>
+            </p>
+          )}
           <Bar
             value={character.xp}
             max={character.xpNeeded}
@@ -412,6 +467,162 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
             );
           })}
         </div>
+      </Panel>
+
+      <Panel
+        title="Companions"
+        kicker={
+          roster
+            ? `${roster.companions.filter((entry) => entry.claimed).length} of ${roster.companions.length} walk with you`
+            : 'someone walks with you'
+        }
+        actions={
+          <button className="btn tiny ghost" onClick={() => navigate('codex')}>
+            Codex
+          </button>
+        }
+      >
+        <p className="fineprint">
+          A companion is company, not a stat. It adds no attack, health, experience, gold or drop chance. Claim one by
+          meeting its printed condition, then name it, feed it and let the bond grow. One walks beside you at a time;
+          switching is free and instant.
+        </p>
+        {!roster ? (
+          <Empty>Reading the roster…</Empty>
+        ) : (
+          <div className="companion-grid">
+            {roster.companions.map((entry) => (
+              <article
+                key={entry.id}
+                className={`companion-card ${entry.active ? 'active' : ''} ${entry.unlocked ? '' : 'locked'}`}
+              >
+                <div className="companion-head">
+                  <CompanionSigil palette={entry.palette} art={entry.art} name={entry.name} size={38} />
+                  <div>
+                    <strong>{entry.name}</strong>
+                    <small>
+                      {entry.species} · {entry.worldName}
+                    </small>
+                  </div>
+                  {entry.active && <Chip color="var(--good)">active</Chip>}
+                </div>
+
+                {!entry.claimed ? (
+                  <>
+                    <p className="fineprint">{entry.condition}</p>
+                    {entry.levelNote && <p className="fineprint">{entry.levelNote}</p>}
+                    <button
+                      className="btn small"
+                      disabled={!entry.unlocked || Boolean(companionBusy)}
+                      onClick={() => void companionAct(`/api/companions/${entry.id}/claim`)}
+                    >
+                      {entry.unlocked ? 'Claim' : 'Locked'}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Bar
+                      value={entry.bondPoints}
+                      max={entry.nextThreshold ?? topBond}
+                      color="var(--accent)"
+                      label={`${entry.tierName} · bond ${entry.bondPoints}`}
+                      right={entry.nextThreshold === null ? 'top tier' : `${entry.nextThreshold} next`}
+                    />
+                    <div className="companion-pips" aria-label={`bond tier ${entry.tier}`}>
+                      {entry.pips.map((pip) => (
+                        <i key={pip.tier} data-on={pip.reached ? 'yes' : undefined} />
+                      ))}
+                    </div>
+                    <p className="fineprint">
+                      {entry.titles.find((title) => title.earned)?.title ?? 'No bond title yet'} ·{' '}
+                      {entry.pose.unlocked ? `pose: ${entry.pose.label}` : 'pose at tier 3'} · {entry.feedsLeft} meal(s)
+                      left · kills {entry.killsToday}/{entry.killCap}
+                    </p>
+                    {entry.overflowPoints > 0 && (
+                      <p className="fineprint">{entry.overflowPoints} point(s) over the daily kill cap, not counted.</p>
+                    )}
+                    <div className="button-row">
+                      {!entry.active && (
+                        <button
+                          className="btn tiny"
+                          disabled={Boolean(companionBusy)}
+                          onClick={() => void companionAct(`/api/companions/${entry.id}/activate`)}
+                        >
+                          Walk with me
+                        </button>
+                      )}
+                      <button
+                        className="btn tiny ghost"
+                        disabled={Boolean(companionBusy)}
+                        onClick={() => {
+                          setRenaming(renaming === entry.id ? '' : entry.id);
+                          setRenameValue(entry.name);
+                        }}
+                      >
+                        Rename
+                      </button>
+                    </div>
+                    {renaming === entry.id && (
+                      <div className="companion-rename">
+                        <input
+                          value={renameValue}
+                          maxLength={24}
+                          onChange={(event) => setRenameValue(event.target.value)}
+                          aria-label={`Name for ${entry.name}`}
+                        />
+                        <button
+                          className="btn tiny primary"
+                          disabled={Boolean(companionBusy)}
+                          onClick={() => {
+                            void companionAct(`/api/companions/${entry.id}/rename`, { name: renameValue }).then(() =>
+                              setRenaming(''),
+                            );
+                          }}
+                        >
+                          Save
+                        </button>
+                        <button className="btn tiny ghost" onClick={() => setRenaming('')}>
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                    {entry.feedables.length > 0 ? (
+                      <div className="companion-feed">
+                        <select
+                          value={feedChoice[entry.id] ?? entry.feedables[0]!.inventoryId}
+                          onChange={(event) => setFeedChoice((prev) => ({ ...prev, [entry.id]: event.target.value }))}
+                          aria-label={`Food for ${entry.name}`}
+                        >
+                          {entry.feedables.map((food) => (
+                            <option key={food.inventoryId} value={food.inventoryId}>
+                              {food.name} ×{food.qty} · +{food.value}
+                              {food.favourite ? ' favourite' : ''}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          className="btn tiny"
+                          disabled={Boolean(companionBusy) || entry.feedsLeft === 0}
+                          onClick={() =>
+                            void companionAct(`/api/companions/${entry.id}/feed`, {
+                              inventoryId: feedChoice[entry.id] ?? entry.feedables[0]!.inventoryId,
+                            })
+                          }
+                        >
+                          Feed
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="fineprint">
+                        No food in the bag. Favourites: {entry.favouriteFoods.map((food) => food.name).join(', ')}.
+                      </p>
+                    )}
+                  </>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
       </Panel>
 
       {(character.level >= view.sectionLevel || character.prestige > 0) && (

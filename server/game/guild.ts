@@ -16,6 +16,7 @@ import type { Character } from '../core.ts';
 import { RARITY_BY_ID } from '../content/items.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
+import { activeCompanionsFor, type CompanionChipView } from './companions.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { settleForDisband } from './expeditions.ts';
 import { awardFor } from './achievements.ts';
@@ -71,6 +72,8 @@ export interface GuildMemberView {
   joinedAt: number;
   /** Look for the roster row: species palette plus equipped cosmetics. */
   avatar: AvatarView;
+  /** The companion walking beside this member, name and bond only. */
+  companion: CompanionChipView | null;
 }
 
 export interface GuildMissionView {
@@ -390,6 +393,7 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     guild.leader_char_id,
   );
   const avatars = avatarsFor(memberRows.map((member) => member.char_id));
+  const companions = activeCompanionsFor(memberRows.map((member) => member.char_id));
   const members: GuildMemberView[] = memberRows.map((member) => ({
     charId: member.char_id,
     name: member.name,
@@ -407,6 +411,7 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     contributedXp: member.contributed_xp,
     joinedAt: member.joined_at,
     avatar: avatars.get(member.char_id)!,
+    companion: companions.get(member.char_id) ?? null,
   }));
 
   const missions = all<MissionRow & { started_at: number }>(

@@ -19,9 +19,10 @@ import {
 } from '../ui.tsx';
 import { ELEMENT_COLORS, TREE_COLORS } from '../glyphs.tsx';
 import { http } from '../api.ts';
-import type { Codex } from '../types.ts';
+import type { Codex, CompanionRosterView } from '../types.ts';
+import { CompanionSigil } from '../components/CompanionChip.tsx';
 
-type TabId = 'worlds' | 'bestiary' | 'abilities' | 'items' | 'recipes' | 'quests' | 'factions';
+type TabId = 'worlds' | 'bestiary' | 'abilities' | 'items' | 'recipes' | 'quests' | 'factions' | 'companions';
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'worlds', label: 'Worlds' },
@@ -31,6 +32,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'recipes', label: 'Recipes' },
   { id: 'quests', label: 'Quests' },
   { id: 'factions', label: 'Factions' },
+  { id: 'companions', label: 'Companions' },
 ];
 
 const SORTS: Record<TabId, { id: string; label: string }[]> = {
@@ -71,10 +73,16 @@ const SORTS: Record<TabId, { id: string; label: string }[]> = {
     { id: 'name', label: 'Name' },
     { id: 'ranks', label: 'Rank count' },
   ],
+  companions: [
+    { id: 'bond', label: 'Bond' },
+    { id: 'name', label: 'Name' },
+    { id: 'world', label: 'World' },
+  ],
 };
 
 export default function CodexPanel({ boot, game }: PanelProps) {
   const [codex, setCodex] = useState<Codex | null>(null);
+  const [roster, setRoster] = useState<CompanionRosterView | null>(null);
   const [tab, setTab] = useUiPref<TabId>('codex.tab', 'worlds');
   const [search, setSearch] = useUiPref<string>('codex.search', '');
   const [sorts, setSorts] = useUiPref<Record<string, string>>('codex.sort', {});
@@ -86,6 +94,9 @@ export default function CodexPanel({ boot, game }: PanelProps) {
     http<Codex>('/api/codex')
       .then(setCodex)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Codex unavailable.'));
+    http<CompanionRosterView>('/api/companions')
+      .then(setRoster)
+      .catch(() => setRoster(null));
   }, []);
 
   const sort = sorts[tab] ?? SORTS[tab][0]!.id;
@@ -173,6 +184,17 @@ export default function CodexPanel({ boot, game }: PanelProps) {
     });
   }, [codex, match, sort]);
 
+  const companions = useMemo(() => {
+    const rows = (roster?.companions ?? []).filter((entry) =>
+      match(entry.name, entry.species, entry.worldName, entry.condition, ...entry.lore),
+    );
+    return rows.sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      if (sort === 'world') return a.worldName.localeCompare(b.worldName) || a.name.localeCompare(b.name);
+      return b.bondPoints - a.bondPoints || a.name.localeCompare(b.name);
+    });
+  }, [roster, match, sort]);
+
   const counts: Record<TabId, number> = {
     worlds: codex?.worlds.length ?? 0,
     bestiary: codex?.bestiary.length ?? 0,
@@ -181,6 +203,7 @@ export default function CodexPanel({ boot, game }: PanelProps) {
     recipes: codex?.recipes.length ?? 0,
     quests: codex?.quests.length ?? 0,
     factions: codex?.factions.length ?? 0,
+    companions: roster?.companions.length ?? 0,
   };
 
   const clearSearch = () => setSearch('');
@@ -477,6 +500,58 @@ export default function CodexPanel({ boot, game }: PanelProps) {
                   level {quest.minLevel} · {quest.giverName} · {quest.world}
                 </p>
                 <p>{quest.text}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {tab === 'companions' && (
+        <div className="codex-grid">
+          {!roster && <Empty>Reading the roster…</Empty>}
+          {roster && companions.length === 0 && (
+            <Empty
+              action={
+                <button className="btn small" onClick={clearSearch}>
+                  Clear search
+                </button>
+              }
+            >
+              No companion matches “{search}”.
+            </Empty>
+          )}
+          {companions.map((entry) => (
+            <article key={entry.id} className="codex-card companion-codex-card">
+              <CompanionSigil palette={entry.palette} art={entry.art} name={entry.name} size={44} />
+              <div>
+                <h3>
+                  {entry.name} <Chip color="var(--accent)">{entry.species}</Chip>
+                  {entry.claimed && <Chip color="var(--good)">{entry.tierName}</Chip>}
+                </h3>
+                <p className="fineprint">
+                  {entry.worldName} · {entry.condition}
+                </p>
+                {entry.lore.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+                <div className="companion-codex-lines">
+                  {entry.codex.map((line) => (
+                    <p key={line.tier} className={line.unlocked ? '' : 'fineprint'}>
+                      <span className="mono">tier {line.tier}</span> {line.unlocked ? line.text : 'Not yet known.'}
+                    </p>
+                  ))}
+                </div>
+                <div className="chips">
+                  {entry.favouriteFoods.map((food) => (
+                    <Chip
+                      key={food.id}
+                      title={food.vendorSold ? 'A trader sells this, so it pays +1' : 'Found, not sold'}
+                    >
+                      {food.name} · +{food.value}
+                    </Chip>
+                  ))}
+                  <Chip color="#8b93a7">{entry.pose.label} at tier 3</Chip>
+                </div>
               </div>
             </article>
           ))}

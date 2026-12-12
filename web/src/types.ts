@@ -1007,6 +1007,75 @@ export interface AdminCustomization {
   };
 }
 
+export interface CompanionChipView {
+  id: string;
+  name: string;
+  species: string;
+  art: string | null;
+  palette: [string, string];
+  bond: number;
+  tier: number;
+  tierName: string;
+  pose: string | null;
+}
+
+export interface CompanionFeedItemView {
+  inventoryId: string;
+  templateId: string;
+  name: string;
+  qty: number;
+  favourite: boolean;
+  vendorSold: boolean;
+  /** +5 for a favourite that is not sold, +1 otherwise. */
+  value: number;
+}
+
+export interface CompanionView {
+  id: string;
+  name: string;
+  species: string;
+  worldId: string;
+  worldName: string;
+  art: string | null;
+  palette: [string, string];
+  lore: string[];
+  unlocked: boolean;
+  conditionMet: boolean;
+  condition: string;
+  levelNote: string | null;
+  claimed: boolean;
+  active: boolean;
+  claimedAt: number | null;
+  bondPoints: number;
+  overflowPoints: number;
+  tier: number;
+  tierName: string;
+  nextThreshold: number | null;
+  progress: number;
+  pips: { tier: number; reached: boolean }[];
+  titles: { tier: number; title: string; earned: boolean }[];
+  pose: { label: string; unlocked: boolean };
+  codex: { tier: number; text: string; unlocked: boolean }[];
+  favouriteFoods: { id: string; name: string; vendorSold: boolean; value: number }[];
+  feedsToday: number;
+  feedsLeft: number;
+  killsToday: number;
+  killCap: number;
+  feedables: CompanionFeedItemView[];
+}
+
+export interface CompanionRosterView {
+  companions: CompanionView[];
+  activeId: string | null;
+  caps: {
+    bondTiers: number[];
+    killDailyCap: number;
+    feedsPerDay: number;
+    feedsPerCompanion: number;
+  };
+  today: string;
+}
+
 export interface PartyMemberView {
   charId: string;
   name: string;
@@ -1016,6 +1085,7 @@ export interface PartyMemberView {
   ready: boolean;
   joinedAt: number;
   avatar: AvatarView;
+  companion: CompanionChipView | null;
 }
 
 export interface PartyView {
@@ -1239,6 +1309,7 @@ export interface GuildMemberView {
   contributedXp: number;
   joinedAt: number;
   avatar: AvatarView;
+  companion: CompanionChipView | null;
 }
 
 export interface GuildMissionView {

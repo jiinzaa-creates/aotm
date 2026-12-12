@@ -16,6 +16,7 @@ import {
   type SegmentedOption,
 } from '../ui.tsx';
 import { AvatarCard } from '../components/AvatarCard.tsx';
+import { CompanionChip } from '../components/CompanionChip.tsx';
 import { http } from '../api.ts';
 import type { FriendsView, LootRollView, OpenPartyView, PartyInviteView, PartyView } from '../types.ts';
 import './social-kit.css';
@@ -357,7 +358,9 @@ export default function PartyPanel({ game }: PanelProps) {
                         <small>
                           {isSelf ? 'you · ' : ''}
                           {member.species}
+                          {member.companion ? ` · ${member.companion.name} walks with ${isSelf ? 'you' : 'them'}` : ''}
                         </small>
+                        {member.companion && <CompanionChip companion={member.companion} />}
                       </div>
                       <div className="chips">
                         {member.leader && <Chip color="var(--gold)">leader</Chip>}

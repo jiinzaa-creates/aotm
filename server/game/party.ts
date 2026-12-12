@@ -17,6 +17,7 @@ import type { Character } from '../core.ts';
 import { broadcastToWorld, sendToChar } from '../hub.ts';
 import { clearSharedFight, detachFighter } from './partycombat.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
+import { activeCompanionsFor, type CompanionChipView } from './companions.ts';
 
 export const LOOT_RULES = ['need_greed', 'round_robin', 'leader'] as const;
 export type LootRule = (typeof LOOT_RULES)[number];
@@ -52,6 +53,8 @@ export interface PartyMemberView {
   joinedAt: number;
   /** Look for the roster: species palette plus equipped cosmetics. */
   avatar: AvatarView;
+  /** The companion walking beside this member, name and bond only. */
+  companion: CompanionChipView | null;
 }
 
 export interface PartyView {
@@ -179,6 +182,7 @@ export function partyView(partyId: string): PartyView | null {
     row.leader_char_id,
   );
   const avatars = avatarsFor(members.map((member) => member.char_id));
+  const companions = activeCompanionsFor(members.map((member) => member.char_id));
   return {
     id: row.id,
     leaderCharId: row.leader_char_id,
@@ -198,6 +202,7 @@ export function partyView(partyId: string): PartyView | null {
       ready: member.ready === 1,
       joinedAt: member.joined_at,
       avatar: avatars.get(member.char_id)!,
+      companion: companions.get(member.char_id) ?? null,
     })),
   };
 }

@@ -58,6 +58,7 @@ import {
   sharedLogFor,
 } from './partycombat.ts';
 import { recordGuildKill } from './guild.ts';
+import { recordCompanionKill } from './companions.ts';
 import { recordBountyKill } from './bounties.ts';
 import { recordExpeditionContribution } from './expeditions.ts';
 import { entryIssueFor } from './raids.ts';
@@ -848,6 +849,9 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     // A guild mission counts the kill once, whoever in the group landed it.
     if (outcome === 'victory') {
       recordGuildKill(charId);
+      // The active companion walks beside this victory and nowhere else. The
+      // call is inside the fight's transaction, so a failed action pays nothing.
+      recordCompanionKill(char);
       // The board counts the same kill, by the server's enemy id and the world
       // the character is standing in. A hunt for another world never moves.
       recordBountyKill(char, state.enemy.contentId, char.worldId);

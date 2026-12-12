@@ -16,6 +16,7 @@ import {
   type SegmentedOption,
 } from '../ui.tsx';
 import { AvatarCard } from '../components/AvatarCard.tsx';
+import { CompanionChip } from '../components/CompanionChip.tsx';
 import { PrestigePips } from '../components/PrestigePips.tsx';
 import { http } from '../api.ts';
 import type { ExpeditionView, GuildInviteView, GuildView } from '../types.ts';
@@ -452,6 +453,7 @@ export default function GuildPanel({ game }: PanelProps) {
                           {member.species} · banked {member.contributedGold}g · {member.contributedXp} guild xp · joined{' '}
                           {timeAgo(member.joinedAt)}
                         </small>
+                        {member.companion && <CompanionChip companion={member.companion} />}
                       </div>
                       <Chip color={RANK_TONE[member.rank] ?? '#8b93a7'}>{member.rankName}</Chip>
                       {(canRank || canKick || canTransfer) && (

@@ -4521,3 +4521,138 @@ html.reduce-motion .orbit-ring {
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------ companions -- */
+
+.companion-sigil {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.companion-sigil.companion-art {
+  object-fit: cover;
+  background: #1b2030;
+}
+
+.companion-active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid var(--line, #2a3142);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.82rem;
+  color: var(--muted, #9aa4b2);
+}
+
+.companion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.companion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line, #2a3142);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.companion-card.active {
+  border-color: var(--good, #7fd6a4);
+}
+
+.companion-card.locked {
+  opacity: 0.72;
+}
+
+.companion-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.companion-head > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.companion-head small {
+  color: var(--muted, #9aa4b2);
+  font-size: 0.75rem;
+}
+
+.companion-pips {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.companion-pips i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3a4152;
+  display: inline-block;
+}
+
+.companion-pips i[data-on='yes'] {
+  background: var(--accent, #7fb4ff);
+}
+
+.companion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  padding: 2px 7px 2px 2px;
+  border: 1px solid var(--line, #2a3142);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  color: var(--muted, #9aa4b2);
+  width: fit-content;
+}
+
+.companion-chip-name {
+  color: var(--text, #e6ebf5);
+}
+
+.companion-rename,
+.companion-feed {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.companion-rename input,
+.companion-feed select {
+  flex: 1;
+  min-width: 0;
+}
+
+.companion-codex-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0;
+}
+
+.companion-codex-lines p {
+  margin: 0;
+  font-size: 0.82rem;
+}
