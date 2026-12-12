@@ -6,6 +6,7 @@ import { Bar, Chip, Modal, useUiPref } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import { Glyph } from '../glyphs.tsx';
 import ChatRoom from '../components/ChatRoom.tsx';
+import TopNav, { type NavGroup, type NavItem } from '../components/TopNav.tsx';
 import ExplorePanel from '../panels/Explore.tsx';
 import CombatStage, { type CombatFightInfo } from '../panels/Combat.tsx';
 import CharacterPanel from '../panels/Character.tsx';
@@ -32,15 +33,8 @@ import CodexPanel from '../panels/Codex.tsx';
 import AdminPanel from '../panels/Admin.tsx';
 import SettingsPanel from '../panels/Settings.tsx';
 
-interface NavItem {
-  id: TabId;
-  /** Must match the panel's own heading. */
-  label: string;
-  icon: string;
-}
-
 /** Every tab sits in one named group, and every icon differs from its neighbours. */
-const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = [
+const NAV_GROUPS: NavGroup[] = [
   {
     id: 'play',
     label: 'Play',
@@ -153,6 +147,12 @@ export default function GameShell({
   // The address bar names the open panel, so a reload or a shared link lands there.
   useEffect(() => {
     if (window.location.hash !== `#${tab}`) window.history.replaceState(null, '', `#${tab}`);
+  }, [tab]);
+
+  // A new screen starts at its title. The header is sticky, so a kept scroll
+  // offset would hide the panel heading under the bar.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, [tab]);
 
   useEffect(() => {
@@ -286,38 +286,54 @@ export default function GameShell({
 
   return (
     <div className={`game ${inCombat ? 'in-combat' : ''}`}>
-      <header className="world-header">
-        <div className="brand-mini">
-          <span className="brand-mark" />
-          <div>
-            <p className="kicker">age of the multiverse</p>
-            <strong>
-              {state.world.name}
-              <span className="crumb-sep">/</span>
-              {state.location.name}
-            </strong>
+      <div className="game-header">
+        <header className="world-header">
+          <div className="brand-mini">
+            <span className="brand-mark" />
+            <div>
+              <p className="kicker">age of the multiverse</p>
+              <strong>
+                {state.world.name}
+                <span className="crumb-sep">/</span>
+                {state.location.name}
+              </strong>
+            </div>
           </div>
-        </div>
 
-        <div className="header-vitals">
-          <div className="header-bar">
-            <Bar value={state.character.hp} max={state.character.maxHp} color="var(--hp)" thin label="HP" />
-            <Bar value={state.character.energy} max={state.character.maxEnergy} color="var(--energy)" thin label="EN" />
+          <div className="header-vitals">
+            <div className="header-bar">
+              <Bar value={state.character.hp} max={state.character.maxHp} color="var(--hp)" thin label="HP" />
+              <Bar
+                value={state.character.energy}
+                max={state.character.maxEnergy}
+                color="var(--energy)"
+                thin
+                label="EN"
+              />
+            </div>
           </div>
-        </div>
 
-        <div className="header-right">
-          <span className="header-level mono" title={`Level ${state.character.level}`}>
-            L{state.character.level}
-          </span>
-          <div className="header-gold mono">
-            <Glyph name="tag" size={14} /> {state.character.gold.toLocaleString()}
+          <div className="header-right">
+            <span className="header-level mono" title={`Level ${state.character.level}`}>
+              L{state.character.level}
+            </span>
+            <div className="header-gold mono">
+              <Glyph name="tag" size={14} /> {state.character.gold.toLocaleString()}
+            </div>
+            <button className="header-avatar" onClick={() => setTab('character')} title={state.character.name}>
+              <AvatarCard avatar={selfAvatar(state.character, state.cosmetics.equipped)} size="sm" />
+            </button>
           </div>
-          <button className="header-avatar" onClick={() => setTab('character')} title={state.character.name}>
-            <AvatarCard avatar={selfAvatar(state.character, state.cosmetics.equipped)} size="sm" />
-          </button>
-        </div>
-      </header>
+        </header>
+
+        <TopNav
+          groups={navGroups}
+          active={tab}
+          badges={badges}
+          isDisabled={(item) => inCombat && item.id !== 'world'}
+          onNavigate={setTab}
+        />
+      </div>
 
       {state.events.length > 0 && (
         <div className="event-strip" role="status" aria-label="Live events">
@@ -338,36 +354,6 @@ export default function GameShell({
       )}
 
       <div className="game-body">
-        <nav className="rail" aria-label="Sections">
-          {navGroups.map((group) => (
-            <div key={group.id} className="rail-group" role="group" aria-label={group.label}>
-              <p className="rail-group-label">{group.label}</p>
-              {group.items.map((item) => {
-                const disabled = inCombat && item.id !== 'world';
-                const badge = badges[item.id];
-                return (
-                  <button
-                    key={item.id}
-                    className={`rail-btn ${tab === item.id ? 'active' : ''} ${disabled ? 'disabled' : ''}`}
-                    onClick={() => !disabled && setTab(item.id)}
-                    disabled={disabled}
-                    title={disabled ? 'Finish the fight first' : item.label}
-                    aria-current={tab === item.id ? 'page' : undefined}
-                  >
-                    <Glyph name={item.icon} size={19} />
-                    <span>{item.label}</span>
-                    {badge !== undefined && badge > 0 && (
-                      <i className="badge" aria-label={`${badge} waiting`}>
-                        {badge}
-                      </i>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
         <main className="stage">
           {inCombat ? <CombatStage game={game} onFinished={onCombatFinished} /> : renderPanel()}
         </main>

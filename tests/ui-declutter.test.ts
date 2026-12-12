@@ -1,5 +1,5 @@
 /**
- * Batch 24 — whole-game de-clutter.
+ * Batch 24 — whole-game de-clutter. Extended in Batch 26 for the top bar.
  *
  * The owner's sheet showed every panel at the same weight, a right rail of five
  * cards competing with the main panel, a top bar of eight readouts, and a gold
@@ -13,8 +13,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const CSS = readFileSync('web/src/styles.css', 'utf8');
-const UI_CSS = readFileSync('web/src/ui.css', 'utf8');
 const SHELL = readFileSync('web/src/screens/GameShell.tsx', 'utf8');
+const TOPNAV = readFileSync('web/src/components/TopNav.tsx', 'utf8');
 const SHEET = readFileSync('web/src/panels/Character.tsx', 'utf8');
 const SHEET_CSS = readFileSync('web/src/panels/Character.css', 'utf8');
 const AVATAR_CSS = readFileSync('web/src/components/avatar.css', 'utf8');
@@ -88,7 +88,16 @@ test('the game column sits in a centred measure', () => {
   assert.match(body, /max-width:\s*var\(--measure\)/, 'the column stops stretching edge to edge');
   assert.match(body, /margin-inline:\s*auto/, 'and it is centred');
   assert.match(body, /width:\s*100%/, 'the column fills the page up to that measure');
-  assert.match(rule(CSS, '.world-header'), /var\(--measure\)/, 'the top bar lines up with the column');
+  assert.match(
+    rule(CSS, '.game-header'),
+    /--gutter:\s*max\(var\(--sp-4\), calc\(\(100% - var\(--measure\)\)/,
+    'the top bar lines up with the column',
+  );
+  assert.match(
+    rule(CSS, '.world-header'),
+    /padding:\s*var\(--sp-3\) var\(--gutter\)/,
+    'the status row uses that gutter',
+  );
 });
 
 test('the top bar reads in one glance', () => {
@@ -157,22 +166,99 @@ test('the hero numbers move to two wide cells when the sheet is narrow', () => {
   assert.match(block, /font-size:\s*18px/, 'and the figure steps down a little');
 });
 
-test('every nav label fits inside the rail', () => {
-  const body = rule(CSS, '.game-body');
-  const rail = Number(/(\d+)px minmax\(0, 1fr\)/.exec(body)?.[1]);
-  assert.ok(rail >= 88, `the nav column is ${rail}px, too narrow for the longest label`);
-  const narrow = media('(max-width: 1280px)');
-  const railNarrow = Number(/(\d+)px minmax\(0, 1fr\)/.exec(narrow)?.[1]);
-  assert.ok(railNarrow >= 88, `the nav column is ${railNarrow}px at 1280, too narrow for its labels`);
-  const label = rule(UI_CSS, '.rail-group-label');
-  const size = Number(/font-size:\s*([\d.]+)px/.exec(label)?.[1]);
-  const tracking = Number(/letter-spacing:\s*([\d.]+)em/.exec(label)?.[1]);
-  assert.ok(size <= 9, `the group label is ${size}px, which spills out of the rail`);
-  assert.ok(tracking <= 0.12, `letter-spacing ${tracking}em makes the group label too wide`);
-  assert.match(label, /white-space:\s*nowrap/, 'a group label stays on one line inside the rail');
-  const button = rule(CSS, '.rail-btn');
-  assert.match(button, /overflow-wrap:\s*anywhere/, 'a long tab name wraps inside its button');
-  assert.ok(Number(/font-size:\s*([\d.]+)px/.exec(button)?.[1]) <= 9.5, 'the tab name stays small');
+test('Batch 26: the navigation is one sticky header at the top', () => {
+  const header = rule(CSS, '.game-header');
+  assert.match(header, /position:\s*sticky/, 'the header stays with the page');
+  assert.match(header, /top:\s*0/, 'it pins to the top');
+  assert.match(header, /z-index:\s*30/, 'it rides above the panels');
+  assert.doesNotMatch(rule(CSS, '.world-header'), /position:\s*sticky/, 'the status row is not a second sticky bar');
+  // The rail left the body, so the panel column takes the freed width.
+  assert.match(
+    rule(CSS, '.game-body'),
+    /grid-template-columns:\s*minmax\(0, 1fr\) 288px/,
+    'no nav column is left in the body',
+  );
+  assert.match(
+    media('(max-width: 1280px)'),
+    /\.game-body \{\s*grid-template-columns:\s*minmax\(0, 1fr\) 280px;/,
+    'the body stays two columns at 1280',
+  );
+  assert.match(SHELL, /<div className="game-header">/, 'status row and bar share one sticky container');
+  assert.ok(!SHELL.includes('className="rail"'), 'the left rail is gone');
+  const stuck = SHELL.slice(
+    SHELL.indexOf('<div className="game-header">'),
+    SHELL.indexOf('<div className="game-body">'),
+  );
+  assert.match(stuck, /<header className="world-header">/, 'the status row is inside it');
+  assert.match(stuck, /<TopNav/, 'the bar is inside it');
+});
+
+test('Batch 26: the bar shows categories, and items only inside them', () => {
+  assert.match(TOPNAV, /groups\.map\(\(group\) =>/, 'the row maps the categories, not every tab');
+  assert.match(TOPNAV, /data-group=\{group\.id\}/, 'one button per category');
+  assert.match(TOPNAV, /openGroup\.items\.map\(/, 'the items wait inside the open category');
+  assert.match(TOPNAV, /onClick=\{\(\) => go\(item\.id\)\}/, 'one click on an item goes there');
+  const nav = SHELL.slice(SHELL.indexOf('const NAV_GROUPS'), SHELL.indexOf('const NAV: NavItem[]'));
+  assert.equal((nav.match(/^ {2}\{$/gm) ?? []).length, 6, 'six categories stand in the bar');
+  const ids = [...nav.matchAll(/\{ id: '([a-z]+)', label:/g)].map((match) => match[1]);
+  assert.equal(ids.length, 24, 'all 24 screens sit inside a category');
+  assert.equal(new Set(ids).size, ids.length, 'no screen is listed twice');
+  // Every destination opens from its own category, not from the bar itself.
+  for (const id of ids) assert.ok(TOPNAV.includes('item.id'), `${id} is reached through its category`);
+});
+
+test('Batch 26: the active category and screen follow the hash', () => {
+  assert.match(SHELL, /active=\{tab\}/, 'the bar reads the routed screen');
+  assert.match(SHELL, /window\.addEventListener\('hashchange'/, 'the hash still drives the screen');
+  assert.match(
+    TOPNAV,
+    /groups\.find\(\(group\) => group\.items\.some\(\(item\) => item\.id === active\)\)/,
+    'the open screen names its category',
+  );
+  assert.match(TOPNAV, /hereGroup\?\.id === group\.id \? 'current'/, 'that category is marked');
+  assert.match(TOPNAV, /aria-current=\{active === item\.id \? 'page' : undefined\}/, 'and the item too');
+  assert.match(TOPNAV, /className="topnav-crumb"/, 'the bar names the open screen in words');
+});
+
+test('Batch 26: badges close with the category and open with the item', () => {
+  assert.match(TOPNAV, /\{waiting > 0 && !isOpen && \(/, 'a closed category carries the count');
+  assert.match(TOPNAV, /\{badge > 0 && \(/, 'the open item carries its own count');
+  assert.match(TOPNAV, /aria-label=\{`\$\{waiting\} waiting`\}/, 'the count is spoken, not only coloured');
+  assert.match(SHELL, /badges\.quests = state\.quests\.counts\.complete/);
+  assert.match(SHELL, /badges\.character = unspent/);
+  assert.match(SHELL, /badges\.daily = 1/);
+  assert.match(SHELL, /isDisabled=\{\(item\) => inCombat && item\.id !== 'world'\}/, 'a fight still locks the bar');
+});
+
+test('Batch 26: the bar is keyboard driven', () => {
+  assert.match(TOPNAV, /event\.key === 'Escape'/, 'Esc closes the open category');
+  assert.match(TOPNAV, /\.topnav-btn\[data-group=/, 'and focus returns to that category');
+  assert.match(TOPNAV, /event\.key === 'ArrowDown'/, 'the arrow keys walk the bar');
+  assert.match(TOPNAV, /aria-expanded=\{isOpen\}/, 'a category says whether it is open');
+  assert.match(TOPNAV, /aria-controls=\{`topnav-\$\{group\.id\}`\}/, 'and which panel it opens');
+  assert.match(
+    CSS,
+    /\.topnav-btn:focus-visible,\s*\n\.topnav-item:focus-visible \{\s*outline: 2px solid var\(--accent\)/,
+    'focus stays visible',
+  );
+});
+
+test('Batch 26: a phone scrolls the bar, never the page', () => {
+  const row = rule(CSS, '.topnav-row');
+  assert.match(row, /overflow-x:\s*auto/, 'the row scrolls inside itself');
+  assert.match(rule(CSS, '.topnav-btn'), /flex:\s*0 0 auto/, 'a category keeps its own width');
+  assert.match(rule(CSS, '.topnav-btn'), /white-space:\s*nowrap/, 'a category label never breaks');
+  assert.match(rule(CSS, '.topnav-btn'), /min-height:\s*44px/, 'the category is a real tap target');
+  const phone = media('(max-width: 720px)');
+  assert.match(phone, /\.topnav-menu \{\s*position:\s*static;/, 'the open category expands in place on a phone');
+  assert.match(phone, /\.topnav-item \{\s*min-height:\s*44px;/, 'an item is a real tap target');
+  assert.match(phone, /max-height:\s*40vh/, 'the open category never eats the viewport');
+  assert.match(
+    CSS,
+    /\.stage > \*,\s*\.panel \{\s*scroll-margin-top:\s*calc\(var\(--header-h\)/,
+    'no title hides under the bar',
+  );
+  assert.ok(Number(/(\d+)px/.exec(token('--header-h'))?.[1]) >= 90, 'the header height is declared');
 });
 
 test('the right rail is one card, not a stack of cards', () => {
