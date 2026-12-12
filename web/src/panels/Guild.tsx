@@ -16,6 +16,7 @@ import {
   type SegmentedOption,
 } from '../ui.tsx';
 import { AvatarCard } from '../components/AvatarCard.tsx';
+import { PrestigePips } from '../components/PrestigePips.tsx';
 import { http } from '../api.ts';
 import type { ExpeditionView, GuildInviteView, GuildView } from '../types.ts';
 import './social-kit.css';
@@ -444,6 +445,7 @@ export default function GuildPanel({ game }: PanelProps) {
                   return (
                     <div key={member.charId} className={`player-row ${isSelf ? 'self' : ''}`}>
                       <AvatarCard avatar={member.avatar} size="sm" />
+                      <PrestigePips count={member.prestige} pips={member.pips} />
                       <div className="player-meta">
                         <small>
                           {isSelf ? 'you · ' : ''}

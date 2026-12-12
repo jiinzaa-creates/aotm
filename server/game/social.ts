@@ -7,6 +7,7 @@ import { HttpError } from '../http.ts';
 import { derivedFor, loadCharacter } from './character.ts';
 import { inventoryView, type ItemView } from './inventory.ts';
 import { avatarFor, avatarsFor, type AvatarView } from './avatar.ts';
+import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 
 export interface LeaderboardEntry {
   rank: number;
@@ -14,6 +15,9 @@ export interface LeaderboardEntry {
   level: number;
   power: number;
   species: string;
+  /** Journeys begun; the level board sorts this first. */
+  prestige: number;
+  pips: PrestigePip[];
   avatar: AvatarView;
 }
 
@@ -24,11 +28,25 @@ export function leaderboards(): {
 } {
   // Public snapshots may lag a write by one replica interval; they never include
   // the caller's private state, so they are safe to serve from a read replica.
-  const powerRows = readAll<{ id: string; name: string; level: number; power: number; species: string }>(
-    'SELECT id, name, level, power, species FROM characters ORDER BY power DESC, level DESC LIMIT 20',
-  );
-  const levelRows = readAll<{ id: string; name: string; level: number; power: number; species: string }>(
-    'SELECT id, name, level, power, species FROM characters ORDER BY level DESC, xp DESC LIMIT 20',
+  const powerRows = readAll<{
+    id: string;
+    name: string;
+    level: number;
+    power: number;
+    species: string;
+    prestige: number;
+  }>('SELECT id, name, level, power, species, prestige FROM characters ORDER BY power DESC, level DESC LIMIT 20');
+  // A second journey is a greater deed than a first-level walk, so the level
+  // board sorts journeys first and says so above the table.
+  const levelRows = readAll<{
+    id: string;
+    name: string;
+    level: number;
+    power: number;
+    species: string;
+    prestige: number;
+  }>(
+    'SELECT id, name, level, power, species, prestige FROM characters ORDER BY prestige DESC, level DESC, xp DESC LIMIT 20',
   );
   const damageRows = readAll<{ char_id: string; damage: number }>(
     'SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id ORDER BY damage DESC LIMIT 20',
@@ -44,6 +62,8 @@ export function leaderboards(): {
       level: r.level,
       power: r.power,
       species: r.species,
+      prestige: r.prestige,
+      pips: prestigePips(r.prestige, [], null),
       avatar: avatars.get(r.id)!,
     })),
     level: levelRows.map((r, i) => ({
@@ -52,6 +72,8 @@ export function leaderboards(): {
       level: r.level,
       power: r.power,
       species: r.species,
+      prestige: r.prestige,
+      pips: prestigePips(r.prestige, [], null),
       avatar: avatars.get(r.id)!,
     })),
     bossDamage: damageRows.map((r, i) => ({

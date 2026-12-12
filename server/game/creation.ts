@@ -52,6 +52,59 @@ export function rollFate(): { talent: string; physique: string; bloodline: strin
   return { talent, physique, bloodline, potential };
 }
 
+export interface CreationBase {
+  species: string;
+  background: string;
+  physique: string;
+  bloodline: string;
+  origin: string;
+}
+
+/**
+ * The attributes a character is born with: base five, plus species, background,
+ * fate and origin. Nothing a player allocated is included, so a prestige can
+ * reuse this exact derivation instead of flattening the sheet to five.
+ */
+export function baseAttributes(input: CreationBase): Attributes {
+  const species = SPECIES_BY_ID.get(input.species);
+  const background = BACKGROUNDS_BY_ID.get(input.background);
+  const origin = ORIGINS_BY_ID.get(input.origin);
+  const physique = PHYSIQUES.find((p) => p.id === input.physique);
+  const bloodline = BLOODLINES.find((b) => b.id === input.bloodline);
+
+  const attrs = {} as Attributes;
+  for (const key of ATTR_KEYS) {
+    let value = 5;
+    value += species?.modifiers[key] ?? 0;
+    value += species?.trait.effect[key] ?? 0;
+    value += background?.modifiers[key] ?? 0;
+    value += physique?.bonus[key] ?? 0;
+    value += bloodline?.bonus[key] ?? 0;
+    if (origin?.perk === '+1 to all attributes') value += 1;
+    if (origin?.perk === `+1 ${labelFor(key)}`) value += 1;
+    if (origin?.perk === `+1 ${labelFor(key).toLowerCase()}`) value += 1;
+    attrs[key] = Math.max(1, value);
+  }
+  return attrs;
+}
+
+/** The birth sheet of an existing character, from the species and fate it stored. */
+export function birthAttributes(char: {
+  species: string;
+  background: string;
+  physique: string;
+  bloodline: string;
+  origin: string;
+}): Attributes {
+  return baseAttributes({
+    species: char.species,
+    background: char.background,
+    physique: char.physique,
+    bloodline: char.bloodline,
+    origin: char.origin,
+  });
+}
+
 export function createCharacter(userId: string, input: CreateInput): Character {
   const name = validateCharacterName(input.name);
   const species = SPECIES_BY_ID.get(input.species);
@@ -79,22 +132,15 @@ export function createCharacter(userId: string, input: CreateInput): Character {
   if (spent > 10) throw new HttpError(400, 'You may allocate at most 10 points.', 'bad_allocation');
 
   const fate = rollFate();
-  const physique = PHYSIQUES.find((p) => p.id === fate.physique)!;
-  const bloodline = BLOODLINES.find((b) => b.id === fate.bloodline)!;
 
-  const attrs = {} as Attributes;
-  for (const key of ATTR_KEYS) {
-    let value = 5 + alloc[key]!;
-    value += species.modifiers[key] ?? 0;
-    value += species.trait.effect[key] ?? 0;
-    value += background.modifiers[key] ?? 0;
-    value += physique.bonus[key] ?? 0;
-    value += bloodline.bonus[key] ?? 0;
-    if (origin.perk === '+1 to all attributes') value += 1;
-    if (origin.perk === `+1 ${labelFor(key)}`) value += 1;
-    if (origin.perk === `+1 ${labelFor(key).toLowerCase()}`) value += 1;
-    attrs[key] = Math.max(1, value);
-  }
+  const attrs = birthAttributes({
+    species: species.id,
+    background: background.id,
+    physique: fate.physique,
+    bloodline: fate.bloodline,
+    origin: origin.id,
+  });
+  for (const key of ATTR_KEYS) attrs[key] = Math.max(1, attrs[key] + (alloc[key] ?? 0));
 
   const worldId = origin.id;
   const world = WORLD_BY_ID.get(worldId);
@@ -134,6 +180,8 @@ export function createCharacter(userId: string, input: CreateInput): Character {
     factionRank: 0,
     factionRep: 0,
     prestige: 0,
+    prestigeConstraint: null,
+    constraintBroken: false,
     skillPoints: 1,
     attributePoints: 0,
     titles: [],

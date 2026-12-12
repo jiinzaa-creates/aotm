@@ -5,6 +5,7 @@ import type { AvatarView, Bootstrap, CombatRewards, GameState, MeResponse } from
 import { http } from '../api.ts';
 import { Bar, Chip, Modal, useUiPref } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
+import { PrestigePips } from '../components/PrestigePips.tsx';
 import { Glyph } from '../glyphs.tsx';
 import ChatRoom from '../components/ChatRoom.tsx';
 import TopNav, { type NavGroup, type NavItem } from '../components/TopNav.tsx';
@@ -414,7 +415,10 @@ export default function GameShell({
                   <small>
                     {state.character.speciesName} · {state.character.backgroundName}
                   </small>
-                  <small className="mono">power {state.character.power}</small>
+                  <small className="mono">
+                    power {state.character.power}
+                    <PrestigePips count={state.character.prestige} pips={state.character.prestigeView.pips} />
+                  </small>
                 </div>
               </div>
               <div className="side-bars">

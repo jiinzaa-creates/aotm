@@ -41,6 +41,7 @@ import { INVENTORY_CAPACITY } from './playermanagement.ts';
 import { addItem } from './character.ts';
 import { generateItem } from './loot.ts';
 import { sendToChar } from '../hub.ts';
+import { blocksExpedition } from './prestige.ts';
 import type { ItemInstance } from '../core.ts';
 
 interface ExpeditionRow {
@@ -418,6 +419,9 @@ export function recordExpeditionContribution(
 ): void {
   const guild = guildOf(charId);
   if (!guild) return;
+  // Lone Road: the vow earns nothing from the weekly shared job. The guild is
+  // not punished, because no points are written for this member at all.
+  if (blocksExpedition(charId)) return;
   const now = Date.now();
   tx(() => {
     settleExpired(guild.id, now);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { Chip, Empty, FilterChips, Modal, Panel, Segmented, Toolbar, SearchInput, useUiPref } from '../ui.tsx';
 import { AvatarCard } from '../components/AvatarCard.tsx';
+import { PrestigePips } from '../components/PrestigePips.tsx';
 import { http } from '../api.ts';
 import type { Leaderboards, Profile } from '../types.ts';
 import './gameplay.css';
@@ -93,6 +94,12 @@ export default function RankingsPanel({ game }: PanelProps) {
             Every number here is read straight from the database. Power combines attributes, gear and mastery; boss
             damage sums your contribution across world boss fights.
           </p>
+          {tab === 'level' && (
+            <p className="fineprint">
+              Journeys rank first on this board: a higher prestige sits above a higher level. The journey count is
+              beside each name.
+            </p>
+          )}
         </div>
         <div className="map-power">
           <span className="kicker">you</span>
@@ -199,6 +206,7 @@ export default function RankingsPanel({ game }: PanelProps) {
                     <span className="mono">{row.rank}</span>
                     <span className="ladder-name">
                       <AvatarCard avatar={row.avatar} size="sm" name={row.name} />
+                      {'prestige' in row && <PrestigePips count={row.prestige} pips={row.pips} />}
                       {isYou && <Chip color="var(--accent)">you</Chip>}
                     </span>
                     <span className="mono">{'damage' in row ? row.damage.toLocaleString() : row.level}</span>

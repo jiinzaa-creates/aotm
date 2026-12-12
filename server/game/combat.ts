@@ -37,6 +37,7 @@ import {
 import { deriveStats, elementMultiplier, mitigation, statusMods, type DerivedStats } from './formulas.ts';
 import { generateItem, rollLootTable, rollRarity } from './loot.ts';
 import { grantXp } from './progression.ts';
+import { UNTAUGHT_MAX_LEVEL } from '../content/prestige.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { BLOODLINES } from '../content/species.ts';
 import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
@@ -603,6 +604,14 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         break;
       }
       case 'item': {
+        // Ascetic: a vow made for the journey, enforced on the server.
+        if (char.prestigeConstraint === 'ascetic') {
+          throw new HttpError(
+            403,
+            'Ascetic: no consumable can be used in a fight while the vow holds.',
+            'constraint_vow',
+          );
+        }
         if (!input.itemId) throw new HttpError(400, 'Choose an item.', 'no_item');
         const itemRow = one<{ id: string; item_json: string }>(
           'SELECT id, item_json FROM inventory WHERE id = ? AND char_id = ? AND listed = 0',
@@ -657,6 +666,19 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           input.abilityId,
         );
         if (!owned) throw new HttpError(403, 'You have not learned that ability.', 'not_learned');
+        // Untaught: the art is known, but its level requirement must be earned
+        // again in this journey before it can be used.
+        if (
+          char.prestigeConstraint === 'untaught' &&
+          ability.minLevel > UNTAUGHT_MAX_LEVEL &&
+          char.level < ability.minLevel
+        ) {
+          throw new HttpError(
+            403,
+            `Untaught: ${ability.name} needs level ${ability.minLevel} again while the vow holds.`,
+            'constraint_vow',
+          );
+        }
         if ((state.cooldowns[ability.id] ?? 0) > 0) {
           throw new HttpError(
             400,

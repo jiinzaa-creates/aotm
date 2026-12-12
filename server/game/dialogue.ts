@@ -78,9 +78,14 @@ export function visitedDialogueNodes(charId: string, dialogueId: string): string
   ).map((row) => row.node_id);
 }
 
-/** A claim or a completion both count: the character has met the quest. */
+/**
+ * A claim or a completion both count, and a claim from an earlier journey keeps
+ * counting while the quest is re-run: dialogue and its flags never regress.
+ */
 function hasQuest(charId: string, questId: string): boolean {
-  return questsFor(charId).some((row) => row.quest_id === questId && ['claimed', 'complete'].includes(row.status));
+  return questsFor(charId).some(
+    (row) => row.quest_id === questId && (['claimed', 'complete'].includes(row.status) || row.claimed_journey !== null),
+  );
 }
 
 function choicesFor(char: Character, node: DialogueNodeDef): DialogueChoiceView[] {

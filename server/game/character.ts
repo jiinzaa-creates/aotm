@@ -48,6 +48,8 @@ export function characterFromRow(row: CharacterRow): Character {
     factionRank: row.faction_rank,
     factionRep: row.faction_rep,
     prestige: row.prestige,
+    prestigeConstraint: row.prestige_constraint ?? null,
+    constraintBroken: Boolean(row.constraint_broken),
     skillPoints: row.skill_points,
     attributePoints: row.attribute_points,
     titles: safeJson<string[]>(row.titles_json, []),
@@ -96,8 +98,8 @@ export function saveCharacter(char: Character): void {
     `UPDATE characters SET
        level = ?, xp = ?, gold = ?, power = ?, attr_json = ?, hp = ?, energy = ?, stamina = ?,
        world_id = ?, location_id = ?, faction = ?, faction_rank = ?, faction_rep = ?,
-       prestige = ?, skill_points = ?, attribute_points = ?, titles_json = ?, profession_json = ?,
-       respec_used = ?, last_seen = ?
+       prestige = ?, prestige_constraint = ?, constraint_broken = ?, skill_points = ?, attribute_points = ?,
+       titles_json = ?, profession_json = ?, respec_used = ?, last_seen = ?
      WHERE id = ?`,
     char.level,
     Math.max(0, Math.floor(char.xp)),
@@ -113,6 +115,8 @@ export function saveCharacter(char: Character): void {
     char.factionRank,
     char.factionRep,
     char.prestige,
+    char.prestigeConstraint,
+    char.constraintBroken ? 1 : 0,
     char.skillPoints,
     char.attributePoints,
     JSON.stringify(char.titles),
@@ -187,13 +191,16 @@ export function inventoryRows(charId: string, includeListed = false): InventoryR
   );
 }
 
-export function loadItemBonuses(charId: string): ItemBonuses {
+export function loadItemBonuses(charId: string, excludeInventoryIds?: Set<string>): ItemBonuses {
   const bonuses = emptyBonuses();
   const rows = all<InventoryRow>(
     'SELECT * FROM inventory WHERE char_id = ? AND slot IS NOT NULL AND listed = 0',
     charId,
   );
   for (const row of rows) {
+    // A prestige preview reads the sheet it would have after the unequip, so the
+    // rows that would leave the slots are named and skipped here.
+    if (excludeInventoryIds?.has(row.id)) continue;
     const item = parseItem(row.item_json);
     bonuses.equipped[row.slot ?? item.slot] = item;
     const scale = 1 + item.upgrade * 0.08;

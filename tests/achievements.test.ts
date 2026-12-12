@@ -85,9 +85,9 @@ function claimQuest(charId: string, questId: string): void {
   );
 }
 
-test('the catalog is twenty achievements, and the content validator accepts it', () => {
-  assert.equal(ACHIEVEMENTS.length, 20);
-  assert.equal(new Set(ACHIEVEMENTS.map((entry) => entry.id)).size, 20, 'ids are unique');
+test('the catalog is twenty-two achievements, and the content validator accepts it', () => {
+  assert.equal(ACHIEVEMENTS.length, 22);
+  assert.equal(new Set(ACHIEVEMENTS.map((entry) => entry.id)).size, 22, 'ids are unique');
   assert.deepEqual(validateContent(), []);
   for (const entry of ACHIEVEMENTS) {
     assert.ok(entry.gold >= 50 && entry.gold <= ACHIEVEMENT_GOLD_MAX, `${entry.id} pays inside the band`);
@@ -342,8 +342,8 @@ test('the panel view reports progress from the same data the checks use', () => 
   );
 
   const view = achievementsFor(loadCharacterOrThrow(charId), NOW);
-  assert.equal(view.total, 20);
-  assert.equal(view.list.length, 20);
+  assert.equal(view.total, 22);
+  assert.equal(view.list.length, 22);
   const voices = view.list.find((entry) => entry.id === 'fourteen-voices')!;
   assert.equal(voices.progress.have, 1);
   assert.equal(voices.progress.need, DIALOGUES.length);

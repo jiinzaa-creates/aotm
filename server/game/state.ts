@@ -26,6 +26,7 @@ import { equippedCosmetics } from './cosmetics.ts';
 import { dailySummary, type DailySummary } from './daily.ts';
 import { goalCue } from './goals.ts';
 import { professionViewsFor, type ProfessionView } from '../content/professions.ts';
+import { prestigeSummary, type PrestigeSummary } from './prestige.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -83,6 +84,8 @@ export interface CharacterView {
   worldId: string;
   locationId: string;
   prestige: number;
+  /** The Second Journey: gate, vow, keepsakes and pips, derived on the server. */
+  prestigeView: PrestigeSummary;
 }
 
 export interface LocationView {
@@ -245,6 +248,7 @@ export function buildCharacterView(
     worldId: char.worldId,
     locationId: char.locationId,
     prestige: char.prestige,
+    prestigeView: prestigeSummary(char),
   };
 }
 

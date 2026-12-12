@@ -44,6 +44,8 @@ import {
   saveCharacter,
 } from './character.ts';
 import { awardTitle, grantXp } from './progression.ts';
+import { blocksConsumables, constraintOf, violatesUntaught } from './prestige.ts';
+import { prestigePips } from '../content/prestige.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { awardFor } from './achievements.ts';
@@ -54,6 +56,7 @@ interface Fighter {
   charId: string;
   name: string;
   level: number;
+  prestige: number;
   hp: number;
   maxHp: number;
   energy: number;
@@ -171,6 +174,8 @@ interface QueueEntry {
 export interface ArenaFighterView {
   name: string;
   level: number;
+  prestige: number;
+  pips: ReturnType<typeof prestigePips>;
   rating: number;
   hp: number;
   maxHp: number;
@@ -399,6 +404,7 @@ function fighterFromCharacter(char: Character): Fighter {
     charId: char.id,
     name: char.name,
     level: char.level,
+    prestige: char.prestige,
     hp: stats.maxHp,
     maxHp: stats.maxHp,
     energy: stats.maxEnergy,
@@ -427,6 +433,7 @@ function fighterFromDefense(row: DefenseRow, char: Character): Fighter {
     charId: char.id,
     name: char.name,
     level: snapshot.level,
+    prestige: char.prestige,
     hp: snapshot.stats.maxHp,
     maxHp: snapshot.stats.maxHp,
     energy: snapshot.stats.maxEnergy,
@@ -455,6 +462,8 @@ function fighterView(fighter: Fighter, rating: number, self: boolean, avatar: Av
     name: fighter.name,
     avatar,
     level: fighter.level,
+    prestige: fighter.prestige,
+    pips: prestigePips(fighter.prestige, [], null),
     rating,
     hp: Math.max(0, Math.round(fighter.hp)),
     maxHp: fighter.maxHp,
@@ -704,12 +713,20 @@ function performFighterAction(state: MatchState, actor: Fighter, target: Fighter
       if (!ability) throw new HttpError(404, 'No such art.', 'no_ability');
       if (!actor.abilities.includes(ability.id))
         throw new HttpError(403, 'You have not learned that art.', 'not_learned');
+      const vow = constraintOf(actor.charId);
+      if (violatesUntaught(vow.constraint, vow.level, ability)) {
+        throw new HttpError(403, 'Untaught: that art is locked until its level is earned again.', 'constraint_vow');
+      }
       applyAbility(state, actor, target, ability);
       return;
     }
-    case 'item':
+    case 'item': {
+      if (blocksConsumables(constraintOf(actor.charId).constraint)) {
+        throw new HttpError(403, 'Ascetic: no potion can be drunk while the vow holds.', 'constraint_vow');
+      }
       usePotion(state, actor, input.itemId);
       return;
+    }
     case 'forfeit':
       throw new HttpError(400, 'Use the forfeit action to leave a match.', 'bad_input');
     default:
@@ -1327,9 +1344,14 @@ export function submitArenaAction(char: Character, matchId: string, input: Arena
 }
 
 function validateAction(fighter: Fighter, input: ArenaActionInput): void {
+  // A vow is read live, so abandoning it takes effect on the next action.
+  const vow = constraintOf(fighter.charId);
   if (input.action === 'ability') {
     const ability = input.abilityId ? ABILITY_BY_ID.get(input.abilityId) : undefined;
     if (!ability || !fighter.abilities.includes(ability.id)) throw new HttpError(404, 'No such art.', 'no_ability');
+    if (violatesUntaught(vow.constraint, vow.level, ability)) {
+      throw new HttpError(403, 'Untaught: that art is locked until its level is earned again.', 'constraint_vow');
+    }
     if ((fighter.cooldowns[ability.id] ?? 0) > 0)
       throw new HttpError(409, 'That art is recovering.', 'ability_cooldown');
     if (fighter.energy < (ability.cost.energy ?? 0))
@@ -1341,6 +1363,9 @@ function validateAction(fighter: Fighter, input: ArenaActionInput): void {
     throw new HttpError(409, 'Not enough stamina for a heavy blow.', 'insufficient_stamina');
   }
   if (input.action === 'item') {
+    if (blocksConsumables(vow.constraint)) {
+      throw new HttpError(403, 'Ascetic: no potion can be drunk while the vow holds.', 'constraint_vow');
+    }
     if (!input.itemId) throw new HttpError(400, 'Choose a potion.', 'bad_input');
     const row = one<{ id: string; item_json: string }>(
       'SELECT id, item_json FROM inventory WHERE id = ? AND char_id = ? AND listed = 0',

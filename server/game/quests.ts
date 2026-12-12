@@ -22,6 +22,15 @@ interface QuestRow {
   progress_json: string;
   accepted_at: number;
   completed_at: number | null;
+  /** The prestige journey this acceptance belongs to. 0 is the first life. */
+  journey: number;
+  /** The journey the quest was last turned in, or null before the first claim. */
+  claimed_journey: number | null;
+}
+
+/** A quest met in any journey still satisfies a prerequisite or a dialogue. */
+function metEver(row: QuestRow | undefined): boolean {
+  return Boolean(row && (['claimed', 'complete'].includes(row.status) || row.claimed_journey !== null));
 }
 
 export interface QuestProgressEntry {
@@ -99,11 +108,16 @@ export function availableQuests(char: Character): QuestOffer[] {
     const npc = NPC_BY_ID.get(def.giver);
     if (!npc || npc.locationId !== char.locationId) continue;
     const existing = questRow(char.id, def.id);
-    if (existing && !(def.repeatable && existing.status === 'claimed')) continue;
-    const missingPrereq = def.prereq.find((p) => {
-      const row = questRow(char.id, p);
-      return !row || !['claimed', 'complete'].includes(row.status);
-    });
+    // A quest turned in on an earlier journey may be taken once more in this
+    // one. A repeatable quest keeps its old rule. Nothing is offered twice in
+    // the same journey.
+    const again =
+      existing &&
+      !def.repeatable &&
+      existing.status === 'claimed' && // A claimed row with no journey stamp predates the columns: journey 0.
+      (existing.claimed_journey ?? 0) < char.prestige;
+    if (existing && !again && !(def.repeatable && existing.status === 'claimed')) continue;
+    const missingPrereq = def.prereq.find((p) => !metEver(questRow(char.id, p)));
     let locked: string | undefined;
     if (char.level < def.minLevel) locked = `Requires level ${def.minLevel}`;
     else if (missingPrereq) locked = `Requires: ${QUEST_BY_ID.get(missingPrereq)?.name ?? missingPrereq}`;
@@ -131,32 +145,36 @@ export function acceptQuest(char: Character, questId: string): QuestView {
   }
   if (char.level < def.minLevel) throw new HttpError(400, `Requires level ${def.minLevel}.`, 'low_level');
   for (const prereq of def.prereq) {
-    const row = questRow(char.id, prereq);
-    if (!row || !['claimed', 'complete'].includes(row.status)) {
+    if (!metEver(questRow(char.id, prereq))) {
       throw new HttpError(400, `You must finish ${QUEST_BY_ID.get(prereq)?.name ?? prereq} first.`, 'prereq');
     }
   }
   const existing = questRow(char.id, questId);
   if (existing && existing.status !== 'claimed') throw new HttpError(409, 'Quest already taken.', 'quest_taken');
+  if (existing && (existing.claimed_journey ?? 0) >= char.prestige) {
+    throw new HttpError(409, 'You already turned this quest in on this journey.', 'claimed');
+  }
 
   tx(() => {
     if (existing) {
       run(
-        'UPDATE quests SET status = ?, progress_json = ?, accepted_at = ?, completed_at = NULL WHERE id = ?',
+        'UPDATE quests SET status = ?, progress_json = ?, accepted_at = ?, completed_at = NULL, journey = ? WHERE id = ?',
         'active',
         '{}',
         Date.now(),
+        char.prestige,
         existing.id,
       );
     } else {
       run(
-        'INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, NULL)',
+        'INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at, journey, claimed_journey) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL)',
         `${char.id}:${questId}`,
         char.id,
         questId,
         'active',
         '{}',
         Date.now(),
+        char.prestige,
       );
     }
   });
@@ -238,11 +256,16 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
   if (row.status === 'claimed') throw new HttpError(400, 'Already claimed.', 'claimed');
 
   const result: ClaimResult = { xp: 0, gold: 0, items: [], reputation: 0 };
+  // A later journey pays the full experience and half the gold. The item reward
+  // is never paid again, so re-running the story cannot farm gear. A repeatable
+  // quest keeps its own rules.
+  const laterJourney = row.journey > 0 && !def.repeatable;
 
   tx(() => {
     const levelResult = grantXp(char, def.rewards.xp);
     result.xp = levelResult.xpGained;
-    const rewardGold = def.rewards.gold ?? 0;
+    const baseGold = def.rewards.gold ?? 0;
+    const rewardGold = laterJourney ? Math.floor(baseGold / 2) : baseGold;
     if (rewardGold > 0) {
       // Quest gold has its own channel: a combat-gold event must not pay out at
       // a turn-in. The boost is applied here, where the reward is granted.
@@ -251,7 +274,7 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
       grantGold(char, gold);
       result.gold = gold;
     }
-    if (def.rewards.item) {
+    if (def.rewards.item && !laterJourney) {
       const item = generateItem(def.rewards.item, 'rare');
       addItem(char.id, item, 1);
       result.items.push(item.name);
@@ -278,7 +301,17 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
     saveCharacter(char);
 
     if (def.repeatable) run('DELETE FROM quests WHERE id = ?', row.id);
-    else run('UPDATE quests SET status = ?, completed_at = ? WHERE id = ?', 'claimed', Date.now(), row.id);
+    else {
+      // claimed_journey is a high-water mark: re-accepting on a later journey
+      // never erases the earlier claim, so achievements cannot regress.
+      run(
+        'UPDATE quests SET status = ?, completed_at = ?, claimed_journey = MAX(COALESCE(claimed_journey, 0), ?) WHERE id = ?',
+        'claimed',
+        Date.now(),
+        char.prestige,
+        row.id,
+      );
+    }
   });
   track('quest_claimed', { charId: char.id, userId: char.userId, props: { questId: def.id } });
   // A turn-in is the event: titles, chains and the first-door quest are checked

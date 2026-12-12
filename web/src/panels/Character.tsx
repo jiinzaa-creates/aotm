@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { AvatarView, CustomizationCatalog, ExpeditionView } from '../types.ts';
+import type { AvatarView, CustomizationCatalog, ExpeditionView, PrestigePreview } from '../types.ts';
+import { PrestigePips } from '../components/PrestigePips.tsx';
 import { ApiError, http } from '../api.ts';
 import type { PanelProps } from '../game-types.ts';
 import { ATTR_LABELS } from '../game-types.ts';
@@ -58,6 +59,16 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
   const [plan, setPlan] = useState<Record<string, number>>({});
   const [spending, setSpending] = useState(false);
   const [respecOpen, setRespecOpen] = useState(false);
+  const view = character.prestigeView;
+  const [journeyOpen, setJourneyOpen] = useState(false);
+  const [journeyPreview, setJourneyPreview] = useState<PrestigePreview | null>(null);
+  const [journeyError, setJourneyError] = useState('');
+  const [journeyLoading, setJourneyLoading] = useState(false);
+  const [journeyConfirm, setJourneyConfirm] = useState(false);
+  const [abandonOpen, setAbandonOpen] = useState(false);
+  const [keepsake, setKeepsake] = useState('skill');
+  const [keepsakeDetail, setKeepsakeDetail] = useState('');
+  const [vow, setVow] = useState('');
   const points = character.attributePoints;
   const planned = Object.values(plan).reduce((sum, amount) => sum + amount, 0);
   const left = Math.max(0, points - planned);
@@ -191,6 +202,49 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
     });
   }
 
+  // The preview is the server's own sheet. Every picker change asks again, so the
+  // numbers on the confirm screen are never guessed by the client.
+  useEffect(() => {
+    if (!journeyOpen) return;
+    let live = true;
+    setJourneyLoading(true);
+    const params = new URLSearchParams({ keepsake });
+    if (keepsakeDetail) params.set('detail', keepsakeDetail);
+    if (vow) params.set('constraint', vow);
+    http<{ preview: PrestigePreview }>(`/api/prestige/preview?${params.toString()}`)
+      .then((data) => {
+        if (!live) return;
+        setJourneyPreview(data.preview);
+        setJourneyError('');
+      })
+      .catch((err) => {
+        if (live) setJourneyError(err instanceof Error ? err.message : 'Could not read the preview.');
+      })
+      .finally(() => {
+        if (live) setJourneyLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [journeyOpen, keepsake, keepsakeDetail, vow, character.level, character.prestige]);
+
+  async function beginJourney() {
+    if (!journeyPreview) return;
+    setJourneyConfirm(false);
+    const result = await game.act('/api/prestige', {
+      expectedPrestige: journeyPreview.prestige,
+      keepsake,
+      detail: keepsakeDetail || null,
+      constraint: vow || null,
+    });
+    if (result) {
+      setJourneyOpen(false);
+      setJourneyPreview(null);
+      setKeepsakeDetail('');
+      setVow('');
+    }
+  }
+
   async function spendPlan() {
     const entries = Object.entries(plan).filter(([, amount]) => amount > 0);
     if (entries.length === 0 || locked) return;
@@ -226,6 +280,15 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
             {character.speciesName} · {character.backgroundName} · {character.alignment}
           </p>
           <h1 className="display">{character.name}</h1>
+          {character.prestige > 0 && (
+            <p className="prestige-line">
+              <PrestigePips count={character.prestige} pips={view.pips} />
+              <span>
+                Journey {character.prestige}
+                {view.constraint ? ` · vow: ${view.constraint.name}` : ''}
+              </span>
+            </p>
+          )}
           <p className="titles">{titles.slice(0, 3).join(' · ') || 'No titles yet'}</p>
           <Bar
             value={character.xp}
@@ -350,6 +413,60 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
           })}
         </div>
       </Panel>
+
+      {(character.level >= view.sectionLevel || character.prestige > 0) && (
+        <Panel
+          title="The Second Journey"
+          kicker={
+            character.prestige > 0
+              ? `journey ${character.prestige}`
+              : view.eligible
+                ? 'ready when you are'
+                : `opens at level ${view.gateLevel}`
+          }
+          actions={<PrestigePips count={character.prestige} pips={view.pips} />}
+        >
+          {view.constraint ? (
+            <div className="journey-vow">
+              <div>
+                <Chip color={view.constraint.color}>{view.constraint.name}</Chip>
+                <p>{view.constraint.rule}</p>
+                <small className="fineprint">{view.constraint.effect}</small>
+              </div>
+              <button className="btn tiny ghost" disabled={game.busy} onClick={() => setAbandonOpen(true)}>
+                Set the vow aside
+              </button>
+            </div>
+          ) : null}
+          <p className="fineprint">
+            A new journey is voluntary and repeatable. It costs nothing, and it takes nothing social or cosmetic. You
+            choose one permanent keepsake each time; a vow is optional and pays a title if you keep it to level{' '}
+            {view.gateLevel}. Your keepsakes are yours for the life of this character.
+          </p>
+          {view.keepsakes.length > 0 && (
+            <div className="chips">
+              {view.keepsakes.map((entry) => (
+                <Chip key={`${entry.id}-${entry.journey}`} color="var(--accent)">
+                  {entry.name}
+                  {entry.detail ? ` · ${entry.detail}` : ''} · journey {entry.journey}
+                </Chip>
+              ))}
+              {view.xpBonus > 0 && <Chip color="#5fb3ff">+{Math.round(view.xpBonus * 100)}% experience</Chip>}
+            </div>
+          )}
+          {!view.eligible ? (
+            <p className="fineprint">
+              Locked. Reach level {view.gateLevel} to preview the exact sheet. You are level {character.level}.
+            </p>
+          ) : view.blocked ? (
+            <p className="fineprint">The preview is locked until this is settled: {view.blocked}</p>
+          ) : (
+            <button className="btn primary" onClick={() => setJourneyOpen(true)}>
+              Preview the Second Journey
+            </button>
+          )}
+        </Panel>
+      )}
 
       {/* Two real columns: the short panels share the page with the long ones,
           so no cell is stretched into a tall empty box. */}
@@ -767,6 +884,193 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
           </Panel>
         </div>
       </div>
+
+      <Modal
+        open={journeyOpen}
+        onClose={() => setJourneyOpen(false)}
+        title={`The Second Journey — journey ${view.nextJourney}`}
+        wide
+      >
+        {journeyError && <p className="error-banner">{journeyError}</p>}
+        {journeyLoading && !journeyPreview && <p className="fineprint">Reading the exact sheet…</p>}
+        {journeyPreview && (
+          <>
+            <div className="journey-picks">
+              <div>
+                <span className="kicker">choose one keepsake</span>
+                {journeyPreview.keepsakes.map((entry) => (
+                  <label key={entry.id} className={`journey-choice ${keepsake === entry.id ? 'active' : ''}`}>
+                    <input
+                      type="radio"
+                      name="keepsake"
+                      checked={keepsake === entry.id}
+                      onChange={() => {
+                        setKeepsake(entry.id);
+                        setKeepsakeDetail('');
+                      }}
+                    />
+                    <span>
+                      <strong>{entry.name}</strong>
+                      <small>{entry.effect}</small>
+                      {entry.cap && <small className="fineprint">Cap: {entry.cap}.</small>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {journeyPreview.choice.detailOptions && (
+                <label className="journey-detail">
+                  <span className="kicker">
+                    {journeyPreview.choice.keepsake === 'attribute' ? 'attribute' : 'trade'}
+                  </span>
+                  <select
+                    value={keepsakeDetail || journeyPreview.choice.detail || ''}
+                    onChange={(event) => setKeepsakeDetail(event.target.value)}
+                  >
+                    {journeyPreview.choice.detailOptions.map((option) => (
+                      <option
+                        key={option.id}
+                        value={option.id}
+                        disabled={option.max !== null && option.used >= option.max}
+                      >
+                        {option.label}
+                        {option.used > 0 ? ` (${option.used}${option.max !== null ? `/${option.max}` : ''})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="journey-detail">
+                <span className="kicker">vow (optional, honour only)</span>
+                <select value={vow} onChange={(event) => setVow(event.target.value)}>
+                  <option value="">No vow</option>
+                  {journeyPreview.constraints.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name} — {entry.rule}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {journeyPreview.choice.constraint && (
+                <p className="fineprint">
+                  {journeyPreview.constraints.find((entry) => entry.id === journeyPreview.choice.constraint)?.effect}
+                </p>
+              )}
+            </div>
+            <p className="journey-applied">{journeyPreview.choice.applied}</p>
+            <div className="journey-columns">
+              <div>
+                <h4>Reset</h4>
+                {journeyPreview.reset.map((row) => (
+                  <p key={row.label}>
+                    <span>{row.label}</span>
+                    <b className="mono">
+                      {row.from} → {row.to}
+                    </b>
+                  </p>
+                ))}
+                {journeyPreview.attrs.map((row) => (
+                  <p key={row.key}>
+                    <span>{row.label}</span>
+                    <b className="mono">
+                      {row.from} → {row.to}
+                    </b>
+                  </p>
+                ))}
+              </div>
+              <div>
+                <h4>Kept</h4>
+                {journeyPreview.kept.map((row) => (
+                  <p key={row.label}>
+                    <span>{row.label}</span>
+                    <small>{row.detail}</small>
+                  </p>
+                ))}
+              </div>
+            </div>
+            <div className="journey-sheet mono">
+              <span>level {journeyPreview.sheet.level}</span>
+              <span>0 / {journeyPreview.sheet.xpNeeded} xp</span>
+              <span>{journeyPreview.sheet.skillPoints} skill point(s)</span>
+              <span>power {journeyPreview.sheet.power}</span>
+              <span>hp {journeyPreview.sheet.maxHp}</span>
+              <span>attack {journeyPreview.sheet.attack}</span>
+            </div>
+            {journeyPreview.unequipped.length > 0 && (
+              <p className="fineprint">
+                Moved to your bag, never deleted: {journeyPreview.unequipped.map((item) => item.name).join(', ')}.
+              </p>
+            )}
+            <p className="fineprint">
+              {journeyPreview.questsAgain} quest{journeyPreview.questsAgain === 1 ? '' : 's'} may be taken again on this
+              journey. Rewards pay full experience, half gold and no item. Prerequisites from earlier journeys still
+              count.
+            </p>
+            {journeyPreview.blocked && <p className="error-banner">{journeyPreview.blocked}</p>}
+            <div className="modal-actions">
+              <button
+                className="btn primary"
+                disabled={game.busy || Boolean(journeyPreview.blocked) || !journeyPreview.eligible}
+                onClick={() => setJourneyConfirm(true)}
+              >
+                Begin journey {journeyPreview.nextPrestige}
+              </button>
+              <button className="btn ghost" onClick={() => setJourneyOpen(false)}>
+                Not yet
+              </button>
+            </div>
+          </>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={journeyConfirm}
+        title={`Begin journey ${view.nextJourney}?`}
+        confirmLabel="Begin the journey"
+        danger
+        busy={game.busy}
+        onClose={() => setJourneyConfirm(false)}
+        onConfirm={() => void beginJourney()}
+      >
+        {journeyPreview && (
+          <div className="journey-columns">
+            <div>
+              <h4>Reset</h4>
+              {journeyPreview.reset.slice(0, 4).map((row) => (
+                <p key={row.label}>
+                  <span>{row.label}</span>
+                  <b className="mono">{row.to}</b>
+                </p>
+              ))}
+            </div>
+            <div>
+              <h4>Kept</h4>
+              {journeyPreview.kept.slice(0, 4).map((row) => (
+                <p key={row.label}>
+                  <span>{row.label}</span>
+                  <small>{row.detail}</small>
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
+        This is the only step that cannot be undone. The rest of your bag, arts, trades, titles, guild and home stay
+        yours.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={abandonOpen}
+        title={`Set aside ${view.constraint?.name ?? 'the vow'}?`}
+        confirmLabel="Set the vow aside"
+        danger
+        busy={game.busy}
+        onClose={() => setAbandonOpen(false)}
+        onConfirm={() => {
+          setAbandonOpen(false);
+          void game.act('/api/prestige/abandon', {});
+        }}
+      >
+        The journey continues, and nothing else is lost. This vow will not pay its title.
+      </ConfirmDialog>
 
       {catalog && (
         <Modal open={mirrorOpen} onClose={() => setMirrorOpen(false)} title="Mirror" wide>

@@ -97,9 +97,10 @@ const QUEST_PREREQS = new Map<string, string[]>(QUESTS.map((quest) => [quest.id,
 
 function contextFor(char: Character, now: number): GoalContext {
   const claimed = new Set(
-    all<{ quest_id: string }>("SELECT quest_id FROM quests WHERE char_id = ? AND status = 'claimed'", char.id).map(
-      (row) => row.quest_id,
-    ),
+    all<{ quest_id: string }>(
+      "SELECT quest_id FROM quests WHERE char_id = ? AND (status = 'claimed' OR claimed_journey IS NOT NULL)",
+      char.id,
+    ).map((row) => row.quest_id),
   );
   const achievements = new Set(
     all<{ achievement_id: string }>(
@@ -164,6 +165,7 @@ function contextFor(char: Character, now: number): GoalContext {
     cosmetics: cosmeticOwned,
     worlds,
     titles: char.titles,
+    prestige: char.prestige,
   };
 }
 

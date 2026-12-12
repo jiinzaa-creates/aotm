@@ -26,6 +26,8 @@ export const TELEMETRY_EVENTS = [
   'level_up',
   'quest_claimed',
   'world_entered',
+  'prestige_journey_started',
+  'prestige_journey_completed',
 ] as const;
 
 export type TelemetryEvent = (typeof TELEMETRY_EVENTS)[number];

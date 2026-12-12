@@ -33,6 +33,7 @@ import { generateItem } from './loot.ts';
 import { charismaSellFactor, sellValue } from './formulas.ts';
 import { saleCeilingFor } from './shop.ts';
 import { grantXp } from './progression.ts';
+import { violatesBareHands } from './prestige.ts';
 
 export const EQUIP_SLOTS: Slot[] = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
 
@@ -124,6 +125,11 @@ export function equip(charId: string, inventoryId: string): { character: Charact
     const slot = item.slot;
     if (!EQUIP_SLOTS.includes(slot)) throw new HttpError(400, 'That item has no equipment slot.', 'not_equippable');
     if (char.level < item.minLevel) throw new HttpError(400, `Requires level ${item.minLevel}.`, 'low_level');
+    // A Bare Hands vow is checked on the server at the moment of equipping, so
+    // no client can put an uncommon piece back on the character.
+    if (violatesBareHands(char, item)) {
+      throw new HttpError(400, 'Bare Hands: only common gear can be worn while the vow holds.', 'constraint_vow');
+    }
 
     const current = one<InventoryRow>(
       'SELECT * FROM inventory WHERE char_id = ? AND slot = ? AND listed = 0',

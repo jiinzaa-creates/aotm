@@ -107,6 +107,10 @@ export interface CharacterRow {
   faction_rank: number;
   faction_rep: number;
   prestige: number;
+  /** The optional vow made with the last prestige, or null. */
+  prestige_constraint: string | null;
+  /** True once the character abandoned a vow before the journey ended. */
+  constraint_broken: number;
   skill_points: number;
   attribute_points: number;
   titles_json: string;
@@ -142,6 +146,10 @@ export interface Character {
   factionRank: number;
   factionRep: number;
   prestige: number;
+  /** The optional vow made with the last prestige, or null. */
+  prestigeConstraint: string | null;
+  /** True once the character abandoned a vow before the journey ended. */
+  constraintBroken: boolean;
   skillPoints: number;
   attributePoints: number;
   titles: string[];

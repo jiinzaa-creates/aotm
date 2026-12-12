@@ -46,6 +46,8 @@ export interface GoalContext {
   cosmetics: Set<string>;
   worlds: Set<string>;
   titles: string[];
+  /** Journeys begun. Read from the character row, never from a client. */
+  prestige: number;
 }
 
 /**
@@ -70,6 +72,8 @@ export interface GoalRef {
   worlds?: number;
   /** Any title at all. */
   anyTitle?: boolean;
+  /** Journeys begun, for the Second Journey goals. */
+  prestige?: number;
 }
 
 export interface GoalProgress {
@@ -495,6 +499,26 @@ export const GOALS: GoalDef[] = [
     horizon: 'long',
     ref: { anyTitle: true },
     progress: anyTitle,
+  },
+  {
+    key: 'second-journey',
+    kind: 'custom',
+    name: 'The Second Journey',
+    desc: 'Begin a new journey at level 50 and keep one permanent keepsake.',
+    icon: 'step',
+    horizon: 'long',
+    ref: { prestige: 1 },
+    progress: (char) => ({ have: Math.min(1, char.prestige), need: 1 }),
+  },
+  {
+    key: 'third-journey',
+    kind: 'custom',
+    name: 'A Third Life',
+    desc: 'Begin a third journey at level 50.',
+    icon: 'world',
+    horizon: 'long',
+    ref: { prestige: 2 },
+    progress: (char) => ({ have: Math.min(2, char.prestige), need: 2 }),
   },
 ];
 

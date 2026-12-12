@@ -16,6 +16,7 @@ import type { Character } from '../core.ts';
 import { RARITY_BY_ID } from '../content/items.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
+import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { settleForDisband } from './expeditions.ts';
 import { awardFor } from './achievements.ts';
 import { addItem, parseItem, removeItem, spendGold } from './character.ts';
@@ -58,6 +59,9 @@ export interface GuildMemberView {
   charId: string;
   name: string;
   level: number;
+  /** Journeys begun, and the pips the roster draws from one helper. */
+  prestige: number;
+  pips: PrestigePip[];
   species: string;
   rank: GuildMemberRank | 'leader';
   rankName: string;
@@ -369,13 +373,14 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     char_id: string;
     name: string;
     level: number;
+    prestige: number;
     species: string;
     rank: GuildMemberRank;
     contributed_gold: number;
     contributed_xp: number;
     joined_at: number;
   }>(
-    `SELECT m.char_id, c.name, c.level, c.species, m.rank, m.contributed_gold, m.contributed_xp, m.joined_at
+    `SELECT m.char_id, c.name, c.level, c.prestige, c.species, m.rank, m.contributed_gold, m.contributed_xp, m.joined_at
        FROM guild_members m
        JOIN characters c ON c.id = m.char_id
       WHERE m.guild_id = ?
@@ -389,6 +394,8 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     charId: member.char_id,
     name: member.name,
     level: member.level,
+    prestige: member.prestige,
+    pips: prestigePips(member.prestige, [], null),
     species: member.species,
     rank: member.char_id === guild.leader_char_id ? ('leader' as const) : member.rank,
     rankName:

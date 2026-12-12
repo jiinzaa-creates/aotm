@@ -4,13 +4,18 @@ import type { Character } from '../core.ts';
 import { xpToNext } from './formulas.ts';
 import { eventModifiers } from './events.ts';
 import { track } from './telemetry.ts';
+import { CONSTRAINT_BY_ID, PRESTIGE_GATE_LEVEL } from '../content/prestige.ts';
+import { xpKeepsakeBonusFor } from './prestige.ts';
+import { sendToChar } from '../hub.ts';
 
 export function talentMultiplier(talent: string): number {
   return TALENTS.find((t) => t.id === talent)?.xpMultiplier ?? 1;
 }
 
 export function xpMultiplier(char: Character): number {
-  return talentMultiplier(char.talent) * (char.potential || 1);
+  // A Long Memory keepsake is a permanent share of every future journey. It is
+  // read from the keepsake table, capped at +25%, and never sent by a client.
+  return talentMultiplier(char.talent) * (char.potential || 1) * (1 + xpKeepsakeBonusFor(char.id));
 }
 
 export const LEVEL_TITLES: { level: number; title: string }[] = [
@@ -40,6 +45,7 @@ export function grantXp(char: Character, amount: number, options: GrantXpOptions
   const event = options.eventBoost === false ? 1 : eventModifiers(char.worldId).xp;
   const gained = Math.max(0, Math.round(amount * talent * event));
   char.xp += gained;
+  const startLevel = char.level;
   let levelUps = 0;
   const titles: string[] = [];
   let guard = 0;
@@ -57,6 +63,30 @@ export function grantXp(char: Character, amount: number, options: GrantXpOptions
     }
   }
   if (levelUps > 0) track('level_up', { charId: char.id, userId: char.userId, props: { level: char.level } });
+  // Reaching the gate closes the current journey. A vow held all the way is
+  // paid its title here, once, and the player hears about the Second Journey
+  // one time rather than on every level-up afterwards.
+  if (startLevel < PRESTIGE_GATE_LEVEL && char.level >= PRESTIGE_GATE_LEVEL) {
+    if (char.prestigeConstraint) {
+      const vow = CONSTRAINT_BY_ID.get(char.prestigeConstraint);
+      if (vow && !char.titles.includes(vow.title)) {
+        char.titles.push(vow.title);
+        titles.push(vow.title);
+      }
+    }
+    track('prestige_journey_completed', {
+      charId: char.id,
+      userId: char.userId,
+      props: { prestige: char.prestige, constraint: char.prestigeConstraint ?? 'none' },
+    });
+    sendToChar(char.id, {
+      type: 'prestige',
+      reason: 'open',
+      count: char.prestige,
+      gateLevel: PRESTIGE_GATE_LEVEL,
+      at: Date.now(),
+    });
+  }
   return { levelUps, titles, xpGained: gained };
 }
 

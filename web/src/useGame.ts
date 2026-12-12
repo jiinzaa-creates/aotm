@@ -203,6 +203,18 @@ export function useGame(initial: GameState | null): GameApi {
           else toast(`New recipe: ${name}`, 'good');
           void refresh();
           for (const handler of [...socialHandlers.current]) handler(event);
+        } else if (type === 'prestige') {
+          // One line when the gate opens, one when a journey begins. No nagging.
+          if (event.reason === 'open') {
+            toast(
+              `The Second Journey is open at level ${String(event.gateLevel ?? 50)}. One keepsake is yours.`,
+              'good',
+            );
+          } else if (event.reason === 'started') {
+            toast(`Journey ${String(event.count ?? 2)} begins.`, 'good');
+          }
+          void refresh();
+          for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'achievement') {
           // The notification log: an unlock is announced wherever the player is,
           // and it names what was paid, not only the gold.

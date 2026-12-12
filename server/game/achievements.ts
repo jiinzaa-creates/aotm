@@ -138,10 +138,14 @@ export interface Context {
 }
 
 function contextFor(char: Character, now: number): Context {
+  // A quest turned in on an earlier journey still counts: re-running it on a
+  // later journey moves the row back to active, but claimed_journey stays set,
+  // so no achievement ever regresses.
   const claimed = new Set(
-    all<{ quest_id: string }>("SELECT quest_id FROM quests WHERE char_id = ? AND status = 'claimed'", char.id).map(
-      (row) => row.quest_id,
-    ),
+    all<{ quest_id: string }>(
+      "SELECT quest_id FROM quests WHERE char_id = ? AND (status = 'claimed' OR claimed_journey IS NOT NULL)",
+      char.id,
+    ).map((row) => row.quest_id),
   );
 
   const visits = new Map<string, Set<string>>();
@@ -336,6 +340,8 @@ export function progressFor(def: AchievementDef, ctx: Context): AchievementProgr
       return { have: Math.min(check.tier, passTier(ctx)), need: check.tier };
     case 'arena_streak':
       return { have: Math.min(check.streak, Math.max(0, ctx.arenaStreak)), need: check.streak };
+    case 'prestige':
+      return { have: Math.min(check.count, Math.max(0, ctx.char.prestige)), need: check.count };
     default:
       return { have: 0, need: 1 };
   }

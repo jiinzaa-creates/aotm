@@ -18,6 +18,7 @@ import {
 } from '../ui.tsx';
 import { http } from '../api.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
+import { PrestigePips } from '../components/PrestigePips.tsx';
 import './gameplay.css';
 
 const TACTICS: { id: 'aggressive' | 'balanced' | 'defensive'; label: string; note: string }[] = [
@@ -259,6 +260,7 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
           <div className="arena-fighter you">
             <div className="arena-fighter-head">
               <AvatarCard avatar={match.you.avatar} size="md" showTitles={false} name={match.you.name} />
+              <PrestigePips count={match.you.prestige} pips={match.you.pips} />
               <small className="fineprint">rating {match.you.rating}</small>
             </div>
             <Bar value={match.you.hp} max={match.you.maxHp} color="var(--hp)" label="Health" />
@@ -280,6 +282,7 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
           <div className="arena-fighter them">
             <div className="arena-fighter-head">
               <AvatarCard avatar={match.opponent.avatar} size="md" showTitles={false} name={match.opponent.name} />
+              <PrestigePips count={match.opponent.prestige} pips={match.opponent.pips} />
               <small className="fineprint">rating {match.opponentRating}</small>
             </div>
             <Bar value={match.opponent.hp} max={match.opponent.maxHp} color="var(--danger)" label="Health" />

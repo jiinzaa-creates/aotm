@@ -48,6 +48,7 @@ import {
   saveCharacter,
 } from './game/character.ts';
 import { createCharacter } from './game/creation.ts';
+import { abandonConstraint, prestige, prestigePreview } from './game/prestige.ts';
 import { buildState } from './game/state.ts';
 import { learnAbility, gather, rest, scout, travel } from './game/world.ts';
 import {
@@ -1653,6 +1654,64 @@ export const routes: RouteDef[] = [
         cost: result.cost,
         free: result.free,
       };
+    },
+  },
+  /* ------------------------------------------------------- second journey --- */
+  {
+    method: 'GET',
+    path: '/api/prestige/preview',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const preview = prestigePreview(char.id, {
+        keepsake: ctx.query.get('keepsake') ?? undefined,
+        detail: ctx.query.get('detail') ?? undefined,
+        constraint: ctx.query.get('constraint') ?? undefined,
+      });
+      return { preview };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/prestige',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`prestige:${char.id}`, 6, 60_000);
+      const body = (ctx.body ?? {}) as {
+        expectedPrestige?: unknown;
+        keepsake?: unknown;
+        detail?: unknown;
+        constraint?: unknown;
+      };
+      if (typeof body.keepsake !== 'string') {
+        throw new HttpError(400, 'Choose a keepsake.', 'bad_keepsake');
+      }
+      const result = prestige(char.id, {
+        expectedPrestige: Number(body.expectedPrestige),
+        keepsake: body.keepsake,
+        detail: typeof body.detail === 'string' ? body.detail : null,
+        constraint: typeof body.constraint === 'string' ? body.constraint : null,
+      });
+      return {
+        state: buildState(char.id),
+        message: result.message,
+        prestige: {
+          journey: result.journey,
+          keepsake: result.keepsake,
+          detail: result.detail,
+          constraint: result.constraint,
+          unequipped: result.unequipped,
+          skillPoints: result.skillPoints,
+        },
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/prestige/abandon',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const result = abandonConstraint(char.id);
+      return { state: buildState(char.id), message: result.message };
     },
   },
   {

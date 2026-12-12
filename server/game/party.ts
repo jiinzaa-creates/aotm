@@ -202,7 +202,14 @@ export function partyView(partyId: string): PartyView | null {
   };
 }
 
+function refuseLoneRoad(char: Character): void {
+  if (char.prestigeConstraint === 'lone-road') {
+    throw new HttpError(403, 'Lone Road: you walk without a party while the vow holds.', 'constraint_vow');
+  }
+}
+
 export function createParty(char: Character, options: { maxSize?: number; lootRule?: LootRule } = {}): PartyView {
+  refuseLoneRoad(char);
   if (membershipFor(char.id) || one<{ ok: number }>('SELECT 1 AS ok FROM parties WHERE leader_char_id = ?', char.id)) {
     throw new HttpError(409, 'You are already in a party. Leave it before forming another.', 'already_in_party');
   }
@@ -236,6 +243,7 @@ export function createParty(char: Character, options: { maxSize?: number; lootRu
 }
 
 export function joinParty(char: Character, partyId: string): PartyView {
+  refuseLoneRoad(char);
   if (membershipFor(char.id)) {
     throw new HttpError(409, 'You are already in a party. Leave it before joining another.', 'already_in_party');
   }

@@ -23,6 +23,7 @@ import {
   ACHIEVEMENT_ICONS,
   achievementRewardErrors,
 } from './achievements.ts';
+import { prestigeContentErrors } from './prestige.ts';
 import { GOALS, GOAL_GOLD, GOAL_HORIZONS, GOAL_ICONS, GOAL_KINDS, GOAL_PROFESSIONS } from './goals.ts';
 import { GUILD_LEVELS, GUILD_MISSION_BY_KEY } from './guilds.ts';
 import { EXPEDITIONS } from './expeditions.ts';
@@ -504,6 +505,9 @@ export function validateContent(): string[] {
     if (check.kind === 'cosmetics' && check.count < 1) {
       errors.push(`Achievement ${achievement.id} needs a positive cosmetic count`);
     }
+    if (check.kind === 'prestige' && (!Number.isInteger(check.count) || check.count < 1 || check.count > 100)) {
+      errors.push(`Achievement ${achievement.id} needs a prestige count of 1 to 100`);
+    }
   }
 
   // A goal is a promise: it says it can be finished. Every reference it names
@@ -566,6 +570,9 @@ export function validateContent(): string[] {
     if (ref.questCount !== undefined && (!Number.isInteger(ref.questCount) || ref.questCount < 1)) {
       errors.push(`Goal ${goal.key} needs a positive quest count`);
     }
+    if (ref.prestige !== undefined && (!Number.isInteger(ref.prestige) || ref.prestige < 1)) {
+      errors.push(`Goal ${goal.key} needs a positive journey count`);
+    }
     if (ref.cosmetics !== undefined && (ref.cosmetics < 1 || ref.cosmetics > COSMETICS.length)) {
       errors.push(`Goal ${goal.key} needs a cosmetic count of 1 to ${COSMETICS.length}`);
     }
@@ -586,6 +593,9 @@ export function validateContent(): string[] {
   // Batches 19 to 21 keep their own rules beside their own data: achievement
   // extras, pass bundles, avatar art paths and species features.
   errors.push(...achievementRewardErrors());
+  // The Second Journey's keepsakes and vows are data beside the batch that
+  // applies them; an impossible cap or a reused title fails the boot.
+  errors.push(...prestigeContentErrors());
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());

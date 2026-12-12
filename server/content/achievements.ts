@@ -48,7 +48,9 @@ export type AchievementCheck =
   | { kind: 'cosmetic_slots' }
   | { kind: 'cosmetics'; count: number }
   | { kind: 'pass_tier'; tier: number }
-  | { kind: 'arena_streak'; streak: number };
+  | { kind: 'arena_streak'; streak: number }
+  /** Journeys begun. Paid in gold and a title only, never an attribute point. */
+  | { kind: 'prestige'; count: number };
 
 export type AchievementEvent = 'combat_win' | 'boss_win' | 'world_boss';
 
@@ -371,6 +373,30 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       { kind: 'access', accessId: 'free-ability-learn' },
     ],
     check: { kind: 'pass_tier', tier: 5 },
+  },
+
+  /* ----------------------------------------------------------- the journey -- */
+  // Prestige pays gold and a title only. The ten-point attribute cap is law, so
+  // a journey never hands out the currency that makes a character stronger.
+  {
+    id: 'second-journey',
+    name: 'The Second Journey',
+    desc: 'Begin a new journey at level 50.',
+    icon: 'step',
+    category: 'exploration',
+    gold: 250,
+    title: 'The Returned',
+    check: { kind: 'prestige', count: 1 },
+  },
+  {
+    id: 'keeper-of-lives',
+    name: 'Keeper of Lives',
+    desc: 'Begin a third journey.',
+    icon: 'crown',
+    category: 'exploration',
+    gold: 350,
+    title: 'Keeper of Lives',
+    check: { kind: 'prestige', count: 2 },
   },
 ];
 

@@ -141,6 +141,83 @@ export interface FactionView {
   nextRank?: { name: string; rep: number };
 }
 
+export interface PrestigePip {
+  kind: 'journey' | 'constraint';
+  label: string;
+  color: string;
+}
+
+/** The Second Journey, exactly as the server derives it. */
+export interface PrestigeSummary {
+  prestige: number;
+  pips: PrestigePip[];
+  gateLevel: number;
+  sectionLevel: number;
+  eligible: boolean;
+  blocked: string | null;
+  constraint: { id: string; name: string; rule: string; effect: string; color: string } | null;
+  constraintBroken: boolean;
+  keepsakes: { id: string; name: string; detail: string | null; journey: number; effect: string }[];
+  counts: {
+    attribute: Record<string, number>;
+    skill: number;
+    xp: number;
+    profession: Record<string, number>;
+    title: number;
+  };
+  xpBonus: number;
+  nextJourney: number;
+}
+
+export interface PrestigePreview {
+  eligible: boolean;
+  blocked: string | null;
+  gateLevel: number;
+  sectionLevel: number;
+  prestige: number;
+  nextPrestige: number;
+  keepsakes: {
+    id: string;
+    name: string;
+    tagline: string;
+    effect: string;
+    detail?: 'attribute' | 'profession';
+    cap: string | null;
+  }[];
+  constraints: { id: string; name: string; rule: string; effect: string; title: string; color: string }[];
+  choice: {
+    keepsake: string;
+    detail: string | null;
+    constraint: string | null;
+    detailOptions: { id: string; label: string; used: number; max: number | null }[] | null;
+    applied: string;
+  };
+  attrs: { key: string; label: string; from: number; to: number }[];
+  reset: { label: string; from: string; to: string }[];
+  kept: { label: string; detail: string }[];
+  unequipped: { inventoryId: string; name: string; slot: string; rarity: string; minLevel: number }[];
+  sheet: {
+    level: number;
+    xp: number;
+    xpNeeded: number;
+    attrs: Record<string, number>;
+    attributePoints: number;
+    skillPoints: number;
+    respecUsed: boolean;
+    maxHp: number;
+    maxEnergy: number;
+    maxStamina: number;
+    power: number;
+    attack: number;
+    spellPower: number;
+    defense: number;
+    crit: number;
+    evasion: number;
+    speed: number;
+  };
+  questsAgain: number;
+}
+
 export interface CharacterView {
   id: string;
   name: string;
@@ -194,6 +271,7 @@ export interface CharacterView {
   worldId: string;
   locationId: string;
   prestige: number;
+  prestigeView: PrestigeSummary;
 }
 
 /** One trade's tier, progress and unlocks, as the server derives them. */
@@ -1000,8 +1078,26 @@ export interface LootRollView {
 }
 
 export interface Leaderboards {
-  power: { rank: number; name: string; level: number; power: number; species: string; avatar: AvatarView }[];
-  level: { rank: number; name: string; level: number; power: number; species: string; avatar: AvatarView }[];
+  power: {
+    rank: number;
+    name: string;
+    level: number;
+    power: number;
+    species: string;
+    prestige: number;
+    pips: PrestigePip[];
+    avatar: AvatarView;
+  }[];
+  level: {
+    rank: number;
+    name: string;
+    level: number;
+    power: number;
+    species: string;
+    prestige: number;
+    pips: PrestigePip[];
+    avatar: AvatarView;
+  }[];
   bossDamage: { rank: number; name: string; damage: number; avatar: AvatarView }[];
 }
 
@@ -1044,6 +1140,8 @@ export interface GuildMemberView {
   charId: string;
   name: string;
   level: number;
+  prestige: number;
+  pips: PrestigePip[];
   species: string;
   rank: 'leader' | 'officer' | 'member' | 'recruit';
   rankName: string;
@@ -1234,6 +1332,8 @@ export interface ArenaAbilityView {
 export interface ArenaFighterView {
   name: string;
   level: number;
+  prestige: number;
+  pips: PrestigePip[];
   rating: number;
   avatar: AvatarView | null;
   hp: number;
