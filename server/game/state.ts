@@ -28,6 +28,7 @@ import { goalCue } from './goals.ts';
 import { professionViewsFor, type ProfessionView } from '../content/professions.ts';
 import { prestigeSummary, type PrestigeSummary } from './prestige.ts';
 import { mailUnread } from './mail.ts';
+import { bountyBoard } from './bounties.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -180,6 +181,8 @@ export interface GameState {
   onlineCount: number;
   /** Server count of unread letters; the SOCIAL badge never invents one. */
   mailUnread: number;
+  /** Server count of finished hunts waiting for a claim, for the PLAY badge. */
+  bountyClaimable: number;
   /** Operator events currently running in this character's world. */
   events: EventView[];
   /** Appearance only: what this character wears, one cosmetic per slot. */
@@ -458,6 +461,7 @@ export function buildState(charId: string): GameState {
     chat: chatRows.map((r) => ({ id: r.id, channel: r.channel, author: r.author_name, text: r.text, at: r.at })),
     onlineCount: nearby.length,
     mailUnread: mailUnread(charId),
+    bountyClaimable: bountyBoard(char).claimable,
     events: activeEventViews(char.worldId),
     cosmetics: { equipped: equippedCosmetics(charId) },
   };

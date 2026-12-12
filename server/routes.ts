@@ -188,6 +188,7 @@ import { ARENA_TACTICS_IDS } from './content/arena.ts';
 import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
 import { blockPlayer, unblockPlayer } from './game/blocks.ts';
 import { claimMail, deleteMail, mailInbox, pingMailbox, readMail, sendMail } from './game/mail.ts';
+import { bountyBoard, claimBounty } from './game/bounties.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
 import { crossBossAtLocation, crossBossViews, crossBossWorldNames } from './game/crossboss.ts';
@@ -2424,6 +2425,21 @@ export const routes: RouteDef[] = [
       const result = deleteMail(char, String(ctx.params.id ?? ''), body.discardAttachments);
       pingMailbox(char.id);
       return result;
+    },
+  },
+  /* --------------------------------------------------------------- bounties --- */
+  {
+    method: 'GET',
+    path: '/api/bounties',
+    handler: (ctx) => bountyBoard(activeChar(ctx)),
+  },
+  {
+    method: 'POST',
+    path: '/api/bounties/:id/claim',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`bounties:${char.id}`, 30, 60_000);
+      return claimBounty(char, String(ctx.params.id ?? ''));
     },
   },
   /* ---------------------------------------------------------------- guilds --- */

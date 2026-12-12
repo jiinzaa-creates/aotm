@@ -277,7 +277,7 @@ test('Batch 26: the bar shows categories, and items only inside them', () => {
   const nav = SHELL.slice(SHELL.indexOf('const NAV_GROUPS'), SHELL.indexOf('const NAV: NavItem[]'));
   assert.equal((nav.match(/^ {2}\{$/gm) ?? []).length, 6, 'six categories stand in the bar');
   const ids = [...nav.matchAll(/\{ id: '([a-z]+)', label:/g)].map((match) => match[1]);
-  assert.equal(ids.length, 24, 'all 24 screens sit inside a category');
+  assert.equal(ids.length, 25, 'all 25 screens sit inside a category');
   assert.equal(new Set(ids).size, ids.length, 'no screen is listed twice');
   // Every destination opens from its own category, not from the bar itself.
   for (const id of ids) assert.ok(TOPNAV.includes('item.id'), `${id} is reached through its category`);

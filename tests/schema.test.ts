@@ -141,9 +141,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0033',
       '0034',
       '0035',
+      '0036',
     ],
   );
-  assert.equal(status.current, '0035');
+  assert.equal(status.current, '0036');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -168,6 +169,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'character_customization',
     'character_recipes',
     'character_keepsakes',
+    'bounty_progress',
     'world_windows',
     'guilds',
     'guild_members',
@@ -224,6 +226,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_mail_unread',
     'idx_mail_unclaimed',
     'idx_mail_sender',
+    'idx_bounty_progress_board',
     'idx_player_transactions_char',
     'idx_player_transactions_ref',
     'idx_player_transactions_kind',
@@ -278,7 +281,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '35');
+  assert.equal(version.value, '36');
   // The streak grace, the freezes, the bank and the welcome bundle live beside
   // the streak they belong to; the age attestation is one stamp on the account.
   const dailyColumns = (db.prepare("SELECT name FROM pragma_table_info('character_daily')").all() as { name: string }[])
@@ -342,7 +345,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0035');
+  assert.equal(migrationStatus(db).current, '0036');
   db.close();
 });
 
@@ -1183,8 +1186,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0036',
       '0035',
       '0034',
       '0033',

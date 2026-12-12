@@ -27,6 +27,7 @@ import { enqueueRolls } from './lootroll.ts';
 import { grantXp } from './progression.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { recordFactionKill } from './factionwar.ts';
+import { recordBountyKill } from './bounties.ts';
 import { recordRaidClear } from './raids.ts';
 import { dropLuckBonus, eventModifiers } from './events.ts';
 import type { PartyView } from './party.ts';
@@ -491,6 +492,9 @@ export function settleSharedVictory(
     // the fight happened. It uses the same cap and ledger as a solo kill.
     const contribution = recordFactionKill(member, enemyLevel, fight.world_id);
     if (contribution > 0) warLines.push(`${member.name} +${contribution}`);
+    // Every participant at the fight gets the bounty credit too, for the hunt
+    // that names this enemy in this world.
+    recordBountyKill(member, def?.id ?? fight.enemy_id, fight.world_id);
     saveCharacter(member);
     if (member.id === actor.id) {
       actorRewards = {

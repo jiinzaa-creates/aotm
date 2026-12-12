@@ -15,6 +15,7 @@ import CharacterPanel from '../panels/Character.tsx';
 import InventoryPanel from '../panels/Inventory.tsx';
 import AbilitiesPanel from '../panels/Abilities.tsx';
 import QuestsPanel from '../panels/Quests.tsx';
+import BountiesPanel from '../panels/Bounties.tsx';
 import WorldMapPanel from '../panels/WorldMap.tsx';
 import MarketPanel from '../panels/Market.tsx';
 import CosmeticsPanel from '../panels/Cosmetics.tsx';
@@ -44,6 +45,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'world', label: 'World', icon: 'world' },
       { id: 'map', label: 'World Map', icon: 'orbit' },
       { id: 'quests', label: 'Quests', icon: 'book' },
+      { id: 'bounties', label: 'Bounties', icon: 'scroll' },
       { id: 'crossboss', label: 'Rifts', icon: 'meteor' },
     ],
   },
@@ -193,6 +195,8 @@ export default function GameShell({
   // One reward is waiting today; the badge sits on the tab that claims it and the
   // character sheet says so in words.
   if (state.daily.canClaim) badges.daily = 1;
+  // A finished hunt is a quiet count on the PLAY group, not a pop-up.
+  if (state.bountyClaimable > 0) badges.bounties = state.bountyClaimable;
   // Letters wait for a player who is offline; the SOCIAL group carries the
   // server's unread count, so the People tab shows it without being open.
   if (state.mailUnread > 0) badges.social = state.mailUnread;
@@ -264,6 +268,8 @@ export default function GameShell({
         return <AbilitiesPanel {...panelProps} />;
       case 'quests':
         return <QuestsPanel {...panelProps} />;
+      case 'bounties':
+        return <BountiesPanel {...panelProps} />;
       case 'map':
         return <WorldMapPanel {...panelProps} />;
       case 'market':

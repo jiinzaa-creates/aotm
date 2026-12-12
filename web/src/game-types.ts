@@ -7,6 +7,7 @@ export type TabId =
   | 'inventory'
   | 'abilities'
   | 'quests'
+  | 'bounties'
   | 'map'
   | 'market'
   | 'cosmetics'

@@ -27,6 +27,7 @@ import { prestigeContentErrors } from './prestige.ts';
 import { GOALS, GOAL_GOLD, GOAL_HORIZONS, GOAL_ICONS, GOAL_KINDS, GOAL_PROFESSIONS } from './goals.ts';
 import { GUILD_LEVELS, GUILD_MISSION_BY_KEY } from './guilds.ts';
 import { EXPEDITIONS } from './expeditions.ts';
+import { bountyContentErrors } from './bounties.ts';
 
 /** Bumped when the bootstrap payload gains content, so a cached client refetches it. */
 export const CONTENT_VERSION = '1.1.0';
@@ -596,6 +597,9 @@ export function validateContent(): string[] {
   // The Second Journey's keepsakes and vows are data beside the batch that
   // applies them; an impossible cap or a reused title fails the boot.
   errors.push(...prestigeContentErrors());
+  // The bounty board names existing enemies only, in the world they stand in,
+  // and its reward stays under the ordinary-gold ceiling.
+  errors.push(...bountyContentErrors());
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());

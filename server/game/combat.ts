@@ -58,6 +58,7 @@ import {
   sharedLogFor,
 } from './partycombat.ts';
 import { recordGuildKill } from './guild.ts';
+import { recordBountyKill } from './bounties.ts';
 import { recordExpeditionContribution } from './expeditions.ts';
 import { entryIssueFor } from './raids.ts';
 import {
@@ -847,6 +848,9 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     // A guild mission counts the kill once, whoever in the group landed it.
     if (outcome === 'victory') {
       recordGuildKill(charId);
+      // The board counts the same kill, by the server's enemy id and the world
+      // the character is standing in. A hunt for another world never moves.
+      recordBountyKill(char, state.enemy.contentId, char.worldId);
       // The guild expedition counts the same victory, in the same transaction:
       // the level and the boss flag come from the server's own enemy, never from
       // a client. A failed action never reaches this line.

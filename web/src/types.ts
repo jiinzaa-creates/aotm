@@ -543,6 +543,8 @@ export interface GameState {
   goalCue: string | null;
   /** Server count of unread letters. The badge shows this number, never a guess. */
   mailUnread: number;
+  /** Server count of finished hunts waiting for a claim, for the PLAY badge. */
+  bountyClaimable: number;
   location: LocationView;
   world: {
     id: string;
@@ -1060,6 +1062,37 @@ export interface FriendsView {
   incoming: FriendRequestEntry[];
   /** Only the caller's own block list; the blocked player sees nothing here. */
   blocked: BlockedEntry[];
+}
+
+export interface BountyView {
+  id: string;
+  kind: 'daily' | 'weekly';
+  title: string;
+  flavour: string;
+  tier: string;
+  tierLabel: string;
+  worldId: string;
+  worldName: string;
+  enemyId: string;
+  enemyName: string;
+  level: number;
+  count: number;
+  progress: number;
+  gold: number;
+  xp: number;
+  claimed: boolean;
+  complete: boolean;
+  claimable: boolean;
+  periodEndsAt: number;
+}
+
+export interface BountyBoardView {
+  daily: BountyView[];
+  weekly: BountyView[];
+  dailyEndsAt: number;
+  weeklyEndsAt: number;
+  claimable: number;
+  cue: string;
 }
 
 export interface MailItem {
