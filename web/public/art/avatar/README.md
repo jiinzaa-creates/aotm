@@ -18,9 +18,27 @@ only. Never a named character, costume or design from an existing anime.
 
 - Batch 22 ships **no binary files**. Every path below is expected but not yet
   drawn, so every layer falls back today (base -> sigil).
+- **GENERATED — Dec 11, 2026 (Muse, owner-approved push), on top of Batch 22:**
+  all 14 species bases below are AI-generated in the locked "Grounded anime cel"
+  direction (World Bible §7b), then chroma-keyed to transparent PNGs by
+  `avatar-key.py`. Generated files: `bases/human.png`, `bases/vaelin.png`,
+  `bases/veyra.png`, `bases/demonborn.png`, `bases/seraphim.png`,
+  `bases/nightblood.png`, `bases/moonhowl.png`, `bases/sylvan.png`,
+  `bases/deepstone.png`, `bases/beastkin.png`, `bases/synthetic.png`,
+  `bases/revenant.png`, `bases/umbral.png`, `bases/celestial.png`. Each base
+  shows the species in a plain dark training outfit (no armour, no weapons) so
+  equipment layers read on top. These use the `bases/<species>.png` names the
+  code's `baseArt` fields reference today (human, vaelin, veyra wired; the
+  other 11 light up when their `baseArt` fields land) — the 56-file
+  `<species>-<build>.png` manifest below is the per-build target a follow-up
+  batch reconciles. **Itch AI disclosure note:** the itch page currently says
+  "No generative AI was used" on the owner's hand-made-art call; these generated
+  bases are recorded here and the disclosure needs the owner's decision before
+  it is re-stated anywhere.
 - Expected files: 56 base bodies, 24 customization layers, 2 species features, 57 item assets (44 worn, 13 chips).
-- Provenance for every asset, when it lands: **hand-made** by the owner. Do not
-  commit generated or stock art under these names without changing this file.
+- Provenance for every asset, when it lands, is recorded here file by file.
+  Do not commit generated or stock art under these names without changing
+  this file.
 - Never commit a placeholder and call it art. A path with no file is honest;
   a grey box claimed as a portrait is not.
 
