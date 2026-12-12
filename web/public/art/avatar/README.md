@@ -386,3 +386,4 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Equipment fit feminine variants (fitted alluring): chest-eternity-plate-feminine, chest-frontier-vest-feminine (generated).
 - Bodysuit base: demonborn-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 - Bodysuit base: seraphim-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
+- Bodysuit base: nightblood-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
