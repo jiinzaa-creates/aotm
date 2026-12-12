@@ -360,8 +360,18 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                 size={22}
               />
               <span>
-                {activeCompanion.name} · {activeCompanion.species} · {activeCompanion.tierName}
+                {activeCompanion.name} · {activeCompanion.species} · {activeCompanion.tierName} · +
+                {activeCompanion.bonus.currentPct}% {activeCompanion.bonus.label.toLowerCase()}
               </span>
+            </p>
+          )}
+          {activeCompanion && (
+            <p className="fineprint">
+              Companion bonus: {activeCompanion.name} adds +{activeCompanion.bonus.currentPct}%{' '}
+              {activeCompanion.bonus.label.toLowerCase()} at tier {activeCompanion.tier}.
+              {activeCompanion.bonus.nextTier
+                ? ` Next: +${activeCompanion.bonus.nextPct}% at tier ${activeCompanion.bonus.nextTier}.`
+                : ' This is the cap.'}
             </p>
           )}
           {mentorshipPair && (
@@ -509,9 +519,9 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
         }
       >
         <p className="fineprint">
-          A companion is company, not a stat. It adds no attack, health, experience, gold or drop chance. Claim one by
-          meeting its printed condition, then name it, feed it and let the bond grow. One walks beside you at a time;
-          switching is free and instant.
+          Each companion adds one small specialty bonus: +0% at tier 0, then +1% per bond tier, capped at +5% at tier 5.
+          Only the active companion applies. Claim one by meeting its printed condition, then name it, feed it and let
+          the bond grow. Switching is free and instant, so the old bonus leaves with the old companion.
         </p>
         {!roster ? (
           <Empty>Reading the roster…</Empty>
@@ -532,6 +542,13 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                   </div>
                   {entry.active && <Chip color="var(--good)">active</Chip>}
                 </div>
+                <p className="fineprint companion-bonus-line">
+                  Specialty: {entry.bonus.label} · now +{entry.bonus.currentPct}% ·{' '}
+                  {entry.bonus.nextTier
+                    ? `next +${entry.bonus.nextPct}% at tier ${entry.bonus.nextTier}`
+                    : `cap +${entry.bonus.nextPct}%`}
+                  {entry.active ? ' · applying now' : ' · only while active'}
+                </p>
 
                 {!entry.claimed ? (
                   <>

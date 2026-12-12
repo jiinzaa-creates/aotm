@@ -12,6 +12,7 @@ import {
 } from '../core.ts';
 import { ITEM_SETS } from '../content/items.ts';
 import { HttpError } from '../http.ts';
+import { activeCompanionBonus } from './companionbonus.ts';
 import { deriveStats, emptyBonuses, type DerivedStats, type ItemBonuses } from './formulas.ts';
 
 export function parseAttrs(json: string): Attributes {
@@ -253,7 +254,16 @@ export function masteryBonus(charId: string): number {
 }
 
 export function derivedFor(char: Character): DerivedStats {
-  return deriveStats(char, loadItemBonuses(char.id), masteryBonus(char.id));
+  // The active companion is read from the same pointer the roster writes. Only
+  // that one row is passed into the derived formula, so a full roster cannot
+  // stack and switching swaps the one bonus.
+  const companion = activeCompanionBonus(char.id);
+  return deriveStats(
+    char,
+    loadItemBonuses(char.id),
+    masteryBonus(char.id),
+    companion ? { channel: companion.channel, pct: companion.pct } : null,
+  );
 }
 
 export function refreshDerived(char: Character): DerivedStats {

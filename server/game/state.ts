@@ -9,6 +9,7 @@ import { QUEST_BY_ID } from '../content/quests.ts';
 import { DIALOGUE_BY_NPC } from '../content/dialogues.ts';
 import type { Character, Element, StatusInstance } from '../core.ts';
 import { derivedFor, knownAbilityIds, loadCharacterOrThrow, refundablePoints, respecCost } from './character.ts';
+import { activeCompanionBonus, type ActiveCompanionBonus } from './companionbonus.ts';
 import { applyOutOfCombatStaminaRegen, travelStaminaCost, type StaminaRecovery } from './stamina.ts';
 import { xpToNext } from './formulas.ts';
 import { activeEventViews, type EventView } from './events.ts';
@@ -72,6 +73,8 @@ export interface CharacterView {
   gold: number;
   power: number;
   gearScore: number;
+  /** The one active companion bonus folded into the derived numbers above. */
+  companionBonus: ActiveCompanionBonus | null;
   attrs: Record<string, number>;
   attributePoints: number;
   skillPoints: number;
@@ -242,6 +245,7 @@ export function buildCharacterView(
     gold: char.gold,
     power: stats.power,
     gearScore: stats.gearScore,
+    companionBonus: activeCompanionBonus(char.id),
     attrs: stats.attrs as unknown as Record<string, number>,
     attributePoints: char.attributePoints,
     skillPoints: char.skillPoints,

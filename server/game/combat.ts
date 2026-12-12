@@ -59,6 +59,7 @@ import {
 } from './partycombat.ts';
 import { recordGuildKill } from './guild.ts';
 import { recordCompanionKill } from './companions.ts';
+import { activeCompanionBonus } from './companionbonus.ts';
 import { recordBountyKill } from './bounties.ts';
 import { recordExpeditionContribution } from './expeditions.ts';
 import { entryIssueFor } from './raids.ts';
@@ -504,7 +505,13 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     // The equipped weapon decides what a plain strike is made of; an unarmed
     // or physical weapon stays physical, and abilities keep their own element.
     const weaponElement: Element = bonuses.equipped.weapon?.element ?? 'physical';
-    const stats = deriveStats(char, bonuses, masteryBonus(charId));
+    const companion = activeCompanionBonus(charId);
+    const stats = deriveStats(
+      char,
+      bonuses,
+      masteryBonus(charId),
+      companion ? { channel: companion.channel, pct: companion.pct } : null,
+    );
     char.hp = Math.min(char.hp, stats.maxHp);
     char.energy = Math.min(char.energy, stats.maxEnergy);
     char.stamina = Math.min(char.stamina, stats.maxStamina);

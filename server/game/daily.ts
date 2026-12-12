@@ -410,7 +410,7 @@ export function claimDaily(charId: string, now = Date.now()): DailyClaimResult {
     const gold = reward.gold * (1 + status.bankedDays);
     const xp = reward.xp * (1 + status.bankedDays);
 
-    grantXp(char, xp, { applyTalent: false, eventBoost: false });
+    grantXp(char, xp, { applyTalent: false, eventBoost: false, companionBoost: false });
     grantGold(char, gold);
 
     let cosmetic: string | null = null;
@@ -512,7 +512,7 @@ export function claimWelcomeBundle(charId: string, now = Date.now()): WelcomeCla
     }
 
     const reward = welcome.bundle;
-    grantXp(char, reward.xp, { applyTalent: false, eventBoost: false });
+    grantXp(char, reward.xp, { applyTalent: false, eventBoost: false, companionBoost: false });
     grantGold(char, reward.gold);
     saveCharacter(char);
     run(

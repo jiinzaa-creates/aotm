@@ -8,8 +8,9 @@
  * rewards are derived from `bond_points`; no tier is stored and no client value
  * is trusted.
  *
- * This module never touches attack, defence, health, experience, gold, drop
- * chance or prices. A companion is attachment, not power.
+ * The active companion's one small specialty bonus is applied by the derived
+ * stat and experience paths, never here. Bond is not bought, not rolled and
+ * never traded; feeding a real item is the only repeatable way to raise it.
  */
 import { all, audit, one, run, tx } from '../db.ts';
 import { HttpError } from '../http.ts';
@@ -18,6 +19,8 @@ import { ITEM_BY_ID } from '../content/items.ts';
 import { WORLD_BY_ID } from '../content/worlds.ts';
 import { PROFESSION_IDS, tierFor } from '../content/professions.ts';
 import {
+  BOND_BONUS_MAX_PCT,
+  BOND_BONUS_PER_TIER,
   BOND_FEED_ORDINARY,
   BOND_FEEDS_PER_DAY,
   BOND_KILL_DAILY_CAP,
@@ -32,6 +35,7 @@ import {
   bondProgress,
   bondTier,
   bondThreshold,
+  companionBonusPct,
   bondTitlesReached,
   feedValue,
   isFeedableItem,
@@ -39,7 +43,7 @@ import {
   VENDOR_SOLD_ITEMS,
   type CompanionDef,
 } from '../content/companions.ts';
-import { grantTitle, loadCharacterOrThrow, parseItem, removeItem, saveCharacter } from './character.ts';
+import { grantTitle, loadCharacterOrThrow, parseItem, refreshDerived, removeItem, saveCharacter } from './character.ts';
 
 interface CompanionRow {
   char_id: string;
@@ -101,6 +105,16 @@ export interface CompanionView {
   pips: { tier: number; reached: boolean }[];
   titles: CompanionTitleView[];
   pose: { label: string; unlocked: boolean };
+  /** The one channel this companion improves, and where the next tier lands. */
+  bonus: {
+    channel: string;
+    label: string;
+    description: string;
+    currentPct: number;
+    nextTier: number | null;
+    nextPct: number;
+    active: boolean;
+  };
   codex: CompanionCodexView[];
   favouriteFoods: { id: string; name: string; vendorSold: boolean; value: number }[];
   feedsToday: number;
@@ -118,6 +132,8 @@ export interface CompanionRosterView {
     killDailyCap: number;
     feedsPerDay: number;
     feedsPerCompanion: number;
+    bonusPerTier: number;
+    bonusMaxPct: number;
   };
   today: string;
 }
@@ -231,6 +247,7 @@ function viewFor(
   const claimed = Boolean(row);
   const bond = row?.bond_points ?? 0;
   const tier = bondTier(bond);
+  const active = claimed && activeId === def.id;
   const feedsToday = row && row.last_fed_day === today ? row.feeds_today : 0;
   const killsToday = row && row.last_kill_day === today ? row.kills_today : 0;
   return {
@@ -247,7 +264,7 @@ function viewFor(
     condition: def.condition,
     levelNote: def.levelNote,
     claimed,
-    active: claimed && activeId === def.id,
+    active,
     claimedAt: row?.claimed_at ?? null,
     bondPoints: bond,
     overflowPoints: row?.overflow_points ?? 0,
@@ -265,6 +282,15 @@ function viewFor(
       earned: tier >= titleTier,
     })),
     pose: { label: def.pose, unlocked: poseUnlocked(tier) },
+    bonus: {
+      channel: def.bonus.channel,
+      label: def.bonus.label,
+      description: def.bonus.description,
+      currentPct: companionBonusPct(tier),
+      nextTier: tier >= BOND_MAX_TIER ? null : tier + 1,
+      nextPct: companionBonusPct(Math.min(BOND_MAX_TIER, tier + 1)),
+      active,
+    },
     codex: def.codex.map((text, index) => ({ tier: index, text, unlocked: tier >= index })),
     favouriteFoods: def.favouriteFoods.map((id) => ({
       id,
@@ -293,6 +319,8 @@ export function companionRoster(charId: string, now = Date.now()): CompanionRost
       killDailyCap: BOND_KILL_DAILY_CAP,
       feedsPerDay: BOND_FEEDS_PER_DAY,
       feedsPerCompanion: BOND_FEEDS_PER_DAY,
+      bonusPerTier: BOND_BONUS_PER_TIER,
+      bonusMaxPct: BOND_BONUS_MAX_PCT,
     },
     today,
   };
@@ -405,6 +433,11 @@ export function activateCompanion(charId: string, companionId: string): Companio
     throw new HttpError(409, 'Claim that companion before you walk with it.', 'companion_not_claimed');
   }
   run('UPDATE characters SET active_companion_id = ? WHERE id = ?', companionId, charId);
+  // The pointer is the only stored switch. Re-derive immediately so a health
+  // cap or an attack bonus cannot leave a residue from the old companion.
+  const char = loadCharacterOrThrow(charId);
+  refreshDerived(char);
+  saveCharacter(char);
   audit(charId, 'companion.active', { companionId });
   return companionRoster(charId);
 }
@@ -518,7 +551,12 @@ export function feedCompanion(charId: string, companionId: string, inventoryId: 
       charId,
       companionId,
     );
-    if (grantBondTitles(char, def, bond)) saveCharacter(char);
+    grantBondTitles(char, def, bond);
+    // A meal can cross a tier while this companion is active. Re-derive so the
+    // new percentage is live on the sheet and in the next fight, not only on
+    // the next state read.
+    refreshDerived(char);
+    saveCharacter(char);
     audit(charId, 'companion.fed', {
       companionId,
       templateId: itemRow.template_id,

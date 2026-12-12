@@ -1,11 +1,11 @@
 /**
  * Companions: six small lives that walk beside a character.
  *
- * A companion is a social and cosmetic attachment. It has no combat stat, no
- * experience share, no gold share and no drop chance. The only numbers it owns
- * are its bond, the UTC-day counters that bound how fast the bond grows, and the
- * tier thresholds below. All of them are derived here; the client never stores a
- * tier and never sends a number.
+ * A companion is company with a small specialty. Each one adds at most +5% to
+ * one existing channel, scaled by bond tier: tier 0 pays nothing, and tier 5
+ * pays +5%. Only the active companion applies. The bonus is derived from
+ * `bond_points` here; the client never stores a tier and never sends a number.
+ * The bonus is not gold, not a drop and not a purchasable power.
  *
  * Every companion is earned from a fact the server already keeps: a level, a
  * finished quest, a trade tier, a guild expedition stage, or a Second Journey.
@@ -31,6 +31,19 @@ export const BOND_FEEDS_PER_DAY = 3;
 export const BOND_VENDOR_FEED = BOND_FEED_ORDINARY;
 export const COMPANION_NAME_MIN = 1;
 export const COMPANION_NAME_MAX = 24;
+/** Every bond tier adds one percentage point to the companion's one channel. */
+export const BOND_BONUS_PER_TIER = 1;
+/** Tier 5 is the cap: +5% on that channel. */
+export const BOND_BONUS_MAX_PCT = BOND_MAX_TIER * BOND_BONUS_PER_TIER;
+
+export type CompanionBonusChannel = 'xp' | 'health' | 'speed' | 'attack' | 'defense' | 'spellPower';
+
+export interface CompanionBonusDef {
+  channel: CompanionBonusChannel;
+  /** The one line a companion card and the Codex print. */
+  label: string;
+  description: string;
+}
 
 export type CompanionUnlock =
   | { kind: 'level'; level: number }
@@ -56,6 +69,8 @@ export interface CompanionDef {
   favouriteFoods: string[];
   /** The three title tiers: 2, 4 and 5. */
   bondTitles: { 2: string; 4: string; 5: string };
+  /** The one existing channel this companion improves, at most +5% at tier 5. */
+  bonus: CompanionBonusDef;
   /** The cosmetic pose this companion shows from bond tier 3. Never a stat. */
   pose: string;
   /** Two or three short paragraphs for the Codex. */
@@ -78,6 +93,7 @@ export const COMPANIONS: CompanionDef[] = [
     worldId: 'crossroads',
     art: null,
     palette: ['#f0c76a', '#40311c'],
+    bonus: { channel: 'xp', label: 'Experience', description: 'Experience from every source that uses the normal reward path.' },
     unlock: { kind: 'level', level: 5 },
     condition: 'Reach level 5.',
     levelNote: null,
@@ -105,6 +121,7 @@ export const COMPANIONS: CompanionDef[] = [
     worldId: 'verdant-frontier',
     art: null,
     palette: ['#8fbf72', '#23301f'],
+    bonus: { channel: 'health', label: 'Maximum health', description: 'Maximum health, after gear and attributes.' },
     unlock: { kind: 'quest', questId: 'rootmother-rite' },
     condition: 'Finish The Rootmother Rite in the Verdant Frontier.',
     levelNote: null,
@@ -132,6 +149,7 @@ export const COMPANIONS: CompanionDef[] = [
     worldId: 'glass-coast',
     art: null,
     palette: ['#7fd0d8', '#1c3138'],
+    bonus: { channel: 'speed', label: 'Speed', description: 'Combat speed, after agility and dexterity.' },
     unlock: { kind: 'quest', questId: 'wrecker-hoard' },
     condition: 'Finish The Wreckmaster’s Hoard on the Glass Coast.',
     levelNote: null,
@@ -159,6 +177,7 @@ export const COMPANIONS: CompanionDef[] = [
     worldId: 'chakra-vale',
     art: null,
     palette: ['#ff9a5c', '#3a1f16'],
+    bonus: { channel: 'attack', label: 'Attack', description: 'Physical attack, after strength, dexterity and gear.' },
     unlock: { kind: 'profession', tier: 3 },
     condition: 'Reach tier 3 in any trade.',
     levelNote: null,
@@ -186,6 +205,7 @@ export const COMPANIONS: CompanionDef[] = [
     worldId: 'ironhold-reach',
     art: null,
     palette: ['#b0a08c', '#2a2622'],
+    bonus: { channel: 'defense', label: 'Defense', description: 'Defense, after vitality and gear.' },
     unlock: { kind: 'expedition', stage: 1, level: 15 },
     condition: 'In a guild, reach expedition stage 1 (Scouted).',
     levelNote: 'The stage is the awkward part. You must also be level 15.',
@@ -213,6 +233,7 @@ export const COMPANIONS: CompanionDef[] = [
     worldId: 'hollow-moon',
     art: null,
     palette: ['#b8a8e8', '#241f38'],
+    bonus: { channel: 'spellPower', label: 'Ability power', description: 'Spell and ability power, after intelligence, wisdom and gear.' },
     unlock: { kind: 'prestige', journeys: 1 },
     condition: 'Begin a Second Journey at level 50.',
     levelNote: 'A Second Journey opens at level 50 and is never bought.',
@@ -245,6 +266,12 @@ export function bondTier(points: number): number {
     if (safe >= BOND_THRESHOLDS[index]!) tier = index;
   }
   return tier;
+}
+
+/** The one percentage a bond tier pays. Tier 0 is zero; tier 5 is +5%. */
+export function companionBonusPct(tier: number): number {
+  const safe = Math.max(0, Math.min(BOND_MAX_TIER, Math.floor(tier)));
+  return safe * BOND_BONUS_PER_TIER;
 }
 
 export function bondThreshold(tier: number): number | null {
@@ -307,6 +334,10 @@ export function companionContentErrors(): string[] {
   const titles = new Set<string>();
   const worlds = new Set<string>();
   const quests = new Set<string>();
+  const channels = new Set<CompanionBonusChannel>();
+  if (COMPANIONS.length !== 6) errors.push('Companions must be six');
+  if (BOND_BONUS_MAX_PCT !== 5) errors.push('Companions must cap at +5%');
+  if (companionBonusPct(BOND_MAX_TIER) !== BOND_BONUS_MAX_PCT) errors.push('Companion bonus cap and tier helper disagree');
   for (const def of COMPANIONS) {
     if (ids.has(def.id)) errors.push(`Companion ${def.id} is defined twice`);
     ids.add(def.id);
@@ -321,6 +352,16 @@ export function companionContentErrors(): string[] {
     if (def.species.trim().length < 2 || def.species.length > 40) {
       errors.push(`Companion ${def.id} needs a species of 2 to 40 characters`);
     }
+    if (!def.bonus.label || def.bonus.label.length > 32) {
+      errors.push(`Companion ${def.id} needs a bonus label of 1 to 32 characters`);
+    }
+    if (!def.bonus.description || def.bonus.description.length > 120) {
+      errors.push(`Companion ${def.id} needs a bonus description of 1 to 120 characters`);
+    }
+    if (channels.has(def.bonus.channel)) {
+      errors.push(`Companion ${def.id} reuses the ${def.bonus.channel} channel`);
+    }
+    channels.add(def.bonus.channel);
     for (const colour of def.palette) {
       if (!/^#[0-9a-f]{6}$/i.test(colour)) errors.push(`Companion ${def.id} has an invalid palette colour`);
     }
@@ -369,6 +410,7 @@ export function companionContentErrors(): string[] {
     if (!template) errors.push(`Companion food ${item} does not exist`);
     else if (template.kind !== 'consumable') errors.push(`Companion food ${item} is not a consumable`);
   }
+  if (channels.size !== COMPANIONS.length) errors.push('Every companion needs a different bonus channel');
   const unlockKinds = new Set(COMPANIONS.map((def) => def.unlock.kind));
   for (const kind of ['level', 'quest', 'profession', 'expedition', 'prestige'] as const) {
     if (!unlockKinds.has(kind)) errors.push(`Companions have no ${kind} unlock`);

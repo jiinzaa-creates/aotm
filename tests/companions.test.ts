@@ -5,23 +5,28 @@
  * They prove every unlock comes from a server fact, a claim is idempotent, the
  * kill cap records overflow without counting it, a favourite pays +5 unless a
  * trader sells it, a refused feed consumes nothing, the tier boundaries are the
- * printed ones, a rename follows the character-name rules, and a companion at
- * full bond leaves every derived stat exactly where it was.
+ * printed ones, a rename follows the character-name rules, and the six
+ * specialty bonuses scale by tier, apply only while active, swap without
+ * residue, and never push an experience event past its cap.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { all, one, run } from '../server/db.ts';
+import { one, run } from '../server/db.ts';
 import { uid, type ItemInstance } from '../server/core.ts';
 import { validateContent } from '../server/content/index.ts';
 import {
+  BOND_BONUS_MAX_PCT,
+  BOND_BONUS_PER_TIER,
   BOND_FEED_FAVOURITE,
   BOND_FEED_ORDINARY,
   BOND_KILL_DAILY_CAP,
+  BOND_MAX_TIER,
   BOND_THRESHOLDS,
   COMPANIONS,
   COMPANION_BY_ID,
   bondTier,
   bondTitlesReached,
+  companionBonusPct,
   companionContentErrors,
   feedValue,
 } from '../server/content/companions.ts';
@@ -35,6 +40,9 @@ import {
   validateCompanionName,
 } from '../server/game/companions.ts';
 import { addItem, derivedFor, loadCharacterOrThrow } from '../server/game/character.ts';
+import { activeCompanionBonus } from '../server/game/companionbonus.ts';
+import { EVENT_MULTIPLIER_CAP } from '../server/game/events.ts';
+import { eventXpFactor, grantXp } from '../server/game/progression.ts';
 
 const NOW = Date.UTC(2026, 6, 1, 12, 0, 0);
 const RUN = Math.random().toString(36).slice(2, 8);
@@ -395,23 +403,147 @@ test('switching is instant, free and does not change gold', () => {
   assert.equal(roster.companions.find((entry) => entry.id === 'bracken')!.active, true);
 });
 
-test('a companion at full bond leaves every derived stat identical', () => {
+function bond(charId: string, companionId: string, points: number): void {
+  const def = COMPANION_BY_ID.get(companionId)!;
+  run(
+    `INSERT INTO character_companions
+       (char_id, companion_id, name, bond_points, overflow_points, claimed_at, last_fed_day, feeds_today, last_kill_day, kills_today)
+     VALUES (?, ?, ?, ?, 0, ?, NULL, 0, NULL, 0)
+     ON CONFLICT(char_id, companion_id) DO UPDATE SET bond_points = excluded.bond_points`,
+    charId,
+    companionId,
+    def.name,
+    points,
+    Date.now(),
+  );
+  run('UPDATE characters SET active_companion_id = ? WHERE id = ?', companionId, charId);
+}
+
+test('the six channels and the +1%-per-tier cap are exact', () => {
+  assert.equal(COMPANIONS.length, 6);
+  assert.deepEqual(
+    COMPANIONS.map((entry) => entry.bonus.channel).sort(),
+    ['attack', 'defense', 'health', 'speed', 'spellPower', 'xp'],
+    'every companion owns a different channel',
+  );
+  assert.equal(BOND_BONUS_PER_TIER, 1);
+  assert.equal(BOND_BONUS_MAX_PCT, 5);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(companionBonusPct), [0, 1, 2, 3, 4, 5]);
+  assert.equal(companionBonusPct(-1), 0);
+  assert.equal(companionBonusPct(9), BOND_BONUS_MAX_PCT);
+  assert.deepEqual(
+    BOND_THRESHOLDS.map((points) => bondTier(points)),
+    [0, 1, 2, 3, 4, 5],
+    'the printed thresholds land on the printed tiers',
+  );
+  assert.deepEqual(companionContentErrors(), []);
+});
+
+test('only the active companion applies, and switching leaves no residue', () => {
   const plain = seed({ level: 20 });
   const bonded = seed({ level: 20 });
-  claimCompanion(bonded, 'tallow');
-  run("UPDATE character_companions SET bond_points = 1200 WHERE char_id = ? AND companion_id = 'tallow'", bonded);
-  const char = loadCharacterOrThrow(bonded);
+  bond(bonded, 'tallow', 1200);
+
+  const tallow = activeCompanionBonus(bonded)!;
+  assert.equal(tallow.channel, 'xp');
+  assert.equal(tallow.tier, BOND_MAX_TIER);
+  assert.equal(tallow.pct, 5);
+  assert.equal(tallow.nextTier, null);
+  assert.equal(tallow.nextPct, 5);
+  const plainStats = derivedFor(loadCharacterOrThrow(plain));
+  assert.deepEqual(derivedFor(loadCharacterOrThrow(bonded)), plainStats, 'an XP companion changes no derived stat');
+
+  bond(bonded, 'bracken', 350);
+  activateCompanion(bonded, 'bracken');
+  const bracken = activeCompanionBonus(bonded)!;
+  assert.equal(bracken.channel, 'health');
+  assert.equal(bracken.tier, 3);
+  assert.equal(bracken.pct, 3);
+  assert.equal(bracken.nextTier, 4);
+  assert.equal(bracken.nextPct, 4);
+  const withBracken = derivedFor(loadCharacterOrThrow(bonded));
+  assert.equal(withBracken.maxHp, Math.round(plainStats.maxHp * 1.03));
+  assert.equal(withBracken.attack, plainStats.attack);
+  assert.equal(withBracken.defense, plainStats.defense);
+  assert.equal(withBracken.spellPower, plainStats.spellPower);
+  assert.equal(withBracken.speed, plainStats.speed);
+
+  activateCompanion(bonded, 'tallow');
+  assert.deepEqual(derivedFor(loadCharacterOrThrow(bonded)), plainStats, 'the old health bonus leaves with Bracken');
   const roster = companionRoster(bonded);
-  assert.equal(roster.companions.find((entry) => entry.id === 'tallow')!.tier, 5);
-  assert.deepEqual(derivedFor(loadCharacterOrThrow(bonded)), derivedFor(loadCharacterOrThrow(plain)));
-  assert.equal(loadCharacterOrThrow(bonded).gold, loadCharacterOrThrow(plain).gold);
-  assert.equal(loadCharacterOrThrow(bonded).xp, loadCharacterOrThrow(plain).xp);
-  assert.equal(char.power, loadCharacterOrThrow(plain).power);
-  // The only thing a bond grants is a title; no stat field exists on the row.
-  const columns = all<{ name: string }>("SELECT name FROM pragma_table_info('character_companions')").map(
-    (row) => row.name,
-  );
-  for (const forbidden of ['attack', 'defense', 'hp', 'xp', 'gold', 'power', 'crit', 'evasion']) {
-    assert.ok(!columns.includes(forbidden), `character_companions has no ${forbidden} column`);
+  const card = roster.companions.find((entry) => entry.id === 'tallow')!;
+  assert.equal(card.bonus.currentPct, 5);
+  assert.equal(card.bonus.nextTier, null);
+  assert.equal(card.bonus.active, true);
+});
+
+test('tier 0 and no companion add nothing', () => {
+  const plain = seed({ level: 20 });
+  const zero = seed({ level: 20 });
+  bond(zero, 'tallow', 0);
+  assert.equal(activeCompanionBonus(zero)!.pct, 0);
+  const card = companionRoster(zero).companions.find((entry) => entry.id === 'tallow')!;
+  assert.equal(card.bonus.currentPct, 0);
+  assert.equal(card.bonus.nextTier, 1);
+  assert.equal(card.bonus.nextPct, 1);
+  assert.equal(companionRoster(zero).caps.bonusMaxPct, 5);
+  assert.deepEqual(derivedFor(loadCharacterOrThrow(zero)), derivedFor(loadCharacterOrThrow(plain)));
+
+  const none = seed({ level: 20 });
+  assert.equal(activeCompanionBonus(none), null);
+  assert.deepEqual(derivedFor(loadCharacterOrThrow(none)), derivedFor(loadCharacterOrThrow(plain)));
+});
+
+test('each specialty moves only its own derived number at tier 5', () => {
+  const cases: { id: string; stat: 'maxHp' | 'speed' | 'attack' | 'defense' | 'spellPower' | null }[] = [
+    { id: 'tallow', stat: null },
+    { id: 'bracken', stat: 'maxHp' },
+    { id: 'gull', stat: 'speed' },
+    { id: 'cinder', stat: 'attack' },
+    { id: 'anvil', stat: 'defense' },
+    { id: 'echo', stat: 'spellPower' },
+  ];
+  for (const entry of cases) {
+    const plain = seed({ level: 20 });
+    const bonded = seed({ level: 20 });
+    bond(bonded, entry.id, 1200);
+    const base = derivedFor(loadCharacterOrThrow(plain));
+    const withCompanion = derivedFor(loadCharacterOrThrow(bonded));
+    if (entry.stat === null) {
+      assert.deepEqual(withCompanion, base, `${entry.id} changes no derived stat`);
+      continue;
+    }
+    assert.ok(withCompanion[entry.stat] > base[entry.stat], `${entry.id} raises ${entry.stat}`);
+    for (const key of ['maxHp', 'attack', 'spellPower', 'defense', 'speed'] as const) {
+      if (key !== entry.stat) assert.equal(withCompanion[key], base[key], `${entry.id} leaves ${key} alone`);
+    }
   }
+});
+
+test('the experience bonus applies only while Tallow is active and respects the event cap', () => {
+  const noCompanion = seed({ level: 20 });
+  assert.equal(
+    grantXp(loadCharacterOrThrow(noCompanion), 100, { applyTalent: false, eventBoost: false }).xpGained,
+    100,
+  );
+
+  const tallow = seed({ level: 20 });
+  bond(tallow, 'tallow', 1200);
+  assert.equal(
+    grantXp(loadCharacterOrThrow(tallow), 100, { applyTalent: false, eventBoost: false }).xpGained,
+    105,
+  );
+
+  const bracken = seed({ level: 20 });
+  bond(bracken, 'bracken', 1200);
+  assert.equal(
+    grantXp(loadCharacterOrThrow(bracken), 100, { applyTalent: false, eventBoost: false }).xpGained,
+    100,
+    'a health companion does not add experience',
+  );
+
+  assert.equal(eventXpFactor(1, 5), 1.05);
+  assert.equal(eventXpFactor(2.9, 5), EVENT_MULTIPLIER_CAP);
+  assert.equal(eventXpFactor(EVENT_MULTIPLIER_CAP, 5), EVENT_MULTIPLIER_CAP);
+  assert.equal(eventXpFactor(0, 5), 0);
 });

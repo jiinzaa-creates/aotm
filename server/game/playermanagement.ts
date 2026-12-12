@@ -348,7 +348,7 @@ export function grantAdminXp(actorCharId: string, charId: string, amount: number
   const char = targetCharacter(charId);
   const levelBefore = char.level;
   const result = tx(() => {
-    const granted = grantXp(char, amount, { applyTalent: false, eventBoost: false });
+    const granted = grantXp(char, amount, { applyTalent: false, eventBoost: false, companionBoost: false });
     saveCharacter(char);
     recordAdminTransaction({
       charId,

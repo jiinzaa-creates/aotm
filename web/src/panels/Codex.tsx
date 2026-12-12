@@ -547,6 +547,17 @@ export default function CodexPanel({ boot, game }: PanelProps) {
                 <p className="fineprint">
                   {entry.worldName} · {entry.condition}
                 </p>
+                <div className="chips">
+                  <Chip color="var(--accent)">
+                    +{entry.bonus.currentPct}% {entry.bonus.label.toLowerCase()}
+                  </Chip>
+                  <Chip>
+                    {entry.bonus.nextTier
+                      ? `next +${entry.bonus.nextPct}% at tier ${entry.bonus.nextTier}`
+                      : `cap +${entry.bonus.nextPct}%`}
+                  </Chip>
+                </div>
+                <p className="fineprint">{entry.bonus.description}</p>
                 {entry.lore.map((paragraph) => (
                   <p key={paragraph}>{paragraph}</p>
                 ))}

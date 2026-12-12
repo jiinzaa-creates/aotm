@@ -257,6 +257,8 @@ export interface CharacterView {
   gold: number;
   power: number;
   gearScore: number;
+  /** The one active companion bonus folded into the derived numbers above. */
+  companionBonus: ActiveCompanionBonus | null;
   attrs: Record<AttrKey, number>;
   attributePoints: number;
   skillPoints: number;
@@ -1030,6 +1032,20 @@ export interface CompanionFeedItemView {
   value: number;
 }
 
+export type CompanionBonusChannel = 'xp' | 'health' | 'speed' | 'attack' | 'defense' | 'spellPower';
+
+export interface ActiveCompanionBonus {
+  companionId: string;
+  name: string;
+  channel: CompanionBonusChannel;
+  label: string;
+  description: string;
+  tier: number;
+  pct: number;
+  nextTier: number | null;
+  nextPct: number;
+}
+
 export interface CompanionView {
   id: string;
   name: string;
@@ -1055,6 +1071,15 @@ export interface CompanionView {
   pips: { tier: number; reached: boolean }[];
   titles: { tier: number; title: string; earned: boolean }[];
   pose: { label: string; unlocked: boolean };
+  bonus: {
+    channel: CompanionBonusChannel;
+    label: string;
+    description: string;
+    currentPct: number;
+    nextTier: number | null;
+    nextPct: number;
+    active: boolean;
+  };
   codex: { tier: number; text: string; unlocked: boolean }[];
   favouriteFoods: { id: string; name: string; vendorSold: boolean; value: number }[];
   feedsToday: number;
@@ -1072,6 +1097,8 @@ export interface CompanionRosterView {
     killDailyCap: number;
     feedsPerDay: number;
     feedsPerCompanion: number;
+    bonusPerTier: number;
+    bonusMaxPct: number;
   };
   today: string;
 }

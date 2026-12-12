@@ -2,7 +2,8 @@
 import { TALENTS } from '../content/species.ts';
 import type { Character } from '../core.ts';
 import { xpToNext } from './formulas.ts';
-import { eventModifiers } from './events.ts';
+import { EVENT_MULTIPLIER_CAP, eventModifiers } from './events.ts';
+import { activeCompanionBonus } from './companionbonus.ts';
 import { track } from './telemetry.ts';
 import { CONSTRAINT_BY_ID, PRESTIGE_GATE_LEVEL } from '../content/prestige.ts';
 import { xpKeepsakeBonusFor } from './prestige.ts';
@@ -38,12 +39,31 @@ export interface GrantXpOptions {
   applyTalent?: boolean;
   /** Apply live XP events. Admin grants turn this off so a typed number is exact. */
   eventBoost?: boolean;
+  /** Apply the active companion's XP bonus. Fixed rewards turn this off. */
+  companionBoost?: boolean;
+}
+
+/**
+ * One composition point for an XP event and the active companion's XP bonus.
+ * The companion bonus is applied inside the event ceiling, so a +5% Tallow can
+ * never push a ×3 event to ×3.15. At the cap the companion simply adds nothing
+ * more, which is what "respect the cap" means.
+ */
+export function eventXpFactor(event: number, companionPct: number): number {
+  const safeEvent = Math.max(0, event);
+  const safeCompanion = Math.max(0, Math.min(5, companionPct));
+  return Math.min(EVENT_MULTIPLIER_CAP, safeEvent * (1 + safeCompanion / 100));
 }
 
 export function grantXp(char: Character, amount: number, options: GrantXpOptions = {}): LevelResult {
   const talent = options.applyTalent === false ? 1 : xpMultiplier(char);
   const event = options.eventBoost === false ? 1 : eventModifiers(char.worldId).xp;
-  const gained = Math.max(0, Math.round(amount * talent * event));
+  let companionPct = 0;
+  if (options.companionBoost !== false) {
+    const companion = activeCompanionBonus(char.id);
+    if (companion?.channel === 'xp') companionPct = companion.pct;
+  }
+  const gained = Math.max(0, Math.round(amount * talent * eventXpFactor(event, companionPct)));
   char.xp += gained;
   const startLevel = char.level;
   let levelUps = 0;

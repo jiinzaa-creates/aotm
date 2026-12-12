@@ -1,5 +1,6 @@
 /** Single source of truth for every number the game derives. */
 import type { Attributes, Character, Element, ItemInstance, StatusInstance } from '../core.ts';
+import type { CompanionBonusChannel } from '../content/companions.ts';
 import { ATTR_KEYS, clamp } from '../core.ts';
 
 export interface ItemBonuses {
@@ -28,6 +29,18 @@ export function emptyBonuses(): ItemBonuses {
     attrs: {},
     equipped: {},
   };
+}
+
+/** Only the active companion is passed here; a roster never stacks. */
+export interface CompanionModifier {
+  channel: CompanionBonusChannel;
+  pct: number;
+}
+
+/** 1.00 at tier 0, 1.05 at the +5% cap. One channel only. */
+export function companionFactor(companion: CompanionModifier | null | undefined, channel: CompanionBonusChannel): number {
+  if (!companion || companion.channel !== channel) return 1;
+  return 1 + Math.max(0, Math.min(5, companion.pct)) / 100;
 }
 
 export interface DerivedStats {
@@ -109,19 +122,28 @@ export function willpowerDotFactor(wil: number): number {
   return Math.max(0, 1 - Math.max(0, wil) * 0.01);
 }
 
-export function deriveStats(char: Character, bonuses: ItemBonuses, masteryBonus = 0): DerivedStats {
+export function deriveStats(
+  char: Character,
+  bonuses: ItemBonuses,
+  masteryBonus = 0,
+  companion: CompanionModifier | null = null,
+): DerivedStats {
   const attrs = effectiveAttributes(char.attrs, bonuses);
-  const maxHp = Math.round(60 + char.level * 10 + attrs.vit * 12 + bonuses.hp);
+  const maxHp = Math.round((60 + char.level * 10 + attrs.vit * 12 + bonuses.hp) * companionFactor(companion, 'health'));
   const maxEnergy = Math.round(24 + char.level * 2 + attrs.wis * 3 + bonuses.energy);
   const maxStamina = Math.round(40 + char.level * 2 + attrs.end * 4);
-  const attack = Math.round(6 + char.level * 1.2 + attrs.str * 1.6 + attrs.dex * 0.6 + bonuses.attack);
-  const spellPower = Math.round(5 + char.level * 1.2 + attrs.int * 1.7 + attrs.wis * 0.8 + bonuses.power);
-  const defense = Math.round(4 + char.level * 0.8 + attrs.vit * 0.9 + bonuses.defense);
+  const attack = Math.round(
+    (6 + char.level * 1.2 + attrs.str * 1.6 + attrs.dex * 0.6 + bonuses.attack) * companionFactor(companion, 'attack'),
+  );
+  const spellPower = Math.round(
+    (5 + char.level * 1.2 + attrs.int * 1.7 + attrs.wis * 0.8 + bonuses.power) * companionFactor(companion, 'spellPower'),
+  );
+  const defense = Math.round((4 + char.level * 0.8 + attrs.vit * 0.9 + bonuses.defense) * companionFactor(companion, 'defense'));
   // Crit and evasion have no ceiling: perception and agility keep paying. A value
   // at or above 1 means the roll always succeeds, and the floor keeps it positive.
   const crit = Math.max(0, 0.04 + attrs.per * 0.006 + bonuses.crit);
   const evasion = Math.max(0, 0.03 + attrs.agi * 0.005 + bonuses.evasion);
-  const speed = attrs.agi * 1.2 + attrs.dex * 0.4;
+  const speed = (attrs.agi * 1.2 + attrs.dex * 0.4) * companionFactor(companion, 'speed');
   const attrSum = ATTR_KEYS.reduce((s, k) => s + attrs[k], 0);
   const power = Math.round(char.level * 10 + attrSum * 2 + bonuses.gearScore + masteryBonus);
   const energyRegen = Math.round(maxEnergy * willpowerEnergyShare(attrs.wil));

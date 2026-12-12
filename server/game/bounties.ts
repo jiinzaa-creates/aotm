@@ -226,7 +226,7 @@ export function claimBounty(char: Character, bountyId: string, now = Date.now())
     grantGold(fresh, def.gold);
     // The board shows one number, so the board pays that number: talent and
     // event multipliers apply to kills, not on top of a fixed bounty.
-    const level = grantXp(fresh, def.xp, { applyTalent: false, eventBoost: false });
+    const level = grantXp(fresh, def.xp, { applyTalent: false, eventBoost: false, companionBoost: false });
     saveCharacter(fresh);
     // The ledger records the gold; experience is paid from the same row and is
     // visible in the sheet. The ref names both the hunt and its period.
