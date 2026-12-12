@@ -94,6 +94,20 @@ only. Never a named character, costume or design from an existing anime.
   `equipment/chest-cinder-fox-mantle.png` (brightened). All 44 worn layers
   now exist; the 13 chip icons remain. The itch AI disclosure note above
   still applies: the disclosure decision is the owner's.
+- **GENERATED — Dec 11, 2026 (Muse), all 13 chip icons (ring/amulet/relic):**
+  AI-generated in the same locked direction, chroma-keyed, centred at ~70% of
+  a 512x512 transparent canvas, each verified on the game's dark background
+  at full size and shrunk to 48px: `equipment/chip-copper-band.png`,
+  `equipment/chip-aether-pendant.png`, `equipment/chip-hunter-tag.png`,
+  `equipment/chip-sage-beads.png`, `equipment/chip-void-signet.png`
+  (brightened so the dark ring reads on the dark plate),
+  `equipment/chip-echo-relic.png`, `equipment/chip-ashen-heart.png`,
+  `equipment/chip-ledger-lantern.png`, `equipment/chip-hollow-bell.png`,
+  `equipment/chip-null-relic.png`, `equipment/chip-eternity-relic.png`,
+  `equipment/chip-solar-eclipse-signet.png`,
+  `equipment/chip-archivists-oath.png`. All 57 item assets now exist
+  (44 worn + 13 chips). The itch AI disclosure note above still applies:
+  the disclosure decision is the owner's.
 - Expected files: 56 base bodies, 24 customization layers, 2 species features, 57 item assets (44 worn, 13 chips).
 - Provenance for every asset, when it lands, is recorded here file by file.
   Do not commit generated or stock art under these names without changing
