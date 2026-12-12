@@ -17,6 +17,7 @@ import { assertWorldOpen } from './cadence.ts';
 import { normalizeCustomization } from '../content/customization.ts';
 import { writeCustomization } from './appearance.ts';
 import { run, one, tx } from '../db.ts';
+import { nameIsTombstoned } from './tombstones.ts';
 import { HttpError } from '../http.ts';
 import { ATTR_KEYS, type Attributes, type Character, type CharacterRow, uid, weightedPick } from '../core.ts';
 
@@ -49,6 +50,11 @@ export function validateCharacterName(name: unknown, excludeId?: string): string
     ...(excludeId ? [trimmed.toLowerCase(), excludeId] : [trimmed.toLowerCase()]),
   );
   if (taken) throw new HttpError(409, 'That name is already taken by another legend.', 'name_taken');
+  // A name retired by a deleted account stays retired, with the same refusal a
+  // live name gets, so the answer never says which names once belonged to whom.
+  if (nameIsTombstoned('character', trimmed)) {
+    throw new HttpError(409, 'That name is already taken by another legend.', 'name_taken');
+  }
   return trimmed;
 }
 

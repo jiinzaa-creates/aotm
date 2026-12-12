@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ApiError, http } from '../api.ts';
 import type { PanelProps } from '../game-types.ts';
 import { Chip, Panel, useUiPref } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
@@ -49,6 +50,58 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
   const [reduceMotion, setReduceMotion] = useUiPref('settings.reduceMotion', Boolean(LEGACY.reduceMotion));
   const [compact, setCompact] = useUiPref('settings.compact', Boolean(LEGACY.compact));
   const [legal, setLegal] = useState<LegalDocId | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmName, setConfirmName] = useState('');
+  const [armed, setArmed] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  /** The server builds the file; the browser only saves what it was sent. */
+  async function downloadExport() {
+    setExportError('');
+    setExportBusy(true);
+    try {
+      const data = await http('/api/account/export');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'aotm-account-export.json';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setExportError(err instanceof ApiError ? err.message : 'Could not reach the server.');
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  /** Two steps, then one server call. A refusal is shown in the server's words. */
+  async function deleteMyAccount() {
+    setDeleteError('');
+    setDeleteBusy(true);
+    try {
+      const result = await http<{ message?: string }>('/api/account/delete', {
+        password,
+        confirmUsername: confirmName,
+      });
+      const message = result?.message ?? 'Account deleted. The doors close behind you.';
+      try {
+        window.sessionStorage.setItem('aotm.deleted', message);
+      } catch {
+        /* private mode: the deleted account still signs out */
+      }
+      onLogout();
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'Could not reach the server.');
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
 
   useEffect(() => {
     try {
@@ -112,13 +165,94 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
           </div>
         </Panel>
 
+        <Panel title="Your data" kicker="export and deletion">
+          <p className="fineprint">
+            Download everything this account holds as one JSON file: the account, and for each character the sheet,
+            bag, equipment, quests, achievements, titles, faction, house and your own guild membership. No password, no
+            session and no other player's data is in it. The file is built on the server and is never stored.
+          </p>
+          <div className="button-row mt">
+            <button className="btn" onClick={() => void downloadExport()} disabled={exportBusy}>
+              {exportBusy ? 'Building the file…' : 'Export my data'}
+            </button>
+          </div>
+          {exportError && <p className="form-error">{exportError}</p>}
+
+          <div className="danger-zone mt">
+            <p className="kicker">danger zone</p>
+            <p className="fineprint">
+              Deleting the account cannot be undone. It removes the account, every character, their gold, items, mail,
+              house and progress in one step. Your open market listings are withdrawn, chat lines you wrote are deleted,
+              and old battles and letters keep their history with your name taken out. Names you used stay reserved so
+              nobody else can take them. Disband a guild you lead first. If you have lost the password, write to{' '}
+              jiinzaa@gmail.com instead.
+            </p>
+            {!armed ? (
+              <div className="button-row mt">
+                <button type="button" className="btn danger" onClick={() => setArmed(true)}>
+                  Delete my account
+                </button>
+              </div>
+            ) : (
+              <div className="delete-form mt">
+                <label>
+                  <span className="kicker">password</span>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={deleteBusy}
+                  />
+                </label>
+                <label>
+                  <span className="kicker">type your username: {me.user.username}</span>
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={confirmName}
+                    onChange={(e) => setConfirmName(e.target.value)}
+                    placeholder={me.user.username}
+                    disabled={deleteBusy}
+                  />
+                </label>
+                <div className="button-row">
+                  <button
+                    type="button"
+                    className="btn danger"
+                    onClick={() => void deleteMyAccount()}
+                    disabled={deleteBusy || !password || !confirmName}
+                  >
+                    {deleteBusy ? 'Closing the door…' : 'Delete my account for good'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => {
+                      setArmed(false);
+                      setPassword('');
+                      setConfirmName('');
+                      setDeleteError('');
+                    }}
+                    disabled={deleteBusy}
+                  >
+                    Keep my account
+                  </button>
+                </div>
+                {deleteError && <p className="form-error">{deleteError}</p>}
+              </div>
+            )}
+          </div>
+        </Panel>
+
         <Panel title="Legal" kicker="privacy and terms">
           <p className="fineprint">
             What the game keeps: a username, a password hash, a session cookie, your IP for rate limiting and the
             security log, and first-party gameplay telemetry. No email, no date of birth, no payment data, no analytics
             and no session replay.
           </p>
-          <LegalLinks onOpen={setLegal} note="Account deletion and takedown notices: jiinzaa@gmail.com" />
+          <LegalLinks onOpen={setLegal} note="Locked out or under 13? Ask for deletion at jiinzaa@gmail.com. Takedown notices go there too." />
         </Panel>
 
         <Panel title="Interface" kicker="saved in this browser">

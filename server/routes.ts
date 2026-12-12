@@ -20,6 +20,7 @@ import {
   validPassword,
   validUsername,
   verifyPassword,
+  type UserRow,
 } from './auth.ts';
 import { SESSION_COOKIE } from './http.ts';
 import { CONTENT_VERSION } from './content/index.ts';
@@ -56,6 +57,8 @@ import {
   saveCharacter,
 } from './game/character.ts';
 import { createCharacter } from './game/creation.ts';
+import { deleteAccount, exportAccount } from './game/account.ts';
+import { nameIsTombstoned } from './game/tombstones.ts';
 import { abandonConstraint, prestige, prestigePreview } from './game/prestige.ts';
 import { buildState } from './game/state.ts';
 import { learnAbility, gather, rest, scout, travel } from './game/world.ts';
@@ -245,6 +248,13 @@ const registerSchema = schema.object({
 
 const goalKeySchema = schema.object({
   goalKey: schema.string({ min: 1, max: 64 }),
+});
+
+// The typed username is checked against the account, so a stolen cookie alone
+// cannot close the door.
+const accountDeleteSchema = schema.object({
+  password: schema.string({ min: 1, max: 200, trim: false }),
+  confirmUsername: schema.string({ min: 1, max: 64 }),
 });
 
 const characterSchema = schema.object({
@@ -1020,7 +1030,11 @@ export const routes: RouteDef[] = [
       if (nameError) throw new HttpError(400, nameError, 'bad_username');
       const passError = validPassword(body.password);
       if (passError) throw new HttpError(400, passError, 'bad_password');
-      if (findUserByName(body.username)) throw new HttpError(409, 'That username is taken.', 'username_taken');
+      // A deleted account's name is refused exactly like a live one: the same
+      // status and the same words, so nothing reveals which names once existed.
+      if (findUserByName(body.username) || nameIsTombstoned('username', body.username)) {
+        throw new HttpError(409, 'That username is taken.', 'username_taken');
+      }
       const user = createUser(body.username, body.password, Date.now());
       track('account_created', { userId: user.id });
       const token = createSession(user.id);
@@ -1076,6 +1090,37 @@ export const routes: RouteDef[] = [
       ctx.clearCookie(SESSION_COOKIE);
       if (char) forceDisconnect(char.id);
       return { ok: true };
+    },
+  },
+  {
+    // Your data, in your hands. A read: one audit row with counts, nothing else.
+    method: 'GET',
+    path: '/api/account/export',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const userId = ctx.session!.userId;
+      rateLimit(`account:export:${userId}`, 5, 3_600_000);
+      const user = one<UserRow>('SELECT * FROM users WHERE id = ?', userId);
+      if (!user) throw new HttpError(401, 'Your session has ended. Sign in again.', 'no_session');
+      return exportAccount(user);
+    },
+  },
+  {
+    // Your door, closed. Refusals change nothing; a success removes the account,
+    // its characters and every row that belongs to them, and clears the cookie.
+    method: 'POST',
+    path: '/api/account/delete',
+    handler: (ctx) => {
+      const userId = ctx.session!.userId;
+      rateLimit(`account:delete:${userId}`, 5, 3_600_000);
+      const body = validateBody(accountDeleteSchema, ctx.body);
+      const user = one<UserRow>('SELECT * FROM users WHERE id = ?', userId);
+      if (!user) throw new HttpError(401, 'Your session has ended. Sign in again.', 'no_session');
+      const result = deleteAccount(user, body);
+      // The session row is gone with the account; the cookie must go too, so a
+      // reload lands on the sign-in card and not on a 401 loop.
+      ctx.clearCookie(SESSION_COOKIE);
+      return result;
     },
   },
   {

@@ -70,8 +70,16 @@ export const PRIVACY: LegalDocView = {
     {
       heading: 'Deleting your account',
       body: [
-        `Write to ${CONTACT} from any address and ask for the account to be deleted. The account, its characters and their progress are removed. ` +
-          'Since the game has no email on file, the request is matched to the username you give.',
+        'You can delete your account yourself, at any time, from Settings, under Your data. Type your password and your ' +
+          'username and the account is removed at once. It cannot be undone, and there is no waiting period.',
+        'What is removed: the account, every character, their gold, items, mail, house, quests, achievements, titles, ' +
+          'professions and guild membership. Open market listings are withdrawn, and the chat lines you wrote are deleted.',
+        'What stays: your names. The username and every character name you used stay reserved, so nobody else can take ' +
+          'them and speak for you. A tombstone holds that name and the date it was retired, and nothing else. Old battles, ' +
+          'ledger rows and letters keep their history with your name and id taken out, so the other side still reads what ' +
+          'happened.',
+        `If you cannot sign in — a lost password, an account made for a child under 13, or any other block — write to ${CONTACT} ` +
+          'and the account is removed the same way. There is no email on file, so the request is matched to the username you give.',
       ],
     },
     {

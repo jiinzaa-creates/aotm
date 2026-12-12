@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ApiError, http } from '../api.ts';
 import type { Bootstrap, MeResponse } from '../types.ts';
 import { LegalLinks, LegalOverlay, type LegalDocId } from '../panels/Legal.tsx';
@@ -20,6 +20,19 @@ export default function AuthScreen({
   const [error, setError] = useState('');
   const [ageOk, setAgeOk] = useState(false);
   const [legal, setLegal] = useState<LegalDocId | null>(null);
+  // A deleted account lands here once, with the sentence the server sent.
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    try {
+      const text = window.sessionStorage.getItem('aotm.deleted');
+      if (text) {
+        window.sessionStorage.removeItem('aotm.deleted');
+        setNotice(text);
+      }
+    } catch {
+      /* private mode: the sentence is a courtesy, not a fact of the session */
+    }
+  }, []);
   const registering = mode === 'register';
   // The button stays shut until the box is ticked: the client refuses before the
   // server has to, and the server refuses anyway.
@@ -120,6 +133,7 @@ export default function AuthScreen({
               <span>{AGE_LABEL}</span>
             </label>
           )}
+          {notice && !error && <p className="fineprint account-deleted-notice">{notice}</p>}
           {error && <p className="form-error">{error}</p>}
           <button className="btn primary wide" disabled={busy || blocked}>
             {busy ? 'Opening the door…' : mode === 'login' ? 'Enter the Crossroads' : 'Forge an account'}

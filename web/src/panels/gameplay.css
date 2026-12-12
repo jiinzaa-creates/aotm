@@ -239,3 +239,24 @@
 .toggle {
   min-height: 44px;
 }
+
+/* Batch 44: the danger zone. Deleting an account is one panel, two steps. */
+.danger-zone {
+  border: 1px solid var(--bad, #b4442a);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.delete-form {
+  display: grid;
+  gap: 10px;
+}
+
+.delete-form label {
+  display: grid;
+  gap: 4px;
+}
+
+.account-deleted-notice {
+  color: var(--good, #7ff5b0);
+}
