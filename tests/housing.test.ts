@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { one, run } from '../server/db.ts';
-import { HOUSE_TYPES } from '../server/content/housing.ts';
+import { HOUSE_BY_ID, HOUSE_TYPES } from '../server/content/housing.ts';
 import { validateContent } from '../server/content/index.ts';
 import {
   buyFurniture,
@@ -21,6 +21,7 @@ import {
   signGuestbook,
   storeItem,
   takeItem,
+  upgradeHouse,
   visitHouse,
 } from '../server/game/housing.ts';
 import { addItem, derivedFor, loadCharacterOrThrow } from '../server/game/character.ts';
@@ -446,6 +447,206 @@ test('the guestbook records one note per visitor and the owner sees who visited'
     second.charId,
   );
   assert.equal(audited?.n, 3, 'first note, replacement and second visitor');
+});
+
+test('a lodging can grow into a townhouse and then an estate for the difference', () => {
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'lodging');
+  const start = loadCharacterOrThrow(charId).gold;
+
+  const town = upgradeHouse(charId, 'townhouse');
+  assert.equal(town.message, 'Townhouse — the Lodging Room grew around your things. Paid 3,300 gold; nothing moved.');
+  assert.equal(loadCharacterOrThrow(charId).gold, start - 3_300);
+  assert.equal(town.view.house?.typeId, 'townhouse');
+  assert.equal(town.view.house?.slots, 5);
+  assert.equal(town.view.house?.storageCapacity, 20);
+
+  const estate = upgradeHouse(charId, 'estate');
+  assert.equal(estate.message, 'Estate — the Townhouse grew around your things. Paid 7,500 gold; nothing moved.');
+  assert.equal(loadCharacterOrThrow(charId).gold, start - 3_300 - 7_500);
+  const row = one<{ house_type: string; price_paid: number }>(
+    'SELECT house_type, price_paid FROM houses WHERE char_id = ?',
+    charId,
+  );
+  assert.equal(row?.house_type, 'estate');
+  assert.equal(row?.price_paid, HOUSE_BY_ID.get('estate')!.price, 'the ladder never costs more than the catalog');
+  assert.equal(
+    codeOf(() => buyHouse(charId, 'estate')),
+    'already_owned',
+    'a grown house still refuses a second purchase',
+  );
+});
+
+test('a lodging can grow straight into an estate for 10,800 gold', () => {
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'lodging');
+  const start = loadCharacterOrThrow(charId).gold;
+  const result = upgradeHouse(charId, 'estate');
+  assert.equal(result.message, 'Estate — the Lodging Room grew around your things. Paid 10,800 gold; nothing moved.');
+  assert.equal(loadCharacterOrThrow(charId).gold, start - 10_800);
+  const row = one<{ house_type: string; price_paid: number }>(
+    'SELECT house_type, price_paid FROM houses WHERE char_id = ?',
+    charId,
+  );
+  assert.equal(row?.price_paid, 12_000);
+});
+
+test('an upgrade cannot go down, sideways, unknown or unpaid', () => {
+  const { charId: homeless } = seedCharacter(20_000);
+  assert.equal(
+    codeOf(() => upgradeHouse(homeless, 'townhouse')),
+    'no_house',
+    'there is no silent purchase',
+  );
+  assert.equal(houseFor(loadCharacterOrThrow(homeless)).owned, false);
+
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'townhouse');
+  const gold = loadCharacterOrThrow(charId).gold;
+  assert.equal(codeOf(() => upgradeHouse(charId, 'townhouse')), 'same_house');
+  assert.equal(codeOf(() => upgradeHouse(charId, 'lodging')), 'no_downgrade');
+  assert.equal(codeOf(() => upgradeHouse(charId, 'castle')), 'no_house_type');
+  assert.equal(loadCharacterOrThrow(charId).gold, gold, 'refusals move no gold');
+  const kept = one<{ house_type: string; price_paid: number }>(
+    'SELECT house_type, price_paid FROM houses WHERE char_id = ?',
+    charId,
+  );
+  assert.equal(kept?.house_type, 'townhouse');
+  assert.equal(kept?.price_paid, 4_500);
+
+  const { charId: short } = seedCharacter(1_200);
+  buyHouse(short, 'lodging');
+  run('UPDATE characters SET gold = 3299 WHERE id = ?', short);
+  assert.equal(codeOf(() => upgradeHouse(short, 'townhouse')), 'insufficient_gold', 'one gold short');
+  assert.equal(codeOf(() => upgradeHouse(short, 'estate')), 'insufficient_gold');
+  assert.equal(loadCharacterOrThrow(short).gold, 3_299);
+  const unchanged = one<{ house_type: string; price_paid: number }>(
+    'SELECT house_type, price_paid FROM houses WHERE char_id = ?',
+    short,
+  );
+  assert.equal(unchanged?.house_type, 'lodging');
+  assert.equal(unchanged?.price_paid, 1_200);
+  assert.equal(houseFor(loadCharacterOrThrow(short)).house?.slots, 3, 'no slot was gained');
+});
+
+test('an upgrade keeps the furniture, the chest, the book and the name', () => {
+  const { charId } = seedCharacter(60_000);
+  buyHouse(charId, 'lodging');
+  renameHouse(charId, 'The Long Room');
+  buyFurniture(charId, 'tallow-lamp');
+  placeFurniture(charId, 'tallow-lamp', 3);
+  const stored: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const item = makeItem(`kept-${++seq}`, `Kept ${i}`);
+    addItem(charId, item);
+    storeItem(charId, item.id);
+    stored.push(item.id);
+  }
+  const visitor = seedCharacter(0);
+  signGuestbook(loadCharacterOrThrow(charId).name, visitor.charId, 'Warm, and the stairs complain.');
+
+  upgradeHouse(charId, 'townhouse');
+  upgradeHouse(charId, 'estate');
+
+  const view = houseFor(loadCharacterOrThrow(charId));
+  assert.equal(view.house?.typeId, 'estate');
+  assert.equal(view.house?.typeName, 'Estate');
+  assert.equal(view.house?.name, 'The Long Room');
+  assert.equal(view.placed.find((item) => item.slot === 3)?.id, 'tallow-lamp', 'the lamp stayed in slot 3');
+  assert.equal(view.storageUsed, 10, 'the chest kept every stack');
+  assert.equal(view.house?.storageCapacity, 30);
+  assert.equal(view.guestbookCount, 1);
+  assert.equal(view.guestbook[0]?.note, 'Warm, and the stairs complain.');
+  assert.equal(view.ownedFurniture.find((item) => item.id === 'tallow-lamp')?.qty, 1);
+
+  // The new slots 4 to 6 accept furniture, and the bigger chest takes 30 stacks.
+  buyFurniture(charId, 'oak-bench');
+  buyFurniture(charId, 'oak-bench');
+  buyFurniture(charId, 'oak-bench');
+  for (const slot of [4, 5, 6]) placeFurniture(charId, 'oak-bench', slot);
+  assert.equal(houseFor(loadCharacterOrThrow(charId)).placed.length, 4);
+  for (let i = 0; i < 21; i++) {
+    const item = makeItem(`more-${++seq}`, `More ${i}`);
+    addItem(charId, item);
+    if (i < 20) storeItem(charId, item.id);
+    else assert.equal(codeOf(() => storeItem(charId, item.id)), 'storage_full', 'the chest stops at 30');
+  }
+  assert.equal(houseFor(loadCharacterOrThrow(charId)).storageUsed, 30);
+});
+
+test('the Collector slot follows the house up', () => {
+  const { charId } = seedCharacter(60_000);
+  buyHouse(charId, 'lodging');
+  run(
+    'INSERT INTO character_access (character_id, access_id, granted_at) VALUES (?, ?, ?)',
+    charId,
+    'extra-decor-slot',
+    NOW,
+  );
+  assert.equal(houseFor(loadCharacterOrThrow(charId)).house?.slots, 4, 'lodging 3 + 1');
+  upgradeHouse(charId, 'townhouse');
+  assert.equal(houseFor(loadCharacterOrThrow(charId)).house?.slots, 6, 'townhouse 5 + 1');
+  upgradeHouse(charId, 'estate');
+  assert.equal(houseFor(loadCharacterOrThrow(charId)).house?.slots, 7, 'estate 6 + 1');
+});
+
+test('the panel offers only bigger homes, with the exact difference', () => {
+  const { charId } = seedCharacter(20_000);
+  assert.deepEqual(houseFor(loadCharacterOrThrow(charId)).upgrades, [], 'a homeless character has nothing to grow');
+  buyHouse(charId, 'lodging');
+  const view = houseFor(loadCharacterOrThrow(charId));
+  assert.deepEqual(
+    view.upgrades.map((upgrade) => [upgrade.typeId, upgrade.charge]),
+    [
+      ['townhouse', 3_300],
+      ['estate', 10_800],
+    ],
+  );
+  assert.equal(view.upgrades[0]?.slots, 5);
+  assert.equal(view.upgrades[0]?.storage, 20);
+  assert.equal(view.upgrades[0]?.affordable, true);
+
+  run('UPDATE characters SET gold = 3300 WHERE id = ?', charId);
+  assert.equal(
+    houseFor(loadCharacterOrThrow(charId)).upgrades[0]?.affordable,
+    true,
+    'gold equal to the charge is affordable',
+  );
+  run('UPDATE characters SET gold = 3299 WHERE id = ?', charId);
+  assert.equal(houseFor(loadCharacterOrThrow(charId)).upgrades[0]?.affordable, false);
+
+  run('UPDATE characters SET gold = 20000 WHERE id = ?', charId);
+  upgradeHouse(charId, 'townhouse');
+  assert.deepEqual(
+    houseFor(loadCharacterOrThrow(charId)).upgrades.map((upgrade) => [upgrade.typeId, upgrade.charge]),
+    [['estate', 7_500]],
+  );
+  upgradeHouse(charId, 'estate');
+  assert.deepEqual(houseFor(loadCharacterOrThrow(charId)).upgrades, [], 'the estate is the top of the catalog');
+});
+
+test('one upgrade writes one audit row and a refusal writes none', () => {
+  const { charId } = seedCharacter(20_000);
+  buyHouse(charId, 'lodging');
+  upgradeHouse(charId, 'townhouse');
+  const row = one<{ detail_json: string }>(
+    "SELECT detail_json FROM audit_log WHERE actor_char_id = ? AND event = 'house.upgrade'",
+    charId,
+  );
+  assert.ok(row);
+  assert.deepEqual(JSON.parse(row!.detail_json), { from: 'lodging', to: 'townhouse', charge: 3_300, pricePaid: 4_500 });
+
+  const { charId: other } = seedCharacter(20_000);
+  buyHouse(other, 'lodging');
+  const gold = loadCharacterOrThrow(other).gold;
+  assert.equal(codeOf(() => upgradeHouse(other, 'lodging')), 'same_house');
+  assert.equal(codeOf(() => upgradeHouse(other, 'castle')), 'no_house_type');
+  assert.equal(loadCharacterOrThrow(other).gold, gold);
+  const count = one<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM audit_log WHERE actor_char_id = ? AND event = 'house.upgrade'",
+    other,
+  );
+  assert.equal(count?.n, 0, 'a refusal leaves no audit row');
 });
 
 test('a house and its furniture change no stat', () => {

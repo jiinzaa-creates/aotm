@@ -56,6 +56,16 @@ export interface GuestbookEntryView {
   at: number;
 }
 
+export interface HouseUpgradeOption {
+  typeId: string;
+  typeName: string;
+  slots: number;
+  storage: number;
+  /** What the bigger home costs beyond what was already paid. */
+  charge: number;
+  affordable: boolean;
+}
+
 export interface HouseView {
   owned: boolean;
   gold: number;
@@ -76,6 +86,7 @@ export interface HouseView {
     storageCapacity: number;
     purchasedAt: number;
   } | null;
+  upgrades: HouseUpgradeOption[];
   placed: PlacedView[];
   ownedFurniture: OwnedFurnitureView[];
   catalog: { id: string; name: string; price: number; category: string; desc: string; colors: [string, string] }[];
@@ -208,6 +219,7 @@ function storageView(
 export function houseFor(char: Character): HouseView {
   const row = houseRow(char.id);
   const type = row ? HOUSE_BY_ID.get(row.house_type) : undefined;
+  const typeIndex = type ? HOUSE_TYPES.findIndex((house) => house.id === type.id) : -1;
   const placed = row ? placedRows(char.id) : [];
   const stored = row ? storageRows(char.id) : [];
   const book = row ? guestbookRows(char.id) : [];
@@ -235,10 +247,28 @@ export function houseFor(char: Character): HouseView {
     });
   }
 
+  // Only strictly bigger homes are offered; the catalog order decides what is
+  // bigger, so a new tier is a content change and never a client guess.
+  const upgrades: HouseUpgradeOption[] =
+    row && type && typeIndex >= 0
+      ? HOUSE_TYPES.slice(typeIndex + 1).map((higher) => {
+          const charge = Math.max(0, higher.price - row.price_paid);
+          return {
+            typeId: higher.id,
+            typeName: higher.name,
+            slots: decorSlots(char.id, higher.slots),
+            storage: higher.storage,
+            charge,
+            affordable: char.gold >= charge,
+          };
+        })
+      : [];
+
   return {
     owned: Boolean(row && type),
     gold: char.gold,
     types: HOUSE_TYPES.map((house) => ({ ...house })),
+    upgrades,
     house:
       row && type
         ? {
@@ -285,6 +315,61 @@ export function buyHouse(
     audit(char.id, 'house.buy', { houseType: def.id, price: def.price });
     awardFor(char.id);
     return { view: houseFor(char), message: `${def.name} bought for ${def.price} gold.`, character: char };
+  });
+}
+
+/**
+ * Growing into a bigger home. The charge is the difference between the target's
+ * catalog price and what the character has already paid, so an upgrade ladder
+ * never costs more than buying the biggest home outright. The type changes in
+ * place: furniture, chest, guestbook and the chosen name all stay.
+ */
+export function upgradeHouse(
+  charId: string,
+  houseType: string,
+): { view: HouseView; message: string; character: Character } {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const house = requireHouse(char);
+    const def = HOUSE_BY_ID.get(houseType);
+    if (!def) throw new HttpError(404, 'No such house.', 'no_house_type');
+    const from = HOUSE_BY_ID.get(house.house_type);
+    const fromIndex = from ? HOUSE_TYPES.findIndex((entry) => entry.id === from.id) : -1;
+    const toIndex = HOUSE_TYPES.findIndex((entry) => entry.id === def.id);
+    if (!from || fromIndex < 0 || toIndex < 0) {
+      throw new HttpError(500, 'The house type is missing from the catalog.', 'bad_house_type');
+    }
+    if (toIndex === fromIndex) throw new HttpError(400, 'You already live in that house.', 'same_house');
+    if (toIndex < fromIndex) {
+      throw new HttpError(400, 'A home only grows. There is no way back down.', 'no_downgrade');
+    }
+
+    const charge = Math.max(0, def.price - house.price_paid);
+    if (char.gold < charge) {
+      throw new HttpError(
+        400,
+        `Growing into the ${def.name} costs ${charge} gold more than you have paid.`,
+        'insufficient_gold',
+      );
+    }
+
+    spendGold(char, charge);
+    saveCharacter(char);
+    const paid = house.price_paid + charge;
+    run(
+      'UPDATE houses SET house_type = ?, price_paid = ?, updated_at = ? WHERE char_id = ?',
+      def.id,
+      paid,
+      Date.now(),
+      char.id,
+    );
+    audit(char.id, 'house.upgrade', { from: from.id, to: def.id, charge, pricePaid: paid });
+    awardFor(char.id);
+    return {
+      view: houseFor(char),
+      message: `${def.name} — the ${from.name} grew around your things. Paid ${charge.toLocaleString('en-US')} gold; nothing moved.`,
+      character: char,
+    };
   });
 }
 

@@ -72,10 +72,20 @@ interface GuestbookEntry {
   at: number;
 }
 
+interface HouseUpgrade {
+  typeId: string;
+  typeName: string;
+  slots: number;
+  storage: number;
+  charge: number;
+  affordable: boolean;
+}
+
 interface HouseView {
   owned: boolean;
   gold: number;
   types: HouseType[];
+  upgrades: HouseUpgrade[];
   house: {
     typeId: string;
     typeName: string;
@@ -121,6 +131,7 @@ export default function HousingPanel({ game }: PanelProps) {
   const [visitError, setVisitError] = useState('');
   const [note, setNote] = useState('');
   const [signing, setSigning] = useState(false);
+  const [pendingUpgrade, setPendingUpgrade] = useState('');
   const nameRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useUiPref<HouseTab>('housing.tab', 'rooms');
@@ -131,7 +142,7 @@ export default function HousingPanel({ game }: PanelProps) {
   const [ownSearch, setOwnSearch] = useUiPref('housing.ownSearch', '');
   const [chestSearch, setChestSearch] = useUiPref('housing.chestSearch', '');
   const [stowSearch, setStowSearch] = useUiPref('housing.stowSearch', '');
-  const groups = useCollapse('housing', { owned: true, shop: true, guestbook: true });
+  const groups = useCollapse('housing', { owned: true, shop: true, guestbook: true, upgrades: true });
 
   const load = useCallback(async () => {
     try {
@@ -242,8 +253,8 @@ export default function HousingPanel({ game }: PanelProps) {
         actions={<Chip color="var(--gold)">{formatCount(view.gold)} gold</Chip>}
       >
         <p className="lede">
-          A house is bought once, for gold. It gives you decoration slots and a chest that keeps items safe. It changes
-          no stat and pays no rent.
+          A house is bought once, for gold, and it can grow into a bigger one later for the difference in price. It
+          gives you decoration slots and a chest that keeps items safe. It changes no stat and pays no rent.
         </p>
         <div className="shop-grid">
           {view.types.map((type) => {
@@ -758,6 +769,57 @@ export default function HousingPanel({ game }: PanelProps) {
         </div>
         <p className="fineprint">Visitors see this name. The type stays {house.typeName}.</p>
       </section>
+
+      {view.upgrades.length > 0 && (
+        <Group
+          label="Grow your home"
+          count={view.upgrades.length}
+          open={groups.isOpen('upgrades')}
+          onToggle={() => groups.toggle('upgrades')}
+        >
+          <p className="fineprint">Pay only the difference. Your furniture, chest, guestbook and name move with you.</p>
+          <div className="shop-grid">
+            {view.upgrades.map((upgrade) => {
+              const shortfall = Math.max(0, upgrade.charge - view.gold);
+              const armed = pendingUpgrade === upgrade.typeId;
+              return (
+                <div key={upgrade.typeId} className="shop-entry">
+                  <div className="shop-meta">
+                    <strong>{upgrade.typeName}</strong>
+                    <Chip>
+                      {upgrade.slots} slots · {upgrade.storage} chest stacks
+                    </Chip>
+                    <small>
+                      {shortfall > 0
+                        ? `${formatCount(shortfall)} gold short`
+                        : `Pay ${formatCount(upgrade.charge)} gold more`}
+                    </small>
+                  </div>
+                  <button
+                    className="btn tiny primary"
+                    disabled={game.busy || shortfall > 0}
+                    onClick={() => {
+                      if (!armed) {
+                        setPendingUpgrade(upgrade.typeId);
+                        return;
+                      }
+                      setPendingUpgrade('');
+                      void act('/api/house/upgrade', { houseType: upgrade.typeId });
+                    }}
+                    title={
+                      shortfall > 0
+                        ? `You need ${formatCount(shortfall)} more gold`
+                        : `Confirm growing into the ${upgrade.typeName}`
+                    }
+                  >
+                    {armed ? `Confirm ${formatCount(upgrade.charge)} g` : `Grow · ${formatCount(upgrade.charge)} g`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </Group>
+      )}
 
       <Segmented value={tab} onChange={setTab} options={tabOptions} label="Housing section" />
 

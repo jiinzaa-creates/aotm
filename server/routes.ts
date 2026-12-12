@@ -76,6 +76,7 @@ import {
   placeFurniture,
   removeFurniture,
   renameHouse,
+  upgradeHouse,
   signGuestbook,
   storeItem,
   takeItem,
@@ -2128,6 +2129,19 @@ export const routes: RouteDef[] = [
       rateLimit(`house:${char.id}`, 20, 60_000);
       const body = validateBody(houseBuySchema, ctx.body);
       const result = buyHouse(char.id, body.houseType);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    // Growing the home. The body names the target only: the server reads the
+    // catalog order and the price already paid, so a client cannot set a charge.
+    method: 'POST',
+    path: '/api/house/upgrade',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`house:${char.id}`, 20, 60_000);
+      const body = validateBody(houseBuySchema, ctx.body);
+      const result = upgradeHouse(char.id, body.houseType);
       return { state: buildState(char.id), message: result.message };
     },
   },
