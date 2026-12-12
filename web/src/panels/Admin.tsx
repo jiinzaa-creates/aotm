@@ -1617,6 +1617,8 @@ function EventManager({ game, boot }: { game: GameApi; boot: PanelProps['boot'] 
                   <small>
                     {event.worldName ?? 'every world'} · {when(event.startsAt)} → {when(event.endsAt)}
                     {event.status === 'active' ? ` · ${remaining(event.remainingMs)} left` : ''}
+                    {' · '}
+                    {event.source === 'rotation' ? 'rotation' : 'operator'}
                     {event.createdBy ? ` · ${event.createdBy}` : ''}
                   </small>
                   {event.note && <small className="fineprint">{event.note}</small>}

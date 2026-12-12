@@ -288,7 +288,9 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     assert.equal(plain.status, 200);
     assert.equal(plain.headers.get('content-encoding'), null);
     const raw = await plain.text();
-    assert.ok(Buffer.byteLength(raw) < 24_000, `state payload is ${Buffer.byteLength(raw)} bytes`);
+    // Batch 33 puts the active rotation rows in the live strip, so the ordinary
+    // state carries two more small events. The budget moves from 24k to 25k.
+    assert.ok(Buffer.byteLength(raw) < 25_000, `state payload is ${Buffer.byteLength(raw)} bytes`);
     assert.equal(JSON.parse(raw).character.name, characterName);
     assert.match(String(plain.headers.get('vary')), /Accept-Encoding/i);
 

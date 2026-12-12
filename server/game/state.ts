@@ -183,8 +183,9 @@ export interface GameState {
   mailUnread: number;
   /** Server count of finished hunts waiting for a claim, for the PLAY badge. */
   bountyClaimable: number;
-  /** Operator events currently running in this character's world. */
+  /** Operator and rotation events currently running in this character's world. */
   events: EventView[];
+
   /** Appearance only: what this character wears, one cosmetic per slot. */
   cosmetics: { equipped: ReturnType<typeof equippedCosmetics> };
 }

@@ -591,6 +591,7 @@ export interface GameState {
   chat: { id: number; channel: string; author: string; text: string; at: number }[];
   onlineCount: number;
   events: LiveEventView[];
+
   /** Appearance only: what this character wears, one cosmetic per slot. */
   cosmetics: { equipped: { slot: string; id: string; name: string; colors: [string, string] }[] };
 }
@@ -853,6 +854,18 @@ export interface LiveEventView {
   remainingMs: number;
   createdBy: string | null;
   createdAt: number;
+  source: 'operator' | 'rotation';
+}
+
+export interface UpcomingEventView {
+  id: string;
+  kind: LiveEventKind;
+  label: string;
+  multiplier: number;
+  worldId: string | null;
+  worldName: string | null;
+  startsAt: number;
+  endsAt: number;
 }
 
 export interface AdminEventsOverview {

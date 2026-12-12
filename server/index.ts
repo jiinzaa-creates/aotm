@@ -14,7 +14,13 @@ import { ensureFactionWars, sweepFactionWars } from './game/factionwar.ts';
 import { WORLD_BOSSES } from './content/enemies.ts';
 import { assertContentValid, CONTENT_VERSION } from './content/index.ts';
 import { applyContentTuning } from './game/contentadmin.ts';
-import { activeEventViews, eventAnnouncement, loadEventCache, sweepEvents } from './game/events.ts';
+import {
+  activeEventViews,
+  ensureRotationEvents,
+  eventAnnouncement,
+  loadEventCache,
+  sweepEvents,
+} from './game/events.ts';
 import { purgeExpiredSessions } from './auth.ts';
 import { closeDb, dbHealth, dbKind, dbPath, metaSet } from './db.ts';
 import { config, configWarnings } from './config.ts';
@@ -32,6 +38,12 @@ if (tunedFields > 0) logger.info('content_tuning_applied', { fields: tunedFields
 const openEvents = loadEventCache();
 if (openEvents > 0) logger.info('live_events_loaded', { count: openEvents });
 assertContentValid();
+// The published rotation is seeded before the first request, so an ordinary day
+// is never eventless. The dedupe index makes this safe on every restart.
+const rotationBoot = ensureRotationEvents();
+if (rotationBoot.inserted.length > 0) {
+  logger.info('rotation_events_seeded', { count: rotationBoot.inserted.length });
+}
 for (const wb of WORLD_BOSSES) ensureWorldBoss(wb);
 ensureFactionWars();
 
@@ -144,7 +156,16 @@ arenaSweeper.unref?.();
 // happens to reload state.
 const eventSweeper = setInterval(() => {
   try {
+    // Cheap on every tick: two insert-or-ignore slots, usually skipped. At the
+    // UTC day change the new rows arrive here and are announced below.
+    const rotation = ensureRotationEvents();
     const started = sweepEvents();
+    const now = Date.now();
+    const fresh = rotation.inserted.filter((view) => view.startsAt <= now);
+    if (fresh.length > 0) {
+      broadcastAll({ type: 'event', reason: 'started', events: activeEventViews() });
+      for (const view of fresh) announce(eventAnnouncement(view, 'started'));
+    }
     for (const view of started) {
       broadcastAll({ type: 'event', reason: 'started', events: activeEventViews() });
       announce(eventAnnouncement(view, 'started'));

@@ -28,6 +28,7 @@ import { GOALS, GOAL_GOLD, GOAL_HORIZONS, GOAL_ICONS, GOAL_KINDS, GOAL_PROFESSIO
 import { GUILD_LEVELS, GUILD_MISSION_BY_KEY } from './guilds.ts';
 import { EXPEDITIONS } from './expeditions.ts';
 import { bountyContentErrors } from './bounties.ts';
+import { rotationContentErrors } from './rotation.ts';
 
 /** Bumped when the bootstrap payload gains content, so a cached client refetches it. */
 export const CONTENT_VERSION = '1.1.0';
@@ -600,6 +601,9 @@ export function validateContent(): string[] {
   // The bounty board names existing enemies only, in the world they stand in,
   // and its reward stays under the ordinary-gold ceiling.
   errors.push(...bountyContentErrors());
+  // The rotation is the published calendar: unique labels, real worlds and a
+  // pool large enough that a fortnight never repeats a label.
+  errors.push(...rotationContentErrors());
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());

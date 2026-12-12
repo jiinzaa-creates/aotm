@@ -103,6 +103,7 @@ import {
   eventAnnouncement,
   eventsOverview,
   isEventKind,
+  upcomingEventViews,
 } from './game/events.ts';
 import {
   adjustGold,
@@ -685,6 +686,13 @@ export const routes: RouteDef[] = [
     path: '/api/events',
     public: true,
     handler: () => ({ events: activeEventViews() }),
+  },
+  {
+    // The quiet tomorrow line is its own small read, so the main state payload
+    // keeps its size budget. World-filtered and capped like the live strip.
+    method: 'GET',
+    path: '/api/events/upcoming',
+    handler: (ctx) => ({ upcoming: upcomingEventViews(activeChar(ctx).worldId) }),
   },
   {
     method: 'GET',

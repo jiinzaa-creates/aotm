@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useGame } from '../useGame.ts';
 import type { PanelProps, TabId } from '../game-types.ts';
-import type { AvatarView, Bootstrap, CombatRewards, GameState, MeResponse } from '../types.ts';
+import type { AvatarView, Bootstrap, CombatRewards, GameState, MeResponse, UpcomingEventView } from '../types.ts';
 import { http } from '../api.ts';
 import { Bar, Chip, Modal, useUiPref } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
@@ -135,6 +135,8 @@ export default function GameShell({
   // The game state carries no avatar view, so the header and the rail read the
   // character's own profile once. The sigil stands in until the art arrives.
   const [ownAvatar, setOwnAvatar] = useState<AvatarView | null>(null);
+  // The next 48 hours are a separate small read so the state payload stays lean.
+  const [upcoming, setUpcoming] = useState<UpcomingEventView[]>([]);
 
   const state = game.state!;
   const pinnedQuest = pinnedQuestId ? (state.quests.active.find((q) => q.id === pinnedQuestId) ?? null) : null;
@@ -160,6 +162,20 @@ export default function GameShell({
   useEffect(() => {
     document.documentElement.dataset.world = state.world.id;
   }, [state.world.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    http<{ upcoming: UpcomingEventView[] }>('/api/events/upcoming')
+      .then((data) => {
+        if (!cancelled) setUpcoming(data.upcoming ?? []);
+      })
+      .catch(() => {
+        /* the quiet line simply stays absent */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.character.id, state.world.id]);
 
   // A message that lands while the chat tab is closed raises a dot, so activity
   // still signals without a permanent chat column.
@@ -365,6 +381,24 @@ export default function GameShell({
           onNavigate={setTab}
         />
       </div>
+
+      {(() => {
+        const now = new Date();
+        const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+        const tomorrow = upcoming.filter((event) => event.startsAt >= nextDay && event.startsAt < nextDay + 86_400_000);
+        if (tomorrow.length === 0) return null;
+        return (
+          <p className="event-upcoming" aria-label="Tomorrow's world events">
+            <span className="kicker">tomorrow (UTC)</span>{' '}
+            {tomorrow.map((event, index) => (
+              <span key={event.id}>
+                {index > 0 ? ' · ' : ''}
+                <strong>{event.label}</strong> in {event.worldName ?? 'every world'} · ×{event.multiplier} {event.kind}
+              </span>
+            ))}
+          </p>
+        );
+      })()}
 
       {state.events.length > 0 && (
         <div className="event-strip" role="status" aria-label="Live events">

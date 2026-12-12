@@ -561,8 +561,9 @@ test('operators can manage players and run live events', async (t) => {
     'invalid_input',
     'multiplier below the floor',
   );
-  // Neither the multiplier nor the window is capped for the operator. This one
-  // is scheduled far ahead and ended at once, so it cannot touch a reward test.
+  // Neither the stored multiplier nor the window is capped at creation; only the
+  // applied reward channel is capped (Batch 33, ×3). This one is scheduled far
+  // ahead and ended at once, so it cannot touch a reward test.
   const bigEvent = await api(admin, '/api/admin/events', {
     kind: 'xp',
     label: 'Very strong boost',
@@ -608,9 +609,9 @@ test('operators can manage players and run live events', async (t) => {
   assert.equal(scoped.body.event.worldName, 'Verdant Frontier');
   const playerSeesScheduled = await api(player, '/api/state');
   assert.equal(
-    playerSeesScheduled.body.events.length,
+    playerSeesScheduled.body.events.filter((event: any) => event.source === 'operator').length,
     0,
-    'scheduled and other-world events are not live for this player',
+    'scheduled and other-world operator events are not live for this player',
   );
   const endedScoped = await api(admin, `/api/admin/events/${scoped.body.event.id}/end`, {});
   assert.equal(endedScoped.status, 200, JSON.stringify(endedScoped.body));
@@ -636,7 +637,9 @@ test('operators can manage players and run live events', async (t) => {
   assert.equal(goldEvent.status, 200, JSON.stringify(goldEvent.body));
 
   const liveState = await api(player, '/api/state');
-  const liveLabels = liveState.body.events.map((event: any) => event.label);
+  const liveLabels = liveState.body.events
+    .filter((event: any) => event.source === 'operator')
+    .map((event: any) => event.label);
   assert.deepEqual(liveLabels.sort(), ['Double experience', 'Double gold']);
   assert.equal(
     liveState.body.events.every((event: any) => event.remainingMs > 0),
@@ -661,14 +664,14 @@ test('operators can manage players and run live events', async (t) => {
   );
   const afterEnd = await api(player, '/api/state');
   assert.deepEqual(
-    afterEnd.body.events.map((event: any) => event.label),
+    afterEnd.body.events.filter((event: any) => event.source === 'operator').map((event: any) => event.label),
     ['Double gold'],
   );
 
   const adminEvents = await api(admin, '/api/admin/events');
   assert.equal(adminEvents.status, 200);
   assert.equal(adminEvents.body.events.length >= 4, true);
-  assert.equal(adminEvents.body.active.length, 1);
+  assert.equal(adminEvents.body.active.filter((event: any) => event.source === 'operator').length, 1);
   assert.deepEqual(
     adminEvents.body.kinds.map((entry: any) => entry.kind),
     ['xp', 'gold', 'drops', 'war', 'quest'],

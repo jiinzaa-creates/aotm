@@ -4048,6 +4048,17 @@ html.reduce-motion .orbit-ring {
   border-bottom: 1px solid var(--line-soft);
   background: linear-gradient(90deg, rgba(143, 180, 255, 0.14), rgba(200, 166, 255, 0.05));
 }
+.event-upcoming {
+  margin: 0;
+  padding: 5px max(var(--sp-4), calc((100vw - var(--measure)) / 2 + var(--sp-4)));
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.event-upcoming strong {
+  color: var(--ink);
+  font-weight: 600;
+}
 .event-pill {
   display: inline-flex;
   align-items: baseline;

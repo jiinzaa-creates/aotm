@@ -18,6 +18,14 @@ import { all, audit, one, run, tx } from '../db.ts';
 import { HttpError } from '../errors.ts';
 import { logger } from '../logger.ts';
 import { WORLD_BY_ID } from '../content/worlds.ts';
+import {
+  rotationDayKey,
+  rotationDayLabel,
+  rotationDayStart,
+  rotationForDay,
+  ROTATION_POOL,
+} from '../content/rotation.ts';
+import { worldIsOpen } from './cadence.ts';
 
 export const EVENT_KINDS = [
   { kind: 'xp', label: 'Experience boost', short: 'XP', unit: 'experience' },
@@ -32,6 +40,13 @@ export type EventKind = (typeof EVENT_KINDS)[number]['kind'];
 export const EVENT_MIN_MULTIPLIER = 1.1;
 export const EVENT_MIN_MINUTES = 5;
 export const EVENT_MAX_OPEN = 20;
+/**
+ * The most one reward channel can ever be multiplied, however the windows stack.
+ * Batch 33 put a ceiling on the combined channel: the rotation alone is ×1.5,
+ * so this only bounds stacked operator windows. Creation still accepts a larger
+ * stored multiplier; this is the applied factor, in one place.
+ */
+export const EVENT_MULTIPLIER_CAP = 3;
 
 export interface LiveEventRow {
   id: string;
@@ -46,6 +61,9 @@ export interface LiveEventRow {
   created_at: number;
   ended_at: number | null;
   ended_by: string | null;
+  /** 'operator' for a hand-made event, 'rotation' for the published day. */
+  source: 'operator' | 'rotation';
+  dedupe_key: string | null;
 }
 
 export type EventStatus = 'scheduled' | 'active' | 'ended';
@@ -66,6 +84,8 @@ export interface EventView {
   remainingMs: number;
   createdBy: string | null;
   createdAt: number;
+  /** Where the row came from; the admin overview shows it. */
+  source: 'operator' | 'rotation';
 }
 
 export interface EventModifiers {
@@ -144,6 +164,7 @@ function toView(row: LiveEventRow, now = Date.now()): EventView {
     remainingMs: status === 'active' ? Math.max(0, row.ends_at - now) : 0,
     createdBy: row.created_by,
     createdAt: row.created_at,
+    source: row.source === 'rotation' ? 'rotation' : 'operator',
   };
 }
 
@@ -161,13 +182,21 @@ export function activeEventRows(worldId?: string, now = Date.now()): LiveEventRo
 }
 
 export function activeEventViews(worldId?: string, now = Date.now()): EventView[] {
-  return activeEventRows(worldId, now).map((row) => toView(row, now));
+  // Rotation notes are published flavour. The admin ledger keeps them, but the
+  // live strip drops them so the required event feed leaves the state payload
+  // inside its size budget.
+  return activeEventRows(worldId, now).map((row) => {
+    const view = toView(row, now);
+    return view.source === 'rotation' ? { ...view, note: '' } : view;
+  });
 }
 
 /**
- * The multipliers a reward path should apply. Stacking is multiplicative and
- * has no ceiling: two double-XP events are four times, and deeper stacks keep
- * multiplying. Only the minimum is enforced, at event creation.
+ * The multipliers a reward path should apply. Stacking is multiplicative, and
+ * the combined factor for one channel is capped at EVENT_MULTIPLIER_CAP (×3):
+ * two double-XP events give three, not four, and deeper stacks stay at three.
+ * The rotation alone never exceeds ×1.5, so the cap only binds operator stacks.
+ * This is the one place the cap exists; call sites stay unchanged.
  */
 export function eventModifiers(worldId?: string, now = Date.now()): EventModifiers {
   const rows = activeEventRows(worldId, now);
@@ -176,17 +205,142 @@ export function eventModifiers(worldId?: string, now = Date.now()): EventModifie
   for (const row of rows) {
     modifiers[row.kind] = modifiers[row.kind] * row.multiplier;
   }
-  modifiers.xp = normalizeMultiplier(modifiers.xp);
-  modifiers.gold = normalizeMultiplier(modifiers.gold);
-  modifiers.drops = normalizeMultiplier(modifiers.drops);
-  modifiers.war = normalizeMultiplier(modifiers.war);
-  modifiers.quest = normalizeMultiplier(modifiers.quest);
+  const capped = (value: number) => Math.min(EVENT_MULTIPLIER_CAP, normalizeMultiplier(value));
+  modifiers.xp = capped(modifiers.xp);
+  modifiers.gold = capped(modifiers.gold);
+  modifiers.drops = capped(modifiers.drops);
+  modifiers.war = capped(modifiers.war);
+  modifiers.quest = capped(modifiers.quest);
   return modifiers;
 }
 
 /** Extra rarity luck earned by a drop event: +0.5 luck per extra multiple. */
 export function dropLuckBonus(modifiers: EventModifiers): number {
   return modifiers.drops > 1 ? (modifiers.drops - 1) * 0.5 : 0;
+}
+
+/** Worlds the cadence has opened by the start of a day. Missing rows mean open. */
+function rotationOpenWorlds(dayStart: number): Set<string> {
+  const open = new Set<string>();
+  for (const entry of ROTATION_POOL) {
+    if (!entry.worldId) continue;
+    try {
+      if (worldIsOpen(entry.worldId, dayStart)) open.add(entry.worldId);
+    } catch (err) {
+      // A missing or unreadable window must not stop the rest of the rotation.
+      logger.warn('rotation_world_unavailable', {
+        worldId: entry.worldId,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  return open;
+}
+
+export interface RotationEnsureResult {
+  inserted: EventView[];
+  /** Rows skipped because this day and slot were already materialised. */
+  skipped: number;
+}
+
+/**
+ * Materialise today and tomorrow's published events. The unique dedupe index
+ * does the real guarding, so a restart, a redeploy, two boots or a skewed clock
+ * still leave exactly one row per day and slot. An ended row keeps its dedupe
+ * key, so the sweep can never resurrect it.
+ */
+export function ensureRotationEvents(now = Date.now()): RotationEnsureResult {
+  const inserted: EventView[] = [];
+  let skipped = 0;
+  const today = rotationDayKey(now);
+  for (const dayKey of [today, today + 1]) {
+    let slots;
+    try {
+      slots = rotationForDay(dayKey, rotationOpenWorlds(rotationDayStart(dayKey))).slots;
+    } catch (err) {
+      logger.warn('rotation_day_failed', {
+        dayKey,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      continue;
+    }
+    for (const slot of slots) {
+      const dedupeKey = `rotation:${rotationDayLabel(dayKey)}:${slot.slot}`;
+      const id = randomUUID();
+      try {
+        const result = run(
+          `INSERT INTO live_events
+             (id, kind, label, note, multiplier, world_id, starts_at, ends_at, created_by, created_at, source, dedupe_key)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'rotation', ?)
+           ON CONFLICT DO NOTHING`,
+          id,
+          slot.kind,
+          slot.label,
+          slot.note,
+          slot.multiplier,
+          slot.worldId,
+          slot.startsAt,
+          slot.endsAt,
+          now,
+          dedupeKey,
+        );
+        if (result.changes === 0) {
+          skipped += 1;
+          continue;
+        }
+        const view = eventById(id);
+        if (view) inserted.push(view);
+      } catch (err) {
+        logger.warn('rotation_insert_failed', {
+          dedupeKey,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+  if (inserted.length > 0) loadEventCache();
+  return { inserted, skipped };
+}
+
+/** The small shape the quiet tomorrow line needs. Kept lean for the state budget. */
+export interface UpcomingEventView {
+  id: string;
+  kind: EventKind;
+  label: string;
+  multiplier: number;
+  worldId: string | null;
+  worldName: string | null;
+  startsAt: number;
+  endsAt: number;
+}
+
+/**
+ * Scheduled events inside the next horizon, for the quiet "tomorrow" line.
+ * The multiplier shown is the applied one, so a stacked operator window cannot
+ * advertise more than the reward path will pay.
+ */
+export function upcomingEventViews(
+  worldId?: string,
+  now = Date.now(),
+  horizonMs = 48 * 3_600_000,
+): UpcomingEventView[] {
+  const sql =
+    'SELECT * FROM live_events WHERE ended_at IS NULL AND starts_at > ? AND starts_at <= ?' +
+    (worldId ? ' AND (world_id IS NULL OR world_id = ?)' : '') +
+    ' ORDER BY starts_at ASC, created_at ASC';
+  const rows = worldId
+    ? all<LiveEventRow>(sql, now, now + horizonMs, worldId)
+    : all<LiveEventRow>(sql, now, now + horizonMs);
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    label: row.label,
+    multiplier: Math.min(EVENT_MULTIPLIER_CAP, normalizeMultiplier(row.multiplier)),
+    worldId: row.world_id,
+    worldName: row.world_id ? (WORLD_BY_ID.get(row.world_id)?.name ?? null) : null,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+  }));
 }
 
 export function eventsOverview(limit = 40, now = Date.now()): EventView[] {
@@ -262,8 +416,8 @@ export function createEvent(input: CreateEventInput, actorCharId: string, actorU
   tx(() => {
     run(
       `INSERT INTO live_events
-         (id, kind, label, note, multiplier, world_id, starts_at, ends_at, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, kind, label, note, multiplier, world_id, starts_at, ends_at, created_by, created_at, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'operator')`,
       id,
       kind,
       label,
