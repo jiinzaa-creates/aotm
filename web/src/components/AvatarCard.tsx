@@ -78,17 +78,22 @@ export function AvatarCard({
       <span className="avatar-portrait">
         {(!baseArt || !baseLoaded) && <Glyph name="aura" size={glyph} style={{ color: cloth }} />}
         {baseArt && <LayerImage art={baseArt} kind="base" onLoad={() => setBaseLoaded(true)} />}
-        {/* Skin tone is a tint of the base silhouette only: it is drawn before
-            every other layer, so equipment is never recoloured. */}
+        {/* Skin tone is a soft-light tint over the base silhouette only, drawn
+            before every other layer and kept weak enough that it can warm the
+            face without recolouring the outfit or flattening the linework.
+            The mask comes from --avatar-art: an inline `maskImage` style is
+            dropped by React, and without its mask the tint paints a solid
+            rectangle over the whole portrait. */}
         {baseArt && customization && customization.skinTone.tint && (
           <span
             className="avatar-layer avatar-skin"
             aria-hidden="true"
-            style={{
-              background: customization.skinTone.tint,
-              maskImage: artUrl(baseArt),
-              WebkitMaskImage: artUrl(baseArt),
-            }}
+            style={
+              {
+                '--avatar-art': `url(${artUrl(baseArt)})`,
+                background: customization.skinTone.tint,
+              } as React.CSSProperties
+            }
           />
         )}
         {behind.map((feature) => (
@@ -189,7 +194,9 @@ function PickLayer({ pick, kind }: { pick: AvatarPick | undefined; kind: 'ears' 
 /**
  * Hair is one mask file per style, coloured by the chosen tone. The mask keeps
  * the drawn silhouette; the colour comes from the option list, never from the
- * player, and a missing mask leaves the face clear.
+ * player, and a missing mask leaves the face clear. The mask is a CSS variable
+ * so it always reaches the element: a dropped inline mask would fill the whole
+ * portrait with the hair colour.
  */
 function HairLayer({ pick, tint }: { pick: AvatarPick | undefined; tint: string | null }) {
   if (!pick?.art) return null;
@@ -198,7 +205,12 @@ function HairLayer({ pick, tint }: { pick: AvatarPick | undefined; tint: string 
       className="avatar-layer avatar-hair"
       aria-hidden="true"
       title={tint ? `${pick.label} hair` : pick.label}
-      style={{ background: tint ?? 'currentColor', maskImage: artUrl(pick.art), WebkitMaskImage: artUrl(pick.art) }}
+      style={
+        {
+          '--avatar-art': `url(${artUrl(pick.art)})`,
+          background: tint ?? 'currentColor',
+        } as React.CSSProperties
+      }
     />
   );
 }

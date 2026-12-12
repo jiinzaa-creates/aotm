@@ -10,7 +10,9 @@
   border: 1px solid var(--avatar-frame);
   box-shadow: inset 0 0 0 1px var(--avatar-frame-shadow);
   border-radius: 12px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--avatar-wash) 55%, transparent), transparent 70%);
+  /* The outfit wash is a glow on the card, never a fill: a bright wash behind a
+     pale figure is what made the portrait read as an empty square. */
+  background: linear-gradient(160deg, color-mix(in srgb, var(--avatar-wash) 18%, transparent), transparent 70%);
   padding: 4px 8px 4px 4px;
 }
 
@@ -91,7 +93,15 @@
   place-items: center;
   flex: 0 0 auto;
   border-radius: 9px;
-  background: radial-gradient(circle at 50% 40%, var(--avatar-wash), transparent 78%);
+  /*
+   * A dark neutral plate, never the outfit wash. The figure is drawn on a dark
+   * ground in every case: a pale face and pale skin keep their edge against it,
+   * and dark linework and a dark outfit do not dissolve into a bright
+   * background. The equipped outfit colours stay on the card as a low-opacity
+   * glow, so the look is still personal without deciding the contrast.
+   */
+  background: radial-gradient(circle at 50% 38%, #1b1b28 0%, #0e0e17 55%, #07070d 100%);
+  box-shadow: inset 0 0 0 1px #ffffff14;
   overflow: visible;
 }
 
@@ -119,30 +129,52 @@
 
 /*
  * Hair and skin are mask tints: one drawn silhouette, coloured by an option the
- * server chose. The mask keeps the line art's shape; a file that is missing
- * masks nothing and the layer stays invisible.
+ * server chose. The mask keeps the line art's shape and an image that fails to
+ * load masks the layer away completely, so a missing file stays invisible.
+ *
+ * The mask image comes from --avatar-art, set by the card. It must not be an
+ * inline `maskImage` style: React drops that property, and a tint with no mask
+ * paints a solid rectangle over the whole portrait, which is how a blonde
+ * character turned into a flat gold square. Both the prefixed and the standard
+ * property are set, so the mask applies in every engine.
  */
 .avatar-layer.avatar-skin,
 .avatar-layer.avatar-hair {
-  mask-size: contain;
-  mask-position: center;
-  mask-repeat: no-repeat;
+  -webkit-mask-image: var(--avatar-art, none);
+  mask-image: var(--avatar-art, none);
   -webkit-mask-size: contain;
+  mask-size: contain;
   -webkit-mask-position: center;
+  mask-position: center;
   -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 
+/*
+ * Skin tone is a whisper, not a repaint. The mask is the whole base silhouette,
+ * so a tint at a flattening opacity recolours the outfit, the hair and the
+ * linework along with the skin, and the figure turns into a flat pale shape.
+ * Soft-light at 0.18 keeps the drawing's own midtones: the face warms or deepens
+ * by a shade and a dark outfit stays dark, whatever tone the player picks.
+ */
 .avatar-layer.avatar-skin {
-  opacity: 0.55;
-  mix-blend-mode: color;
+  opacity: 0.18;
+  mix-blend-mode: soft-light;
 }
 
 .avatar-layer.avatar-hair {
   opacity: 0.92;
 }
 
+/*
+ * The base carries its own backlight. Most bases are drawn in a dark outfit, so
+ * on the dark plate the silhouette would otherwise meet the background at the
+ * same value. A neutral rim follows the drawing's alpha, which keeps the body
+ * edge and the linework readable at 92px without adding any art.
+ */
 .avatar-layer.avatar-base {
   z-index: 0;
+  filter: drop-shadow(0 0 6px #ffffff2e) drop-shadow(0 0 1px #ffffff66);
 }
 
 .avatar-aura {
