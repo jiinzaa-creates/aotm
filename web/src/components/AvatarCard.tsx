@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { AvatarCustomization, AvatarFeature, AvatarPick, AvatarView, CharacterView } from '../types.ts';
+import type { AvatarCustomization, AvatarFeature, AvatarLayer, AvatarPick, AvatarView, CharacterView } from '../types.ts';
 import { Glyph } from '../glyphs.tsx';
+import { nextArtCandidate } from './avatarart.ts';
 import './avatar.css';
 
 export type AvatarSize = 'sm' | 'md' | 'lg';
@@ -124,13 +125,25 @@ export function AvatarCard({
           <FeatureImage key={`body-${feature.id}`} feature={feature} />
         ))}
         {bodyLayers.map((layer) => (
-          <LayerImage key={`slot-${layer.slot}`} art={layer.art} kind="equipment" label={layer.itemName} />
+          <LayerImage
+            key={`slot-${layer.slot}-${layer.itemId}`}
+            art={layer.art}
+            candidates={layer.candidates}
+            kind="equipment"
+            label={layer.itemName}
+          />
         ))}
         {front.map((feature) => (
           <FeatureImage key={`front-${feature.id}`} feature={feature} />
         ))}
         {weaponLayers.map((layer) => (
-          <LayerImage key={`slot-${layer.slot}`} art={layer.art} kind="equipment" label={layer.itemName} />
+          <LayerImage
+            key={`slot-${layer.slot}-${layer.itemId}`}
+            art={layer.art}
+            candidates={layer.candidates}
+            kind="equipment"
+            label={layer.itemName}
+          />
         ))}
         <AuraLayer avatar={avatar} fallbackVfx={aura} />
       </span>
@@ -146,14 +159,7 @@ export function AvatarCard({
           <span className="avatar-chips">
             {chips.map((chip) => (
               <span key={chip.slot} className="avatar-chip" title={`${chip.slot}: ${chip.itemName}`}>
-                <img
-                  src={artUrl(chip.art)}
-                  alt={chip.itemName}
-                  draggable={false}
-                  loading="lazy"
-                  decoding="async"
-                  onError={hideImage}
-                />
+                <ChipImage key={`${chip.slot}-${chip.itemId}`} chip={chip} />
                 <span>{chip.itemName}</span>
               </span>
             ))}
@@ -168,29 +174,57 @@ function artUrl(art: string): string {
   return `/art/avatar/${art}`;
 }
 
-function hideImage(event: React.SyntheticEvent<HTMLImageElement>): void {
-  event.currentTarget.style.display = 'none';
+/** A chip icon: the same candidate walk, because a ring can fit a hand too. */
+function ChipImage({ chip }: { chip: AvatarLayer }) {
+  const list = chip.candidates.length > 0 ? chip.candidates : [chip.art];
+  const [src, setSrc] = useState(list[0]!);
+  const [gone, setGone] = useState(false);
+  if (gone) return null;
+  return (
+    <img
+      src={artUrl(src)}
+      alt={chip.itemName}
+      draggable={false}
+      loading="lazy"
+      decoding="async"
+      onError={() => {
+        const next = nextArtCandidate(list, src);
+        if (next) setSrc(next);
+        else setGone(true);
+      }}
+    />
+  );
 }
 
 /**
- * One art layer. A missing file is hidden rather than shown broken, so a species
- * or an item without art falls back to whatever is underneath it.
+ * One art layer, walked through its candidates. The server names the files most
+ * specific first — fitted for this build and presentation, then one of them,
+ * then the generic file every card already drew. The first that loads is drawn;
+ * when every one fails the layer is removed, so no card shows a broken image and
+ * none invents a placeholder the art never had.
  */
 function LayerImage({
   art,
+  candidates,
   kind,
   label,
   onLoad,
 }: {
   art: string;
+  /** Ordered files; omitted or empty means the single `art` file. */
+  candidates?: string[];
   kind: 'base' | 'equipment' | 'feature' | 'ears' | 'eyes' | 'smile';
   label?: string;
   onLoad?: () => void;
 }) {
+  const list = candidates && candidates.length > 0 ? candidates : [art];
+  const [src, setSrc] = useState(list[0]!);
+  const [gone, setGone] = useState(false);
+  if (gone) return null;
   return (
     <img
       className={`avatar-layer avatar-${kind}`}
-      src={artUrl(art)}
+      src={artUrl(src)}
       alt=""
       aria-hidden="true"
       draggable={false}
@@ -202,8 +236,10 @@ function LayerImage({
       width={512}
       height={512}
       onLoad={onLoad}
-      onError={(event) => {
-        event.currentTarget.style.display = 'none';
+      onError={() => {
+        const next = nextArtCandidate(list, src);
+        if (next) setSrc(next);
+        else setGone(true);
       }}
     />
   );
@@ -214,10 +250,21 @@ function FeatureImage({ feature }: { feature: AvatarFeature }) {
   return <LayerImage art={feature.art} kind="feature" label={feature.label} />;
 }
 
-/** An ears, eyes or smile pick: one file, drawn where the server says it goes. */
+/**
+ * An ears, eyes or smile pick. Eyes and expression can carry a fitted file for
+ * the presentation; ears are one face shape for everybody.
+ */
 function PickLayer({ pick, kind }: { pick: AvatarPick | undefined; kind: 'ears' | 'eyes' | 'smile' }) {
   if (!pick?.art) return null;
-  return <LayerImage art={pick.art} kind={kind} label={pick.label} />;
+  return (
+    <LayerImage
+      key={`${pick.id}-${pick.candidates.join('|')}`}
+      art={pick.art}
+      candidates={pick.candidates}
+      kind={kind}
+      label={pick.label}
+    />
+  );
 }
 
 /**
@@ -236,7 +283,12 @@ function HairLayer({
   tint: string | null;
   anchor: { dx: number; dy: number; scale: number } | null;
 }) {
-  if (!pick?.art) return null;
+  // Hair is a CSS mask, so the file is chosen by preloading the candidates in
+  // order: a fitted style for this presentation wins, the plain style is the
+  // fallback, and no file means no hair rather than a coloured rectangle.
+  const candidates = pick?.candidates?.length ? pick.candidates : pick?.art ? [pick.art] : [];
+  const art = useFirstLoadedArt(candidates);
+  if (!pick?.art || !art) return null;
   return (
     <span
       className="avatar-layer avatar-hair"
@@ -244,7 +296,7 @@ function HairLayer({
       title={tint ? `${pick.label} hair` : pick.label}
       style={
         {
-          '--avatar-art': `url(${artUrl(pick.art)})`,
+          '--avatar-art': `url(${artUrl(art)})`,
           background: tint ?? 'currentColor',
           // Server data, not hardcoded CSS: Muse tunes it per presentation and
           // species against the art.
@@ -256,6 +308,37 @@ function HairLayer({
       }
     />
   );
+}
+
+/** The first candidate that loads, or null while none has. */
+function useFirstLoadedArt(candidates: string[]): string | null {
+  const key = candidates.join('|');
+  const [found, setFound] = useState<string | null>(null);
+  useEffect(() => {
+    setFound(null);
+    if (candidates.length === 0) return;
+    let alive = true;
+    let index = 0;
+    const attempt = (): void => {
+      const next = candidates[index];
+      if (!alive || !next) return;
+      const image = new Image();
+      image.onload = () => {
+        if (alive) setFound(next);
+      };
+      image.onerror = () => {
+        index += 1;
+        attempt();
+      };
+      image.src = artUrl(next);
+    };
+    attempt();
+    return () => {
+      alive = false;
+    };
+    // The candidate list is compared by value: a new look re-runs the preload.
+  }, [key]);
+  return found;
 }
 
 /**

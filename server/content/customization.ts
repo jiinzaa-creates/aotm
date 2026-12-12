@@ -18,6 +18,8 @@
 // `content/index.ts` is imported by the release script before any env is valid.
 import { HttpError } from '../errors.ts';
 import { SPECIES } from './species.ts';
+import { ITEM_TEMPLATES } from './items.ts';
+import { AVATAR_ART_PATH, AVATAR_SLUG, avatarCandidates, customCandidates } from './avatarart.ts';
 
 /** The fixed draw order the avatar card composites in. */
 export const CUSTOM_LAYERS = [
@@ -165,6 +167,12 @@ const BODY_SHAPES: CustomOptionDef[] = [
   { id: 'broad', label: 'Broad' },
   { id: 'stocky', label: 'Stocky' },
 ];
+
+/** Stable build ids, in catalog order. Fitted art is named after them. */
+export const BODY_SHAPE_IDS: string[] = BODY_SHAPES.map((shape) => shape.id);
+
+/** The face picks that carry a presentation variant of their art. */
+export const FITTED_PICK_FIELDS = ['hairStyle', 'eyes', 'smile'] as const;
 
 /**
  * Six stable ids. Deep tones multiply on a light base; porcelain and fair use
@@ -433,6 +441,11 @@ export interface CustomPickView {
   id: string;
   label: string;
   art: string | null;
+  /**
+   * Ordered files for this pick, most specific first. Empty for a tint or a
+   * pick with no art; the card then draws nothing for it.
+   */
+  candidates: string[];
   tint: string | null;
   /** Skin only, so the client does not guess a blend. */
   blend: 'multiply' | 'overlay' | null;
@@ -468,10 +481,17 @@ function pickView(field: CustomFieldId, id: string): CustomPickView {
     id: option.id,
     label: option.label,
     art: option.art ?? null,
+    candidates: [],
     tint: option.tint ?? null,
     blend: option.blend ?? null,
     opacity: option.opacity ?? null,
   };
+}
+
+/** A face pick, with the fitted file first and the plain file last. */
+function fittedPick(field: (typeof FITTED_PICK_FIELDS)[number], id: string, presentation: string): CustomPickView {
+  const pick = pickView(field, id);
+  return { ...pick, candidates: pick.art ? customCandidates(pick.art, presentation) : [] };
 }
 
 /** Resolves a stored or partial look into the complete view the card draws. */
@@ -485,10 +505,10 @@ export function customizationView(speciesId: string, look: Partial<Customization
   const presentation = presentationPick.id as Presentation;
   return {
     presentation: presentationPick,
-    hairStyle: pickView('hairStyle', full.hairStyle),
+    hairStyle: fittedPick('hairStyle', full.hairStyle, presentation),
     hairColor: pickView('hairColor', full.hairColor),
-    eyes: pickView('eyes', full.eyes),
-    smile: pickView('smile', full.smile),
+    eyes: fittedPick('eyes', full.eyes, presentation),
+    smile: fittedPick('smile', full.smile, presentation),
     ears: pickView('ears', full.ears),
     bodyShape: pickView('bodyShape', full.bodyShape),
     skinTone: pickView('skinTone', full.skinTone),
@@ -702,4 +722,67 @@ export function customizationCatalog(): {
     hairAnchors,
     earsLocked: [...EARS_LOCKED_SPECIES],
   };
+}
+
+/**
+ * Boot checks for fitted art naming. Every variant path is derived from the
+ * generic one, so each piece of it must be a legal file name: a slug build, a
+ * slug presentation, and the result inside the avatar tree.
+ *
+ * A variant file that does not exist is deliberately NOT an error. The card
+ * tries the fitted file first and falls back to the generic one, so content is
+ * valid before Muse ships any fitted art and stays valid after.
+ */
+export function avatarCandidateErrors(): string[] {
+  const errors: string[] = [];
+  for (const build of BODY_SHAPE_IDS) {
+    if (!AVATAR_SLUG.test(build)) errors.push(`Build ${build} cannot be used in a file name.`);
+  }
+  for (const presentation of PRESENTATIONS) {
+    if (!AVATAR_SLUG.test(presentation)) errors.push(`Presentation ${presentation} cannot be used in a file name.`);
+  }
+
+  for (const item of ITEM_TEMPLATES) {
+    const art = item.appearance?.art;
+    // A missing path is `itemAppearanceErrors()`'s report, not this one's.
+    if (!art) continue;
+    for (const build of BODY_SHAPE_IDS) {
+      for (const presentation of PRESENTATIONS) {
+        const list = avatarCandidates(art, build, presentation);
+        if (list.length !== 4) {
+          errors.push(`Item ${item.id} has ${list.length} art candidates for ${build} ${presentation}, not four.`);
+          continue;
+        }
+        if (list[list.length - 1] !== art) {
+          errors.push(`Item ${item.id} candidate list must end with its generic file: ${art}`);
+        }
+        if (new Set(list).size !== list.length) {
+          errors.push(`Item ${item.id} repeats a candidate for ${build} ${presentation}.`);
+        }
+        for (const candidate of list) {
+          if (!AVATAR_ART_PATH.test(candidate)) {
+            errors.push(`Item ${item.id} candidate is outside the avatar tree: ${candidate}`);
+          }
+        }
+      }
+    }
+  }
+
+  for (const field of FITTED_PICK_FIELDS) {
+    for (const option of CUSTOM_FIELD_BY_ID.get(field)!.options) {
+      if (!option.art) continue;
+      for (const presentation of PRESENTATIONS) {
+        const list = customCandidates(option.art, presentation);
+        if (list.length !== 2 || list[1] !== option.art) {
+          errors.push(`Pick ${field}/${option.id} must end its candidates with ${option.art}.`);
+        }
+        for (const candidate of list) {
+          if (!AVATAR_ART_PATH.test(candidate)) {
+            errors.push(`Pick ${field}/${option.id} candidate is outside the avatar tree: ${candidate}`);
+          }
+        }
+      }
+    }
+  }
+  return errors;
 }

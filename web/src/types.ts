@@ -12,8 +12,10 @@ export interface AvatarLayer {
   slot: string;
   itemId: string;
   itemName: string;
-  /** Path under `/art/avatar/`. */
+  /** Path under `/art/avatar/`; the most generic candidate. */
   art: string;
+  /** Ordered files for this body, most specific first; the last one is `art`. */
+  candidates: string[];
   tint?: string;
 }
 
@@ -30,6 +32,8 @@ export interface AvatarPick {
   id: string;
   label: string;
   art: string | null;
+  /** Ordered files for a fitted hair, eye or expression pick; empty otherwise. */
+  candidates: string[];
   tint: string | null;
   /** Skin only: the server names the blend and strength. */
   blend: 'multiply' | 'overlay' | null;

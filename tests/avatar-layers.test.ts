@@ -161,6 +161,14 @@ test('every equippable item becomes a layer and a consumable does not', () => {
     itemId: 'scrap-sword',
     itemName: 'Scrap Sword',
     art: 'equipment/weapon-scrap-sword.png',
+    // Batch 43: the fitted files come first and the generic file still ends
+    // the list, so a body with no fitted art yet looks exactly as before.
+    candidates: [
+      'equipment/weapon-scrap-sword-athletic-masculine.png',
+      'equipment/weapon-scrap-sword-masculine.png',
+      'equipment/weapon-scrap-sword-athletic.png',
+      'equipment/weapon-scrap-sword.png',
+    ],
   });
 
   // Hunter Knife used to be the example of an item with no art; batch 22 gave

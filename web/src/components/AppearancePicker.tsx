@@ -51,6 +51,9 @@ function resolvePick(field: CustomizationField, id: string | undefined): AvatarP
     id: option?.id ?? '',
     label: option?.label ?? '',
     art: option?.art ?? null,
+    // The catalog carries one file per option; the server's avatar payload is
+    // the only place a fitted variant list comes from.
+    candidates: [],
     tint: option?.tint ?? null,
     blend: option?.blend ?? null,
     opacity: option?.opacity ?? null,

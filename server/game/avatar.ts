@@ -23,6 +23,7 @@
 import { all, audit, one, run } from '../db.ts';
 import { COSMETIC_BY_ID, COSMETIC_SLOTS, type CosmeticRarity, type CosmeticSlot } from '../content/cosmetics.ts';
 import { CHIP_SLOTS, ITEM_BY_ID } from '../content/items.ts';
+import { avatarCandidates } from '../content/avatarart.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
 import type { AuraStyle, AvatarCustomizationView, Customization } from '../content/customization.ts';
 import { HttpError } from '../http.ts';
@@ -42,10 +43,22 @@ export interface AvatarLayer {
   slot: string;
   itemId: string;
   itemName: string;
-  /** Path under `web/public/art/avatar/`. */
+  /** Path under `web/public/art/avatar/`; the last, most generic candidate. */
   art: string;
+  /**
+   * Ordered files to try for this body, most specific first: fitted for this
+   * build and presentation, then one of them, then the generic file. The client
+   * draws the first that loads and hides the layer when all fail.
+   */
+  candidates: string[];
   /** Optional recolour the client can apply; absent means draw as-is. */
   tint?: string;
+}
+
+/** The body a layer is drawn on, so its fitted art can be named. */
+interface BodyFit {
+  build: string;
+  presentation: string;
 }
 
 export interface AvatarFeatureView {
@@ -162,6 +175,7 @@ function featuresOf(speciesId: string): AvatarFeatureView[] {
 function layersFor(
   worn: { slot: string; templateId: string }[],
   overrides: Map<string, ResolvedWardrobe>,
+  fit: BodyFit,
 ): { layers: AvatarLayer[]; chips: AvatarLayer[]; wardrobe: AvatarWardrobeView[] } {
   const layers: AvatarLayer[] = [];
   const chips: AvatarLayer[] = [];
@@ -180,11 +194,13 @@ function layersFor(
     const override = overrides.get(item.slot);
     if (override) {
       if (override.source === 'item' && override.art && override.templateId) {
+        // An override draws the same fitted list as the item it stands in for.
         put(item.slot, {
           slot: item.slot,
           itemId: override.templateId,
           itemName: override.label,
           art: override.art,
+          candidates: avatarCandidates(override.art, fit.build, fit.presentation),
         });
       }
       continue;
@@ -195,6 +211,7 @@ function layersFor(
       itemId: template.id,
       itemName: template.name,
       art: template.appearance.art,
+      candidates: avatarCandidates(template.appearance.art, fit.build, fit.presentation),
     });
   }
 
@@ -213,7 +230,8 @@ function build(
 ): AvatarView {
   const species = SPECIES_BY_ID.get(row.species);
   const customization = avatarCustomization(row.species, stored);
-  const { layers, chips, wardrobe } = layersFor(worn, overrides);
+  const fit: BodyFit = { build: customization.bodyShape.id, presentation: customization.presentation.id };
+  const { layers, chips, wardrobe } = layersFor(worn, overrides, fit);
   const vfx = equipped.find((piece) => piece.slot === 'vfx') ?? null;
   const aura: AvatarAuraView = vfx
     ? { source: 'equipped', style: 'equipped', color: vfx.colors[0], colors: vfx.colors }
