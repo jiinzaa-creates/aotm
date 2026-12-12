@@ -21,19 +21,23 @@ only. Never a named character, costume or design from an existing anime.
 - **GENERATED — Dec 11, 2026 (Muse, owner-approved push), on top of Batch 22:**
   all 14 species bases below are AI-generated in the locked "Grounded anime cel"
   direction (World Bible §7b), then chroma-keyed to transparent PNGs by
-  `avatar-key.py`. Generated files: `bases/human.png`, `bases/vaelin.png`,
-  `bases/veyra.png`, `bases/demonborn.png`, `bases/seraphim.png`,
-  `bases/nightblood.png`, `bases/moonhowl.png`, `bases/sylvan.png`,
-  `bases/deepstone.png`, `bases/beastkin.png`, `bases/synthetic.png`,
-  `bases/revenant.png`, `bases/umbral.png`, `bases/celestial.png`. Each base
+  `avatar-key.py`. Generated files (renamed to the Batch 22 build paths the
+  view actually uses; defaults: Deepstone stocky, Moonhowl broad, all others
+  athletic): `bases/human-athletic.png`, `bases/vaelin-athletic.png`,
+  `bases/veyra-athletic.png`, `bases/demonborn-athletic.png`,
+  `bases/seraphim-athletic.png`, `bases/nightblood-athletic.png`,
+  `bases/moonhowl-broad.png`, `bases/sylvan-athletic.png`,
+  `bases/deepstone-stocky.png`, `bases/beastkin-athletic.png`,
+  `bases/synthetic-athletic.png`, `bases/revenant-athletic.png`,
+  `bases/umbral-athletic.png`, `bases/celestial-athletic.png`. Each base
   shows the species in a plain dark training outfit (no armour, no weapons) so
-  equipment layers read on top. These use the `bases/<species>.png` names the
-  code's `baseArt` fields reference today (human, vaelin, veyra wired; the
-  other 11 light up when their `baseArt` fields land) — the 56-file
-  `<species>-<build>.png` manifest below is the per-build target a follow-up
-  batch reconciles. **Itch AI disclosure note:** the itch page currently says
+  equipment layers read on top. Also generated in this push: both species
+  features (`features/vaelin-war-markings.png`, `features/veyra-mind-wisps.png`)
+  and the first 2 equipment layers (`equipment/weapon-scrap-sword.png`,
+  `equipment/weapon-apprentice-staff.png`, placed by `avatar-place.py` at the
+  right hand). **Itch AI disclosure note:** the itch page currently says
   "No generative AI was used" on the owner's hand-made-art call; these generated
-  bases are recorded here and the disclosure needs the owner's decision before
+  files are recorded here and the disclosure needs the owner's decision before
   it is re-stated anywhere.
 - Expected files: 56 base bodies, 24 customization layers, 2 species features, 57 item assets (44 worn, 13 chips).
 - Provenance for every asset, when it lands, is recorded here file by file.
