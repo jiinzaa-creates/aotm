@@ -108,6 +108,25 @@ only. Never a named character, costume or design from an existing anime.
   `equipment/chip-archivists-oath.png`. All 57 item assets now exist
   (44 worn + 13 chips). The itch AI disclosure note above still applies:
   the disclosure decision is the owner's.
+- **GENERATED — Dec 11, 2026 (Muse), all 24 customization layers:**
+  AI-generated in the same locked direction, chroma-keyed and placed on the
+  512x512 canvas aligned to the human base (eyes centred ~(256,61), mouth
+  ~(256,86), ears at the head sides, hair over the crown), each verified
+  composited over `bases/human-athletic.png` on the game's dark background.
+  Hair files are alpha silhouettes the client tints by hair colour (verified
+  blonde/blue/violet): `custom/hair-short.png`, `custom/hair-long.png`,
+  `custom/hair-tied.png`, `custom/hair-spiked.png`, `custom/hair-shaved.png`,
+  `custom/hair-braided.png`, `custom/hair-wild.png`,
+  `custom/hair-topknot.png`. Eyes: `custom/eyes-round.png`,
+  `custom/eyes-sharp.png`, `custom/eyes-narrow.png`, `custom/eyes-wide.png`,
+  `custom/eyes-glowing.png`, `custom/eyes-heterochromia.png`. Expressions:
+  `custom/smile-smile.png`, `custom/smile-grin.png`,
+  `custom/smile-serious.png`, `custom/smile-smirk.png`,
+  `custom/smile-open.png`, `custom/smile-neutral.png`. Ears:
+  `custom/ears-human.png`, `custom/ears-pointed.png`, `custom/ears-long.png`,
+  `custom/ears-small.png`. All 24 customization layers now exist; only the
+  42 remaining base builds are outstanding. The itch AI disclosure note
+  above still applies: the disclosure decision is the owner's.
 - Expected files: 56 base bodies, 24 customization layers, 2 species features, 57 item assets (44 worn, 13 chips).
 - Provenance for every asset, when it lands, is recorded here file by file.
   Do not commit generated or stock art under these names without changing
