@@ -450,6 +450,8 @@ export interface FactionRankDef {
   name: string;
   rep: number;
   perk: string;
+  /** A merchant discount this rank actually grants at its quartermaster, e.g. 0.05. */
+  merchantDiscount?: number;
 }
 
 export interface FactionDef {

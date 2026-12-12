@@ -514,7 +514,13 @@ test('faction wars, territory and quartermasters', async (t) => {
       .get(clerk.charId) as { detail_json: string };
     handle.close();
     const detail = JSON.parse(entry.detail_json) as { factionId: string; templateId: string; price: number };
-    assert.deepEqual(detail, { factionId: 'light-ledger', templateId: 'aether-pendant', price: pendant.price, discount: false } as any);
+    assert.deepEqual(detail, {
+      factionId: 'light-ledger',
+      templateId: 'aether-pendant',
+      price: pendant.price,
+      discount: false,
+      rankDiscount: false,
+    } as any);
 
     expectError(
       await api(keeper, '/api/faction/vendor/buy', { factionId: 'light-ledger', templateId: 'aether-pendant' }),
@@ -548,7 +554,12 @@ test('faction wars, territory and quartermasters', async (t) => {
     const held = await war(clerk);
     assert.equal(held.vendor.discount, true, 'holding the coast marks the shelf down');
     const tonic = held.vendor.items.find((entry: any) => entry.templateId === 'insight-tonic');
-    assert.equal(tonic.price, Math.max(1, Math.round(marked('insight-tonic') * (1 - FACTION_WAR.vendorDiscount))));
+    assert.equal(held.vendor.rankDiscount, true, '300 rep carries the Tallykeeper perk');
+    assert.equal(
+      tonic.price,
+      Math.max(1, Math.round(Math.max(1, Math.round(marked('insight-tonic') * (1 - FACTION_WAR.vendorDiscount))) * 0.95)),
+      'territory and rank stack multiplicatively',
+    );
     assert.ok(tonic.price <= tonic.basePrice, 'the held-world price never beats the marked price');
     const discounted = await api(clerk, '/api/faction/vendor/buy', {
       factionId: 'light-ledger',
@@ -566,6 +577,169 @@ test('faction wars, territory and quartermasters', async (t) => {
     assert.equal(lancet.rankName, 'Bell-Taker');
     const spear = keepers.vendor.items.find((entry: any) => entry.templateId === 'bamboo-spear');
     assert.equal(spear.price, marked('bamboo-spear'));
+  });
+
+  await t.test('the sworn rank honours its five percent at the counter', async () => {
+    const { FACTION_WAR } = await import('../server/content/war.ts');
+    const { priceFor } = await import('../server/game/shop.ts');
+    const { priceForFaction } = await import('../server/game/factionwar.ts');
+    const marked = (templateId: string): number => Math.round(priceFor(templateId) * FACTION_WAR.vendorMarkup);
+
+    // The four combinations, then the same table on a one-gold base.
+    assert.equal(priceForFaction(100, false), 140, 'no discount');
+    assert.equal(priceForFaction(100, true), 126, 'territory only');
+    assert.equal(priceForFaction(100, false, 0.05), 133, 'rank only');
+    assert.equal(priceForFaction(100, true, 0.05), 120, 'both, applied in order');
+    assert.notEqual(priceForFaction(100, true, 0.05), Math.round(140 * (1 - 0.15)), 'not added as fifteen percent');
+    assert.equal(priceForFaction(1, false, 0.05), 1);
+    assert.equal(priceForFaction(1, true, 0.05), 1, 'the one-gold floor holds under both');
+
+    const deputy = await registerCharacter('Deputy');
+    prepareCharacter(deputy, 10_000, 99);
+    assert.equal((await api(deputy, '/api/faction/join', { factionId: 'wardens-of-the-hedge' })).status, 200);
+    moveCharacter(deputy, VERDANT, 'hedgegate');
+    const below = await war(deputy);
+    assert.equal(below.vendor.rankDiscount, false, '99 rep keeps the old price');
+    assert.equal(below.vendor.discount, true, 'the Wardens hold the Verdant Frontier, so the territory discount is live here');
+    const vestBelow = below.vendor.items.find((entry: any) => entry.templateId === 'frontier-vest');
+    assert.equal(
+      vestBelow.price,
+      priceForFaction(priceFor('frontier-vest'), below.vendor.discount),
+      'below the rank the pre-batch formula is byte-identical',
+    );
+    assert.equal(vestBelow.price, Math.max(1, Math.round(marked('frontier-vest') * 0.9)));
+
+    const rep = db();
+    rep.prepare('UPDATE characters SET faction_rep = 100 WHERE id = ?').run(deputy.charId);
+    rep.close();
+    const at = await war(deputy);
+    assert.equal(at.vendor.rankDiscount, true, '100 rep is the Deputy');
+    const vestPrice = priceForFaction(priceFor('frontier-vest'), at.vendor.discount, 0.05);
+    const vest = at.vendor.items.find((entry: any) => entry.templateId === 'frontier-vest');
+    assert.equal(vest.price, vestPrice);
+    assert.ok(vestPrice < marked('frontier-vest'), 'the rank price is lower than the marked price');
+    assert.equal(vest.affordable, true);
+
+    const exact = db();
+    exact.prepare('UPDATE characters SET gold = ? WHERE id = ?').run(vestPrice, deputy.charId);
+    exact.close();
+    assert.equal(
+      (await war(deputy)).vendor.items.find((entry: any) => entry.templateId === 'frontier-vest').affordable,
+      true,
+      'the purse is measured against the discounted price',
+    );
+    const short = db();
+    short.prepare('UPDATE characters SET gold = ? WHERE id = ?').run(vestPrice - 1, deputy.charId);
+    short.close();
+    assert.equal(
+      (await war(deputy)).vendor.items.find((entry: any) => entry.templateId === 'frontier-vest').affordable,
+      false,
+      'one gold short of the discounted price is not affordable',
+    );
+
+    const wallet = db();
+    wallet.prepare('UPDATE characters SET gold = 10000 WHERE id = ?').run(deputy.charId);
+    wallet.close();
+    const bought = await api(deputy, '/api/faction/vendor/buy', {
+      factionId: 'wardens-of-the-hedge',
+      templateId: 'frontier-vest',
+    });
+    assert.equal(bought.status, 200, JSON.stringify(bought.body));
+    assert.equal(10_000 - (bought.body.state.character.gold as number), vestPrice, 'the rank price is debited once');
+    assert.match(bought.body.message, /\(territory discount \+ rank perk\)\.$/, 'the receipt names both perks');
+    const auditRead = db();
+    const auditRow = auditRead
+      .prepare("SELECT detail_json FROM audit_log WHERE actor_char_id = ? AND event = 'faction_vendor_buy' ORDER BY rowid DESC LIMIT 1")
+      .get(deputy.charId) as { detail_json: string };
+    auditRead.close();
+    assert.deepEqual(JSON.parse(auditRow.detail_json), {
+      factionId: 'wardens-of-the-hedge',
+      templateId: 'frontier-vest',
+      price: vestPrice,
+      discount: true,
+      rankDiscount: true,
+    });
+
+    const novice = await registerCharacter('Novice');
+    prepareCharacter(novice, 2000, 0);
+    await api(novice, '/api/faction/join', { factionId: 'ashen-covenant' });
+    moveCharacter(novice, ASHEN, 'cinderfall');
+    const plainView = await war(novice);
+    assert.equal(plainView.vendor.rankDiscount, false);
+    assert.equal(plainView.vendor.discount, false, 'the Covenant does not hold Cinderfall');
+    const plain = await api(novice, '/api/faction/vendor/buy', {
+      factionId: 'ashen-covenant',
+      templateId: 'greater-potion',
+    });
+    assert.equal(plain.status, 200, JSON.stringify(plain.body));
+    assert.doesNotMatch(plain.body.message, /\(/, 'a volunteer pays with no note');
+    assert.equal(plain.body.state.character.gold, 2000 - marked('greater-potion'));
+
+    const ember = await registerCharacter('Ember');
+    prepareCharacter(ember, 5000, 299);
+    await api(ember, '/api/faction/join', { factionId: 'ashen-covenant' });
+    moveCharacter(ember, ASHEN, 'cinderfall');
+    assert.equal((await war(ember)).vendor.rankDiscount, false, '299 rep is below the Pyre');
+    const pyre = db();
+    pyre.prepare('UPDATE characters SET faction_rep = 300 WHERE id = ?').run(ember.charId);
+    pyre.close();
+    const ashenAt = await war(ember);
+    assert.equal(ashenAt.vendor.rankDiscount, true, '300 rep is the Pyre');
+    assert.equal(ashenAt.vendor.discount, false);
+    const gauntletPrice = priceForFaction(priceFor('iron-gauntlet'), false, 0.05);
+    const gauntlets = ashenAt.vendor.items.find((entry: any) => entry.templateId === 'iron-gauntlet');
+    assert.equal(gauntlets.price, gauntletPrice, 'rank only, no territory');
+    const emberGold = (await api(ember, '/api/state')).body.character.gold as number;
+    const emberBuy = await api(ember, '/api/faction/vendor/buy', {
+      factionId: 'ashen-covenant',
+      templateId: 'iron-gauntlet',
+    });
+    assert.equal(emberBuy.status, 200, JSON.stringify(emberBuy.body));
+    assert.match(emberBuy.body.message, /\(rank perk\)\.$/, 'the rank-only receipt');
+    assert.equal(emberGold - (emberBuy.body.state.character.gold as number), gauntletPrice);
+
+    const moth = await registerCharacter('Moth');
+    prepareCharacter(moth, 5000, 149);
+    await api(moth, '/api/faction/join', { factionId: 'moonfall-shrine' });
+    moveCharacter(moth, 'hollow-moon', 'wisteria-road');
+    assert.equal((await war(moth)).vendor.rankDiscount, false, '149 rep is below the Water-Bearer');
+    const water = db();
+    water.prepare('UPDATE characters SET faction_rep = 150 WHERE id = ?').run(moth.charId);
+    water.close();
+    assert.equal((await war(moth)).vendor.rankDiscount, true, '150 rep is the Water-Bearer');
+
+    const top = db();
+    top.prepare('UPDATE characters SET faction_rep = 2000 WHERE id = ?').run(deputy.charId);
+    top.close();
+    const higher = await war(deputy);
+    assert.equal(higher.vendor.rankDiscount, true);
+    assert.equal(
+      higher.vendor.items.find((entry: any) => entry.templateId === 'frontier-vest').price,
+      vestPrice,
+      'a higher rank keeps the five percent and does not double it',
+    );
+
+    const territory = db();
+    territory
+      .prepare(
+        `INSERT INTO faction_territories (world_id, faction_id, control_since, updated_at)
+         VALUES (?, 'wardens-of-the-hedge', ?, ?)
+         ON CONFLICT(world_id) DO UPDATE SET faction_id = excluded.faction_id, updated_at = excluded.updated_at`,
+      )
+      .run(VERDANT, Date.now(), Date.now());
+    territory.close();
+    const held = await war(deputy);
+    assert.equal(held.vendor.discount, true);
+    assert.equal(held.vendor.rankDiscount, true);
+    const bothPrice = priceForFaction(priceFor('greater-potion'), true, 0.05);
+    const goldBefore = (await api(deputy, '/api/state')).body.character.gold as number;
+    const both = await api(deputy, '/api/faction/vendor/buy', {
+      factionId: 'wardens-of-the-hedge',
+      templateId: 'greater-potion',
+    });
+    assert.equal(both.status, 200, JSON.stringify(both.body));
+    assert.match(both.body.message, /\(territory discount \+ rank perk\)\.$/);
+    assert.equal(goldBefore - (both.body.state.character.gold as number), bothPrice);
   });
 
   await t.test('every party member earns war contribution for one shared kill', async () => {

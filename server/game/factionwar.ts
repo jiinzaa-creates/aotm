@@ -101,6 +101,7 @@ export interface FactionVendorView {
   accessible: boolean;
   reason: string;
   discount: boolean;
+  rankDiscount: boolean;
   items: VendorItemView[];
 }
 
@@ -391,9 +392,33 @@ function vendorAccess(char: Character, factionId: string): { accessible: boolean
   };
 }
 
-function priceForFaction(base: number, discounted: boolean): number {
-  const marked = Math.round(base * FACTION_WAR.vendorMarkup);
-  return discounted ? Math.max(1, Math.round(marked * (1 - FACTION_WAR.vendorDiscount))) : marked;
+/**
+ * The merchant discount a rank actually grants. The perk line is prose and is
+ * never read: the rank carries a structured rate, and only the sworn faction's
+ * own ladder counts. A higher qualifying rank keeps the best rate.
+ */
+export function merchantDiscountFor(char: Character): number {
+  const faction = char.faction ? FACTION_BY_ID.get(char.faction) : undefined;
+  if (!faction) return 0;
+  let rate = 0;
+  for (const rank of faction.ranks) {
+    if (rank.merchantDiscount !== undefined && char.factionRep >= rank.rep) {
+      rate = Math.max(rate, rank.merchantDiscount);
+    }
+  }
+  return rate;
+}
+
+/**
+ * The price at the counter: the common price with the faction markup, then the
+ * held-world discount, then the rank perk. Each step rounds to a whole gold and
+ * stops at one, so a perk can never pay the buyer.
+ */
+export function priceForFaction(base: number, discounted: boolean, rankRate = 0): number {
+  let price = Math.round(base * FACTION_WAR.vendorMarkup);
+  if (discounted) price = Math.max(1, Math.round(price * (1 - FACTION_WAR.vendorDiscount)));
+  if (rankRate > 0) price = Math.max(1, Math.round(price * (1 - rankRate)));
+  return price;
 }
 
 function vendorView(char: Character): FactionVendorView | null {
@@ -406,6 +431,7 @@ function vendorView(char: Character): FactionVendorView | null {
   const world = WORLD_BY_ID.get(location.worldId);
   const access = vendorAccess(char, char.faction);
   const discount = controlsWorld(char.faction, char.worldId);
+  const rankRate = merchantDiscountFor(char);
   const items = vendor.stock
     .map((entry): VendorItemView | null => {
       const template = ITEM_BY_ID.get(entry.templateId);
@@ -421,11 +447,11 @@ function vendorView(char: Character): FactionVendorView | null {
         minLevel: template.minLevel,
         desc: template.desc,
         basePrice: Math.round(base * FACTION_WAR.vendorMarkup),
-        price: priceForFaction(base, discount),
+        price: priceForFaction(base, discount, rankRate),
         repRequired: entry.rep,
         rankName: faction.ranks[rankForReputation(faction.id, entry.rep)]?.name ?? 'Member',
         unlocked: char.factionRep >= entry.rep,
-        affordable: char.gold >= priceForFaction(base, discount),
+        affordable: char.gold >= priceForFaction(base, discount, rankRate),
       };
     })
     .filter((entry): entry is VendorItemView => Boolean(entry));
@@ -446,6 +472,7 @@ function vendorView(char: Character): FactionVendorView | null {
     accessible: access.accessible,
     reason: access.reason,
     discount,
+    rankDiscount: rankRate > 0,
     items,
   };
 }
@@ -475,19 +502,22 @@ export function buyFactionItem(
     }
     if (char.level < template.minLevel) throw new HttpError(400, `Requires level ${template.minLevel}.`, 'low_level');
     const discount = controlsWorld(factionId, char.worldId);
-    const price = priceForFaction(priceFor(templateId), discount);
+    const rankRate = merchantDiscountFor(char);
+    const rankDiscount = rankRate > 0;
+    const price = priceForFaction(priceFor(templateId), discount, rankRate);
     if (char.gold < price) throw new HttpError(400, `That costs ${price} gold.`, 'insufficient_gold');
 
     spendGold(char, price);
     const item = generateItem(templateId, entry.rarity);
     addItem(char.id, item, 1);
     saveCharacter(char);
-    audit(char.id, 'faction_vendor_buy', { factionId, templateId, price, discount });
+    audit(char.id, 'faction_vendor_buy', { factionId, templateId, price, discount, rankDiscount });
+    const notes = [discount ? 'territory discount' : '', rankDiscount ? 'rank perk' : ''].filter(Boolean);
     return {
       character: char,
       item,
       price,
-      message: `Requisitioned ${item.name} for ${price} gold${discount ? ' (territory discount)' : ''}.`,
+      message: `Requisitioned ${item.name} for ${price} gold${notes.length > 0 ? ` (${notes.join(' + ')})` : ''}.`,
     };
   });
 }

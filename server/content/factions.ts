@@ -11,7 +11,7 @@ export const FACTIONS: FactionDef[] = [
     rivals: ['ashen-covenant'],
     ranks: [
       { name: 'Volunteer', rep: 0, perk: 'Access to Warden supply caches.' },
-      { name: 'Deputy', rep: 100, perk: 'Warden merchants sell at 5% off.' },
+      { name: 'Deputy', rep: 100, perk: 'Warden merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Warden', rep: 300, perk: 'Free healing at any frontier town.' },
       { name: 'Captain', rep: 800, perk: 'Warden elite trainers unlock.' },
       { name: 'Hedge Marshal', rep: 2000, perk: 'Title: Marshal of the Thornwall.' },
@@ -28,7 +28,7 @@ export const FACTIONS: FactionDef[] = [
     ranks: [
       { name: 'Ember', rep: 0, perk: 'Covenant safehouses open.' },
       { name: 'Flame', rep: 100, perk: 'Fire resistance training.' },
-      { name: 'Pyre', rep: 300, perk: 'Ashen merchants sell at 5% off.' },
+      { name: 'Pyre', rep: 300, perk: 'Ashen merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Cinder Lord', rep: 800, perk: 'Covenant war-doctrines unlock.' },
       { name: 'Ashen Heir', rep: 2000, perk: 'Title: Heir to the Ash Throne.' },
     ],
@@ -44,7 +44,7 @@ export const FACTIONS: FactionDef[] = [
     ranks: [
       { name: 'Student', rep: 0, perk: 'Vale training grounds open.' },
       { name: 'Runner', rep: 100, perk: 'Mist maps reveal one hidden path per world.' },
-      { name: 'Adept', rep: 300, perk: 'Vale merchants sell at 5% off.' },
+      { name: 'Adept', rep: 300, perk: 'Vale merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Pathmaster', rep: 800, perk: 'Vale technique library unlocks.' },
       { name: 'Softpath Master', rep: 2000, perk: 'Title: Walker of the Quiet Road.' },
     ],
@@ -59,7 +59,7 @@ export const FACTIONS: FactionDef[] = [
     ranks: [
       { name: 'Applicant', rep: 0, perk: 'Aegis equipment requisitions open.' },
       { name: 'Provisionally Licensed', rep: 100, perk: 'Aegis drones ignore you.' },
-      { name: 'Licensed Hero', rep: 300, perk: 'Aegis merchants sell at 5% off.' },
+      { name: 'Licensed Hero', rep: 300, perk: 'Aegis merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Team Lead', rep: 800, perk: 'Aegis rapid-response beacons unlock.' },
       { name: 'City Legend', rep: 2000, perk: 'Title: Licensed for Anything.' },
     ],
@@ -74,7 +74,7 @@ export const FACTIONS: FactionDef[] = [
     ranks: [
       { name: 'Hauler', rep: 0, perk: 'Salvage bonus on rust flats.' },
       { name: 'Crew', rep: 100, perk: 'Syndicate scrapyards open.' },
-      { name: 'Foreman', rep: 300, perk: 'Syndicate merchants sell at 5% off.' },
+      { name: 'Foreman', rep: 300, perk: 'Syndicate merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Dock Boss', rep: 800, perk: 'Free portal tolls to Ironhold.' },
       { name: 'Syndicate Head', rep: 2000, perk: 'Title: Owner of a Dead Star.' },
     ],
@@ -89,7 +89,7 @@ export const FACTIONS: FactionDef[] = [
     ranks: [
       { name: 'Outer Disciple', rep: 0, perk: 'Order study halls open.' },
       { name: 'Inner Disciple', rep: 100, perk: '+5% experience from cultivation content.' },
-      { name: 'Elder Disciple', rep: 300, perk: 'Order merchants sell at 5% off.' },
+      { name: 'Elder Disciple', rep: 300, perk: 'Order merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Peak Adept', rep: 800, perk: 'Order technique vault unlocks.' },
       { name: 'Ninth Voice', rep: 2000, perk: 'Title: Ninth Answer.' },
     ],
@@ -105,7 +105,7 @@ export const FACTIONS: FactionDef[] = [
     ranks: [
       { name: 'Witness', rep: 0, perk: 'Court archive access.' },
       { name: 'Signatory', rep: 100, perk: 'One debt forgiven per week.' },
-      { name: 'Auditor', rep: 300, perk: 'Court merchants sell at 5% off.' },
+      { name: 'Auditor', rep: 300, perk: 'Court merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Magistrate', rep: 800, perk: 'Court verdicts may be contested once.' },
       { name: 'Keeper of Debts', rep: 2000, perk: 'Title: Most Honest Liar.' },
     ],
@@ -120,7 +120,7 @@ export const FACTIONS: FactionDef[] = [
     ranks: [
       { name: 'Listener', rep: 0, perk: 'Void shards resonate for you.' },
       { name: 'Cantor', rep: 100, perk: 'Gravity shear damage reduced.' },
-      { name: 'Chord', rep: 300, perk: 'Choir merchants sell at 5% off.' },
+      { name: 'Chord', rep: 300, perk: 'Choir merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Voice', rep: 800, perk: 'Concept rot immunity out of combat.' },
       { name: 'Unnameable Chorus', rep: 2000, perk: 'Title: A Sound With No Source.' },
     ],
@@ -135,7 +135,7 @@ export const FACTIONS: FactionDef[] = [
     rivals: [],
     ranks: [
       { name: 'Counter', rep: 0, perk: 'The harbour ledger opens to you.' },
-      { name: 'Tallykeeper', rep: 100, perk: 'Ledger merchants sell at 5% off.' },
+      { name: 'Tallykeeper', rep: 100, perk: 'Ledger merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Lightwarden', rep: 300, perk: 'Free resting at the Lamp of Hours.' },
       { name: 'Registrar', rep: 800, perk: 'The second book may be read.' },
       { name: 'Keeper of the Second Book', rep: 2000, perk: 'Title: Keeper of the Second Book.' },
@@ -151,7 +151,7 @@ export const FACTIONS: FactionDef[] = [
     rivals: [],
     ranks: [
       { name: 'Pruner', rep: 0, perk: 'The yard well answers you in copper.' },
-      { name: 'Grafter', rep: 100, perk: 'Orchard merchants sell at 5% off.' },
+      { name: 'Grafter', rep: 100, perk: 'Orchard merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Bell-Taker', rep: 300, perk: 'Free resting in the Orchard Yard.' },
       { name: 'Row-Warden', rep: 800, perk: 'The vault shelves may be read.' },
       { name: 'Keeper of the First Row', rep: 2000, perk: 'Title: Keeper of the First Row.' },
@@ -167,7 +167,7 @@ export const FACTIONS: FactionDef[] = [
     rivals: [],
     ranks: [
       { name: 'Moth-Watcher', rep: 0, perk: 'The shrine bells answer you.' },
-      { name: 'Water-Bearer', rep: 150, perk: 'Shrine merchants sell at 5% off.' },
+      { name: 'Water-Bearer', rep: 150, perk: 'Shrine merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Marsh-Warden', rep: 400, perk: 'Free resting at Wisteria Road.' },
       { name: 'Crater-Keeper', rep: 1000, perk: 'The oni-den shelves may be read.' },
       { name: 'Keeper of the Moonfall', rep: 2500, perk: 'Title: Keeper of the Moonfall.' },
@@ -183,7 +183,7 @@ export const FACTIONS: FactionDef[] = [
     rivals: [],
     ranks: [
       { name: 'Petitioner', rep: 0, perk: 'The herald knows your name and uses it kindly.' },
-      { name: 'Witness', rep: 200, perk: 'Court merchants sell at 5% off.' },
+      { name: 'Witness', rep: 200, perk: 'Court merchants sell at 5% off.', merchantDiscount: 0.05 },
       { name: 'Attendant', rep: 500, perk: 'Free resting at the First Gate.' },
       { name: 'Courtier', rep: 1200, perk: 'The gallery plinths may be read.' },
       { name: 'Heir Apparent', rep: 3000, perk: 'Title: Heir Apparent.' },

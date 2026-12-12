@@ -553,6 +553,7 @@ export interface FactionVendorView {
   accessible: boolean;
   reason: string;
   discount: boolean;
+  rankDiscount: boolean;
   items: VendorItemView[];
 }
 

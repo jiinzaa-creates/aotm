@@ -179,6 +179,42 @@ test('the eight older quartermasters keep their exact stock and greetings', () =
   }
 });
 
+const MERCHANT_RANKS: { factionId: string; name: string; rep: number; perk: string }[] = [
+  { factionId: 'wardens-of-the-hedge', name: 'Deputy', rep: 100, perk: 'Warden merchants sell at 5% off.' },
+  { factionId: 'ashen-covenant', name: 'Pyre', rep: 300, perk: 'Ashen merchants sell at 5% off.' },
+  { factionId: 'softpath-vale', name: 'Adept', rep: 300, perk: 'Vale merchants sell at 5% off.' },
+  { factionId: 'aegis-initiative', name: 'Licensed Hero', rep: 300, perk: 'Aegis merchants sell at 5% off.' },
+  { factionId: 'ironhold-syndicate', name: 'Foreman', rep: 300, perk: 'Syndicate merchants sell at 5% off.' },
+  { factionId: 'ninefold-order', name: 'Elder Disciple', rep: 300, perk: 'Order merchants sell at 5% off.' },
+  { factionId: 'lantern-court-order', name: 'Auditor', rep: 300, perk: 'Court merchants sell at 5% off.' },
+  { factionId: 'void-choir-faction', name: 'Chord', rep: 300, perk: 'Choir merchants sell at 5% off.' },
+  { factionId: 'light-ledger', name: 'Tallykeeper', rep: 100, perk: 'Ledger merchants sell at 5% off.' },
+  { factionId: 'row-keepers', name: 'Grafter', rep: 100, perk: 'Orchard merchants sell at 5% off.' },
+  { factionId: 'moonfall-shrine', name: 'Water-Bearer', rep: 150, perk: 'Shrine merchants sell at 5% off.' },
+  { factionId: 'the-patient-court', name: 'Witness', rep: 200, perk: 'Court merchants sell at 5% off.' },
+];
+
+test('every faction carries its five percent on exactly one structured rank', () => {
+  assert.equal(MERCHANT_RANKS.length, FACTIONS.length, 'twelve promises, twelve ranks');
+  for (const faction of FACTIONS) {
+    const promised = faction.ranks.filter((rank) => rank.perk.includes('5% off'));
+    const structured = faction.ranks.filter((rank) => rank.merchantDiscount !== undefined);
+    const expected = MERCHANT_RANKS.find((rank) => rank.factionId === faction.id);
+    assert.ok(expected, `${faction.id} is on the promise list`);
+    assert.equal(promised.length, 1, `${faction.id} promises the discount once`);
+    assert.equal(structured.length, 1, `${faction.id} carries the field once`);
+    assert.equal(promised[0]!.name, structured[0]!.name, `${faction.id} field and prose name the same rank`);
+    assert.equal(structured[0]!.merchantDiscount, 0.05, `${faction.id} is five percent, not five points`);
+    assert.equal(structured[0]!.name, expected.name, `${faction.id} rank name`);
+    assert.equal(structured[0]!.rep, expected.rep, `${faction.id} rank threshold`);
+    assert.equal(structured[0]!.perk, expected.perk, `${faction.id} prose is unchanged`);
+  }
+  for (const rank of MERCHANT_RANKS) {
+    const faction = FACTION_BY_ID.get(rank.factionId)!;
+    assert.ok(faction.ranks.some((entry) => entry.name === rank.name), `${rank.factionId} still has ${rank.name}`);
+  }
+});
+
 test('no new quartermaster sells a template the shelf cannot generate', () => {
   for (const expected of EXPECTED) {
     const vendor = FACTION_VENDOR_BY_ID.get(expected.factionId)!;
