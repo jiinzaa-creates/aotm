@@ -161,6 +161,7 @@ import {
   transferGuildLeadership,
   withdrawItemFromGuild,
 } from './game/guild.ts';
+import { expeditionView } from './game/expeditions.ts';
 import { GUILD_MEMBER_RANKS } from './content/guilds.ts';
 import {
   arenaHistory,
@@ -2223,6 +2224,16 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       const char = activeChar(ctx);
       return { guild: guildForChar(char.id), invites: guildInvitesFor(char.id) };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/guild/expedition',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      // Reading the view is what rolls the week over and settles last week.
+      rateLimit(`guild:expedition:${char.id}`, 60, 60_000);
+      return { expedition: expeditionView(char.id) };
     },
   },
   {

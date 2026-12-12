@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AvatarView, CustomizationCatalog } from '../types.ts';
+import type { AvatarView, CustomizationCatalog, ExpeditionView } from '../types.ts';
 import { ApiError, http } from '../api.ts';
 import type { PanelProps } from '../game-types.ts';
 import { ATTR_LABELS } from '../game-types.ts';
@@ -16,6 +16,7 @@ import {
   rarityColor,
   useCollapse,
   useUiPref,
+  UI_PREF_PREFIX,
 } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import {
@@ -82,6 +83,40 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       live = false;
     };
   }, [character.name, equippedKey, avatarKey]);
+
+  // The guild's weekly job, one quiet line. A settlement is announced once: the
+  // week that was paid is remembered here, so the line leaves on its own.
+  const [expedition, setExpedition] = useState<ExpeditionView | null>(null);
+  const [seenSettlement, setSeenSettlement] = useUiPref<string>('guild.expedition.seen', '');
+  useEffect(() => {
+    let live = true;
+    http<{ expedition: ExpeditionView | null }>('/api/guild/expedition')
+      .then((data) => {
+        if (live) setExpedition(data.expedition);
+      })
+      .catch(() => {
+        // No guild, or nothing read yet: the sheet simply says nothing.
+        if (live) setExpedition(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [character.name]);
+  // A cue about a settled week is news once; a cue about a live stage stays.
+  const settledKey =
+    expedition && expedition.stage === 0 && expedition.history[0] ? String(expedition.history[0].periodStart) : null;
+  const showExpeditionCue = Boolean(expedition?.cue) && (settledKey === null || settledKey !== seenSettlement);
+  // A settlement line is news once. The week is written straight to the store
+  // when it is shown, because clicking through unmounts this sheet before the
+  // usual preference save can run.
+  useEffect(() => {
+    if (!settledKey) return;
+    try {
+      window.localStorage.setItem(`${UI_PREF_PREFIX}guild.expedition.seen`, JSON.stringify(settledKey));
+    } catch {
+      /* private mode: the line simply shows again next time */
+    }
+  }, [settledKey]);
 
   // The Mirror: the same option catalog the creation step uses. A cached
   // bootstrap from an older deploy may not carry it, so the button hides.
@@ -245,6 +280,24 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
           </div>
           <button className="btn tiny" onClick={() => navigate('goals')}>
             Open board
+          </button>
+        </div>
+      )}
+
+      {showExpeditionCue && expedition && (
+        <div className="goal-cue">
+          <div>
+            <strong>Guild expedition</strong>
+            <small>{expedition.cue}</small>
+          </div>
+          <button
+            className="btn tiny"
+            onClick={() => {
+              if (settledKey) setSeenSettlement(settledKey);
+              navigate('guild');
+            }}
+          >
+            Open
           </button>
         </div>
       )}

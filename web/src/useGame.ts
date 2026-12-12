@@ -96,6 +96,8 @@ export function useGame(initial: GameState | null): GameApi {
       else if (event.reason === 'disbanded') toast('Your guild was disbanded.', 'bad');
       else if (event.reason === 'invited') toast(`${actorName} invited you to a guild.`, 'info');
       else if (event.reason === 'promoted') toast(`${actorName} changed your guild rank.`, 'info');
+      // A banked stage and a settled week arrive as one line from the server.
+      else if (event.reason === 'expedition') toast(actorName, 'good');
     },
     [toast],
   );

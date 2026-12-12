@@ -1107,6 +1107,65 @@ export interface GuildView {
   invites: GuildPendingInviteView[];
 }
 
+/* -------------------------------------------------------------- expedition --- */
+
+/** One of the three stage thresholds on the shared bar. */
+export interface ExpeditionStageView {
+  at: number;
+  label: string;
+  reached: boolean;
+}
+
+export interface ExpeditionContributorView {
+  name: string;
+  points: number;
+  you: boolean;
+}
+
+/** One settled week, as the reader is allowed to see it. */
+export interface ExpeditionHistoryView {
+  key: string;
+  name: string;
+  periodStart: number;
+  stage: number;
+  target: number;
+  progress: number;
+  gold: number;
+  yourGold: number;
+  yourItems: string[];
+  yourPoints: number;
+  contributors: ExpeditionContributorView[];
+}
+
+/** The guild's shared weekly job. Reading it rolls the week over. */
+export interface ExpeditionView {
+  key: string;
+  name: string;
+  description: string;
+  worldId: string;
+  worldName: string;
+  periodStart: number;
+  periodEnd: number;
+  target: number;
+  progress: number;
+  percent: number;
+  stage: number;
+  stages: ExpeditionStageView[];
+  /** Gold the guild has banked so far, and the whole pool. */
+  bankedGold: number;
+  poolGold: number;
+  itemCount: number;
+  guildXp: number;
+  /** How this week's target was set, in words. */
+  targetNote: string;
+  you: { points: number; today: number; cap: number; overflow: number; lastGold: number | null };
+  contributors: ExpeditionContributorView[];
+  /** Item names appear only after settlement. */
+  pool: { gold: number; items: number };
+  history: ExpeditionHistoryView[];
+  cue: string | null;
+}
+
 export interface Toast {
   id: number;
   text: string;

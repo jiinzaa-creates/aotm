@@ -25,6 +25,7 @@ import {
 } from './achievements.ts';
 import { GOALS, GOAL_GOLD, GOAL_HORIZONS, GOAL_ICONS, GOAL_KINDS, GOAL_PROFESSIONS } from './goals.ts';
 import { GUILD_LEVELS, GUILD_MISSION_BY_KEY } from './guilds.ts';
+import { EXPEDITIONS } from './expeditions.ts';
 
 /** Bumped when the bootstrap payload gains content, so a cached client refetches it. */
 export const CONTENT_VERSION = '1.1.0';
@@ -91,6 +92,37 @@ export function validateContent(): string[] {
       errors.push(`Cosmetic slot ${slot.id} has no items`);
     }
   }
+
+  // Guild expeditions: one definition per theme, each tied to a real world and
+  // a real loot template, with ascending stage thresholds and a bounded week.
+  for (const expedition of EXPEDITIONS) {
+    unique('expedition', expedition.key);
+    if (!WORLD_BY_ID.has(expedition.worldId)) {
+      errors.push(`Expedition ${expedition.key} names unknown world ${expedition.worldId}`);
+    }
+    let lastStage = 0;
+    for (const stage of expedition.stages) {
+      if (!(stage > lastStage) || stage > 1) {
+        errors.push(`Expedition ${expedition.key} needs ascending stage thresholds up to 1`);
+      }
+      lastStage = stage;
+    }
+    if (expedition.stages.length !== 3) errors.push(`Expedition ${expedition.key} needs exactly three stages`);
+    for (const templateId of expedition.loot) {
+      if (!ITEM_BY_ID.has(templateId)) {
+        errors.push(`Expedition ${expedition.key} names unknown item ${templateId}`);
+      }
+    }
+    if (expedition.itemCount < 3 || expedition.itemCount > 6) {
+      errors.push(`Expedition ${expedition.key} must pay 3 to 6 items, not ${expedition.itemCount}`);
+    }
+    if (expedition.gold < 1) errors.push(`Expedition ${expedition.key} needs a gold pool`);
+    if (expedition.guildXp < 1 || expedition.guildXp > 400) {
+      errors.push(`Expedition ${expedition.key} must pay 1 to 400 guild experience a week`);
+    }
+    if (expedition.baseTarget < 1) errors.push(`Expedition ${expedition.key} needs a target`);
+  }
+  if (EXPEDITIONS.length < 2) errors.push('Expeditions need at least two definitions to rotate');
 
   const tiers = new Set<number>();
   let lastPoints = -1;
@@ -563,5 +595,6 @@ export * from './quests.ts';
 export * from './dialogues.ts';
 export * from './factions.ts';
 export * from './raids.ts';
+export * from './expeditions.ts';
 export * from './crossboss.ts';
 export * from './cadence.ts';

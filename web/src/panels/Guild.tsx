@@ -17,7 +17,7 @@ import {
 } from '../ui.tsx';
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import { http } from '../api.ts';
-import type { GuildInviteView, GuildView } from '../types.ts';
+import type { ExpeditionView, GuildInviteView, GuildView } from '../types.ts';
 import './social-kit.css';
 
 const RANK_ORDER: Record<string, number> = { leader: 4, officer: 3, member: 2, recruit: 1 };
@@ -50,7 +50,20 @@ const LOG_LABELS: Record<string, string> = {
   gold_spend: 'spent',
 };
 
-type GuildTab = 'roster' | 'vault' | 'missions' | 'manage';
+type GuildTab = 'roster' | 'vault' | 'missions' | 'expedition' | 'manage';
+
+/** The week ends at a fixed moment, so it is written out, not counted down. */
+function endsOn(at: number): string {
+  const text = new Date(at).toLocaleString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  });
+  return `${text} UTC`;
+}
 
 type Confirm =
   | { kind: 'kick'; charId: string; name: string }
@@ -66,6 +79,8 @@ export default function GuildPanel({ game }: PanelProps) {
   const { onSocial } = game;
   const [guild, setGuild] = useState<GuildView | null>(null);
   const [invites, setInvites] = useState<GuildInviteView[]>([]);
+  // The shared weekly job is its own read: the guild payload keeps its shape.
+  const [expedition, setExpedition] = useState<ExpeditionView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [pending, setPending] = useState('');
@@ -81,6 +96,16 @@ export default function GuildPanel({ game }: PanelProps) {
   const [vaultQuery, setVaultQuery] = useUiPref('guild.vaultSearch', '');
   const [logAll, setLogAll] = useUiPref('guild.logAll', false);
 
+  const loadExpedition = useCallback(async () => {
+    try {
+      const data = await http<{ expedition: ExpeditionView | null }>('/api/guild/expedition');
+      setExpedition(data.expedition);
+    } catch {
+      // No guild, or the week is still rolling over: the tab says so.
+      setExpedition(null);
+    }
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const data = await http<{ guild: GuildView | null; invites: GuildInviteView[] }>('/api/guild');
@@ -92,7 +117,8 @@ export default function GuildPanel({ game }: PanelProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+    await loadExpedition();
+  }, [loadExpedition]);
 
   useEffect(() => {
     void load();
@@ -217,6 +243,7 @@ export default function GuildPanel({ game }: PanelProps) {
           label: 'Missions',
           count: guild.missions.filter((mission) => mission.status === 'active').length,
         },
+        { id: 'expedition', label: 'Expedition', count: expedition && expedition.stage >= 1 ? 1 : undefined },
         { id: 'manage', label: 'Manage', count: guild.invites.length },
       ]
     : [];
@@ -651,6 +678,120 @@ export default function GuildPanel({ game }: PanelProps) {
               {guild.missions.length === 0 && <Empty>Every mission in the campaign is done.</Empty>}
             </Panel>
           )}
+
+          {tab === 'expedition' &&
+            (expedition ? (
+              <Panel
+                title={expedition.name}
+                kicker={`${expedition.worldName} · week ends ${endsOn(expedition.periodEnd)}`}
+                actions={
+                  <button className="btn tiny ghost" onClick={() => void loadExpedition()}>
+                    Refresh
+                  </button>
+                }
+              >
+                <p className="lede">{expedition.description}</p>
+
+                <Bar
+                  value={expedition.progress}
+                  max={expedition.target}
+                  label={`${expedition.percent}% of the shared bar`}
+                  right={`${expedition.progress} / ${expedition.target} points`}
+                  color={expedition.stage >= 3 ? 'var(--good)' : 'var(--accent)'}
+                />
+                <p className="fineprint">{expedition.targetNote}</p>
+
+                <p className="kicker mt">stages</p>
+                <div className="chips">
+                  {expedition.stages.map((stage) => (
+                    <Chip key={stage.label} color={stage.reached ? 'var(--good)' : '#8b93a7'}>
+                      {stage.label} · {stage.at} points{stage.reached ? ' · banked' : ''}
+                    </Chip>
+                  ))}
+                </div>
+                <p className="fineprint">
+                  Stage {expedition.stage} of 3. A stage is banked the moment the bar reaches it, so an unfinished week
+                  still pays what it reached.
+                </p>
+
+                <p className="kicker mt">your contribution</p>
+                <div className="chips">
+                  <Chip color="var(--accent)">{expedition.you.points} points this week</Chip>
+                  <Chip color="var(--ink-3)">
+                    {expedition.you.today} of {expedition.you.cap} points today
+                  </Chip>
+                </div>
+                {expedition.you.overflow > 0 && (
+                  <p className="fineprint">Past the cap today: {expedition.you.overflow} point(s) counted nothing.</p>
+                )}
+                <p className="fineprint">
+                  Each member may add {expedition.you.cap} points a day. The cap is per member per UTC day and resets at
+                  midnight UTC. Every victory counts, in any world, so nothing has to be scheduled.
+                </p>
+
+                <p className="kicker mt">loot pool</p>
+                <div className="chips">
+                  <Chip color="var(--gold)">
+                    {expedition.bankedGold} of {expedition.poolGold} gold banked
+                  </Chip>
+                  <Chip color="var(--accent)">{expedition.itemCount} items at the end</Chip>
+                  <Chip color="var(--good)">{expedition.guildXp} guild xp across the stages</Chip>
+                </div>
+                <p className="fineprint">
+                  Gold is split at settlement by points, with a minimum for anyone at 10 points or more. Items are drawn
+                  then, weighted by points, at most two to one member. Their names appear in the history.
+                </p>
+
+                <p className="kicker mt">contributors</p>
+                {expedition.contributors.length === 0 ? (
+                  <Empty>
+                    Nobody has added a point yet. The bar moves from ordinary victories: no sign-up, no meeting time.
+                  </Empty>
+                ) : (
+                  <div className="player-list">
+                    {expedition.contributors.map((contributor) => (
+                      <div key={contributor.name} className={`player-row ${contributor.you ? 'self' : ''}`}>
+                        <div className="player-meta">
+                          <strong>
+                            {contributor.name}
+                            {contributor.you ? ' · you' : ''}
+                          </strong>
+                          <small>{contributor.points} points</small>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <p className="kicker mt">last settled weeks</p>
+                {expedition.history.length === 0 ? (
+                  <Empty>No week has settled yet. The first one settles when this week ends.</Empty>
+                ) : (
+                  <ul className="plain-list">
+                    {expedition.history.map((week) => (
+                      <li key={`${week.key}-${week.periodStart}`}>
+                        <strong>{week.name}</strong> · stage {week.stage} of 3 · {week.progress}/{week.target} points ·
+                        you: {week.yourGold} gold and {week.yourPoints} points
+                        {week.yourItems.length > 0 ? `. Items: ${week.yourItems.join(', ')}` : ''}.
+                        <small className="fineprint">
+                          {' '}
+                          {week.contributors.length > 0
+                            ? `Points: ${week.contributors.map((entry) => `${entry.name} ${entry.points}`).join(' · ')}`
+                            : 'Nobody contributed.'}
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            ) : (
+              <Panel title="Expedition" kicker="this week">
+                <Empty>
+                  No expedition is open yet. It starts with the first victory of the week, and this window reads it once
+                  the guild has one.
+                </Empty>
+              </Panel>
+            ))}
 
           {tab === 'manage' && (
             <div className="ps-grid">

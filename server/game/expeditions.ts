@@ -1,0 +1,620 @@
+/**
+ * Guild expeditions: the weekly shared job.
+ *
+ * Every guild always has exactly one expedition for the current week. It is
+ * created lazily on the first read or contribution and settles lazily on the
+ * first read or contribution of the next week, so there is no cron and no
+ * leader action. A member's ordinary solo victories are the only feed: the
+ * server resolves the points from the enemy it already knows, and the client
+ * never sends a number.
+ *
+ * Settlement is one transaction guarded by `settled_at IS NULL`, then a payout
+ * ledger. Gold is split with an equal minimum for anyone at ten counted points
+ * and the rest by points; the rounding remainder goes to the guild treasury.
+ * Items are drawn once, weighted by points, at most two to anyone, and go to a
+ * bag or the vault, never away.
+ */
+import { randomUUID } from 'node:crypto';
+import { all, one, run, tx } from '../db.ts';
+import { weightedPick } from '../core.ts';
+import {
+  EXPEDITION_BY_KEY,
+  EXPEDITION_DAILY_CAP,
+  EXPEDITION_FLOOR_POINTS,
+  EXPEDITION_FLOOR_SHARE,
+  EXPEDITION_ITEM_LIMIT,
+  EXPEDITION_STAGE_LABELS,
+  EXPEDITION_STAGE_SHARES,
+  EXPEDITION_STAGE_THRESHOLDS,
+  expeditionBankedGold,
+  expeditionDefForPeriod,
+  expeditionPeriodEnd,
+  expeditionPeriodStart,
+  expeditionPointsFor,
+  expeditionTargetFor,
+  type ExpeditionDef,
+} from '../content/expeditions.ts';
+import { GUILD_LEVELS, GUILD_UPGRADE_BY_KEY } from '../content/guilds.ts';
+import { WORLD_BY_ID } from '../content/worlds.ts';
+import { addGuildXp } from './guild.ts';
+import { INVENTORY_CAPACITY } from './playermanagement.ts';
+import { addItem } from './character.ts';
+import { generateItem } from './loot.ts';
+import { sendToChar } from '../hub.ts';
+import type { ItemInstance } from '../core.ts';
+
+interface ExpeditionRow {
+  id: string;
+  guild_id: string;
+  expedition_key: string;
+  period_start: number;
+  target: number;
+  progress: number;
+  stage: number;
+  status: 'active' | 'settled';
+  settled_at: number | null;
+  created_at: number;
+}
+
+interface ContributionRow {
+  expedition_id: string;
+  char_id: string;
+  points: number;
+  overflow_points: number;
+  first_at: number;
+  last_at: number;
+}
+
+interface PayoutRow {
+  expedition_id: string;
+  char_id: string;
+  gold: number;
+  items_json: string;
+  paid_at: number;
+}
+
+export interface ExpeditionStageView {
+  at: number;
+  label: string;
+  reached: boolean;
+}
+
+export interface ExpeditionContributorView {
+  name: string;
+  points: number;
+  you: boolean;
+}
+
+export interface ExpeditionHistoryView {
+  key: string;
+  name: string;
+  periodStart: number;
+  stage: number;
+  target: number;
+  progress: number;
+  gold: number;
+  yourGold: number;
+  yourItems: string[];
+  yourPoints: number;
+  contributors: ExpeditionContributorView[];
+}
+
+export interface ExpeditionView {
+  key: string;
+  name: string;
+  description: string;
+  worldId: string;
+  worldName: string;
+  periodStart: number;
+  periodEnd: number;
+  target: number;
+  progress: number;
+  percent: number;
+  stage: number;
+  stages: ExpeditionStageView[];
+  /** Gold the guild has banked so far, and the whole pool. */
+  bankedGold: number;
+  poolGold: number;
+  itemCount: number;
+  guildXp: number;
+  /** How this week's target was set, in words the player can check. */
+  targetNote: string;
+  you: {
+    points: number;
+    today: number;
+    cap: number;
+    overflow: number;
+    /** Gold from the most recent settlement, or null when none is settled yet. */
+    lastGold: number | null;
+  };
+  contributors: ExpeditionContributorView[];
+  /** Item names appear only after settlement. */
+  pool: { gold: number; items: number };
+  history: ExpeditionHistoryView[];
+  cue: string | null;
+}
+
+/* ------------------------------------------------------------------- db -- */
+
+function guildOf(charId: string): { id: string } | undefined {
+  return one<{ id: string }>(
+    'SELECT g.id FROM guild_members m JOIN guilds g ON g.id = m.guild_id WHERE m.char_id = ?',
+    charId,
+  );
+}
+
+function rosterSize(guildId: string): number {
+  return one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_members WHERE guild_id = ?', guildId)!.n;
+}
+
+/** Members who put points on last week's bar; zero when nobody did. */
+function contributorsLastPeriod(guildId: string, periodStart: number): number {
+  const previous = one<{ id: string }>(
+    'SELECT id FROM guild_expeditions WHERE guild_id = ? AND period_start < ? ORDER BY period_start DESC LIMIT 1',
+    guildId,
+    periodStart,
+  );
+  if (!previous) return 0;
+  return one<{ n: number }>(
+    'SELECT COUNT(DISTINCT char_id) AS n FROM guild_expedition_contributions WHERE expedition_id = ?',
+    previous.id,
+  )!.n;
+}
+
+function utcDay(now: number): string {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+function stageFor(progress: number, target: number, def: ExpeditionDef): number {
+  let stage = 0;
+  for (const threshold of EXPEDITION_STAGE_THRESHOLDS) {
+    if (progress >= Math.ceil(target * threshold)) stage += 1;
+  }
+  return Math.min(3, stage, def.stages.length);
+}
+
+function stageThresholds(target: number): number[] {
+  return EXPEDITION_STAGE_THRESHOLDS.map((threshold) => Math.ceil(target * threshold));
+}
+
+function worldName(worldId: string): string {
+  return WORLD_BY_ID.get(worldId)?.name ?? worldId;
+}
+
+/* ------------------------------------------------------------- lifecycle -- */
+
+function rowFor(guildId: string, periodStart: number): ExpeditionRow | undefined {
+  return one<ExpeditionRow>(
+    'SELECT * FROM guild_expeditions WHERE guild_id = ? AND period_start = ?',
+    guildId,
+    periodStart,
+  );
+}
+
+/**
+ * The guild's row for this week, created on first use. The target is written
+ * once: a mid-week join or leave does not move the bar under anyone's feet.
+ */
+export function ensureExpedition(guildId: string, now = Date.now()): ExpeditionRow {
+  const periodStart = expeditionPeriodStart(now);
+  const existing = rowFor(guildId, periodStart);
+  if (existing) return existing;
+
+  const def = expeditionDefForPeriod(periodStart);
+  const active = contributorsLastPeriod(guildId, periodStart);
+  const roster = active > 0 ? active : Math.max(1, rosterSize(guildId));
+  const target = expeditionTargetFor(def, roster);
+  const row: ExpeditionRow = {
+    id: randomUUID(),
+    guild_id: guildId,
+    expedition_key: def.key,
+    period_start: periodStart,
+    target,
+    progress: 0,
+    stage: 0,
+    status: 'active',
+    settled_at: null,
+    created_at: now,
+  };
+  try {
+    run(
+      `INSERT INTO guild_expeditions
+         (id, guild_id, expedition_key, period_start, target, progress, stage, status, settled_at, created_at)
+       VALUES (?, ?, ?, ?, ?, 0, 0, 'active', NULL, ?)`,
+      row.id,
+      guildId,
+      def.key,
+      periodStart,
+      target,
+      now,
+    );
+  } catch (err) {
+    // Two requests can race the first read of a new week; the unique row wins.
+    if (!/UNIQUE|duplicate key/i.test(String((err as Error).message))) throw err;
+    return rowFor(guildId, periodStart)!;
+  }
+  return row;
+}
+
+/** Every expedition of this guild whose week has ended is settled, once. */
+function settleExpired(guildId: string, now: number): void {
+  const current = expeditionPeriodStart(now);
+  const stale = all<ExpeditionRow>(
+    "SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'active' AND period_start < ?",
+    guildId,
+    current,
+  );
+  for (const row of stale) settleExpedition(row.id, now);
+}
+
+/** The bag first, then the guild vault. Nothing is ever deleted. */
+function deliverItem(charId: string, item: ItemInstance, guildId: string): 'bag' | 'vault' | 'lost' {
+  const used = one<{ n: number }>('SELECT COUNT(*) AS n FROM inventory WHERE char_id = ?', charId)!.n;
+  if (used < INVENTORY_CAPACITY) {
+    addItem(charId, item, 1);
+    return 'bag';
+  }
+  if (vaultHasRoom(guildId)) {
+    run(
+      'INSERT INTO guild_bank (id, guild_id, item_json, qty, deposited_by, deposited_at) VALUES (?, ?, ?, 1, NULL, ?)',
+      randomUUID(),
+      guildId,
+      JSON.stringify(item),
+      Date.now(),
+    );
+    return 'vault';
+  }
+  // The last resort: say so in the ledger rather than drop the item silently.
+  return 'lost';
+}
+
+function vaultHasRoom(guildId: string): boolean {
+  const guild = one<{ xp: number }>('SELECT xp FROM guilds WHERE id = ?', guildId);
+  if (!guild) return false;
+  const level = [...GUILD_LEVELS].reverse().find((entry) => guild.xp >= entry.xp)!;
+  const vault = one<{ level: number }>(
+    "SELECT level FROM guild_upgrades WHERE guild_id = ? AND upgrade_key = 'vault'",
+    guildId,
+  );
+  const limit = level.bankSlots + (vault?.level ?? 0) * (GUILD_UPGRADE_BY_KEY.get('vault')!.effect.bankSlots ?? 0);
+  const used = one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_bank WHERE guild_id = ?', guildId)!.n;
+  return used < limit;
+}
+
+function notify(charIds: string[], reason: 'mission' | 'expedition', actorName: string): void {
+  for (const charId of charIds) {
+    sendToChar(charId, { type: 'guild', reason, actorCharId: '', actorName, at: Date.now() });
+  }
+}
+
+/**
+ * Pay one expedition and close it. The guard and the payout ledger make a second
+ * call a no-op, so a lazy read and a lazy contribution can both try.
+ */
+export function settleExpedition(expeditionId: string, now = Date.now()): boolean {
+  return tx(() => {
+    const row = one<ExpeditionRow>(
+      "SELECT * FROM guild_expeditions WHERE id = ? AND status = 'active' AND settled_at IS NULL",
+      expeditionId,
+    );
+    if (!row) return false;
+    const def = EXPEDITION_BY_KEY.get(row.expedition_key);
+    if (!def) {
+      run("UPDATE guild_expeditions SET status = 'settled', settled_at = ? WHERE id = ?", now, expeditionId);
+      return false;
+    }
+
+    const contributions = all<ContributionRow>(
+      'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, char_id',
+      expeditionId,
+    );
+
+    // Banked stages pay their share of the pool whether or not the bar reached
+    // 100 percent. An unfinished expedition simply ends with what it banked.
+    const poolGold = expeditionBankedGold(def, row.stage);
+    const paid = new Map<string, number>();
+    let paidTotal = 0;
+    if (poolGold > 0 && contributions.length > 0) {
+      const qualified = contributions.filter((c) => c.points >= EXPEDITION_FLOOR_POINTS);
+      const floorEach = qualified.length > 0 ? Math.floor((poolGold * EXPEDITION_FLOOR_SHARE) / qualified.length) : 0;
+      const rest = poolGold - floorEach * qualified.length;
+      const totalPoints = contributions.reduce((sum, c) => sum + c.points, 0);
+      for (const contributor of contributions) {
+        const minimum = contributor.points >= EXPEDITION_FLOOR_POINTS ? floorEach : 0;
+        const proportional = totalPoints > 0 ? Math.floor((rest * contributor.points) / totalPoints) : 0;
+        const gold = minimum + proportional;
+        if (gold > 0) {
+          paid.set(contributor.char_id, gold);
+          paidTotal += gold;
+        }
+      }
+    }
+    // Rounding never creates gold: whatever the floors and shares leave behind
+    // stays with the guild.
+    if (poolGold > paidTotal) {
+      run(
+        'UPDATE guilds SET treasury = treasury + ?, updated_at = ? WHERE id = ?',
+        poolGold - paidTotal,
+        now,
+        row.guild_id,
+      );
+    }
+
+    // Items only at a completed bar (stage 3), drawn weighted by points with at
+    // most two to anyone. Everything is server-side.
+    const delivered = new Map<string, string[]>();
+    if (row.stage >= 3) {
+      const eligible = contributions.filter((c) => c.points > 0);
+      for (let index = 0; index < def.itemCount && eligible.length > 0; index += 1) {
+        const open = eligible.filter((c) => (delivered.get(c.char_id)?.length ?? 0) < EXPEDITION_ITEM_LIMIT);
+        if (open.length === 0) break;
+        const winner = weightedPick(open.map((c) => ({ item: c, weight: Math.max(1, c.points) })));
+        const template = def.loot[index % def.loot.length]!;
+        const item = generateItem(template, 'uncommon');
+        const where = deliverItem(winner.char_id, item, row.guild_id);
+        if (where === 'lost') continue;
+        delivered.set(winner.char_id, [...(delivered.get(winner.char_id) ?? []), item.name]);
+      }
+    }
+
+    // The ledger is written in the same transaction as the grants; each row is
+    // the receipt for what that member received, items included.
+    for (const contributor of contributions) {
+      if (!paid.has(contributor.char_id) && !delivered.has(contributor.char_id)) continue;
+      run(
+        `INSERT INTO guild_expedition_payouts (expedition_id, char_id, gold, items_json, paid_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (expedition_id, char_id) DO NOTHING`,
+        expeditionId,
+        contributor.char_id,
+        paid.get(contributor.char_id) ?? 0,
+        JSON.stringify(delivered.get(contributor.char_id) ?? []),
+        now,
+      );
+      const goldPaid = paid.get(contributor.char_id) ?? 0;
+      if (goldPaid > 0) {
+        run('UPDATE characters SET gold = gold + ? WHERE id = ?', goldPaid, contributor.char_id);
+      }
+      const gold = paid.get(contributor.char_id) ?? 0;
+      const items = delivered.get(contributor.char_id) ?? [];
+      if (gold > 0 || items.length > 0) {
+        sendToChar(contributor.char_id, {
+          type: 'guild',
+          reason: 'expedition',
+          actorCharId: '',
+          actorName: `${def.name} settled: ${gold} gold${items.length > 0 ? `, ${items.join(', ')}` : ''}`,
+          at: now,
+        });
+      }
+    }
+
+    run(
+      "UPDATE guild_expeditions SET status = 'settled', settled_at = ?, progress = ? WHERE id = ? AND settled_at IS NULL",
+      now,
+      Math.min(row.target, row.progress),
+      expeditionId,
+    );
+    return true;
+  });
+}
+
+/** Disbanding pays the banked stages before the guild row goes away. */
+export function settleForDisband(guildId: string, now = Date.now()): void {
+  const rows = all<ExpeditionRow>("SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'active'", guildId);
+  for (const row of rows) settleExpedition(row.id, now);
+}
+
+/* ---------------------------------------------------------- contribution -- */
+
+/**
+ * One victory, from inside the fight's own transaction. The guild gets the
+ * points the server resolves; a failed fight never reaches here, and a
+ * non-member is a no-op. Over the daily cap the points are recorded as overflow
+ * and move nothing.
+ */
+export function recordExpeditionContribution(
+  charId: string,
+  options: { enemyLevel: number; boss: boolean; worldId: string },
+): void {
+  const guild = guildOf(charId);
+  if (!guild) return;
+  const now = Date.now();
+  tx(() => {
+    settleExpired(guild.id, now);
+    const row = ensureExpedition(guild.id, now);
+    if (row.status !== 'active') return;
+    const def = EXPEDITION_BY_KEY.get(row.expedition_key);
+    if (!def) return;
+
+    const points = expeditionPointsFor({
+      enemyLevel: options.enemyLevel,
+      boss: options.boss,
+      inExpeditionWorld: options.worldId === def.worldId,
+    });
+    if (points <= 0) return;
+
+    const day = utcDay(now);
+    const usedRow = one<{ points: number }>(
+      'SELECT points FROM guild_expedition_daily WHERE expedition_id = ? AND char_id = ? AND day = ?',
+      row.id,
+      charId,
+      day,
+    );
+    const used = usedRow?.points ?? 0;
+    const counted = Math.min(points, Math.max(0, EXPEDITION_DAILY_CAP - used));
+    const overflow = points - counted;
+    if (counted > 0) {
+      run(
+        `INSERT INTO guild_expedition_daily (expedition_id, char_id, day, points) VALUES (?, ?, ?, ?)
+         ON CONFLICT (expedition_id, char_id, day) DO UPDATE SET points = guild_expedition_daily.points + excluded.points`,
+        row.id,
+        charId,
+        day,
+        counted,
+      );
+    }
+    run(
+      `INSERT INTO guild_expedition_contributions
+         (expedition_id, char_id, points, overflow_points, first_at, last_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (expedition_id, char_id) DO UPDATE SET
+         points = guild_expedition_contributions.points + excluded.points,
+         overflow_points = guild_expedition_contributions.overflow_points + excluded.overflow_points,
+         last_at = excluded.last_at`,
+      row.id,
+      charId,
+      counted,
+      overflow,
+      now,
+      now,
+    );
+
+    if (counted > 0) {
+      const progress = Math.min(row.target, row.progress + counted);
+      const stage = stageFor(progress, row.target, def);
+      run('UPDATE guild_expeditions SET progress = ?, stage = ? WHERE id = ?', progress, stage, row.id);
+      if (stage > row.stage) {
+        // A stage banks its guild experience the moment it is reached; the gold
+        // and items are held for settlement so every contributor shares them.
+        for (let index = row.stage; index < stage; index += 1) {
+          const xp = Math.round(def.guildXp * EXPEDITION_STAGE_SHARES[index]!);
+          if (xp > 0) addGuildXp(guild.id, xp);
+        }
+        notify(
+          all<{ char_id: string }>('SELECT char_id FROM guild_members WHERE guild_id = ?', guild.id).map(
+            (member) => member.char_id,
+          ),
+          'mission',
+          `${def.name} reached ${EXPEDITION_STAGE_LABELS[stage - 1] ?? 'a stage'}`,
+        );
+      }
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ view -- */
+
+function contributorNames(ids: string[]): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const id of ids) {
+    const row = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', id);
+    names.set(id, row?.name ?? 'Departed member');
+  }
+  return names;
+}
+
+function historyFor(guildId: string, charId: string): ExpeditionHistoryView[] {
+  const rows = all<ExpeditionRow>(
+    "SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'settled' ORDER BY period_start DESC LIMIT 4",
+    guildId,
+  );
+  return rows.map((row) => {
+    const def = EXPEDITION_BY_KEY.get(row.expedition_key);
+    const payouts = all<PayoutRow>('SELECT * FROM guild_expedition_payouts WHERE expedition_id = ?', row.id);
+    const mine = payouts.find((payout) => payout.char_id === charId);
+    const contributions = all<ContributionRow>(
+      'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, char_id LIMIT 5',
+      row.id,
+    );
+    const names = contributorNames(contributions.map((contribution) => contribution.char_id));
+    let yourItems: string[] = [];
+    try {
+      yourItems = mine ? (JSON.parse(mine.items_json) as string[]) : [];
+    } catch {
+      yourItems = [];
+    }
+    return {
+      key: row.expedition_key,
+      name: def?.name ?? row.expedition_key,
+      periodStart: row.period_start,
+      stage: row.stage,
+      target: row.target,
+      progress: row.progress,
+      gold: def ? expeditionBankedGold(def, row.stage) : 0,
+      yourGold: mine?.gold ?? 0,
+      yourItems,
+      yourPoints: contributions.find((contribution) => contribution.char_id === charId)?.points ?? 0,
+      contributors: contributions.map((contribution) => ({
+        name: names.get(contribution.char_id) ?? 'Departed member',
+        points: contribution.points,
+        you: contribution.char_id === charId,
+      })),
+    };
+  });
+}
+
+/** The whole current expedition, as the player sees it. Reading it rolls over. */
+export function expeditionView(charId: string): ExpeditionView | null {
+  const guild = guildOf(charId);
+  if (!guild) return null;
+  const now = Date.now();
+  settleExpired(guild.id, now);
+  const row = ensureExpedition(guild.id, now);
+  const def = EXPEDITION_BY_KEY.get(row.expedition_key);
+  if (!def) return null;
+
+  const contributions = all<ContributionRow>(
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, first_at LIMIT 12',
+    row.id,
+  );
+  // The roster the target was set from is recovered from the stored target, so
+  // the explanation matches the bar even after the roster has changed.
+  const roster = Math.max(1, Math.round((row.target * 4) / def.baseTarget));
+  const names = contributorNames(contributions.map((contribution) => contribution.char_id));
+  const you = contributions.find((contribution) => contribution.char_id === charId);
+  const day = utcDay(now);
+  const today = one<{ points: number }>(
+    'SELECT points FROM guild_expedition_daily WHERE expedition_id = ? AND char_id = ? AND day = ?',
+    row.id,
+    charId,
+    day,
+  );
+  const history = historyFor(guild.id, charId);
+  const thresholds = stageThresholds(row.target);
+
+  return {
+    key: def.key,
+    name: def.name,
+    description: def.description,
+    worldId: def.worldId,
+    worldName: worldName(def.worldId),
+    periodStart: row.period_start,
+    periodEnd: expeditionPeriodEnd(now),
+    target: row.target,
+    progress: row.progress,
+    percent: row.target > 0 ? Math.min(100, Math.round((row.progress / row.target) * 100)) : 0,
+    stage: row.stage,
+    stages: thresholds.map((at, index) => ({
+      at,
+      label: EXPEDITION_STAGE_LABELS[index] ?? `Stage ${index + 1}`,
+      reached: row.progress >= at,
+    })),
+    bankedGold: expeditionBankedGold(def, row.stage),
+    poolGold: def.gold,
+    itemCount: def.itemCount,
+    guildXp: def.guildXp,
+    targetNote: `Target ${row.target}: ${roster} active ${roster === 1 ? 'member' : 'members'} last week, from ${def.baseTarget} for a guild of four.`,
+    you: {
+      points: you?.points ?? 0,
+      today: today?.points ?? 0,
+      cap: EXPEDITION_DAILY_CAP,
+      overflow: you?.overflow_points ?? 0,
+      lastGold: history[0]?.yourGold ?? null,
+    },
+    contributors: contributions.map((contribution) => ({
+      name: names.get(contribution.char_id) ?? 'Departed member',
+      points: contribution.points,
+      you: contribution.char_id === charId,
+    })),
+    // Item names appear after settlement, in the history. Until then the pool
+    // only says how many there are: nobody is promised one.
+    pool: { gold: def.gold, items: def.itemCount },
+    history,
+    cue:
+      row.stage > 0
+        ? `${def.name}: stage ${row.stage} of 3 · ${row.progress}/${row.target}`
+        : history.length > 0
+          ? `Last expedition settled: ${history[0]!.yourGold} gold, ${history[0]!.yourPoints} points`
+          : null,
+  };
+}

@@ -57,6 +57,7 @@ import {
   sharedLogFor,
 } from './partycombat.ts';
 import { recordGuildKill } from './guild.ts';
+import { recordExpeditionContribution } from './expeditions.ts';
 import { entryIssueFor } from './raids.ts';
 import {
   bossStateFor,
@@ -822,7 +823,17 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     state.evading = false;
     state.log = [...state.log, ...logs.map((l) => l.text)].slice(-60);
     // A guild mission counts the kill once, whoever in the group landed it.
-    if (outcome === 'victory') recordGuildKill(charId);
+    if (outcome === 'victory') {
+      recordGuildKill(charId);
+      // The guild expedition counts the same victory, in the same transaction:
+      // the level and the boss flag come from the server's own enemy, never from
+      // a client. A failed action never reaches this line.
+      recordExpeditionContribution(charId, {
+        enemyLevel: state.enemy.level,
+        boss: Boolean(state.enemy.isBoss),
+        worldId: char.worldId,
+      });
+    }
 
     if (state.partyEncounterId) {
       persistSharedFight(state.partyEncounterId, {

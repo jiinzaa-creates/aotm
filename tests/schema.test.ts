@@ -138,9 +138,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0030',
       '0031',
       '0032',
+      '0033',
     ],
   );
-  assert.equal(status.current, '0032');
+  assert.equal(status.current, '0033');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -186,6 +187,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'guild_bank_log',
     'guild_missions',
     'guild_upgrades',
+    'guild_expeditions',
+    'guild_expedition_contributions',
+    'guild_expedition_payouts',
+    'guild_expedition_daily',
     'pvp_ratings',
     'pvp_defense_teams',
     'pvp_matches',
@@ -238,6 +243,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_guild_bank_guild',
     'idx_guild_bank_log_guild',
     'idx_guild_missions_guild',
+    'idx_guild_expeditions_guild',
     'idx_pvp_ratings_season',
     'idx_pvp_defense_rating',
     'idx_pvp_matches_attacker',
@@ -267,7 +273,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '32');
+  assert.equal(version.value, '33');
   // The streak grace, the freezes, the bank and the welcome bundle live beside
   // the streak they belong to; the age attestation is one stamp on the account.
   const dailyColumns = (db.prepare("SELECT name FROM pragma_table_info('character_daily')").all() as { name: string }[])
@@ -331,7 +337,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0032');
+  assert.equal(migrationStatus(db).current, '0033');
   db.close();
 });
 
@@ -1169,8 +1175,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0033',
       '0032',
       '0031',
       '0030',

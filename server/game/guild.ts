@@ -16,6 +16,7 @@ import type { Character } from '../core.ts';
 import { RARITY_BY_ID } from '../content/items.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
+import { settleForDisband } from './expeditions.ts';
 import { awardFor } from './achievements.ts';
 import { addItem, parseItem, removeItem, spendGold } from './character.ts';
 import {
@@ -171,6 +172,7 @@ export const GUILD_EVENT_REASONS = [
   'disbanded',
   'invited',
   'invite_declined',
+  'expedition',
 ] as const;
 export type GuildEventReason = (typeof GUILD_EVENT_REASONS)[number];
 
@@ -266,7 +268,7 @@ function syncMemberLimit(guildId: string, xp?: number): void {
   );
 }
 
-function addGuildXp(guildId: string, amount: number): void {
+export function addGuildXp(guildId: string, amount: number): void {
   if (amount <= 0) return;
   const guild = guildRow(guildId);
   if (!guild) return;
@@ -855,7 +857,12 @@ export function disbandGuild(char: Character): { guild: null } {
   const guild = requireGuild(char.id);
   requirePermission(guild, char.id, 'disband', 'Only the guild leader can disband the guild.');
   const roster = rosterIds(guild.id);
-  run('DELETE FROM guilds WHERE id = ?', guild.id);
+  tx(() => {
+    // The week's banked stages are paid before the guild row disappears, so a
+    // disband cannot erase work the guild already earned.
+    settleForDisband(guild.id);
+    run('DELETE FROM guilds WHERE id = ?', guild.id);
+  });
   notifyGuild(roster, 'disbanded', char);
   return { guild: null };
 }
