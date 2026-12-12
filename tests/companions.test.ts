@@ -168,7 +168,7 @@ test('the companion content is valid and covers every unlock kind', () => {
   const kinds = new Set(COMPANIONS.map((entry) => entry.unlock.kind));
   assert.deepEqual([...kinds].sort(), ['expedition', 'level', 'prestige', 'profession', 'quest']);
   for (const entry of COMPANIONS) {
-    assert.equal(entry.art, null, `${entry.id} uses the drawn sigil until real art ships`);
+    assert.ok(entry.art === null || entry.art.startsWith('/art/companions/'), `${entry.id} art is a sigil or a shipped companion file`);
     assert.ok(entry.lore.length >= 2 && entry.lore.length <= 3);
     assert.equal(entry.codex.length, BOND_THRESHOLDS.length);
     for (const foodId of entry.favouriteFoods) {
