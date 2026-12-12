@@ -367,3 +367,4 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Creator overhaul: demonborn-athletic-{masculine,feminine,androgynous} blank-face bases + skin masks (generated, magenta-keyed).
 - Creator overhaul: seraphim-athletic-{masculine,feminine,androgynous} blank-face bases + skin masks (generated, magenta-keyed).
 - Creator overhaul: nightblood-athletic-{masculine,feminine,androgynous} blank-face bases + skin masks (generated, magenta-keyed).
+- Creator overhaul: moonhowl-broad-{masculine,feminine,androgynous} blank-face bases + skin masks (generated, magenta-keyed).
