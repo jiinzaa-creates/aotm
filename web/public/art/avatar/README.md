@@ -142,6 +142,25 @@ only. Never a named character, costume or design from an existing anime.
   now exist; 28 base builds (broad/stocky sets) remain outstanding. The itch
   AI disclosure note above still applies: the disclosure decision is the
   owner's.
+- **GENERATED — Dec 11, 2026 (Muse), broad build for the 13 species missing
+  it** (moonhowl-broad already existed as its default): AI-generated in the
+  same locked direction, each redrawn from its species' existing default
+  base (same face, hair, skin, species features and plain dark training
+  outfit; only the build is broader — wider shoulders, heavier muscle),
+  chroma-keyed to 512x512 transparent PNGs, each verified on the game's dark
+  background beside its default build; five were regenerated for flaws
+  (deepstone skin tone/chest gem, nightblood and sylvan hair colour,
+  synthetic and celestial not broad enough): `bases/human-broad.png`,
+  `bases/vaelin-broad.png`, `bases/veyra-broad.png`,
+  `bases/demonborn-broad.png`, `bases/seraphim-broad.png`,
+  `bases/nightblood-broad.png`, `bases/sylvan-broad.png`,
+  `bases/deepstone-broad.png`, `bases/beastkin-broad.png`,
+  `bases/synthetic-broad.png`, `bases/revenant-broad.png`,
+  `bases/umbral-broad.png`, `bases/celestial-broad.png`. 41 of 56 base
+  bodies now exist (124 of 139 manifest files); 15 base builds remain
+  (stocky for 13 species, athletic for moonhowl and deepstone). The itch AI
+  disclosure note above still applies: the disclosure decision is the
+  owner's.
 - Expected files: 56 base bodies, 24 customization layers, 2 species features, 57 item assets (44 worn, 13 chips).
 - Provenance for every asset, when it lands, is recorded here file by file.
   Do not commit generated or stock art under these names without changing
