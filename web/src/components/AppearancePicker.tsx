@@ -3,6 +3,7 @@ import type {
   AvatarCustomization,
   AvatarPick,
   AvatarView,
+  AvatarWarp,
   CustomizationCatalog,
   CustomizationField,
 } from '../types.ts';
@@ -89,6 +90,15 @@ export function previewAvatar({
   const baseArt = variant?.art ?? catalog.bases[speciesId]?.[bodyShape] ?? null;
   const auraStyle = resolved.auraStyle?.id ?? 'none';
   const auraColor = resolved.auraColor?.tint ?? null;
+  // The catalog carries the whole body table, so the Mirror preview warps a
+  // drawn hair file onto the build being chosen, exactly as the sheet will.
+  const warp: AvatarWarp | undefined = catalog.bodyAnchors
+    ? {
+        target: `${bodyShape}-${presentation}`,
+        slots: catalog.bodyAnchors.slots,
+        bodies: catalog.bodyAnchors.bodies,
+      }
+    : undefined;
   const customization: AvatarCustomization = {
     presentation: resolved.presentation!,
     hairStyle: resolved.hairStyle!,
@@ -125,6 +135,7 @@ export function previewAvatar({
       auraStyle === 'none' || !auraColor
         ? { source: 'none', style: 'none', color: null, colors: null }
         : { source: 'base', style: auraStyle as AuraStyle, color: auraColor, colors: null },
+    warp,
   };
 }
 

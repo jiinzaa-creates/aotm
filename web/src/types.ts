@@ -49,6 +49,26 @@ export interface HairAnchor {
   scale: number;
 }
 
+/** One body's anchor points on the art square, plus its weapon scale. */
+export interface AvatarWarpBody {
+  id: string;
+  build: string;
+  presentation: string;
+  /** `[x, y]` in 0..1, keyed by anchor name; only the slot's points are used. */
+  points: Record<string, [number, number]>;
+  scale: number;
+}
+
+/**
+ * The warp a card draws with: the wearer's body, the anchor groups per slot, and
+ * every body this character's fitted files could have been drawn on.
+ */
+export interface AvatarWarp {
+  target: string;
+  slots: Record<string, string[]>;
+  bodies: Record<string, AvatarWarpBody>;
+}
+
 /** Presentation, face, build, skin and aura, resolved server-side. */
 export interface AvatarCustomization {
   presentation: AvatarPick;
@@ -106,6 +126,8 @@ export interface AvatarView {
   wardrobe?: AvatarWardrobe[];
   /** The one aura the card draws: equipped vfx, else the base aura. */
   aura?: AvatarAura;
+  /** Body anchors for the equipment warp; absent means draw the files as-is. */
+  warp?: AvatarWarp;
 }
 
 export type AttrKey = 'str' | 'dex' | 'agi' | 'vit' | 'int' | 'wis' | 'per' | 'cha' | 'wil' | 'end';
@@ -782,6 +804,8 @@ export interface CustomizationCatalog {
   /** Species id -> presentation -> server hair placement. */
   hairAnchors: Record<string, Record<string, HairAnchor>>;
   earsLocked: string[];
+  /** The full body anchor table, so the Mirror preview warps like the sheet. */
+  bodyAnchors?: { slots: Record<string, string[]>; bodies: Record<string, AvatarWarpBody> };
 }
 
 export interface Codex {

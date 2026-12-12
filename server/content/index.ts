@@ -12,6 +12,7 @@ import { PASS_TIERS, passRewardErrors } from './pass.ts';
 import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUSE_STORAGE } from './housing.ts';
 import { BACKGROUNDS, speciesFeatureErrors, speciesPercentErrors } from './species.ts';
 import { avatarCandidateErrors, customizationContentErrors } from './customization.ts';
+import { bodyAnchorErrors } from './bodyanchors.ts';
 import { CROSS_BOSSES } from './crossboss.ts';
 import { CADENCE_DAYS, CADENCE_EPOCH_MS, WORLD_WINDOWS } from './cadence.ts';
 import {
@@ -617,6 +618,7 @@ export function validateContent(): string[] {
   errors.push(...speciesPercentErrors());
   errors.push(...customizationContentErrors());
   errors.push(...avatarCandidateErrors());
+  errors.push(...bodyAnchorErrors());
 
   return errors;
 }

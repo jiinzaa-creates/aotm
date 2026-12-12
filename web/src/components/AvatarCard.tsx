@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
-import type { AvatarCustomization, AvatarFeature, AvatarLayer, AvatarPick, AvatarView, CharacterView } from '../types.ts';
+import type {
+  AvatarCustomization,
+  AvatarFeature,
+  AvatarLayer,
+  AvatarPick,
+  AvatarView,
+  AvatarWarp,
+  CharacterView,
+} from '../types.ts';
 import { Glyph } from '../glyphs.tsx';
 import { nextArtCandidate } from './avatarart.ts';
+import { renderWarped } from './avatarwarpcanvas.ts';
 import './avatar.css';
 
 export type AvatarSize = 'sm' | 'md' | 'lg';
@@ -64,6 +73,9 @@ export function AvatarCard({
     setLegacyFace(false);
   }, [baseArt, baseFallback]);
   const showFace = baseLoaded && !legacyFace;
+  // Batch 45: the body anchor table travels with the view. A card with no table
+  // (an older payload, a preview without a catalog) draws the files as they are.
+  const warp = avatar?.warp ?? null;
   const worn = avatar?.layers ?? [];
   // A chip row would crowd a 38px row, so ring, amulet and relic stay at md/lg.
   const chips = size === 'sm' ? [] : (avatar?.chips ?? []);
@@ -120,6 +132,8 @@ export function AvatarCard({
           pick={customization?.hairStyle}
           tint={customization?.hairColor.tint ?? null}
           anchor={legacyFace ? null : (customization?.hairAnchor ?? null)}
+          warp={warp}
+          size={size}
         />
         {body.map((feature) => (
           <FeatureImage key={`body-${feature.id}`} feature={feature} />
@@ -131,6 +145,9 @@ export function AvatarCard({
             candidates={layer.candidates}
             kind="equipment"
             label={layer.itemName}
+            warp={warp}
+            slot={layer.slot}
+            size={size}
           />
         ))}
         {front.map((feature) => (
@@ -143,6 +160,9 @@ export function AvatarCard({
             candidates={layer.candidates}
             kind="equipment"
             label={layer.itemName}
+            warp={warp}
+            slot={layer.slot}
+            size={size}
           />
         ))}
         <AuraLayer avatar={avatar} fallbackVfx={aura} />
@@ -196,6 +216,54 @@ function ChipImage({ chip }: { chip: AvatarLayer }) {
   );
 }
 
+type WarpedState =
+  | { state: 'loading' }
+  | { state: 'warped'; url: string }
+  /** `file` is the candidate that loaded and needs no warp; null means no warp. */
+  | { state: 'plain'; file: string | null }
+  | { state: 'none' };
+
+/**
+ * The warp for one layer, or `plain` when there is nothing to warp.
+ *
+ * A sm card is 38px: the CSS image costs nothing there and a canvas would not be
+ * seen. md and lg wait for the mesh, because swapping unwarped art for warped
+ * art a frame later reads as a twitch. The work itself is cached by file, body,
+ * slot and size, so a list of rows draws each combination once.
+ */
+function useWarpedLayer(
+  warp: AvatarWarp | null,
+  slot: string,
+  candidates: string[],
+  size: AvatarSize,
+  tint: string | null,
+): WarpedState {
+  const key = `${warp?.target ?? ''}|${slot}|${size}|${tint ?? ''}|${candidates.join('|')}`;
+  const [state, setState] = useState<WarpedState>(
+    warp && size !== 'sm' ? { state: 'loading' } : { state: 'plain', file: null },
+  );
+  useEffect(() => {
+    if (!warp || size === 'sm') {
+      setState({ state: 'plain', file: null });
+      return;
+    }
+    let alive = true;
+    setState({ state: 'loading' });
+    void renderWarped(candidates, warp, slot, size, tint, artUrl).then((outcome) => {
+      if (!alive) return;
+      if (outcome.state === 'warped') setState({ state: 'warped', url: outcome.url });
+      else if (outcome.state === 'plain') setState({ state: 'plain', file: outcome.file });
+      else setState({ state: 'none' });
+    });
+    return () => {
+      alive = false;
+    };
+    // The key holds every input: the body, the slot, the size, the tint and the
+    // exact candidate list. A new look re-runs the mesh; the cache skips the work.
+  }, [key]);
+  return state;
+}
+
 /**
  * One art layer, walked through its candidates. The server names the files most
  * specific first — fitted for this build and presentation, then one of them,
@@ -209,6 +277,9 @@ function LayerImage({
   kind,
   label,
   onLoad,
+  warp,
+  slot,
+  size,
 }: {
   art: string;
   /** Ordered files; omitted or empty means the single `art` file. */
@@ -216,11 +287,51 @@ function LayerImage({
   kind: 'base' | 'equipment' | 'feature' | 'ears' | 'eyes' | 'smile';
   label?: string;
   onLoad?: () => void;
+  /** Body anchors; absent or a sm card draws the file untouched. */
+  warp?: AvatarWarp | null;
+  slot?: string;
+  size?: AvatarSize;
 }) {
   const list = candidates && candidates.length > 0 ? candidates : [art];
   const [src, setSrc] = useState(list[0]!);
   const [gone, setGone] = useState(false);
+  const warped = useWarpedLayer(warp ?? null, kind === 'equipment' ? (slot ?? 'chest') : 'head', list, size ?? 'md', null);
   if (gone) return null;
+  // A card that has a warp waits for the mesh instead of flashing unwarped art,
+  // then draws either the warped PNG or the plain file it was drawn from.
+  if (warped.state === 'loading') return null;
+  if (warped.state === 'none') return null;
+  if (warped.state === 'warped') {
+    return (
+      <img
+        className={`avatar-layer avatar-${kind}`}
+        src={warped.url}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        title={label}
+        decoding="async"
+        width={512}
+        height={512}
+      />
+    );
+  }
+  // A file drawn for this very body: the warp is the identity, so no canvas runs.
+  if (warped.state === 'plain' && warped.file) {
+    return (
+      <img
+        className={`avatar-layer avatar-${kind}`}
+        src={artUrl(warped.file)}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        title={label}
+        decoding="async"
+        width={512}
+        height={512}
+      />
+    );
+  }
   return (
     <img
       className={`avatar-layer avatar-${kind}`}
@@ -278,17 +389,45 @@ function HairLayer({
   pick,
   tint,
   anchor,
+  warp,
+  size,
 }: {
   pick: AvatarPick | undefined;
   tint: string | null;
   anchor: { dx: number; dy: number; scale: number } | null;
+  warp?: AvatarWarp | null;
+  size?: AvatarSize;
 }) {
   // Hair is a CSS mask, so the file is chosen by preloading the candidates in
   // order: a fitted style for this presentation wins, the plain style is the
   // fallback, and no file means no hair rather than a coloured rectangle.
   const candidates = pick?.candidates?.length ? pick.candidates : pick?.art ? [pick.art] : [];
   const art = useFirstLoadedArt(candidates);
-  if (!pick?.art || !art) return null;
+  // On md and lg the same mask is warped onto the body and coloured in the
+  // canvas: a bun drawn for the athletic head sits on a broad head only if the
+  // crown, ears and chin move. sm keeps the cheap CSS mask.
+  const warped = useWarpedLayer(warp ?? null, 'head', candidates, size ?? 'md', tint);
+  if (!pick?.art) return null;
+  if (warped.state === 'none') return null;
+  if (warped.state === 'warped') {
+    return (
+      <img
+        className="avatar-layer avatar-hair"
+        src={warped.url}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        title={tint ? `${pick.label} hair` : pick.label}
+        decoding="async"
+        width={512}
+        height={512}
+      />
+    );
+  }
+  if (warped.state === 'loading') return null;
+  // A hair file drawn for this very body needs no canvas: the CSS mask draws it.
+  const mask = (warped.state === 'plain' && warped.file) || art;
+  if (!mask) return null;
   return (
     <span
       className="avatar-layer avatar-hair"
@@ -296,7 +435,7 @@ function HairLayer({
       title={tint ? `${pick.label} hair` : pick.label}
       style={
         {
-          '--avatar-art': `url(${artUrl(art)})`,
+          '--avatar-art': `url(${artUrl(mask)})`,
           background: tint ?? 'currentColor',
           // Server data, not hardcoded CSS: Muse tunes it per presentation and
           // species against the art.

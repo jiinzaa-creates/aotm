@@ -20,6 +20,7 @@ import { HttpError } from '../errors.ts';
 import { SPECIES } from './species.ts';
 import { ITEM_TEMPLATES } from './items.ts';
 import { AVATAR_ART_PATH, AVATAR_SLUG, avatarCandidates, customCandidates } from './avatarart.ts';
+import { SLOT_ANCHORS, anchorCatalog } from './bodyanchors.ts';
 
 /** The fixed draw order the avatar card composites in. */
 export const CUSTOM_LAYERS = [
@@ -687,6 +688,7 @@ export function customizationCatalog(): {
   baseVariants: Record<string, Record<string, Record<string, { art: string; fallback: string; skinMask: string }>>>;
   hairAnchors: Record<string, Record<string, HairAnchor>>;
   earsLocked: string[];
+  bodyAnchors: { slots: Record<string, string[]>; bodies: ReturnType<typeof anchorCatalog> };
 } {
   const defaults: Record<string, Customization> = {};
   const bases: Record<string, Record<string, string>> = {};
@@ -721,6 +723,9 @@ export function customizationCatalog(): {
     baseVariants,
     hairAnchors,
     earsLocked: [...EARS_LOCKED_SPECIES],
+    // Batch 45: one anchor table for every body, so the card can warp a file
+    // drawn on one body onto another. The Mirror preview reads the same table.
+    bodyAnchors: { slots: SLOT_ANCHORS, bodies: anchorCatalog() },
   };
 }
 

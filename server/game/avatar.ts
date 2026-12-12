@@ -24,6 +24,7 @@ import { all, audit, one, run } from '../db.ts';
 import { COSMETIC_BY_ID, COSMETIC_SLOTS, type CosmeticRarity, type CosmeticSlot } from '../content/cosmetics.ts';
 import { CHIP_SLOTS, ITEM_BY_ID } from '../content/items.ts';
 import { avatarCandidates } from '../content/avatarart.ts';
+import { SLOT_ANCHORS, warpBodiesFor, type AnchorBody } from '../content/bodyanchors.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
 import type { AuraStyle, AvatarCustomizationView, Customization } from '../content/customization.ts';
 import { HttpError } from '../http.ts';
@@ -85,6 +86,17 @@ export interface AvatarAuraView {
   colors: [string, string] | null;
 }
 
+/**
+ * The warp a card draws with. `bodies` holds only the four bodies this
+ * character's files can name — its own and the three fitted variants — so a
+ * nearby list stays small, and `target` is the body wearing the art.
+ */
+export interface AvatarWarpView {
+  target: string;
+  slots: Record<string, string[]>;
+  bodies: Record<string, { id: string; build: string; presentation: string; points: AnchorBody['points']; scale: number }>;
+}
+
 export interface AvatarView {
   characterId: string;
   name: string;
@@ -112,6 +124,8 @@ export interface AvatarView {
   wardrobe: AvatarWardrobeView[];
   /** One aura only: equipped vfx first, then the free base aura. */
   aura: AvatarAuraView;
+  /** Where this body's seams sit, so a file drawn on another body can warp. */
+  warp: AvatarWarpView;
 }
 
 interface AvatarRow {
@@ -232,6 +246,12 @@ function build(
   const customization = avatarCustomization(row.species, stored);
   const fit: BodyFit = { build: customization.bodyShape.id, presentation: customization.presentation.id };
   const { layers, chips, wardrobe } = layersFor(worn, overrides, fit);
+  const warpBodies = warpBodiesFor(row.species, fit.build, fit.presentation);
+  const warp: AvatarWarpView = {
+    target: `${fit.build}-${fit.presentation}`,
+    slots: SLOT_ANCHORS,
+    bodies: warpBodies,
+  };
   const vfx = equipped.find((piece) => piece.slot === 'vfx') ?? null;
   const aura: AvatarAuraView = vfx
     ? { source: 'equipped', style: 'equipped', color: vfx.colors[0], colors: vfx.colors }
@@ -259,6 +279,7 @@ function build(
     chips,
     wardrobe,
     aura,
+    warp,
   };
 }
 
