@@ -219,8 +219,8 @@ export default function CreationScreen({
               Appearance <span className="fineprint">optional</span>
             </h2>
             <p className="fineprint">
-              Hair, eyes, face, ears, build and skin. Change nothing and your species look is used. Every option is free
-              and can be changed later at the Mirror on your character sheet.
+              Presentation, hair, eyes, expression, ears, build, skin and a free base aura. Change nothing and your
+              species look is used. Every option is free and can be changed later at the Mirror on your character sheet.
             </p>
             <div className="appearance-mirror">
               <AppearancePicker catalog={catalog} species={species} picks={picks} onChange={setPicks} disabled={busy} />

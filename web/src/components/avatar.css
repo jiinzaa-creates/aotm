@@ -34,7 +34,8 @@
   transform: translateY(12.7px) scale(2.9);
 }
 /* The aura ring sits outside the box, and this box now clips. */
-.avatar-sm .avatar-aura {
+.avatar-sm .avatar-aura,
+.avatar-sm .avatar-base-aura {
   display: none;
 }
 
@@ -170,15 +171,12 @@
 }
 
 /*
- * Skin tone is a whisper, not a repaint. The mask is the whole base silhouette,
- * so a tint at a flattening opacity recolours the outfit, the hair and the
- * linework along with the skin, and the figure turns into a flat pale shape.
- * Soft-light at 0.18 keeps the drawing's own midtones: the face warms or deepens
- * by a shade and a dark outfit stays dark, whatever tone the player picks.
+ * Skin is drawn at full strength through the skin-only mask, with the blend and
+ * opacity the server names. The old whole-silhouette soft-light wash is gone:
+ * it recoloured the outfit and barely moved the face.
  */
 .avatar-layer.avatar-skin {
-  opacity: 0.18;
-  mix-blend-mode: soft-light;
+  will-change: mask-image;
 }
 
 .avatar-layer.avatar-hair {
@@ -210,6 +208,107 @@
     0 0 10px color-mix(in srgb, var(--avatar-aura) 55%, transparent),
     inset 0 0 8px color-mix(in srgb, var(--avatar-aura-shadow) 70%, transparent);
   pointer-events: none;
+}
+
+/*
+ * The free base aura: CSS and SVG shapes only, no art file. It sits behind the
+ * figure and never takes a click. The server picks one source, so an equipped
+ * vfx replaces it and unequipping restores it.
+ */
+.avatar-base-aura {
+  position: absolute;
+  inset: -6px;
+  z-index: 3;
+  pointer-events: none;
+  color: var(--avatar-base-aura, transparent);
+}
+
+.avatar-base-aura-glow {
+  border-radius: 50%;
+  box-shadow:
+    0 0 18px 4px color-mix(in srgb, var(--avatar-base-aura) 34%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--avatar-base-aura) 18%, transparent);
+}
+
+.avatar-base-aura-flames::before,
+.avatar-base-aura-flames::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 3%;
+  height: 46%;
+  border-radius: 50% 50% 38% 38%;
+  background: radial-gradient(
+    ellipse at 50% 100%,
+    color-mix(in srgb, var(--avatar-base-aura) 70%, transparent) 0%,
+    color-mix(in srgb, var(--avatar-base-aura) 26%, transparent) 45%,
+    transparent 72%
+  );
+  filter: blur(2px);
+  animation: avatar-flame 1.8s ease-in-out infinite alternate;
+}
+
+.avatar-base-aura-flames::after {
+  left: 26%;
+  right: 26%;
+  height: 34%;
+  opacity: 0.7;
+  animation-delay: -0.7s;
+}
+
+.avatar-base-aura-orbit {
+  inset: 12%;
+  border: 1px solid color-mix(in srgb, var(--avatar-base-aura) 62%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--avatar-base-aura) 42%, transparent);
+  animation: avatar-orbit 9s linear infinite;
+}
+
+.avatar-base-aura-orbit::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--avatar-base-aura);
+  box-shadow: 0 0 8px var(--avatar-base-aura);
+}
+
+.avatar-base-aura-halo-ring {
+  inset: 7%;
+  border: 2px solid color-mix(in srgb, var(--avatar-base-aura) 78%, transparent);
+  border-radius: 50%;
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--avatar-base-aura) 45%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--avatar-base-aura) 28%, transparent);
+}
+
+@keyframes avatar-flame {
+  from {
+    transform: translateY(1px) scaleX(0.96);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(-3px) scaleX(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes avatar-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-base-aura,
+  .avatar-base-aura::before,
+  .avatar-base-aura::after {
+    animation: none !important;
+  }
 }
 
 .avatar-body {

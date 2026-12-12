@@ -1329,7 +1329,8 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       {catalog && (
         <Modal open={mirrorOpen} onClose={() => setMirrorOpen(false)} title="Mirror" wide>
           <p className="fineprint">
-            Free and unlimited. Pick a look; the server checks every choice. Nothing here changes power, gold or
+            Free and unlimited. Pick a presentation, face, skin and base aura; the server checks every choice. An
+            equipped aura effect replaces the base aura until you take it off. Nothing here changes power, gold or
             experience.
           </p>
           <div className="appearance-mirror">

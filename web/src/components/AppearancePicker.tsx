@@ -1,4 +1,5 @@
 import type {
+  AuraStyle,
   AvatarCustomization,
   AvatarPick,
   AvatarView,
@@ -26,7 +27,18 @@ export function defaultPicks(catalog: CustomizationCatalog, species: string): Ap
 export function picksFromView(view: AvatarCustomization | null | undefined): AppearancePicks {
   if (!view) return {};
   const out: AppearancePicks = {};
-  for (const field of ['hairStyle', 'hairColor', 'eyes', 'smile', 'ears', 'bodyShape', 'skinTone'] as const) {
+  for (const field of [
+    'presentation',
+    'hairStyle',
+    'hairColor',
+    'eyes',
+    'smile',
+    'ears',
+    'bodyShape',
+    'skinTone',
+    'auraStyle',
+    'auraColor',
+  ] as const) {
     const pick = view[field];
     if (pick?.id) out[field] = pick.id;
   }
@@ -40,6 +52,8 @@ function resolvePick(field: CustomizationField, id: string | undefined): AvatarP
     label: option?.label ?? '',
     art: option?.art ?? null,
     tint: option?.tint ?? null,
+    blend: option?.blend ?? null,
+    opacity: option?.opacity ?? null,
   };
 }
 
@@ -65,8 +79,15 @@ export function previewAvatar({
 }): AvatarView {
   const resolved: Record<string, AvatarPick> = {};
   for (const field of catalog.fields) resolved[field.id] = resolvePick(field, picks[field.id]);
-  const baseArt = catalog.bases[speciesId]?.[picks.bodyShape ?? ''] ?? null;
+  const defaults = catalog.defaults[speciesId] ?? {};
+  const bodyShape = picks.bodyShape ?? defaults.bodyShape ?? resolved.bodyShape?.id ?? 'athletic';
+  const presentation = picks.presentation ?? defaults.presentation ?? resolved.presentation?.id ?? 'masculine';
+  const variant = catalog.baseVariants?.[speciesId]?.[bodyShape]?.[presentation] ?? null;
+  const baseArt = variant?.art ?? catalog.bases[speciesId]?.[bodyShape] ?? null;
+  const auraStyle = resolved.auraStyle?.id ?? 'none';
+  const auraColor = resolved.auraColor?.tint ?? null;
   const customization: AvatarCustomization = {
+    presentation: resolved.presentation!,
     hairStyle: resolved.hairStyle!,
     hairColor: resolved.hairColor!,
     eyes: resolved.eyes!,
@@ -74,7 +95,12 @@ export function previewAvatar({
     ears: resolved.ears!,
     bodyShape: resolved.bodyShape!,
     skinTone: resolved.skinTone!,
+    auraStyle: resolved.auraStyle!,
+    auraColor: resolved.auraColor!,
     baseArt: baseArt ?? '',
+    baseFallbackArt: variant?.fallback ?? catalog.bases[speciesId]?.[bodyShape] ?? '',
+    skinMask: variant?.skinMask ?? null,
+    hairAnchor: catalog.hairAnchors?.[speciesId]?.[presentation] ?? { dx: 0, dy: 0, scale: 1 },
     earsLocked: catalog.earsLocked.includes(speciesId),
   };
   return {
@@ -92,8 +118,19 @@ export function previewAvatar({
     layers: [],
     chips: [],
     wardrobe: [],
+    aura:
+      auraStyle === 'none' || !auraColor
+        ? { source: 'none', style: 'none', color: null, colors: null }
+        : { source: 'base', style: auraStyle as AuraStyle, color: auraColor, colors: null },
   };
 }
+
+const PICKER_GROUPS: { id: 'identity' | 'face' | 'body' | 'aura'; label: string }[] = [
+  { id: 'identity', label: 'Presentation' },
+  { id: 'face', label: 'Face and hair' },
+  { id: 'body', label: 'Build and skin' },
+  { id: 'aura', label: 'Base aura' },
+];
 
 export function AppearancePicker({
   catalog,
@@ -111,31 +148,43 @@ export function AppearancePicker({
   const locked = catalog.earsLocked.includes(species);
   return (
     <div className="appearance-picker">
-      {catalog.fields.map((field) => {
-        const active = picks[field.id] ?? catalog.defaults[species]?.[field.id];
-        const fieldLocked = field.id === 'ears' && locked;
+      {PICKER_GROUPS.map((group) => {
+        const fields = catalog.fields.filter((field) => (field.group ?? 'face') === group.id);
+        if (fields.length === 0) return null;
         return (
-          <div className="appearance-field" key={field.id}>
-            <span className="kicker">{field.label}</span>
-            <div className="appearance-options" role="group" aria-label={field.label}>
-              {field.options.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={`appearance-option ${active === option.id ? 'active' : ''}`}
-                  disabled={disabled || fieldLocked}
-                  aria-pressed={active === option.id}
-                  onClick={() => onChange({ ...picks, [field.id]: option.id })}
-                >
-                  {option.tint && <span className="appearance-swatch" style={{ background: option.tint }} />}
-                  <span>{option.label}</span>
-                </button>
-              ))}
+          <section className="appearance-group" key={group.id}>
+            <h4 className="appearance-group-title">{group.label}</h4>
+            <div className="appearance-group-fields">
+              {fields.map((field) => {
+                const active = picks[field.id] ?? catalog.defaults[species]?.[field.id];
+                const fieldLocked = field.id === 'ears' && locked;
+                return (
+                  <div className="appearance-field" key={field.id}>
+                    <span className="kicker">{field.label}</span>
+                    <div className="appearance-options" role="group" aria-label={field.label}>
+                      {field.options.map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          className={`appearance-option ${active === option.id ? 'active' : ''}`}
+                          disabled={disabled || fieldLocked}
+                          aria-pressed={active === option.id}
+                          onClick={() => onChange({ ...picks, [field.id]: option.id })}
+                        >
+                          {option.tint && <span className="appearance-swatch" style={{ background: option.tint }} />}
+                          {option.art && <span className="appearance-art-dot" aria-hidden="true" />}
+                          <span>{option.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {fieldLocked && (
+                      <small className="fineprint">This species grows its own ears, so the shape stays fixed.</small>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            {fieldLocked && (
-              <small className="fineprint">This species grows its own ears, so the shape stays fixed.</small>
-            )}
-          </div>
+          </section>
         );
       })}
     </div>

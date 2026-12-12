@@ -31,10 +31,23 @@ export interface AvatarPick {
   label: string;
   art: string | null;
   tint: string | null;
+  /** Skin only: the server names the blend and strength. */
+  blend: 'multiply' | 'overlay' | null;
+  opacity: number | null;
 }
 
-/** Hair, eyes, face, ears, build and skin, resolved server-side. */
+export type Presentation = 'masculine' | 'feminine' | 'androgynous';
+export type AuraStyle = 'none' | 'glow' | 'flames' | 'orbit' | 'halo-ring';
+
+export interface HairAnchor {
+  dx: number;
+  dy: number;
+  scale: number;
+}
+
+/** Presentation, face, build, skin and aura, resolved server-side. */
 export interface AvatarCustomization {
+  presentation: AvatarPick;
   hairStyle: AvatarPick;
   hairColor: AvatarPick;
   eyes: AvatarPick;
@@ -42,10 +55,23 @@ export interface AvatarCustomization {
   ears: AvatarPick;
   bodyShape: AvatarPick;
   skinTone: AvatarPick;
-  /** Base body file for this species and build. */
+  auraStyle: AvatarPick;
+  auraColor: AvatarPick;
+  /** The new blank-face base; the old face base is the fallback. */
   baseArt: string;
+  baseFallbackArt: string;
+  /** Skin-only mask; a missing mask draws no tint. */
+  skinMask: string | null;
+  hairAnchor: HairAnchor;
   /** True when the species owns its ears and a pick is refused. */
   earsLocked: boolean;
+}
+
+export interface AvatarAura {
+  source: 'base' | 'equipped' | 'none';
+  style: AuraStyle | 'equipped' | 'none';
+  color: string | null;
+  colors: [string, string] | null;
 }
 
 /** A slot whose look is set by the wardrobe, not by what is equipped. */
@@ -74,6 +100,8 @@ export interface AvatarView {
   /** Ring, amulet and relic icons, drawn as a chip row rather than on the body. */
   chips?: AvatarLayer[];
   wardrobe?: AvatarWardrobe[];
+  /** The one aura the card draws: equipped vfx, else the base aura. */
+  aura?: AvatarAura;
 }
 
 export type AttrKey = 'str' | 'dex' | 'agi' | 'vit' | 'int' | 'wis' | 'per' | 'cha' | 'wil' | 'end';
@@ -712,22 +740,35 @@ export interface CustomizationOption {
   label: string;
   art?: string;
   tint?: string;
+  blend?: 'multiply' | 'overlay';
+  opacity?: number;
 }
 
 export interface CustomizationField {
   id: string;
   label: string;
-  kind: 'art' | 'tint' | 'base';
+  kind: 'art' | 'tint' | 'base' | 'aura';
   layer: string;
+  group?: 'identity' | 'face' | 'body' | 'aura';
   options: CustomizationOption[];
+}
+
+export interface BaseVariant {
+  art: string;
+  fallback: string;
+  skinMask: string;
 }
 
 export interface CustomizationCatalog {
   fields: CustomizationField[];
   /** Species id -> the look every character of that species starts with. */
   defaults: Record<string, Record<string, string>>;
-  /** Species id -> build id -> base body file. */
+  /** Species id -> build id -> the legacy base, for older clients. */
   bases: Record<string, Record<string, string>>;
+  /** Species id -> build id -> presentation -> base, fallback and mask. */
+  baseVariants: Record<string, Record<string, Record<string, BaseVariant>>>;
+  /** Species id -> presentation -> server hair placement. */
+  hairAnchors: Record<string, Record<string, HairAnchor>>;
   earsLocked: string[];
 }
 

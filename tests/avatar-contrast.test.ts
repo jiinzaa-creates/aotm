@@ -46,19 +46,20 @@ function luminance(hex: string): number {
   return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
 }
 
-test('the skin tint can never flatten the whole figure', () => {
+test('skin is full strength only through its mask, never a whole-figure wash', () => {
   const skin = rule('.avatar-layer.avatar-skin');
-  // The old rule: color at 0.55 recoloured the outfit and drained the linework.
-  assert.doesNotMatch(
-    skin,
-    /mix-blend-mode:\s*color\s*;/,
-    'a color blend repaints the outfit and hair in the skin tone',
-  );
-  assert.match(skin, /mix-blend-mode:\s*soft-light\s*;/, 'skin tone must blend softly, never repaint');
-  const opacity = Number(/opacity:\s*([\d.]+)\s*;/.exec(skin)?.[1]);
-  assert.ok(Number.isFinite(opacity), 'the skin layer declares an opacity');
-  assert.ok(opacity > 0, 'a zero opacity would make the skin tone choice invisible');
-  assert.ok(opacity <= 0.25, `skin opacity ${opacity} is over the 0.25 limit and can flatten the art`);
+  // The old rule: soft-light at 0.18 over the whole base silhouette, which
+  // recoloured the outfit and barely moved the face.
+  assert.doesNotMatch(skin, /mix-blend-mode:\s*color\s*;/, 'a color blend repaints the outfit and hair');
+  assert.doesNotMatch(skin, /mix-blend-mode:\s*soft-light\s*;/, 'the old silhouette wash is gone');
+  assert.doesNotMatch(skin, /opacity:\s*0\.18\s*;/, 'skin is no longer a whisper');
+  assert.match(CARD, /mixBlendMode: blend/, 'the server names multiply or overlay');
+  assert.match(CARD, /opacity,/);
+  for (const id of ['porcelain', 'fair', 'tan', 'bronze', 'brown', 'deep']) {
+    const tone = customOption('skinTone', id);
+    assert.equal(tone?.opacity, 1, `${id} is drawn at full strength`);
+    assert.ok(tone?.blend === 'multiply' || tone?.blend === 'overlay', `${id} names its blend`);
+  }
 });
 
 test('the tint layers carry a real mask, so a missing file hides them', () => {

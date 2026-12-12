@@ -1,9 +1,36 @@
-/* Appearance controls: one wrapped row of options per field. */
+/* Appearance controls: grouped, with one wrapped row of options per field. */
 
 .appearance-picker {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
+}
+
+.appearance-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line-soft, #262638);
+  border-radius: 10px;
+  background: #08080f;
+}
+
+.appearance-group-title {
+  margin: 0;
+  color: var(--ink, #eef1fa);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.appearance-group-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 14px;
   min-width: 0;
 }
 
@@ -57,6 +84,16 @@
   flex: 0 0 auto;
   border-radius: 50%;
   border: 1px solid #0008;
+}
+
+/* A tiny mark for art options, so the row reads as a visual picker. */
+.appearance-art-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border: 1px solid #ffffff66;
+  border-radius: 2px;
+  transform: rotate(45deg);
 }
 
 /* Preview beside the controls; stacked on a narrow screen. */

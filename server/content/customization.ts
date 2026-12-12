@@ -34,8 +34,25 @@ export const CUSTOM_LAYERS = [
   'frame',
 ] as const;
 
-export type CustomFieldId = 'hairStyle' | 'hairColor' | 'eyes' | 'smile' | 'ears' | 'bodyShape' | 'skinTone';
+export type Presentation = 'masculine' | 'feminine' | 'androgynous';
+export const PRESENTATIONS: Presentation[] = ['masculine', 'feminine', 'androgynous'];
+
+export type AuraStyle = 'none' | 'glow' | 'flames' | 'orbit' | 'halo-ring';
+export const AURA_STYLES: AuraStyle[] = ['none', 'glow', 'flames', 'orbit', 'halo-ring'];
+
+export type CustomFieldId =
+  | 'presentation'
+  | 'hairStyle'
+  | 'hairColor'
+  | 'eyes'
+  | 'smile'
+  | 'ears'
+  | 'bodyShape'
+  | 'skinTone'
+  | 'auraStyle'
+  | 'auraColor';
 export const CUSTOM_FIELDS: CustomFieldId[] = [
+  'presentation',
   'hairStyle',
   'hairColor',
   'eyes',
@@ -43,6 +60,8 @@ export const CUSTOM_FIELDS: CustomFieldId[] = [
   'ears',
   'bodyShape',
   'skinTone',
+  'auraStyle',
+  'auraColor',
 ];
 
 export interface CustomOptionDef {
@@ -52,6 +71,10 @@ export interface CustomOptionDef {
   art?: string;
   /** A `#rrggbb` colour the client applies. Absent when the pick is a file. */
   tint?: string;
+  /** Skin only: how the masked skin colour meets the base. */
+  blend?: 'multiply' | 'overlay';
+  /** Skin only: full strength is 1; the client reads this with the blend. */
+  opacity?: number;
 }
 
 export interface CustomFieldDef {
@@ -62,9 +85,11 @@ export interface CustomFieldDef {
    * layer (`tint`), or swap the base body (`base`, whose file depends on the
    * species as well as the build).
    */
-  kind: 'art' | 'tint' | 'base';
+  kind: 'art' | 'tint' | 'base' | 'aura';
   /** Where in the fixed layer order the pick belongs. */
   layer: (typeof CUSTOM_LAYERS)[number];
+  /** Optional picker grouping, so ten fields stay readable. */
+  group?: 'identity' | 'face' | 'body' | 'aura';
   options: CustomOptionDef[];
 }
 
@@ -128,6 +153,12 @@ const EARS: CustomOptionDef[] = [
   { id: 'small', label: 'Small and round', art: 'custom/ears-small.png' },
 ];
 
+const PRESENTATION_OPTIONS: CustomOptionDef[] = [
+  { id: 'masculine', label: 'Masculine' },
+  { id: 'feminine', label: 'Feminine' },
+  { id: 'androgynous', label: 'Androgynous' },
+];
+
 const BODY_SHAPES: CustomOptionDef[] = [
   { id: 'slim', label: 'Slim' },
   { id: 'athletic', label: 'Athletic' },
@@ -135,23 +166,50 @@ const BODY_SHAPES: CustomOptionDef[] = [
   { id: 'stocky', label: 'Stocky' },
 ];
 
+/**
+ * Six stable ids. Deep tones multiply on a light base; porcelain and fair use
+ * overlay so they stay visible on a dark base. The client draws the colour at
+ * full strength through the base skin mask, never over the whole silhouette.
+ */
 const SKIN_TONES: CustomOptionDef[] = [
-  { id: 'porcelain', label: 'Porcelain', tint: '#f2d6c2' },
-  { id: 'fair', label: 'Fair', tint: '#e5b79b' },
-  { id: 'tan', label: 'Tan', tint: '#c98d63' },
-  { id: 'bronze', label: 'Bronze', tint: '#a0663f' },
-  { id: 'brown', label: 'Brown', tint: '#6e4530' },
-  { id: 'deep', label: 'Deep', tint: '#4a2c1f' },
+  { id: 'porcelain', label: 'Porcelain', tint: '#f2d6c2', blend: 'overlay', opacity: 1 },
+  { id: 'fair', label: 'Fair', tint: '#e5b79b', blend: 'overlay', opacity: 1 },
+  { id: 'tan', label: 'Tan', tint: '#c98d63', blend: 'multiply', opacity: 1 },
+  { id: 'bronze', label: 'Bronze', tint: '#a0663f', blend: 'multiply', opacity: 1 },
+  { id: 'brown', label: 'Brown', tint: '#6e4530', blend: 'multiply', opacity: 1 },
+  { id: 'deep', label: 'Deep', tint: '#4a2c1f', blend: 'multiply', opacity: 1 },
+];
+
+const AURA_STYLE_OPTIONS: CustomOptionDef[] = [
+  { id: 'none', label: 'None' },
+  { id: 'glow', label: 'Glow' },
+  { id: 'flames', label: 'Flames' },
+  { id: 'orbit', label: 'Orbit' },
+  { id: 'halo-ring', label: 'Halo ring' },
+];
+
+const AURA_COLORS: CustomOptionDef[] = [
+  { id: 'gold', label: 'Gold', tint: '#f6c453' },
+  { id: 'ember', label: 'Ember', tint: '#ff7a45' },
+  { id: 'frost', label: 'Frost', tint: '#8fd8ff' },
+  { id: 'verdant', label: 'Verdant', tint: '#6fe3a1' },
+  { id: 'violet', label: 'Violet', tint: '#b58cff' },
+  { id: 'rose', label: 'Rose', tint: '#ff8fb8' },
+  { id: 'void', label: 'Void', tint: '#8a7dff' },
+  { id: 'white', label: 'White', tint: '#f4f0e6' },
 ];
 
 export const CUSTOM_FIELD_DEFS: CustomFieldDef[] = [
-  { id: 'hairStyle', label: 'Hair', kind: 'art', layer: 'hair', options: HAIR_STYLES },
-  { id: 'hairColor', label: 'Hair colour', kind: 'tint', layer: 'hair', options: HAIR_COLORS },
-  { id: 'eyes', label: 'Eyes', kind: 'art', layer: 'eyes', options: EYES },
-  { id: 'smile', label: 'Expression', kind: 'art', layer: 'smile', options: SMILES },
-  { id: 'ears', label: 'Ears', kind: 'art', layer: 'ears', options: EARS },
-  { id: 'bodyShape', label: 'Build', kind: 'base', layer: 'base', options: BODY_SHAPES },
-  { id: 'skinTone', label: 'Skin tone', kind: 'tint', layer: 'skin', options: SKIN_TONES },
+  { id: 'presentation', label: 'Presentation', kind: 'base', layer: 'base', group: 'identity', options: PRESENTATION_OPTIONS },
+  { id: 'hairStyle', label: 'Hair', kind: 'art', layer: 'hair', group: 'face', options: HAIR_STYLES },
+  { id: 'hairColor', label: 'Hair colour', kind: 'tint', layer: 'hair', group: 'face', options: HAIR_COLORS },
+  { id: 'eyes', label: 'Eyes', kind: 'art', layer: 'eyes', group: 'face', options: EYES },
+  { id: 'smile', label: 'Expression', kind: 'art', layer: 'smile', group: 'face', options: SMILES },
+  { id: 'ears', label: 'Ears', kind: 'art', layer: 'ears', group: 'face', options: EARS },
+  { id: 'bodyShape', label: 'Build', kind: 'base', layer: 'base', group: 'body', options: BODY_SHAPES },
+  { id: 'skinTone', label: 'Skin tone', kind: 'tint', layer: 'skin', group: 'body', options: SKIN_TONES },
+  { id: 'auraStyle', label: 'Aura', kind: 'aura', layer: 'aura', group: 'aura', options: AURA_STYLE_OPTIONS },
+  { id: 'auraColor', label: 'Aura colour', kind: 'tint', layer: 'aura', group: 'aura', options: AURA_COLORS },
 ];
 
 export const CUSTOM_FIELD_BY_ID = new Map(CUSTOM_FIELD_DEFS.map((field) => [field.id, field]));
@@ -173,8 +231,11 @@ export function earsLocked(speciesId: string): boolean {
   return (EARS_LOCKED_SPECIES as readonly string[]).includes(speciesId);
 }
 
+/** The pre-Batch-38 fields. The new presentation and aura fields have defaults. */
+type BaseLook = Omit<Customization, 'presentation' | 'auraStyle' | 'auraColor'>;
+
 /** Every species gets a look of its own, so a new character is never blank. */
-const SPECIES_LOOKS: Record<string, Customization> = {
+const SPECIES_LOOKS: Record<string, BaseLook> = {
   human: {
     hairStyle: 'short',
     hairColor: 'black',
@@ -303,7 +364,7 @@ const SPECIES_LOOKS: Record<string, Customization> = {
   },
 };
 
-const FALLBACK_LOOK: Customization = {
+const FALLBACK_LOOK: BaseLook = {
   hairStyle: 'short',
   hairColor: 'black',
   eyes: 'round',
@@ -314,12 +375,57 @@ const FALLBACK_LOOK: Customization = {
 };
 
 export function defaultCustomization(speciesId: string): Customization {
-  return { ...(SPECIES_LOOKS[speciesId] ?? FALLBACK_LOOK) };
+  return {
+    presentation: 'masculine',
+    auraStyle: 'none',
+    auraColor: 'gold',
+    ...(SPECIES_LOOKS[speciesId] ?? FALLBACK_LOOK),
+  };
 }
 
-/** The base body file for a species and a build. Every pair has a path. */
-export function baseArtFor(speciesId: string, bodyShape: string): string {
+/**
+ * The presentation base is the new contract: a blank face, so the eyes and
+ * expression layers are the only face features. The legacy base still carries a
+ * face and is only a fallback when the new file has not shipped yet.
+ */
+export function baseArtFor(speciesId: string, bodyShape: string, presentation: Presentation = 'masculine'): string {
+  return `bases/${speciesId}-${bodyShape}-${presentation}.png`;
+}
+
+/** The old file, kept as the second step of the fallback chain. */
+export function legacyBaseArtFor(speciesId: string, bodyShape: string): string {
   return `bases/${speciesId}-${bodyShape}.png`;
+}
+
+/** The skin-only mask for the presentation base. No mask means no skin tint. */
+export function skinMaskFor(speciesId: string, bodyShape: string, presentation: Presentation): string {
+  return `bases/${speciesId}-${bodyShape}-${presentation}-skinmask.png`;
+}
+
+export interface HairAnchor {
+  /** Percent of the 512 art square, so one value fits every card size. */
+  dx: number;
+  dy: number;
+  scale: number;
+}
+
+const PRESENTATION_HAIR_ANCHORS: Record<Presentation, HairAnchor> = {
+  masculine: { dx: 0, dy: 0, scale: 1 },
+  feminine: { dx: 0, dy: -1.2, scale: 1.02 },
+  androgynous: { dx: 0, dy: -0.6, scale: 1.01 },
+};
+
+/** Muse tunes these against the art; a species may override any presentation. */
+const SPECIES_HAIR_ANCHORS: Record<string, Partial<Record<Presentation, HairAnchor>>> = {
+  demonborn: { masculine: { dx: 0.6, dy: -1.4, scale: 1.03 }, feminine: { dx: 0.6, dy: -2.4, scale: 1.05 } },
+  moonhowl: { masculine: { dx: 0, dy: -2, scale: 1.04 }, feminine: { dx: 0, dy: -3, scale: 1.06 } },
+  beastkin: { masculine: { dx: 0, dy: -1.8, scale: 1.03 }, feminine: { dx: 0, dy: -2.8, scale: 1.05 } },
+  deepstone: { masculine: { dx: 0, dy: 0.8, scale: 1.02 }, feminine: { dx: 0, dy: -0.4, scale: 1.04 } },
+};
+
+export function hairAnchorFor(speciesId: string, presentation: Presentation): HairAnchor {
+  const safe = PRESENTATIONS.includes(presentation) ? presentation : 'masculine';
+  return SPECIES_HAIR_ANCHORS[speciesId]?.[safe] ?? PRESENTATION_HAIR_ANCHORS[safe];
 }
 
 /** What the client draws for one field: a resolved id, label, file and tint. */
@@ -328,9 +434,13 @@ export interface CustomPickView {
   label: string;
   art: string | null;
   tint: string | null;
+  /** Skin only, so the client does not guess a blend. */
+  blend: 'multiply' | 'overlay' | null;
+  opacity: number | null;
 }
 
 export interface AvatarCustomizationView {
+  presentation: CustomPickView;
   hairStyle: CustomPickView;
   hairColor: CustomPickView;
   eyes: CustomPickView;
@@ -338,15 +448,30 @@ export interface AvatarCustomizationView {
   ears: CustomPickView;
   bodyShape: CustomPickView;
   skinTone: CustomPickView;
-  /** The base body file for this species and build. Missing files fall back. */
+  auraStyle: CustomPickView;
+  auraColor: CustomPickView;
+  /** The new blank-face base. Missing files fall back to `baseFallbackArt`. */
   baseArt: string;
+  /** The old base, which carries a face; hide eyes and expression over it. */
+  baseFallbackArt: string;
+  /** Skin-only mask. Null when no mask ships, so no tint is drawn. */
+  skinMask: string | null;
+  /** Server-provided hair placement for this species and presentation. */
+  hairAnchor: HairAnchor;
   /** True when the species fixes the ears and a pick is refused. */
   earsLocked: boolean;
 }
 
 function pickView(field: CustomFieldId, id: string): CustomPickView {
   const option = customOption(field, id) ?? CUSTOM_FIELD_BY_ID.get(field)!.options[0]!;
-  return { id: option.id, label: option.label, art: option.art ?? null, tint: option.tint ?? null };
+  return {
+    id: option.id,
+    label: option.label,
+    art: option.art ?? null,
+    tint: option.tint ?? null,
+    blend: option.blend ?? null,
+    opacity: option.opacity ?? null,
+  };
 }
 
 /** Resolves a stored or partial look into the complete view the card draws. */
@@ -356,7 +481,10 @@ export function customizationView(speciesId: string, look: Partial<Customization
     const value = look[field];
     if (typeof value === 'string' && customOption(field, value)) full[field] = value;
   }
+  const presentationPick = pickView('presentation', full.presentation);
+  const presentation = presentationPick.id as Presentation;
   return {
+    presentation: presentationPick,
     hairStyle: pickView('hairStyle', full.hairStyle),
     hairColor: pickView('hairColor', full.hairColor),
     eyes: pickView('eyes', full.eyes),
@@ -364,7 +492,12 @@ export function customizationView(speciesId: string, look: Partial<Customization
     ears: pickView('ears', full.ears),
     bodyShape: pickView('bodyShape', full.bodyShape),
     skinTone: pickView('skinTone', full.skinTone),
-    baseArt: baseArtFor(speciesId, full.bodyShape),
+    auraStyle: pickView('auraStyle', full.auraStyle),
+    auraColor: pickView('auraColor', full.auraColor),
+    baseArt: baseArtFor(speciesId, full.bodyShape, presentation),
+    baseFallbackArt: legacyBaseArtFor(speciesId, full.bodyShape),
+    skinMask: skinMaskFor(speciesId, full.bodyShape, presentation),
+    hairAnchor: hairAnchorFor(speciesId, presentation),
     earsLocked: earsLocked(speciesId),
   };
 }
@@ -434,6 +567,7 @@ const OPTION_ID = /^[a-z][a-z0-9-]*$/;
 
 /** Counts the batch promises. A missing option is a boot failure. */
 const EXPECTED_COUNTS: Partial<Record<CustomFieldId, number>> = {
+  presentation: 3,
   hairStyle: 8,
   hairColor: 8,
   eyes: 6,
@@ -441,6 +575,8 @@ const EXPECTED_COUNTS: Partial<Record<CustomFieldId, number>> = {
   ears: 4,
   bodyShape: 4,
   skinTone: 6,
+  auraStyle: 5,
+  auraColor: 8,
 };
 
 /**
@@ -476,9 +612,22 @@ export function customizationContentErrors(): string[] {
         errors.push(`Customization ${field.id}/${option.id} is a tint pick with no colour`);
       }
       const keys = Object.keys(option).sort().join(',');
-      // A build has no file of its own: the species and the build name the base.
-      if (field.kind !== 'base' && !['art,id,label', 'id,label,tint'].includes(keys)) {
+      // A build has no file of its own: the species, build and presentation name
+      // the base. Skin carries its blend and opacity so the client never guesses.
+      if (
+        field.kind !== 'base' &&
+        field.kind !== 'aura' &&
+        !['art,id,label', 'id,label,tint', 'blend,id,label,opacity,tint'].includes(keys)
+      ) {
         errors.push(`Customization ${field.id}/${option.id} carries a field that is not a look: ${keys}`);
+      }
+      if (field.id === 'skinTone') {
+        if (option.blend !== 'multiply' && option.blend !== 'overlay') {
+          errors.push(`Customization skinTone/${option.id} needs a multiply or overlay blend`);
+        }
+        if (option.opacity !== 1) {
+          errors.push(`Customization skinTone/${option.id} must be drawn at full strength`);
+        }
       }
     }
     if (!CUSTOM_LAYERS.includes(field.layer)) {
@@ -490,15 +639,18 @@ export function customizationContentErrors(): string[] {
     if (!fieldIds.has(field)) errors.push(`Customization field ${field} has no definition`);
   }
   for (const species of SPECIES) {
-    const look = SPECIES_LOOKS[species.id];
-    if (!look) {
+    if (!SPECIES_LOOKS[species.id]) {
       errors.push(`Species ${species.id} has no default appearance`);
       continue;
     }
+    const look = defaultCustomization(species.id);
     for (const field of CUSTOM_FIELDS) {
       if (!customOption(field, look[field])) {
         errors.push(`Species ${species.id} default ${field}=${look[field]} is not an option`);
       }
+    }
+    if (look.presentation !== 'masculine') {
+      errors.push(`Species ${species.id} default presentation must be masculine`);
     }
     if (earsLocked(species.id) && look.ears !== 'pointed') {
       errors.push(`Species ${species.id} fixes its ears, so its default must be pointed`);
@@ -512,19 +664,42 @@ export function customizationCatalog(): {
   fields: CustomFieldDef[];
   defaults: Record<string, Customization>;
   bases: Record<string, Record<string, string>>;
+  baseVariants: Record<string, Record<string, Record<string, { art: string; fallback: string; skinMask: string }>>>;
+  hairAnchors: Record<string, Record<string, HairAnchor>>;
   earsLocked: string[];
 } {
   const defaults: Record<string, Customization> = {};
   const bases: Record<string, Record<string, string>> = {};
+  const baseVariants: Record<string, Record<string, Record<string, { art: string; fallback: string; skinMask: string }>>> = {};
+  const hairAnchors: Record<string, Record<string, HairAnchor>> = {};
   for (const species of SPECIES) {
     defaults[species.id] = defaultCustomization(species.id);
     bases[species.id] = {};
-    for (const shape of BODY_SHAPES) bases[species.id]![shape.id] = baseArtFor(species.id, shape.id);
+    baseVariants[species.id] = {};
+    hairAnchors[species.id] = {};
+    for (const shape of BODY_SHAPES) {
+      // `bases` stays the old path so a cached client keeps a working base. New
+      // clients read `baseVariants` and fall back from the presentation file.
+      bases[species.id]![shape.id] = legacyBaseArtFor(species.id, shape.id);
+      baseVariants[species.id]![shape.id] = {};
+      for (const presentation of PRESENTATIONS) {
+        baseVariants[species.id]![shape.id]![presentation] = {
+          art: baseArtFor(species.id, shape.id, presentation),
+          fallback: legacyBaseArtFor(species.id, shape.id),
+          skinMask: skinMaskFor(species.id, shape.id, presentation),
+        };
+      }
+    }
+    for (const presentation of PRESENTATIONS) {
+      hairAnchors[species.id]![presentation] = hairAnchorFor(species.id, presentation);
+    }
   }
   return {
     fields: CUSTOM_FIELD_DEFS,
     defaults,
     bases,
+    baseVariants,
+    hairAnchors,
     earsLocked: [...EARS_LOCKED_SPECIES],
   };
 }

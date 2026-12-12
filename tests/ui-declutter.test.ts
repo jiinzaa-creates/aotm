@@ -220,6 +220,9 @@ test('Batch 27: a small avatar draws the character, not a glyph', () => {
   // The sigil stays underneath until the base file loads.
   assert.ok(AVATAR.includes('!baseArt || !baseLoaded'), 'a missing art file still falls back to the sigil');
   assert.ok(AVATAR.includes('<Glyph name="aura"'), 'and that fallback is the sigil');
+  assert.ok(AVATAR.includes('BaseLayer'), 'the old face base is a fallback, not the primary');
+  assert.match(AVATAR, /translate\(\$\{anchor\.dx\}%, \$\{anchor\.dy\}%\)/, 'hair uses the server anchor');
+  assert.match(AVATAR, /avatar-base-aura-\$\{aura\.style\}/, 'the base aura is CSS, not art');
   // A 38px row would be crowded by chips; they stay at md and lg.
   assert.match(AVATAR, /const chips = size === 'sm' \? \[\] :/, 'the chip row stays on the big cards');
   // Long lists: art below the fold waits, and no layer can shift the row.
@@ -413,7 +416,9 @@ test('Batches 22 and 23 survive the pass', () => {
   assert.match(SHEET, /size="lg"/, 'the sheet keeps the large portrait');
   assert.match(SHEET, /<AvatarCard avatar=\{avatar \?\? selfAvatar/, 'the sheet still reads the real layered avatar');
   assert.match(AVATAR_CSS, /#07070d/, 'the dark portrait plate is still there');
-  assert.match(AVATAR_CSS, /mix-blend-mode:\s*soft-light/, 'the soft skin tint is still there');
+  assert.match(AVATAR_CSS, /\.avatar-layer\.avatar-skin/, 'skin is still a masked layer');
+  assert.match(AVATAR_CSS, /mask-image:\s*var\(--avatar-art/, 'the skin mask is still applied');
+  assert.doesNotMatch(AVATAR_CSS, /mix-blend-mode:\s*soft-light/, 'the old whole-silhouette wash is gone');
 });
 
 test('nothing left the navigation', () => {

@@ -114,9 +114,11 @@ function codeOf(fn: () => void): string {
 test('a slice species carries a build base image and its features in draw order', () => {
   const { charId } = seedCharacter('vaelin');
   const avatar = avatarFor(charId)!;
-  // Every species has one base file per build; Vaelin's default build is athletic.
-  assert.equal(avatar.baseArt, 'bases/vaelin-athletic.png');
+  // Every species has one base file per build and presentation; Vaelin defaults
+  // to the masculine athletic base, with the old face base as fallback.
+  assert.equal(avatar.baseArt, 'bases/vaelin-athletic-masculine.png');
   assert.equal(avatar.customization.baseArt, avatar.baseArt);
+  assert.equal(avatar.customization.baseFallbackArt, 'bases/vaelin-athletic.png');
   assert.equal(avatar.speciesPalette[0], SPECIES_BY_ID.get('vaelin')!.palette[0]);
   assert.deepEqual(
     avatar.features.map((feature) => feature.id),
@@ -131,7 +133,7 @@ test('a species without feature art still reports its feature data, with no path
   const { charId } = seedCharacter('demonborn');
   const avatar = avatarFor(charId)!;
   // The base path exists for every species and build; the file may be missing.
-  assert.equal(avatar.baseArt, 'bases/demonborn-broad.png', 'a Demonborn defaults to a broad build');
+  assert.equal(avatar.baseArt, 'bases/demonborn-broad-masculine.png', 'a Demonborn defaults to a broad build');
   assert.deepEqual(
     avatar.features.map((feature) => [feature.id, feature.layer, feature.art]),
     [
@@ -145,7 +147,7 @@ test('a species without feature art still reports its feature data, with no path
 test('human is the baseline: an athletic base image and no features', () => {
   const { charId } = seedCharacter('human');
   const avatar = avatarFor(charId)!;
-  assert.equal(avatar.baseArt, 'bases/human-athletic.png');
+  assert.equal(avatar.baseArt, 'bases/human-athletic-masculine.png');
   assert.deepEqual(avatar.features, []);
 });
 
@@ -315,7 +317,7 @@ test('a character with no art anywhere still gets a complete view', () => {
   const { charId, name } = seedCharacter();
   const avatar = avatarFor(charId)!;
   assert.equal(avatar.name, name);
-  assert.equal(avatar.baseArt, 'bases/human-athletic.png');
+  assert.equal(avatar.baseArt, 'bases/human-athletic-masculine.png');
   assert.deepEqual(avatar.layers, []);
   assert.deepEqual(avatar.chips, []);
   assert.deepEqual(avatar.wardrobe, []);

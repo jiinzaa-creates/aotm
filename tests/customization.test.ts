@@ -13,6 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { one, run } from '../server/db.ts';
+import { COSMETIC_BY_ID } from '../server/content/cosmetics.ts';
 import { ITEM_BY_ID } from '../server/content/items.ts';
 import { SPECIES, SPECIES_BY_ID } from '../server/content/species.ts';
 import {
@@ -22,10 +23,14 @@ import {
   customizationContentErrors,
   defaultCustomization,
   earsLocked,
+  hairAnchorFor,
+  legacyBaseArtFor,
+  skinMaskFor,
 } from '../server/content/customization.ts';
 import { validateContent } from '../server/content/index.ts';
 import { avatarFor, avatarsFor } from '../server/game/avatar.ts';
 import { lookFor, setCustomization, storedLooks } from '../server/game/appearance.ts';
+import { buyCosmetic, equipCosmetic, unequipCosmetic } from '../server/game/cosmetics.ts';
 import { createCharacter } from '../server/game/creation.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
 import { queryStats, resetProfiling } from '../server/profiling.ts';
@@ -115,17 +120,23 @@ test('a character with no stored row keeps its species default look', () => {
   assert.equal(avatar.customization.ears.id, defaults.ears);
   assert.equal(avatar.customization.bodyShape.id, defaults.bodyShape);
   assert.equal(avatar.customization.skinTone.id, defaults.skinTone);
-  assert.equal(avatar.baseArt, 'bases/human-athletic.png');
+  assert.equal(avatar.customization.presentation.id, 'masculine', 'an existing look stays masculine');
+  assert.equal(avatar.customization.auraStyle.id, 'none', 'no base aura is forced on');
+  assert.equal(avatar.customization.auraColor.id, 'gold');
+  assert.equal(avatar.aura.source, 'none');
+  assert.equal(avatar.baseArt, 'bases/human-athletic-masculine.png');
+  assert.equal(avatar.customization.baseFallbackArt, 'bases/human-athletic.png');
+  assert.equal(avatar.customization.skinMask, 'bases/human-athletic-masculine-skinmask.png');
   assert.equal(avatar.customization.earsLocked, false);
   // No row was written to show a default.
   assert.deepEqual(storedLooks([human.charId]), new Map(), 'a default is not stored as a pick');
 
   // The two species whose base proportions differ get their own default build.
   const deepstone = seedCharacter('deepstone');
-  assert.equal(avatarFor(deepstone.charId)!.baseArt, 'bases/deepstone-stocky.png');
+  assert.equal(avatarFor(deepstone.charId)!.baseArt, 'bases/deepstone-stocky-masculine.png');
   assert.equal(avatarFor(deepstone.charId)!.customization.bodyShape.id, 'stocky');
   const moonhowl = seedCharacter('moonhowl');
-  assert.equal(avatarFor(moonhowl.charId)!.baseArt, 'bases/moonhowl-broad.png');
+  assert.equal(avatarFor(moonhowl.charId)!.baseArt, 'bases/moonhowl-broad-masculine.png');
   assert.equal(avatarFor(moonhowl.charId)!.customization.bodyShape.id, 'broad');
 });
 
@@ -151,6 +162,9 @@ test('an unknown field or option is refused with a 400, and nothing is stored', 
     'bad_customization',
     'a body that is not an object is refused',
   );
+  for (const bad of [{ presentation: 'robot' }, { auraStyle: 'sparkles' }, { auraColor: 'beige' }]) {
+    assert.equal(codeOf(() => setCustomization(charId, bad)), 'bad_customization', `${JSON.stringify(bad)} is refused`);
+  }
   assert.deepEqual(storedLooks([charId]), new Map(), 'a refused pick writes no row');
 });
 
@@ -189,6 +203,9 @@ test('the Mirror round-trips every field and changes no stat', () => {
     ears: 'pointed',
     bodyShape: 'slim',
     skinTone: 'deep',
+    presentation: 'feminine',
+    auraStyle: 'flames',
+    auraColor: 'frost',
   };
 
   const view = setCustomization(charId, pick);
@@ -197,7 +214,12 @@ test('the Mirror round-trips every field and changes no stat', () => {
   assert.equal(view.hairStyle.art, 'custom/hair-braided.png');
   assert.equal(view.hairColor.tint, '#7a4fb3', 'a hair colour is a tint, not a file');
   assert.equal(view.skinTone.tint, '#4a2c1f');
-  assert.equal(view.baseArt, 'bases/human-slim.png');
+  assert.equal(view.skinTone.blend, 'multiply', 'deep on a light base multiplies');
+  assert.equal(view.skinTone.opacity, 1, 'skin is full strength through its mask');
+  assert.equal(view.baseArt, 'bases/human-slim-feminine.png');
+  assert.equal(view.baseFallbackArt, 'bases/human-slim.png');
+  assert.equal(view.skinMask, 'bases/human-slim-feminine-skinmask.png');
+  assert.deepEqual(view.hairAnchor, hairAnchorFor('human', 'feminine'));
 
   const avatar = avatarFor(charId)!;
   assert.deepEqual(
@@ -209,15 +231,24 @@ test('the Mirror round-trips every field and changes no stat', () => {
       ears: avatar.customization.ears.id,
       bodyShape: avatar.customization.bodyShape.id,
       skinTone: avatar.customization.skinTone.id,
+      presentation: avatar.customization.presentation.id,
+      auraStyle: avatar.customization.auraStyle.id,
+      auraColor: avatar.customization.auraColor.id,
     },
     pick,
   );
-  assert.equal(avatar.baseArt, 'bases/human-slim.png', 'the build swaps the base layer');
+  assert.equal(avatar.baseArt, 'bases/human-slim-feminine.png', 'build and presentation swap the base layer');
 
   // A second change keeps the fields it does not mention.
   setCustomization(charId, { eyes: 'narrow' });
   assert.equal(lookFor(charId)!.eyes, 'narrow');
   assert.equal(lookFor(charId)!.hairStyle, 'braided', 'a partial pick keeps the rest');
+
+  const stored = one<{ customization_json: string }>(
+    'SELECT customization_json FROM character_customization WHERE character_id = ?',
+    charId,
+  )!;
+  assert.ok(stored.customization_json.length >= 2 && stored.customization_json.length <= 512, 'the look fits the JSON check');
 
   const after = loadCharacterOrThrow(charId);
   assert.equal(after.power, before.power, 'a look never changes power');
@@ -251,14 +282,27 @@ test('creation stores a chosen look and falls back to the species default', () =
     background: 'street-orphan',
     alignment: 'balance',
     attributes: {},
-    appearance: { hairStyle: 'wild', hairColor: 'green', eyes: 'wide', bodyShape: 'broad', skinTone: 'brown' },
+    appearance: {
+      hairStyle: 'wild',
+      hairColor: 'green',
+      eyes: 'wide',
+      bodyShape: 'broad',
+      skinTone: 'brown',
+      presentation: 'androgynous',
+      auraStyle: 'halo-ring',
+      auraColor: 'verdant',
+    },
   });
   const chosenAvatar = avatarFor(chosen.id)!;
   assert.equal(chosenAvatar.customization.hairStyle.id, 'wild');
   assert.equal(chosenAvatar.customization.hairColor.id, 'green');
   assert.equal(chosenAvatar.customization.eyes.id, 'wide');
   assert.equal(chosenAvatar.customization.smile.id, 'neutral', 'unmentioned fields keep the default');
-  assert.equal(chosenAvatar.baseArt, 'bases/human-broad.png');
+  assert.equal(chosenAvatar.customization.presentation.id, 'androgynous');
+  assert.equal(chosenAvatar.customization.auraStyle.id, 'halo-ring');
+  assert.equal(chosenAvatar.aura.source, 'base');
+  assert.equal(chosenAvatar.aura.style, 'halo-ring');
+  assert.equal(chosenAvatar.baseArt, 'bases/human-broad-androgynous.png');
 
   const plain = createCharacter(plainUser, {
     name: `Plain ${TAG} Two`,
@@ -270,7 +314,8 @@ test('creation stores a chosen look and falls back to the species default', () =
   });
   const plainAvatar = avatarFor(plain.id)!;
   assert.equal(plainAvatar.customization.hairStyle.id, defaultCustomization('sylvan').hairStyle);
-  assert.equal(plainAvatar.baseArt, 'bases/sylvan-athletic.png');
+  assert.equal(plainAvatar.baseArt, 'bases/sylvan-athletic-masculine.png');
+  assert.equal(plainAvatar.customization.presentation.id, 'masculine');
   assert.deepEqual(storedLooks([plain.id]), new Map(), 'creation without a look stores none');
 });
 
@@ -298,6 +343,7 @@ test('a bad look refuses the whole character', () => {
 test('the catalog has the promised counts and passes the boot check', () => {
   const counts = Object.fromEntries(CUSTOM_FIELD_DEFS.map((field) => [field.id, field.options.length]));
   assert.deepEqual(counts, {
+    presentation: 3,
     hairStyle: 8,
     hairColor: 8,
     eyes: 6,
@@ -305,6 +351,8 @@ test('the catalog has the promised counts and passes the boot check', () => {
     ears: 4,
     bodyShape: 4,
     skinTone: 6,
+    auraStyle: 5,
+    auraColor: 8,
   });
   assert.deepEqual(customizationContentErrors(), []);
   const contentErrors = validateContent().filter((error) => /customization/i.test(error));
@@ -327,12 +375,18 @@ test('every option and base path stays inside the avatar tree', () => {
     const shapes = catalog.bases[species.id]!;
     assert.deepEqual(Object.keys(shapes).sort(), ['athletic', 'broad', 'slim', 'stocky']);
     for (const [shape, path] of Object.entries(shapes)) {
-      assert.equal(path, baseArtFor(species.id, shape));
+      assert.equal(path, legacyBaseArtFor(species.id, shape), 'older clients keep the legacy path');
       assert.match(path, ART_PATH);
       assert.ok(path.startsWith('bases/'));
+      for (const presentation of ['masculine', 'feminine', 'androgynous']) {
+        const variant = catalog.baseVariants[species.id]![shape]![presentation]!;
+        assert.equal(variant.art, baseArtFor(species.id, shape, presentation as 'masculine'));
+        assert.equal(variant.fallback, legacyBaseArtFor(species.id, shape));
+        assert.equal(variant.skinMask, skinMaskFor(species.id, shape, presentation as 'masculine'));
+      }
     }
     // Every species has a full default that uses real options.
-    assert.equal(Object.keys(catalog.defaults[species.id]!).length, 7);
+    assert.equal(Object.keys(catalog.defaults[species.id]!).length, 10);
   }
   assert.deepEqual([...catalog.earsLocked].sort(), ['beastkin', 'moonhowl']);
   for (const species of SPECIES) {
@@ -362,6 +416,76 @@ test('the batched avatar read stays at five queries with a stored look', () => {
   avatarsFor([first.charId, first.charId]);
   assert.equal(queryStats().total, 5, 'a repeated id adds no query');
   assert.equal(avatarFor(first.charId)!.customization.hairStyle.id, 'long');
+});
+
+test('Batch 38: presentation picks the base, mask and hair anchor, with a legacy fallback', () => {
+  assert.equal(baseArtFor('human', 'athletic', 'feminine'), 'bases/human-athletic-feminine.png');
+  assert.equal(baseArtFor('human', 'athletic', 'androgynous'), 'bases/human-athletic-androgynous.png');
+  assert.equal(legacyBaseArtFor('human', 'athletic'), 'bases/human-athletic.png');
+  assert.equal(skinMaskFor('human', 'athletic', 'feminine'), 'bases/human-athletic-feminine-skinmask.png');
+
+  const human = seedCharacter('human');
+  setCustomization(human.charId, { presentation: 'feminine' });
+  const avatar = avatarFor(human.charId)!;
+  assert.equal(avatar.baseArt, 'bases/human-athletic-feminine.png');
+  assert.equal(avatar.customization.baseFallbackArt, 'bases/human-athletic.png');
+  assert.equal(avatar.customization.skinMask, 'bases/human-athletic-feminine-skinmask.png');
+  assert.deepEqual(avatar.customization.hairAnchor, hairAnchorFor('human', 'feminine'));
+
+  // A species may tune the anchor against its own art.
+  const demon = seedCharacter('demonborn');
+  setCustomization(demon.charId, { presentation: 'feminine' });
+  assert.deepEqual(avatarFor(demon.charId)!.customization.hairAnchor, {
+    dx: 0.6,
+    dy: -2.4,
+    scale: 1.05,
+  });
+});
+
+test('Batch 38: every skin tone is full strength and names its blend', () => {
+  const { charId } = seedCharacter('human');
+  const expected: Record<string, 'multiply' | 'overlay'> = {
+    porcelain: 'overlay',
+    fair: 'overlay',
+    tan: 'multiply',
+    bronze: 'multiply',
+    brown: 'multiply',
+    deep: 'multiply',
+  };
+  for (const [tone, blend] of Object.entries(expected)) {
+    const view = setCustomization(charId, { skinTone: tone });
+    assert.equal(view.skinTone.id, tone);
+    assert.equal(view.skinTone.blend, blend, `${tone} names its blend`);
+    assert.equal(view.skinTone.opacity, 1, `${tone} is drawn at full strength`);
+    assert.match(view.skinMask ?? '', /-skinmask\.png$/, 'the mask stays per base');
+  }
+});
+
+test('Batch 38: equipped vfx overrides the base aura and unequipping restores it', () => {
+  const { charId } = seedCharacter('human', 10_000);
+  setCustomization(charId, { auraStyle: 'flames', auraColor: 'frost' });
+
+  let avatar = avatarFor(charId)!;
+  assert.equal(avatar.aura.source, 'base');
+  assert.equal(avatar.aura.style, 'flames');
+  assert.equal(avatar.aura.color, '#8fd8ff');
+
+  const vfx = COSMETIC_BY_ID.get('frost-bloom')!;
+  buyCosmetic(charId, vfx.id);
+  equipCosmetic(charId, vfx.id);
+  avatar = avatarFor(charId)!;
+  assert.equal(avatar.aura.source, 'equipped');
+  assert.equal(avatar.aura.style, 'equipped');
+  assert.equal(avatar.aura.color, vfx.colors[0], 'the equipped effect wins');
+
+  unequipCosmetic(charId, 'vfx');
+  avatar = avatarFor(charId)!;
+  assert.equal(avatar.aura.source, 'base', 'the base aura comes back');
+  assert.equal(avatar.aura.style, 'flames');
+  assert.equal(avatar.aura.color, '#8fd8ff');
+
+  setCustomization(charId, { auraStyle: 'none' });
+  assert.equal(avatarFor(charId)!.aura.source, 'none');
 });
 
 test('a ring, amulet or relic is a chip and armour is a body layer', () => {

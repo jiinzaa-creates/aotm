@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AvatarCustomization, AvatarFeature, AvatarPick, AvatarView, CharacterView } from '../types.ts';
 import { Glyph } from '../glyphs.tsx';
 import './avatar.css';
@@ -45,9 +45,11 @@ export function AvatarCard({
   // to head and shoulders in CSS, so the face reads instead of a whole body at a
   // smudge. A view without art still falls back to the sigil below.
   const customization = avatar?.customization ?? null;
-  // The build decides the base file; older views without customization fall back
-  // to the plain species base.
+  // The build, presentation and species decide the base file. The old face base
+  // is only a fallback; when it loads, the eyes and expression stay hidden so a
+  // drawn face cannot show under the chosen features.
   const baseArt = customization?.baseArt ?? avatar?.baseArt ?? null;
+  const baseFallback = customization?.baseFallbackArt ?? null;
   const features = avatar?.features ?? [];
   const behind = features.filter((feature) => feature.layer === 'behind' && feature.art);
   const body = features.filter((feature) => feature.layer === 'body' && feature.art);
@@ -55,6 +57,12 @@ export function AvatarCard({
   // A configured base whose file is missing must not leave an empty tile: the
   // sigil stays underneath until the base image actually loads.
   const [baseLoaded, setBaseLoaded] = useState(false);
+  const [legacyFace, setLegacyFace] = useState(false);
+  useEffect(() => {
+    setBaseLoaded(false);
+    setLegacyFace(false);
+  }, [baseArt, baseFallback]);
+  const showFace = baseLoaded && !legacyFace;
   const worn = avatar?.layers ?? [];
   // A chip row would crowd a 38px row, so ring, amulet and relic stay at md/lg.
   const chips = size === 'sm' ? [] : (avatar?.chips ?? []);
@@ -78,33 +86,40 @@ export function AvatarCard({
     >
       <span className="avatar-portrait">
         {(!baseArt || !baseLoaded) && <Glyph name="aura" size={glyph} style={{ color: cloth }} />}
-        {baseArt && <LayerImage art={baseArt} kind="base" onLoad={() => setBaseLoaded(true)} />}
-        {/* Skin tone is a soft-light tint over the base silhouette only, drawn
-            before every other layer and kept weak enough that it can warm the
-            face without recolouring the outfit or flattening the linework.
-            The mask comes from --avatar-art: an inline `maskImage` style is
-            dropped by React, and without its mask the tint paints a solid
-            rectangle over the whole portrait. */}
-        {baseArt && customization && customization.skinTone.tint && (
-          <span
-            className="avatar-layer avatar-skin"
-            aria-hidden="true"
-            style={
-              {
-                '--avatar-art': `url(${artUrl(baseArt)})`,
-                background: customization.skinTone.tint,
-              } as React.CSSProperties
-            }
+        {baseArt && (
+          <BaseLayer
+            key={`${baseArt}|${baseFallback ?? ''}`}
+            primary={baseArt}
+            fallback={baseFallback}
+            onState={(loaded, legacy) => {
+              setBaseLoaded(loaded);
+              setLegacyFace(legacy);
+            }}
+          />
+        )}
+        {/* Skin is a full-strength tint through the skin-only mask. A missing
+            mask draws nothing: the old whole-silhouette wash is gone. */}
+        {showFace && customization?.skinMask && customization.skinTone.tint && (
+          <SkinLayer
+            key={customization.skinMask}
+            mask={customization.skinMask}
+            tint={customization.skinTone.tint}
+            blend={customization.skinTone.blend ?? 'multiply'}
+            opacity={customization.skinTone.opacity ?? 1}
           />
         )}
         {behind.map((feature) => (
           <FeatureImage key={`behind-${feature.id}`} feature={feature} />
         ))}
         <PickLayer pick={customization?.ears} kind="ears" />
-        <PickLayer pick={customization?.eyes} kind="eyes" />
-        <PickLayer pick={customization?.smile} kind="smile" />
+        {showFace && <PickLayer pick={customization?.eyes} kind="eyes" />}
+        {showFace && <PickLayer pick={customization?.smile} kind="smile" />}
         {/* Hair sits under the head slot, so a helm covers it where they overlap. */}
-        <HairLayer pick={customization?.hairStyle} tint={customization?.hairColor.tint ?? null} />
+        <HairLayer
+          pick={customization?.hairStyle}
+          tint={customization?.hairColor.tint ?? null}
+          anchor={legacyFace ? null : (customization?.hairAnchor ?? null)}
+        />
         {body.map((feature) => (
           <FeatureImage key={`body-${feature.id}`} feature={feature} />
         ))}
@@ -117,7 +132,7 @@ export function AvatarCard({
         {weaponLayers.map((layer) => (
           <LayerImage key={`slot-${layer.slot}`} art={layer.art} kind="equipment" label={layer.itemName} />
         ))}
-        {aura && <span className="avatar-aura" aria-hidden="true" />}
+        <AuraLayer avatar={avatar} fallbackVfx={aura} />
       </span>
       <span className="avatar-body">
         <span className="avatar-name">
@@ -212,7 +227,15 @@ function PickLayer({ pick, kind }: { pick: AvatarPick | undefined; kind: 'ears' 
  * so it always reaches the element: a dropped inline mask would fill the whole
  * portrait with the hair colour.
  */
-function HairLayer({ pick, tint }: { pick: AvatarPick | undefined; tint: string | null }) {
+function HairLayer({
+  pick,
+  tint,
+  anchor,
+}: {
+  pick: AvatarPick | undefined;
+  tint: string | null;
+  anchor: { dx: number; dy: number; scale: number } | null;
+}) {
   if (!pick?.art) return null;
   return (
     <span
@@ -223,8 +246,125 @@ function HairLayer({ pick, tint }: { pick: AvatarPick | undefined; tint: string 
         {
           '--avatar-art': `url(${artUrl(pick.art)})`,
           background: tint ?? 'currentColor',
+          // Server data, not hardcoded CSS: Muse tunes it per presentation and
+          // species against the art.
+          transform: anchor
+            ? `translate(${anchor.dx}%, ${anchor.dy}%) scale(${anchor.scale})`
+            : undefined,
+          transformOrigin: '50% 18%',
         } as React.CSSProperties
       }
+    />
+  );
+}
+
+/**
+ * The presentation base, with the old face base as step two. If the new file
+ * has not shipped, the old one loads and the card hides the eyes and expression
+ * so the drawn face never stacks with the chosen features.
+ */
+function BaseLayer({
+  primary,
+  fallback,
+  onState,
+}: {
+  primary: string;
+  fallback: string | null;
+  onState: (loaded: boolean, legacy: boolean) => void;
+}) {
+  const [src, setSrc] = useState(primary);
+  const [legacy, setLegacy] = useState(false);
+  const [missing, setMissing] = useState(false);
+  if (missing) return null;
+  return (
+    <img
+      className="avatar-layer avatar-base"
+      src={artUrl(src)}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      width={512}
+      height={512}
+      onLoad={() => onState(true, legacy)}
+      onError={() => {
+        if (!legacy && fallback && fallback !== src) {
+          setSrc(fallback);
+          setLegacy(true);
+          onState(false, true);
+        } else {
+          setMissing(true);
+          onState(false, legacy);
+        }
+      }}
+    />
+  );
+}
+
+/**
+ * Skin reaches only the base skin mask. The mask is preloaded first, so a mask
+ * that has not shipped draws nothing instead of painting a rectangle over the
+ * portrait. No mask means the old, honest no-tint fallback.
+ */
+function SkinLayer({
+  mask,
+  tint,
+  blend,
+  opacity,
+}: {
+  mask: string;
+  tint: string;
+  blend: 'multiply' | 'overlay';
+  opacity: number;
+}) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const image = new Image();
+    image.onload = () => {
+      if (alive) setReady(true);
+    };
+    image.src = artUrl(mask);
+    return () => {
+      alive = false;
+      image.onload = null;
+    };
+  }, [mask]);
+  if (!ready) return null;
+  return (
+    <span
+      className="avatar-layer avatar-skin"
+      aria-hidden="true"
+      style={
+        {
+          '--avatar-art': `url(${artUrl(mask)})`,
+          background: tint,
+          mixBlendMode: blend,
+          opacity,
+        } as React.CSSProperties
+      }
+    />
+  );
+}
+
+/** One aura, never two: equipped vfx wins; with none the free base aura shows. */
+function AuraLayer({
+  avatar,
+  fallbackVfx,
+}: {
+  avatar: AvatarView | null;
+  fallbackVfx: { colors: [string, string] } | null;
+}) {
+  const aura = avatar?.aura ??
+    (fallbackVfx
+      ? { source: 'equipped' as const, style: 'equipped' as const, color: fallbackVfx.colors[0], colors: fallbackVfx.colors }
+      : { source: 'none' as const, style: 'none' as const, color: null, colors: null });
+  if (aura.source === 'equipped') return <span className="avatar-aura" aria-hidden="true" />;
+  if (aura.source !== 'base' || aura.style === 'none') return null;
+  return (
+    <span
+      className={`avatar-base-aura avatar-base-aura-${aura.style}`}
+      aria-hidden="true"
+      style={{ '--avatar-base-aura': aura.color ?? 'transparent' } as React.CSSProperties}
     />
   );
 }
@@ -246,5 +386,6 @@ export function selfAvatar(
     baseArt: null,
     customization: undefined as AvatarCustomization | undefined,
     chips: [],
+    aura: { source: 'none', style: 'none', color: null, colors: null },
   };
 }

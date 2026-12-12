@@ -24,7 +24,7 @@ import { all, audit, one, run } from '../db.ts';
 import { COSMETIC_BY_ID, COSMETIC_SLOTS, type CosmeticRarity, type CosmeticSlot } from '../content/cosmetics.ts';
 import { CHIP_SLOTS, ITEM_BY_ID } from '../content/items.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
-import type { AvatarCustomizationView, Customization } from '../content/customization.ts';
+import type { AuraStyle, AvatarCustomizationView, Customization } from '../content/customization.ts';
 import { HttpError } from '../http.ts';
 import { avatarCustomization, storedLooks } from './appearance.ts';
 import { EQUIP_SLOTS } from './inventory.ts';
@@ -64,6 +64,14 @@ export interface AvatarWardrobeView {
   label: string;
 }
 
+/** The equipped vfx wins; with none, the chosen base aura shows; else none. */
+export interface AvatarAuraView {
+  source: 'base' | 'equipped' | 'none';
+  style: AuraStyle | 'equipped' | 'none';
+  color: string | null;
+  colors: [string, string] | null;
+}
+
 export interface AvatarView {
   characterId: string;
   name: string;
@@ -89,6 +97,8 @@ export interface AvatarView {
   chips: AvatarLayer[];
   /** Slots whose look is overridden, so the client can label them. */
   wardrobe: AvatarWardrobeView[];
+  /** One aura only: equipped vfx first, then the free base aura. */
+  aura: AvatarAuraView;
 }
 
 interface AvatarRow {
@@ -204,6 +214,17 @@ function build(
   const species = SPECIES_BY_ID.get(row.species);
   const customization = avatarCustomization(row.species, stored);
   const { layers, chips, wardrobe } = layersFor(worn, overrides);
+  const vfx = equipped.find((piece) => piece.slot === 'vfx') ?? null;
+  const aura: AvatarAuraView = vfx
+    ? { source: 'equipped', style: 'equipped', color: vfx.colors[0], colors: vfx.colors }
+    : customization.auraStyle.id === 'none'
+      ? { source: 'none', style: 'none', color: null, colors: null }
+      : {
+          source: 'base',
+          style: customization.auraStyle.id as AuraStyle,
+          color: customization.auraColor.tint,
+          colors: null,
+        };
   return {
     characterId: row.id,
     name: row.name,
@@ -219,6 +240,7 @@ function build(
     layers,
     chips,
     wardrobe,
+    aura,
   };
 }
 
