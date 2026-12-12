@@ -1325,6 +1325,9 @@ export const RECIPES: RecipeDef[] = [
     discovery: 'known',
   },
   /* ---------------------------------------------------------- refining --- */
+  // A crafting station, when it ships, can gate these three recipes by location:
+  // nothing in this batch depends on where the smith stands, so the chain works
+  // from any bench today and a station is a later hook, not a rewrite.
   {
     id: 'refine-iron-ingot',
     name: 'Smelt Iron Ingot',
