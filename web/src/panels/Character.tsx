@@ -424,12 +424,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
         </Panel>
 
         <div className="character-groups">
-          <Group
-            label="Vitals"
-            open={sections.isOpen('vitals')}
-            onToggle={() => sections.toggle('vitals')}
-            right={<Chip color="var(--good)">live</Chip>}
-          >
+          <Group label="Vitals" open={sections.isOpen('vitals')} onToggle={() => sections.toggle('vitals')}>
             <Bar
               value={character.hp}
               max={character.maxHp}

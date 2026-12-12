@@ -22,8 +22,10 @@
   color: var(--muted);
 }
 
+/* Nine slots as one even 3 × 3 grid with room to breathe. */
 .character-panel .equipment-strip .equip-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
 }
 
 .character-groups {

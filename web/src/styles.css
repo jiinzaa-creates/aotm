@@ -38,6 +38,20 @@
   --font-display: var(--serif);
   --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Inter, sans-serif;
   --mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  /* One spacing scale for padding, gaps and section margins (Batch 24). */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  /* The game column stops stretching on wide screens. */
+  --measure: 1520px;
+  /* Three type levels: screen title, panel title, body and label. */
+  --fs-screen: clamp(1.55rem, 1.1vw + 1rem, 2.05rem);
+  --fs-panel: 17px;
+  --fs-body: 14.5px;
+  --fs-label: 10.5px;
   color-scheme: dark;
 }
 
@@ -59,7 +73,7 @@ body {
     radial-gradient(600px 500px at 50% 120%, #101b2a 0%, transparent 60%), var(--bg);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 14.5px;
+  font-size: var(--fs-body);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
@@ -109,8 +123,8 @@ a {
 
 .kicker {
   font-family: var(--mono);
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
+  font-size: var(--fs-label);
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--ink-3);
   margin: 0;
@@ -319,7 +333,7 @@ textarea {
   background: linear-gradient(180deg, #101021f2, #0c0c18f2);
   border: 1px solid var(--line-soft);
   border-radius: var(--radius);
-  padding: 16px 18px;
+  padding: var(--sp-4);
   box-shadow: var(--shadow);
   min-width: 0;
 }
@@ -327,14 +341,15 @@ textarea {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
 }
 .panel-title {
   font-family: var(--serif);
-  font-size: 19px;
+  font-size: var(--fs-panel);
   font-weight: 500;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
+  color: var(--ink);
 }
 .panel-actions {
   display: flex;
@@ -992,8 +1007,8 @@ textarea {
 .world-header {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 10px 18px;
+  gap: var(--sp-4);
+  padding: var(--sp-3) max(var(--sp-4), calc((100% - var(--measure)) / 2 + var(--sp-4)));
   border-bottom: 1px solid var(--line-soft);
   background: #08080ff2;
   backdrop-filter: blur(10px);
@@ -1034,25 +1049,24 @@ textarea {
 }
 .header-bar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(70px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(70px, 1fr));
+  gap: var(--sp-2);
   flex: 1;
-  max-width: 480px;
-}
-.header-xp {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 130px;
-}
-.header-xp .bar-wrap {
-  width: 80px;
+  max-width: 340px;
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-3);
+}
+.header-level {
+  padding: 3px 9px;
+  border: 1px solid var(--line-soft);
+  border-radius: 99px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
 }
 .header-gold {
   display: inline-flex;
@@ -1110,11 +1124,14 @@ textarea {
 
 .game-body {
   display: grid;
-  grid-template-columns: 78px minmax(0, 1fr) 330px;
-  gap: 14px;
-  padding: 14px;
+  grid-template-columns: 76px minmax(0, 1fr) 288px;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
   align-items: start;
   flex: 1;
+  width: 100%;
+  max-width: var(--measure);
+  margin-inline: auto;
 }
 
 /* ------------------------------------------------------------------ rail -- */
@@ -1191,18 +1208,18 @@ textarea {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-4);
 }
 
 .explore {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-4);
 }
 .explore-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--sp-4);
 }
 
 .location-hero {
@@ -1532,18 +1549,70 @@ textarea {
 .side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--sp-3);
   position: sticky;
-  top: 74px;
+  top: 76px;
+}
+/* Three tabs, one visible group: the rail never competes with the main panel. */
+.side-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: #0a0a14e6;
+}
+.side-tab {
+  position: relative;
+  min-height: 40px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.side-tab:hover {
+  color: var(--ink);
+}
+.side-tab[aria-selected='true'] {
+  background: var(--panel-3);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px #33334f;
+}
+.side-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.side-dot {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 8px var(--danger);
+}
+.side-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 10.5px;
+  color: var(--ink-3);
 }
 .side-card {
   border: 1px solid var(--line-soft);
   border-radius: 14px;
   background: #0d0d19;
-  padding: 13px;
+  padding: var(--sp-4);
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: var(--sp-3);
 }
 .side-char {
   display: flex;
@@ -1606,6 +1675,9 @@ textarea {
   border-radius: 14px;
   background: #0b0b16;
   min-height: 300px;
+  /* Alone in the rail, chat is a panel and not the page: it keeps its own
+     scroll instead of pushing the rail down the screen. */
+  max-height: 460px;
   overflow: hidden;
 }
 .chat-head {
@@ -1616,7 +1688,8 @@ textarea {
   padding: 8px 10px;
   border-bottom: 1px solid var(--line-soft);
 }
-.chat-list {
+.chat-list,
+.chat-log {
   flex: 1;
   overflow: auto;
   padding: 8px 10px;
@@ -1625,6 +1698,10 @@ textarea {
   gap: 4px;
   max-height: 300px;
   min-height: 150px;
+}
+.chat-log {
+  max-height: none;
+  min-height: 0;
 }
 .chat-line {
   font-size: 11.5px;
@@ -1653,17 +1730,20 @@ textarea {
 .chat-line.pm .chat-text {
   color: #ffa8d6;
 }
-.chat-form {
+.chat-form,
+.chat-input {
   display: flex;
   gap: 6px;
   padding: 8px;
   border-top: 1px solid var(--line-soft);
 }
-.chat-form input {
+.chat-form input,
+.chat-input input {
   padding: 7px 9px;
   font-size: 12px;
 }
-.chat-form .btn {
+.chat-form .btn,
+.chat-input .btn {
   min-height: 32px;
 }
 .chat-pm-row {
@@ -1677,7 +1757,7 @@ textarea {
 .combat {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-4);
 }
 .combat-arena {
   border: 1px solid var(--line);
@@ -1920,13 +2000,13 @@ textarea {
 .character-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-4);
 }
 .character-sheet {
   display: flex;
-  gap: 20px;
+  gap: var(--sp-5);
   align-items: center;
-  padding: 20px;
+  padding: var(--sp-5);
   border-radius: 18px;
   border: 1px solid var(--line);
   background:
@@ -1964,11 +2044,22 @@ textarea {
 .sheet-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 12px;
+  gap: var(--sp-3) var(--sp-4);
+  margin-top: var(--sp-3);
+}
+.sheet-stats > div {
+  min-width: 0;
 }
 .sheet-stats span {
   display: block;
+}
+/* A long gold figure shortens instead of running into the next label. */
+.sheet-stats strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .big {
   font-size: 20px;
@@ -1977,12 +2068,12 @@ textarea {
 .character-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--sp-4);
 }
 .attr-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--sp-2);
 }
 .attr-tile {
   display: grid;
@@ -1990,10 +2081,10 @@ textarea {
   grid-template-areas: 'abbr value' 'name name' 'actions actions';
   align-items: center;
   gap: 3px 8px;
-  padding: 7px 9px;
-  border: 1px solid var(--line-soft);
+  padding: var(--sp-2);
+  border: 1px solid transparent;
   border-radius: 9px;
-  background: #0b0b16;
+  background: #0a0a14;
 }
 .attr-tile[data-staged='yes'] {
   border-color: var(--accent);
@@ -2100,7 +2191,7 @@ textarea {
 .inventory-top {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  gap: var(--sp-4);
   align-items: start;
 }
 .equip-grid {
@@ -2108,29 +2199,41 @@ textarea {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
+/* No dashed boxes: an empty slot is quiet, and rarity colour marks a filled one. */
 .equip-slot {
-  border: 1px dashed var(--line);
+  border: 1px solid transparent;
   border-radius: 10px;
-  padding: 7px;
+  padding: var(--sp-2);
   min-height: 66px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
+  background: #0a0a14;
+  min-width: 0;
 }
 .equip-slot.filled {
-  border-style: solid;
+  border-color: #ffffff0f;
   background: #0d0d1a;
 }
 .equip-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   background: none;
   border: 0;
-  padding: 0;
+  border-left: 2px solid currentColor;
+  padding: 2px 0 2px 7px;
   text-align: left;
   cursor: pointer;
   font-size: 11px;
+  min-width: 0;
+}
+.equip-item span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .equip-empty {
   color: #4a4a63;
@@ -2340,10 +2443,12 @@ textarea {
 .rankings-panel,
 .codex-panel,
 .settings-panel,
-.map-panel {
+.map-panel,
+.inventory-panel,
+.abilities-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-4);
 }
 .panel-headline {
   display: flex;
@@ -2354,6 +2459,11 @@ textarea {
 }
 .panel-headline h1 {
   margin: 4px 0 8px;
+  font-family: var(--serif);
+  font-size: var(--fs-screen);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
 }
 .quest-columns,
 .map-columns,
@@ -2361,7 +2471,7 @@ textarea {
 .social-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--sp-4);
   align-items: start;
 }
 .quest-list {
@@ -3136,10 +3246,10 @@ html.reduce-motion .orbit-ring {
 
 @media (max-width: 1280px) {
   .game-body {
-    grid-template-columns: 72px minmax(0, 1fr) 300px;
+    grid-template-columns: 72px minmax(0, 1fr) 280px;
   }
   .header-bar {
-    grid-template-columns: repeat(3, minmax(54px, 1fr));
+    grid-template-columns: repeat(2, minmax(54px, 1fr));
   }
 }
 
@@ -3166,12 +3276,12 @@ html.reduce-motion .orbit-ring {
   }
   .side {
     position: static;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
   }
   .chat {
-    grid-column: span 2;
+    grid-column: auto;
   }
   .character-grid,
   .inventory-top,
@@ -3221,14 +3331,29 @@ html.reduce-motion .orbit-ring {
   .header-right {
     margin-left: auto;
   }
-  .header-avatar span {
+  /* Only the name goes; the sigil inside is a span too and must stay. */
+  .header-avatar .avatar-body {
     display: none;
   }
-  .header-count {
-    display: none;
+  .header-avatar {
+    min-height: 40px;
   }
   .brand-mini {
     min-width: 0;
+  }
+  .brand-mini > div {
+    min-width: 0;
+  }
+  .brand-mini strong {
+    max-width: 46vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .character-sheet {
+    flex-wrap: wrap;
+    gap: var(--sp-4);
+    padding: var(--sp-4);
   }
   .brand-mini p {
     display: none;
@@ -3260,11 +3385,8 @@ html.reduce-motion .orbit-ring {
   .item-detail .detail-grid {
     grid-template-columns: 1fr;
   }
-  .side {
-    grid-template-columns: 1fr;
-  }
-  .chat {
-    grid-column: auto;
+  .side-tab {
+    min-height: 44px;
   }
   .ladder-head,
   .ladder-row {
@@ -3289,6 +3411,29 @@ html.reduce-motion .orbit-ring {
   .gate,
   .creation {
     padding: 14px;
+  }
+}
+
+/* A phone cannot hold a 148px portrait and four numbers on one line, so the
+   hero stacks and the numbers take the full width. */
+@media (max-width: 620px) {
+  .character-sheet {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .sheet-body {
+    width: 100%;
+  }
+  /* The name is printed right below the portrait, so the card repeats nothing. */
+  .sheet-portrait .avatar-body {
+    display: none;
+  }
+}
+
+/* The brand orb is decoration; on a phone its 36px keeps the bar on two rows. */
+@media (max-width: 480px) {
+  .brand-mark {
+    display: none;
   }
 }
 
@@ -3743,9 +3888,9 @@ html.reduce-motion .orbit-ring {
 .event-strip {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-2);
   flex-wrap: wrap;
-  padding: 8px 22px;
+  padding: var(--sp-2) max(var(--sp-4), calc((100vw - var(--measure)) / 2 + var(--sp-4)));
   border-bottom: 1px solid var(--line-soft);
   background: linear-gradient(90deg, rgba(143, 180, 255, 0.14), rgba(200, 166, 255, 0.05));
 }

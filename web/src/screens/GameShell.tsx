@@ -101,6 +101,9 @@ const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = [
   },
 ];
 
+/** The side rail shows one group of secondary content at a time. */
+type SideTab = 'you' | 'world' | 'chat';
+
 const NAV: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 const NAV_IDS = new Set<string>(NAV.map((item) => item.id));
 
@@ -127,6 +130,10 @@ export default function GameShell({
   const [finished, setFinished] = useState<{ outcome: string; rewards: CombatRewards | null } | null>(null);
   const [lastFight, setLastFight] = useState<CombatFightInfo | null>(null);
   const [pinnedQuestId] = useUiPref<string | null>('quests.pinned', null);
+  // The right rail is one card with three tabs, so it never competes with the
+  // main panel. The choice is remembered, and the summary stays the default.
+  const [sideTab, setSideTab] = useUiPref<SideTab>('side.tab', 'you');
+  const [chatSeen, setChatSeen] = useState(0);
 
   const state = game.state!;
   const pinnedQuest = pinnedQuestId ? (state.quests.active.find((q) => q.id === pinnedQuestId) ?? null) : null;
@@ -135,6 +142,13 @@ export default function GameShell({
   useEffect(() => {
     document.documentElement.dataset.world = state.world.id;
   }, [state.world.id]);
+
+  // A message that lands while the chat tab is closed raises a dot, so activity
+  // still signals without a permanent chat column.
+  useEffect(() => {
+    if (sideTab === 'chat') setChatSeen(game.chat.length);
+  }, [sideTab, game.chat.length]);
+  const chatUnread = sideTab === 'chat' ? 0 : Math.max(0, game.chat.length - chatSeen);
 
   // The address bar names the open panel, so a reload or a shared link lands there.
   useEffect(() => {
@@ -289,29 +303,15 @@ export default function GameShell({
           <div className="header-bar">
             <Bar value={state.character.hp} max={state.character.maxHp} color="var(--hp)" thin label="HP" />
             <Bar value={state.character.energy} max={state.character.maxEnergy} color="var(--energy)" thin label="EN" />
-            <Bar
-              value={state.character.stamina}
-              max={state.character.maxStamina}
-              color="var(--stamina)"
-              thin
-              label="ST"
-            />
-          </div>
-          <div className="header-xp">
-            <span className="mono">L{state.character.level}</span>
-            <Bar value={state.character.xp} max={state.character.xpNeeded} color="var(--accent)" thin />
-            <span className="fineprint">{xpPercent}%</span>
           </div>
         </div>
 
         <div className="header-right">
+          <span className="header-level mono" title={`Level ${state.character.level}`}>
+            L{state.character.level}
+          </span>
           <div className="header-gold mono">
             <Glyph name="tag" size={14} /> {state.character.gold.toLocaleString()}
-          </div>
-          <div className={`socket-dot ${game.socketStatus}`} title={`Realtime: ${game.socketStatus}`} />
-          <div className="header-count">
-            <span className="mono">{state.onlineCount}</span>
-            <span className="fineprint">online</span>
           </div>
           <button className="header-avatar" onClick={() => setTab('character')} title={state.character.name}>
             <AvatarCard avatar={selfAvatar(state.character, state.cosmetics.equipped)} size="sm" />
@@ -372,113 +372,158 @@ export default function GameShell({
           {inCombat ? <CombatStage game={game} onFinished={onCombatFinished} /> : renderPanel()}
         </main>
 
-        <aside className="side">
-          <section className="side-card">
-            <div className="side-char">
-              <AvatarCard avatar={selfAvatar(state.character, state.cosmetics.equipped)} size="sm" />
-              <div>
-                <small>
-                  {state.character.speciesName} · {state.character.backgroundName}
-                </small>
-                <small className="mono">power {state.character.power}</small>
-              </div>
-            </div>
-            <div className="side-bars">
-              <Bar value={state.character.hp} max={state.character.maxHp} color="var(--hp)" thin label="health" />
-              <Bar
-                value={state.character.energy}
-                max={state.character.maxEnergy}
-                color="var(--energy)"
-                thin
-                label="energy"
-              />
-              <Bar
-                value={state.character.stamina}
-                max={state.character.maxStamina}
-                color="var(--stamina)"
-                thin
-                label="stamina"
-              />
-            </div>
-            {state.character.attributePoints > 0 && (
-              <button className="btn small primary" onClick={() => setTab('character')}>
-                {state.character.attributePoints} attribute point(s) unspent
-              </button>
-            )}
-            {state.character.faction && (
-              <p className="fineprint">
-                {state.character.faction.name} · {state.character.faction.rankName}
-              </p>
-            )}
-          </section>
-
-          {pinnedQuest && !inCombat && (
-            <section className={`side-card quest-tracker ${pinnedQuest.status === 'complete' ? 'ready' : ''}`}>
-              <div className="row-between">
-                <p className="kicker">pinned quest</p>
-                {pinnedQuest.status === 'complete' && <span className="tracker-flag">claim now</span>}
-              </div>
-              <strong>{pinnedQuest.name}</strong>
-              {pinnedQuest.objectives.map((objective) => (
-                <Bar
-                  key={objective.id}
-                  value={objective.done}
-                  max={objective.count}
-                  color={objective.done >= objective.count ? 'var(--good)' : 'var(--accent)'}
-                  label={objective.text}
-                  right={`${objective.done}/${objective.count}`}
-                  thin
-                />
-              ))}
-              <button className="btn tiny" onClick={() => setTab('quests')}>
-                {pinnedQuest.status === 'complete' ? 'Claim it' : 'Open quests'}
-              </button>
-            </section>
-          )}
-
-          {state.worldBoss && !inCombat && (
-            <section className="side-card worldboss-card">
-              <p className="kicker">
-                {state.worldBoss.kind === 'cross' ? 'cross-server boss active' : 'world boss active'}
-              </p>
-              <strong>{state.worldBoss.name}</strong>
-              <Bar value={state.worldBoss.hp} max={state.worldBoss.maxHp} color="var(--danger)" thin />
-              <div className="row-between">
-                <span className="fineprint">
-                  {state.worldBoss.contributors} fighters
-                  {state.worldBoss.kind === 'cross' ? ` · ${state.worldBoss.worlds.length} worlds` : ''}
-                </span>
-                <button
-                  className="btn tiny danger"
-                  disabled={game.busy}
-                  onClick={() => game.act('/api/combat/worldboss', {})}
-                >
-                  Join
-                </button>
-              </div>
-            </section>
-          )}
-
-          <section className="side-card presence-card">
-            <p className="kicker">
-              {state.world.name} · {state.nearby.length} nearby
-            </p>
-            <div className="presence-list">
-              {state.nearby.length === 0 && <p className="fineprint">Nobody else here right now.</p>}
-              {state.nearby.slice(0, 8).map((player) => (
-                <button key={player.name} className="presence-row" onClick={() => setTab('social')}>
-                  <span className={`presence ${player.locationId === state.location.id ? 'here' : ''}`} />
-                  <span>{player.name}</span>
-                  <span className="mono">L{player.level}</span>
-                </button>
-              ))}
-            </div>
-            <button className="btn tiny ghost" onClick={() => setTab('social')}>
-              {state.nearby.length > 8 ? `See all ${state.nearby.length} in People` : 'Open People'}
+        <aside className="side" aria-label="Secondary panel">
+          <div className="side-tabs" role="tablist" aria-label="Secondary panel">
+            <button role="tab" aria-selected={sideTab === 'you'} className="side-tab" onClick={() => setSideTab('you')}>
+              You
             </button>
-          </section>
+            <button
+              role="tab"
+              aria-selected={sideTab === 'world'}
+              className="side-tab"
+              onClick={() => setSideTab('world')}
+            >
+              World
+              {(Boolean(state.worldBoss) || pinnedQuest?.status === 'complete') && (
+                <i className="side-dot" aria-label="activity" />
+              )}
+            </button>
+            <button
+              role="tab"
+              aria-selected={sideTab === 'chat'}
+              className="side-tab"
+              onClick={() => setSideTab('chat')}
+            >
+              Chat
+              {chatUnread > 0 && <i className="side-dot" aria-label={`${chatUnread} new message(s)`} />}
+            </button>
+          </div>
 
-          <ChatRoom game={game} />
+          {sideTab === 'you' && (
+            <section className="side-card">
+              <div className="side-char">
+                <AvatarCard avatar={selfAvatar(state.character, state.cosmetics.equipped)} size="sm" />
+                <div>
+                  <small>
+                    {state.character.speciesName} · {state.character.backgroundName}
+                  </small>
+                  <small className="mono">power {state.character.power}</small>
+                </div>
+              </div>
+              <div className="side-bars">
+                <Bar value={state.character.hp} max={state.character.maxHp} color="var(--hp)" thin label="health" />
+                <Bar
+                  value={state.character.energy}
+                  max={state.character.maxEnergy}
+                  color="var(--energy)"
+                  thin
+                  label="energy"
+                />
+                <Bar
+                  value={state.character.stamina}
+                  max={state.character.maxStamina}
+                  color="var(--stamina)"
+                  thin
+                  label="stamina"
+                />
+              </div>
+              <Bar
+                value={state.character.xp}
+                max={state.character.xpNeeded}
+                color="var(--accent)"
+                thin
+                label={`experience · ${xpPercent}%`}
+                right={`${state.character.xp.toLocaleString()} / ${state.character.xpNeeded.toLocaleString()}`}
+              />
+              <p className="side-facts">
+                <span className="mono">L{state.character.level}</span>
+                <span className="mono">{state.onlineCount} online</span>
+                <span className="mono">{state.nearby.length} nearby</span>
+              </p>
+              {state.character.attributePoints > 0 && (
+                <button className="btn small primary" onClick={() => setTab('character')}>
+                  {state.character.attributePoints} attribute point(s) unspent
+                </button>
+              )}
+              {state.character.faction && (
+                <p className="fineprint">
+                  {state.character.faction.name} · {state.character.faction.rankName}
+                </p>
+              )}
+            </section>
+          )}
+
+          {sideTab === 'world' && (
+            <>
+              {pinnedQuest && !inCombat && (
+                <section className={`side-card quest-tracker ${pinnedQuest.status === 'complete' ? 'ready' : ''}`}>
+                  <div className="row-between">
+                    <p className="kicker">pinned quest</p>
+                    {pinnedQuest.status === 'complete' && <span className="tracker-flag">claim now</span>}
+                  </div>
+                  <strong>{pinnedQuest.name}</strong>
+                  {pinnedQuest.objectives.map((objective) => (
+                    <Bar
+                      key={objective.id}
+                      value={objective.done}
+                      max={objective.count}
+                      color={objective.done >= objective.count ? 'var(--good)' : 'var(--accent)'}
+                      label={objective.text}
+                      right={`${objective.done}/${objective.count}`}
+                      thin
+                    />
+                  ))}
+                  <button className="btn tiny" onClick={() => setTab('quests')}>
+                    {pinnedQuest.status === 'complete' ? 'Claim it' : 'Open quests'}
+                  </button>
+                </section>
+              )}
+
+              {state.worldBoss && !inCombat && (
+                <section className="side-card worldboss-card">
+                  <p className="kicker">
+                    {state.worldBoss.kind === 'cross' ? 'cross-server boss active' : 'world boss active'}
+                  </p>
+                  <strong>{state.worldBoss.name}</strong>
+                  <Bar value={state.worldBoss.hp} max={state.worldBoss.maxHp} color="var(--danger)" thin />
+                  <div className="row-between">
+                    <span className="fineprint">
+                      {state.worldBoss.contributors} fighters
+                      {state.worldBoss.kind === 'cross' ? ` · ${state.worldBoss.worlds.length} worlds` : ''}
+                    </span>
+                    <button
+                      className="btn tiny danger"
+                      disabled={game.busy}
+                      onClick={() => game.act('/api/combat/worldboss', {})}
+                    >
+                      Join
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              <section className="side-card presence-card">
+                <p className="kicker">
+                  {state.world.name} · {state.nearby.length} nearby
+                </p>
+                <div className="presence-list">
+                  {state.nearby.length === 0 && <p className="fineprint">Nobody else here right now.</p>}
+                  {state.nearby.slice(0, 8).map((player) => (
+                    <button key={player.name} className="presence-row" onClick={() => setTab('social')}>
+                      <span className={`presence ${player.locationId === state.location.id ? 'here' : ''}`} />
+                      <span>{player.name}</span>
+                      <span className="mono">L{player.level}</span>
+                    </button>
+                  ))}
+                </div>
+                <button className="btn tiny ghost" onClick={() => setTab('social')}>
+                  {state.nearby.length > 8 ? `See all ${state.nearby.length} in People` : 'Open People'}
+                </button>
+              </section>
+            </>
+          )}
+
+          {sideTab === 'chat' && <ChatRoom game={game} />}
         </aside>
       </div>
 

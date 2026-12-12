@@ -36,6 +36,13 @@
   height: 148px;
 }
 
+/* The bar and the rail print the level beside the look, so the small card does
+   not repeat it and cannot clip it against the next column. */
+.header-avatar .avatar-level,
+.side-char .avatar-level {
+  display: none;
+}
+
 /* The header already prints the name beside the look. */
 .header-avatar .avatar-card {
   border: 0;
