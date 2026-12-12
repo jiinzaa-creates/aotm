@@ -541,6 +541,8 @@ export interface GameState {
   };
   /** The first pinned ambition, one line, or null when the board is empty. */
   goalCue: string | null;
+  /** Server count of unread letters. The badge shows this number, never a guess. */
+  mailUnread: number;
   location: LocationView;
   world: {
     id: string;
@@ -1045,9 +1047,50 @@ export interface FriendRequestEntry {
   avatar: AvatarView;
 }
 
+export interface BlockedEntry {
+  charId: string;
+  name: string;
+  level: number;
+  blockedSince: number;
+  avatar: AvatarView;
+}
+
 export interface FriendsView {
   friends: FriendEntry[];
   incoming: FriendRequestEntry[];
+  /** Only the caller's own block list; the blocked player sees nothing here. */
+  blocked: BlockedEntry[];
+}
+
+export interface MailItem {
+  templateId: string;
+  qty: number;
+  name: string;
+  icon: string;
+}
+
+export interface MailEntry {
+  id: string;
+  senderName: string;
+  senderAvatar: AvatarView | null;
+  fromSystem: boolean;
+  subject: string;
+  body: string;
+  gold: number;
+  items: MailItem[];
+  createdAt: number;
+  expiresAt: number;
+  readAt: number | null;
+  claimedAt: number | null;
+  expired: boolean;
+  returned: boolean;
+}
+
+export interface MailInbox {
+  mail: MailEntry[];
+  unread: number;
+  cap: number;
+  pageSize: number;
 }
 
 export interface PartyInviteView {

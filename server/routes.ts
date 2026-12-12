@@ -186,6 +186,8 @@ import {
 } from './game/arena.ts';
 import { ARENA_TACTICS_IDS } from './content/arena.ts';
 import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
+import { blockPlayer, unblockPlayer } from './game/blocks.ts';
+import { claimMail, deleteMail, mailInbox, pingMailbox, readMail, sendMail } from './game/mail.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
 import { crossBossAtLocation, crossBossViews, crossBossWorldNames } from './game/crossboss.ts';
@@ -255,6 +257,28 @@ const partySettingsSchema = schema.object({
 
 const friendRequestSchema = schema.object({
   name: schema.string({ min: 1, max: 32 }),
+});
+
+/* Mail bodies are validated here for shape and length; ownership and item
+ * eligibility are decided in the game module, inside its transaction. */
+const mailSendSchema = schema.object({
+  toName: schema.string({ min: 1, max: 32 }),
+  subject: schema.string({ min: 1, max: 80 }),
+  body: schema.string({ min: 0, max: 4000 }),
+  gold: schema.int({ min: 0, max: Number.MAX_SAFE_INTEGER }).default(0),
+  items: schema
+    .array(
+      schema.object({
+        inventoryId: schema.string({ min: 1, max: 64 }),
+        qty: schema.int({ min: 1, max: Number.MAX_SAFE_INTEGER }),
+      }),
+      { max: 20 },
+    )
+    .default([]),
+});
+
+const mailDeleteSchema = schema.object({
+  discardAttachments: schema.boolean().default(false),
 });
 
 const partyInviteSchema = schema.object({
@@ -2329,6 +2353,77 @@ export const routes: RouteDef[] = [
       const body = validateBody(partyMemberSchema, ctx.body);
       const view = removeFriend(char, body.charId);
       return { ...view, message: 'Removed from your friends.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/friends/block',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`friends:${char.id}`, 20, 60_000);
+      const body = validateBody(friendRequestSchema, ctx.body);
+      const result = blockPlayer(char.id, body.name);
+      return { ...friendsView(char), ...result };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/friends/unblock',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`friends:${char.id}`, 20, 60_000);
+      const body = validateBody(friendRequestSchema, ctx.body);
+      const result = unblockPlayer(char.id, body.name);
+      return { ...friendsView(char), ...result };
+    },
+  },
+  /* ------------------------------------------------------------------ mail --- */
+  {
+    method: 'GET',
+    path: '/api/mail',
+    handler: (ctx) => mailInbox(activeChar(ctx)),
+  },
+  {
+    method: 'POST',
+    path: '/api/mail/send',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`mail:${char.id}`, 10, 60_000);
+      const body = validateBody(mailSendSchema, ctx.body);
+      const result = sendMail(char, body);
+      pingMailbox(char.id);
+      return result;
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/mail/:id/read',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const result = readMail(char, String(ctx.params.id ?? ''));
+      pingMailbox(char.id);
+      return result;
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/mail/:id/claim',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const result = claimMail(char, String(ctx.params.id ?? ''));
+      pingMailbox(char.id);
+      return result;
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/mail/:id/delete',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(mailDeleteSchema, ctx.body ?? {});
+      const result = deleteMail(char, String(ctx.params.id ?? ''), body.discardAttachments);
+      pingMailbox(char.id);
+      return result;
     },
   },
   /* ---------------------------------------------------------------- guilds --- */

@@ -275,6 +275,11 @@ export function useGame(initial: GameState | null): GameApi {
               kind: 'pm',
             },
           ]);
+        } else if (type === 'mail') {
+          // The server sends a count, never a body. The badge is that count.
+          const unread = Number(event.unread ?? 0);
+          setStateRaw((prev) => (prev ? { ...prev, mailUnread: unread } : prev));
+          for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'presence') {
           const players = Array.isArray(event.players) ? (event.players as GameState['nearby']) : [];
           setOnline(Number(event.online ?? players.length));

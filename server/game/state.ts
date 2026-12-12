@@ -27,6 +27,7 @@ import { dailySummary, type DailySummary } from './daily.ts';
 import { goalCue } from './goals.ts';
 import { professionViewsFor, type ProfessionView } from '../content/professions.ts';
 import { prestigeSummary, type PrestigeSummary } from './prestige.ts';
+import { mailUnread } from './mail.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -177,6 +178,8 @@ export interface GameState {
   consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
   chat: { id: number; channel: string; author: string; text: string; at: number }[];
   onlineCount: number;
+  /** Server count of unread letters; the SOCIAL badge never invents one. */
+  mailUnread: number;
   /** Operator events currently running in this character's world. */
   events: EventView[];
   /** Appearance only: what this character wears, one cosmetic per slot. */
@@ -454,6 +457,7 @@ export function buildState(charId: string): GameState {
     })),
     chat: chatRows.map((r) => ({ id: r.id, channel: r.channel, author: r.author_name, text: r.text, at: r.at })),
     onlineCount: nearby.length,
+    mailUnread: mailUnread(charId),
     events: activeEventViews(char.worldId),
     cosmetics: { equipped: equippedCosmetics(charId) },
   };

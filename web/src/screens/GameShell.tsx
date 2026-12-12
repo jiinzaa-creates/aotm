@@ -193,6 +193,9 @@ export default function GameShell({
   // One reward is waiting today; the badge sits on the tab that claims it and the
   // character sheet says so in words.
   if (state.daily.canClaim) badges.daily = 1;
+  // Letters wait for a player who is offline; the SOCIAL group carries the
+  // server's unread count, so the People tab shows it without being open.
+  if (state.mailUnread > 0) badges.social = state.mailUnread;
 
   const navGroups = NAV_GROUPS.map((group) => ({
     ...group,

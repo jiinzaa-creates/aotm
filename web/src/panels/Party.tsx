@@ -63,7 +63,7 @@ export default function PartyPanel({ game }: PanelProps) {
   const { onSocial } = game;
   const [party, setParty] = useState<PartyView | null>(null);
   const [open, setOpen] = useState<OpenPartyView[]>([]);
-  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [] });
+  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], blocked: [] });
   const [invites, setInvites] = useState<PartyInviteView[]>([]);
   const [loot, setLoot] = useState<LootRollView[]>([]);
   const [loading, setLoading] = useState(true);

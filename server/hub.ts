@@ -22,6 +22,7 @@ import { loadCharacterByUser } from './game/character.ts';
 import { LOCATION_BY_ID } from './content/worlds.ts';
 import { logger, recordSocket } from './logger.ts';
 import { avatarsFor, type AvatarView } from './game/avatar.ts';
+import { pairBlocked } from './game/blocks.ts';
 
 export interface PresenceSummary {
   charId: string;
@@ -304,6 +305,11 @@ export function handleClientMessage(charId: string, sessionUserId: string, msg: 
     if (!to || !text) return [];
     const targetChar = all<{ id: string; name: string }>('SELECT id, name FROM characters WHERE name_lower = ?', to)[0];
     if (!targetChar) return [{ type: 'error', message: 'No such character.' }];
+    // A blocked whisper is refused in the same words as an offline one, so the
+    // sender learns nothing about the block.
+    if (pairBlocked(entry.charId, targetChar.id)) {
+      return [{ type: 'error', message: `${targetChar.name} is not online right now.` }];
+    }
     if (!sendToChar(targetChar.id, { type: 'pm', from: entry.name, text, at: Date.now() })) {
       return [{ type: 'error', message: `${targetChar.name} is not online right now.` }];
     }

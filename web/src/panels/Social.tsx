@@ -15,7 +15,7 @@ import {
   useUiPref,
 } from '../ui.tsx';
 import { http } from '../api.ts';
-import type { FriendsView, Profile } from '../types.ts';
+import type { FriendsView, MailEntry, MailInbox, Profile } from '../types.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import './social-kit.css';
 
@@ -26,10 +26,28 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const [target, setTarget] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
-  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [] });
+  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], blocked: [] });
   const [remove, setRemove] = useState<{ charId: string; name: string } | null>(null);
+  const [blockTarget, setBlockTarget] = useState<{ name: string } | null>(null);
+  const [letters, setLetters] = useState<MailInbox | null>(null);
+  const [openLetter, setOpenLetter] = useState<MailEntry | null>(null);
+  const [discard, setDiscard] = useState<MailEntry | null>(null);
+  const [compose, setCompose] = useState<{
+    to: string;
+    subject: string;
+    body: string;
+    gold: string;
+    items: { inventoryId: string; qty: number }[];
+  } | null>(null);
+  const [mailBusy, setMailBusy] = useState('');
   const [pending, setPending] = useState('');
-  const { isOpen, toggle } = useCollapse('social', { requests: true, friends: true, nearby: true });
+  const { isOpen, toggle } = useCollapse('social', {
+    letters: true,
+    requests: true,
+    friends: true,
+    blocked: true,
+    nearby: true,
+  });
   const [query, setQuery] = useUiPref('social.search', '');
   const [ledgerAll, setLedgerAll] = useUiPref('social.ledgerAll', false);
 
@@ -41,11 +59,23 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     }
   }, []);
 
+  const loadMail = useCallback(async () => {
+    try {
+      setLetters(await http<MailInbox>('/api/mail'));
+    } catch {
+      /* the panel still shows people when mail is unavailable */
+    }
+  }, []);
+
   const { onSocial } = game;
   useEffect(() => {
     void loadFriends();
-    return onSocial(() => void loadFriends());
-  }, [loadFriends, onSocial]);
+    void loadMail();
+    return onSocial((event) => {
+      void loadFriends();
+      if (event.type === 'mail') void loadMail();
+    });
+  }, [loadFriends, loadMail, onSocial]);
 
   const matches = useMemo(() => makeMatcher(query), [query]);
 
@@ -95,7 +125,131 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     }
   }
 
+  async function blockName(name: string) {
+    setPending('block');
+    try {
+      const result = await game.act('/api/friends/block', { name });
+      if (result) await loadFriends();
+    } finally {
+      setPending('');
+      setBlockTarget(null);
+    }
+  }
+
+  async function unblockName(name: string) {
+    setPending('unblock');
+    try {
+      const result = await game.act('/api/friends/unblock', { name });
+      if (result) await loadFriends();
+    } finally {
+      setPending('');
+    }
+  }
+
+  async function openMail(letter: MailEntry) {
+    setOpenLetter(letter);
+    if (letter.readAt !== null) return;
+    const result = await game.act(`/api/mail/${encodeURIComponent(letter.id)}/read`);
+    const entry = result?.entry as MailEntry | undefined;
+    if (entry) setOpenLetter(entry);
+    await loadMail();
+  }
+
+  async function claimLetter(letter: MailEntry) {
+    setMailBusy(letter.id);
+    try {
+      const result = await game.act(`/api/mail/${encodeURIComponent(letter.id)}/claim`);
+      if (result) {
+        setOpenLetter(null);
+        await loadMail();
+        void game.refresh();
+      }
+    } finally {
+      setMailBusy('');
+    }
+  }
+
+  async function deleteLetter(letter: MailEntry, discardAttachments = false) {
+    setMailBusy(letter.id);
+    try {
+      const result = await game.act(`/api/mail/${encodeURIComponent(letter.id)}/delete`, { discardAttachments });
+      if (result) {
+        setOpenLetter(null);
+        setDiscard(null);
+        await loadMail();
+      }
+    } finally {
+      setMailBusy('');
+    }
+  }
+
+  function startCompose(to = '', subject = '') {
+    setCompose({ to, subject: subject.slice(0, 80), body: '', gold: '', items: [] });
+  }
+
+  function replyTo(letter: MailEntry) {
+    if (letter.fromSystem) return;
+    const subject = letter.subject.startsWith('Re: ') ? letter.subject : `Re: ${letter.subject}`;
+    setOpenLetter(null);
+    startCompose(letter.senderName, subject.slice(0, 80));
+  }
+
+  function attachItem(inventoryId: string) {
+    if (!compose) return;
+    if (compose.items.some((entry) => entry.inventoryId === inventoryId)) return;
+    setCompose({ ...compose, items: [...compose.items, { inventoryId, qty: 1 }] });
+  }
+
+  function setAttachQty(inventoryId: string, qty: number) {
+    if (!compose) return;
+    setCompose({
+      ...compose,
+      items: compose.items.map((entry) =>
+        entry.inventoryId === inventoryId ? { ...entry, qty: Math.max(1, Math.floor(qty) || 1) } : entry,
+      ),
+    });
+  }
+
+  async function sendLetter(e: React.FormEvent) {
+    e.preventDefault();
+    if (!compose) return;
+    setMailBusy('send');
+    try {
+      const result = await game.act('/api/mail/send', {
+        toName: compose.to,
+        subject: compose.subject,
+        body: compose.body,
+        gold: Number(compose.gold) || 0,
+        items: compose.items.map((entry) => ({ inventoryId: entry.inventoryId, qty: entry.qty })),
+      });
+      if (result) {
+        setCompose(null);
+        await loadMail();
+        void game.refresh();
+      }
+    } finally {
+      setMailBusy('');
+    }
+  }
+
   const waiting = friends.incoming.length;
+  const unread = letters?.unread ?? 0;
+  const mailItems = letters?.mail ?? [];
+  const eligible = state.inventory.items.filter(
+    (item) =>
+      !item.equipped &&
+      item.upgrade === 0 &&
+      item.affixes.length === 0 &&
+      item.rarity === 'common' &&
+      (item.kind === 'material' || item.kind === 'consumable'),
+  );
+
+  function expiryWords(expiresAt: number): string {
+    const days = Math.ceil((expiresAt - Date.now()) / 86_400_000);
+    if (days <= 0) return 'expired';
+    if (days === 1) return 'expires tomorrow';
+    return `expires in ${days} days`;
+  }
 
   return (
     <div className="social-panel">
@@ -127,6 +281,47 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
 
       <div className="social-columns">
         <div>
+          <Group label="Letters" count={unread} open={isOpen('letters')} onToggle={() => toggle('letters')}>
+            <div className="mail-toolbar">
+              <button className="btn small primary" onClick={() => startCompose()}>
+                Write a letter
+              </button>
+              <span className="fineprint">
+                {unread} unread · {mailItems.length} shown · letters wait 30 days
+              </span>
+            </div>
+            {mailItems.length === 0 ? (
+              <Empty>No letters. Post one to a friend.</Empty>
+            ) : (
+              <div className="mail-list">
+                {mailItems.map((letter) => {
+                  const value = letter.gold > 0 || letter.items.length > 0;
+                  return (
+                    <button
+                      key={letter.id}
+                      className={`mail-row ${letter.readAt === null ? 'unread' : ''}`}
+                      onClick={() => void openMail(letter)}
+                      aria-label={`${letter.readAt === null ? 'Unread letter' : 'Letter'}: ${letter.subject}`}
+                    >
+                      <span className="mail-sender">{letter.senderName}</span>
+                      <span className="mail-subject">{letter.subject}</span>
+                      <span className="mail-meta">
+                        {letter.gold > 0 && <span className="mail-gold">{letter.gold} gold</span>}
+                        {letter.items.map((item) => (
+                          <span key={item.templateId} className="mail-attach">
+                            {item.name} × {item.qty}
+                          </span>
+                        ))}
+                        {letter.claimedAt !== null ? 'claimed' : expiryWords(letter.expiresAt)}
+                        {!value && letter.claimedAt === null ? ' · no attachments' : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </Group>
+
           <Group
             label="Waiting on you"
             count={requestsShown.length}
@@ -210,7 +405,41 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                       >
                         Remove
                       </button>
+                      <button className="btn tiny ghost" onClick={() => setBlockTarget({ name: friend.name })}>
+                        Block
+                      </button>
                     </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Group>
+
+          <Group
+            label="Blocked"
+            count={friends.blocked.length}
+            open={isOpen('blocked')}
+            onToggle={() => toggle('blocked')}
+          >
+            {friends.blocked.length === 0 ? (
+              <Empty>You have blocked nobody.</Empty>
+            ) : (
+              <div className="player-list">
+                {friends.blocked.map((entry) => (
+                  <div key={entry.charId} className="player-row">
+                    <AvatarCard avatar={entry.avatar} size="sm" />
+                    <div className="player-meta">
+                      <small>
+                        level {entry.level} · blocked {timeAgo(entry.blockedSince)}
+                      </small>
+                    </div>
+                    <button
+                      className="btn tiny ghost"
+                      disabled={pending === 'unblock'}
+                      onClick={() => void unblockName(entry.name)}
+                    >
+                      Unblock
+                    </button>
                   </div>
                 ))}
               </div>
@@ -399,6 +628,209 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
           </div>
         )}
       </Modal>
+
+      <Modal open={Boolean(openLetter)} onClose={() => setOpenLetter(null)} title={openLetter?.subject} wide>
+        {openLetter && (
+          <div className="mail-letter">
+            <p className="fineprint">
+              {openLetter.fromSystem ? 'The Multiverse Post' : openLetter.senderName} · sent{' '}
+              {timeAgo(openLetter.createdAt)} ·{' '}
+              {openLetter.claimedAt !== null ? 'claimed' : expiryWords(openLetter.expiresAt)}
+            </p>
+            <div className="mail-letter-body">{openLetter.body || '(No words, only what is attached.)'}</div>
+            {(openLetter.gold > 0 || openLetter.items.length > 0) && (
+              <div className="mail-attachments">
+                {openLetter.gold > 0 && <Chip color="var(--gold)">{openLetter.gold} gold</Chip>}
+                {openLetter.items.map((item) => (
+                  <Chip key={item.templateId} color="var(--accent)">
+                    {item.name} × {item.qty}
+                  </Chip>
+                ))}
+              </div>
+            )}
+            <div className="button-row mt">
+              {openLetter.claimedAt === null && (
+                <button
+                  className="btn small primary"
+                  disabled={mailBusy === openLetter.id}
+                  onClick={() => void claimLetter(openLetter)}
+                >
+                  Claim {openLetter.gold > 0 ? `${openLetter.gold} gold` : ''}
+                  {openLetter.gold > 0 && openLetter.items.length > 0 ? ' and' : ''}
+                  {openLetter.items.length > 0 ? ' attachments' : ''}
+                </button>
+              )}
+              {!openLetter.fromSystem && (
+                <button className="btn small ghost" onClick={() => replyTo(openLetter)}>
+                  Reply
+                </button>
+              )}
+              <button
+                className="btn small danger"
+                disabled={mailBusy === openLetter.id}
+                onClick={() => {
+                  if (openLetter.claimedAt === null && (openLetter.gold > 0 || openLetter.items.length > 0)) {
+                    setDiscard(openLetter);
+                  } else void deleteLetter(openLetter);
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={Boolean(compose)} onClose={() => setCompose(null)} title="Write a letter" wide>
+        {compose && (
+          <form className="mail-compose" onSubmit={sendLetter}>
+            <label className="field">
+              <span>To</span>
+              <input
+                value={compose.to}
+                onChange={(e) => setCompose({ ...compose, to: e.target.value })}
+                maxLength={32}
+                placeholder="exact character name"
+                required
+              />
+              {friends.friends.length > 0 && (
+                <select
+                  value=""
+                  onChange={(e) => e.target.value && setCompose({ ...compose, to: e.target.value })}
+                  aria-label="Pick a friend"
+                >
+                  <option value="">pick a friend…</option>
+                  {friends.friends.map((friend) => (
+                    <option key={friend.charId} value={friend.name}>
+                      {friend.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+            <label className="field">
+              <span>Subject</span>
+              <input
+                value={compose.subject}
+                onChange={(e) => setCompose({ ...compose, subject: e.target.value })}
+                maxLength={80}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Letter</span>
+              <textarea
+                value={compose.body}
+                onChange={(e) => setCompose({ ...compose, body: e.target.value })}
+                maxLength={4000}
+                rows={6}
+                placeholder="Words that wait until they read them."
+              />
+            </label>
+            <label className="field">
+              <span>Gold (optional)</span>
+              <input
+                type="number"
+                min={0}
+                max={state.character.gold}
+                value={compose.gold}
+                onChange={(e) => setCompose({ ...compose, gold: e.target.value })}
+                placeholder={`you hold ${state.character.gold}`}
+              />
+            </label>
+            <div className="mail-attach-pick">
+              <span className="kicker">attachments · plain materials and potions only</span>
+              {eligible.length === 0 ? (
+                <p className="fineprint">
+                  Nothing plain to attach. Equipped, enhanced, affixed and listed items stay put.
+                </p>
+              ) : (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) attachItem(e.target.value);
+                  }}
+                  aria-label="Attach a plain stack"
+                >
+                  <option value="">attach an item…</option>
+                  {eligible.map((item) => (
+                    <option key={item.inventoryId} value={item.inventoryId}>
+                      {item.name} × {item.qty}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {compose.items.map((entry) => {
+                const item = state.inventory.items.find((row) => row.inventoryId === entry.inventoryId);
+                if (!item) return null;
+                return (
+                  <div key={entry.inventoryId} className="mail-attach-row">
+                    <span>{item.name}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={item.qty}
+                      value={entry.qty}
+                      aria-label={`Quantity of ${item.name}`}
+                      onChange={(e) => setAttachQty(entry.inventoryId, Number(e.target.value))}
+                    />
+                    <button
+                      type="button"
+                      className="btn tiny ghost"
+                      onClick={() =>
+                        setCompose({
+                          ...compose,
+                          items: compose.items.filter((row) => row.inventoryId !== entry.inventoryId),
+                        })
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="button-row">
+              <button className="btn primary" type="submit" disabled={mailBusy === 'send' || !compose.to.trim()}>
+                Send letter
+              </button>
+              <button className="btn ghost" type="button" onClick={() => setCompose(null)}>
+                Cancel
+              </button>
+            </div>
+            <p className="fineprint">
+              The recipient must exist and must not have blocked you. Nothing is sent until they open it.
+            </p>
+          </form>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(discard)}
+        title="Delete this letter and its attachments?"
+        confirmLabel="Delete anyway"
+        busy={Boolean(discard && mailBusy === discard.id)}
+        onClose={() => setDiscard(null)}
+        onConfirm={() => {
+          if (discard) void deleteLetter(discard, true);
+        }}
+      >
+        The gold and items inside are destroyed with it. They cannot be returned.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(blockTarget)}
+        title={blockTarget ? `Block ${blockTarget.name}?` : 'Block'}
+        confirmLabel="Block"
+        busy={pending === 'block'}
+        onClose={() => setBlockTarget(null)}
+        onConfirm={() => {
+          if (blockTarget) void blockName(blockTarget.name);
+        }}
+      >
+        They are removed from your friends. They cannot send you letters or friend requests, and their whispers are
+        refused. They are not told.
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={Boolean(remove)}

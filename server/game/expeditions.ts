@@ -41,6 +41,7 @@ import { INVENTORY_CAPACITY } from './playermanagement.ts';
 import { addItem } from './character.ts';
 import { generateItem } from './loot.ts';
 import { sendToChar } from '../hub.ts';
+import { sendSystemMail } from './mail.ts';
 import { blocksExpedition } from './prestige.ts';
 import type { ItemInstance } from '../core.ts';
 
@@ -379,13 +380,23 @@ export function settleExpedition(expeditionId: string, now = Date.now()): boolea
       const gold = paid.get(contributor.char_id) ?? 0;
       const items = delivered.get(contributor.char_id) ?? [];
       if (gold > 0 || items.length > 0) {
-        sendToChar(contributor.char_id, {
+        const online = sendToChar(contributor.char_id, {
           type: 'guild',
           reason: 'expedition',
           actorCharId: '',
           actorName: `${def.name} settled: ${gold} gold${items.length > 0 ? `, ${items.join(', ')}` : ''}`,
           at: now,
         });
+        // An offline member still receives their share: gold is paid directly
+        // above, and the post leaves a letter that says what arrived. This is
+        // the one real system-mail caller; nothing is paid twice.
+        if (!online) {
+          sendSystemMail(
+            contributor.char_id,
+            `${def.name} settled`,
+            `Your guild expedition came to rest. Your share was ${gold} gold${items.length > 0 ? `, and the party found ${items.join(', ')}` : ''}. The gold is already with you.`,
+          );
+        }
       }
     }
 

@@ -16,6 +16,7 @@ import type { Character } from '../core.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { awardFor } from './achievements.ts';
+import { blockedRows } from './blocks.ts';
 
 export interface FriendEntry {
   charId: string;
@@ -37,9 +38,19 @@ export interface FriendRequestEntry {
   avatar: AvatarView;
 }
 
+export interface BlockedEntry {
+  charId: string;
+  name: string;
+  level: number;
+  blockedSince: number;
+  avatar: AvatarView;
+}
+
 export interface FriendsView {
   friends: FriendEntry[];
   incoming: FriendRequestEntry[];
+  /** Only the caller's own block list; the blocked player sees nothing here. */
+  blocked: BlockedEntry[];
 }
 
 type FriendshipRow = {
@@ -81,8 +92,14 @@ export function friendsView(char: Character): FriendsView {
     char.id,
   );
 
-  // One batched read for both lists, so a long friend list is still two queries.
-  const avatars = avatarsFor([...friends.map((row) => row.char_id), ...incoming.map((row) => row.char_id)]);
+  const blocked = blockedRows(char.id);
+
+  // One batched read for all three lists, so a long friend list is still two queries.
+  const avatars = avatarsFor([
+    ...friends.map((row) => row.char_id),
+    ...incoming.map((row) => row.char_id),
+    ...blocked.map((row) => row.char_id),
+  ]);
 
   return {
     friends: friends.map((row) => ({
@@ -100,6 +117,13 @@ export function friendsView(char: Character): FriendsView {
       level: row.level,
       createdAt: row.created_at,
       direction: 'incoming' as const,
+      avatar: avatars.get(row.char_id)!,
+    })),
+    blocked: blocked.map((row) => ({
+      charId: row.char_id,
+      name: row.name,
+      level: row.level,
+      blockedSince: row.since,
       avatar: avatars.get(row.char_id)!,
     })),
   };
@@ -153,6 +177,9 @@ export function sendFriendRequest(char: Character, name: string): FriendRequestA
         Date.now(),
       );
       notifyFriends([target.id], 'request');
+    } else if (existing.status === 'blocked') {
+      // A block, in either direction, is answered exactly like an unknown name:
+      // no row is touched, so a request cannot reveal who blocked whom.
     } else if (existing.status === 'declined') {
       // Reuse the pair row instead of violating the unique index.
       run(
