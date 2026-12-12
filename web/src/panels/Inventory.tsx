@@ -172,6 +172,198 @@ function BagCard({
   );
 }
 
+type LoadoutReport = {
+  message: string;
+  skipped: { slot: string; name: string; reason: string }[];
+};
+
+/** Four cards, one per fixed position. Save reads the server's current equipment. */
+function LoadoutStrip({ game }: { game: PanelProps['game'] }) {
+  const view = game.state?.loadouts;
+  const [newNames, setNewNames] = useState(['', '', '', '']);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
+  const [report, setReport] = useState<LoadoutReport | null>(null);
+  if (!view) return null;
+
+  const saved = new Map(view.loadouts.map((loadout) => [loadout.position, loadout]));
+
+  async function saveCurrent(position: number) {
+    const existing = saved.get(position);
+    const filled = existing?.slots.filter((slot) => slot.savedName).length ?? 0;
+    if (existing && filled > 0 && !window.confirm(`Overwrite “${existing.name}” with what you wear now?`)) return;
+    const name = existing?.name ?? newNames[position]?.trim() ?? `Loadout ${position + 1}`;
+    const result = await game.act('/api/loadouts/save', {
+      position,
+      name: name || `Loadout ${position + 1}`,
+    });
+    if (result) setReport({ message: String(result.message ?? 'Loadout saved.'), skipped: [] });
+  }
+
+  async function apply(loadout: NonNullable<ReturnType<typeof saved.get>>) {
+    const result = await game.act(`/api/loadouts/${encodeURIComponent(loadout.id)}/apply`);
+    if (!result) return;
+    const raw = Array.isArray(result.skipped) ? result.skipped : [];
+    setReport({
+      message: String(result.message ?? 'Loadout applied.'),
+      skipped: raw.map((entry) => {
+        const row = entry as { slot?: unknown; name?: unknown; reason?: unknown };
+        return {
+          slot: String(row.slot ?? ''),
+          name: String(row.name ?? 'Unknown item'),
+          reason: String(row.reason ?? 'Not available.'),
+        };
+      }),
+    });
+  }
+
+  async function remove(loadout: NonNullable<ReturnType<typeof saved.get>>) {
+    if (!window.confirm(`Delete “${loadout.name}”? The equipment itself stays in your bag.`)) return;
+    const result = await game.act(`/api/loadouts/${encodeURIComponent(loadout.id)}/delete`);
+    if (result) setReport({ message: String(result.message ?? 'Loadout deleted.'), skipped: [] });
+  }
+
+  async function rename(loadout: NonNullable<ReturnType<typeof saved.get>>) {
+    const result = await game.act(`/api/loadouts/${encodeURIComponent(loadout.id)}/rename`, { name: renameText });
+    if (result) {
+      setRenameId(null);
+      setReport({ message: String(result.message ?? 'Loadout renamed.'), skipped: [] });
+    }
+  }
+
+  return (
+    <Panel
+      title="Loadouts"
+      kicker={`${view.loadouts.length} of ${view.max} saved · free forever`}
+      className="loadout-panel"
+    >
+      <p className="fineprint">
+        A loadout remembers where your gear sat, not the gear itself. Save what you wear now, then swap arrangements
+        without touching the bag nine times. Only items you still own can go on. A missing, listed or out-levelled
+        piece is reported and left off; the slot you wear stays as it was.
+      </p>
+      <div className="loadout-grid">
+        {Array.from({ length: view.max }, (_, position) => {
+          const loadout = saved.get(position);
+          const blocked = loadout?.slots.filter((slot) => slot.status !== 'present' && slot.status !== 'empty').length ?? 0;
+          return (
+            <article key={position} className={`loadout-card ${loadout ? 'filled' : ''}`}>
+              <div className="loadout-card-head">
+                <strong>{loadout?.name ?? `Position ${position + 1}`}</strong>
+                <Chip>{loadout ? (blocked > 0 ? `${blocked} blocked` : 'ready') : 'empty'}</Chip>
+              </div>
+              {loadout ? (
+                <>
+                  <div className="loadout-slots" aria-label={`${loadout.name} slots`}>
+                    {loadout.slots.map((slot) => (
+                      <span
+                        key={slot.slot}
+                        className={`loadout-slot ${slot.status}`}
+                        title={`${slot.label}: ${slot.savedName ?? 'empty'}${slot.reason ? ` — ${slot.reason}` : ''}`}
+                      >
+                        {slot.item ? (
+                          <Glyph name={slot.item.icon} size={16} />
+                        ) : (
+                          <span aria-hidden="true">{slot.status === 'empty' ? '·' : '!'}</span>
+                        )}
+                        <span className="loadout-slot-name">{slot.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                  {blocked > 0 && (
+                    <p className="fineprint loadout-blocked">
+                      {loadout.slots
+                        .filter((slot) => slot.status !== 'present' && slot.status !== 'empty')
+                        .map((slot, index) => (
+                          <span key={slot.slot}>
+                            {index > 0 ? ' · ' : ''}
+                            {slot.label}: <s>{slot.savedName ?? 'Unknown item'}</s> —{' '}
+                            {slot.reason ?? 'not available'}
+                          </span>
+                        ))}
+                    </p>
+                  )}
+                  {renameId === loadout.id ? (
+                    <div className="loadout-rename">
+                      <input
+                        value={renameText}
+                        maxLength={24}
+                        aria-label={`Rename ${loadout.name}`}
+                        onChange={(event) => setRenameText(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') void rename(loadout);
+                          if (event.key === 'Escape') setRenameId(null);
+                        }}
+                      />
+                      <button className="btn tiny" disabled={game.busy} onClick={() => void rename(loadout)}>
+                        Save
+                      </button>
+                      <button className="btn tiny ghost" disabled={game.busy} onClick={() => setRenameId(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="loadout-actions">
+                      <button className="btn tiny" disabled={game.busy} onClick={() => void apply(loadout)}>
+                        Apply
+                      </button>
+                      <button className="btn tiny ghost" disabled={game.busy} onClick={() => void saveCurrent(position)}>
+                        Save current
+                      </button>
+                      <button
+                        className="btn tiny ghost"
+                        disabled={game.busy}
+                        onClick={() => {
+                          setRenameId(loadout.id);
+                          setRenameText(loadout.name);
+                        }}
+                      >
+                        Rename
+                      </button>
+                      <button className="btn tiny ghost" disabled={game.busy} onClick={() => void remove(loadout)}>
+                        Delete
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="loadout-empty">
+                  <input
+                    value={newNames[position] ?? ''}
+                    maxLength={24}
+                    placeholder={`Loadout ${position + 1}`}
+                    aria-label={`Name for loadout position ${position + 1}`}
+                    onChange={(event) =>
+                      setNewNames((prev) => prev.map((entry, index) => (index === position ? event.target.value : entry)))
+                    }
+                  />
+                  <button className="btn tiny" disabled={game.busy} onClick={() => void saveCurrent(position)}>
+                    Save current
+                  </button>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+      {report && (
+        <div className="loadout-report" role="status">
+          <strong>{report.message}</strong>
+          {report.skipped.length > 0 && (
+            <ul>
+              {report.skipped.map((entry) => (
+                <li key={`${entry.slot}-${entry.name}`}>
+                  {entry.slot}: {entry.name} — {entry.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 export default function InventoryPanel({ game }: PanelProps) {
   const state = game.state!;
   const items = state.inventory.items;
@@ -476,6 +668,8 @@ export default function InventoryPanel({ game }: PanelProps) {
           </p>
         </div>
       </header>
+
+      <LoadoutStrip game={game} />
 
       <div className="inventory-top">
         <Panel

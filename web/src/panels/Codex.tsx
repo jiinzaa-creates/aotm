@@ -432,6 +432,11 @@ export default function CodexPanel({ boot, game }: PanelProps) {
 
       {codex && tab === 'items' && (
         <div className="codex-items">
+          <p className="fineprint codex-loadout-note">
+            Loadouts in the Inventory remember which owned item sat in each slot. They are free, there are four,
+            and they never copy an item or change how it looks. Missing gear is shown by name only and is never
+            equipped in its place.
+          </p>
           {items.length === 0 && (
             <Empty
               action={

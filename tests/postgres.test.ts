@@ -157,7 +157,7 @@ test(
       assert.equal(health.status, 200, JSON.stringify(health.body));
       assert.equal(health.body.db, 'ok');
       assert.equal(health.body.ready, true);
-      assert.equal(health.body.migrations.current, '0039');
+      assert.equal(health.body.migrations.current, '0040');
       assert.equal(health.body.migrations.pending, 0);
       const metrics = await api('/api/metrics');
       assert.equal(metrics.body.database.kind, 'postgres');
@@ -202,7 +202,7 @@ test(
         );
         assert.match(role.rows[0]!.column_default, /'player'/);
         const version = await db.query<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-        assert.equal(version.rows[0]!.value, '39');
+        assert.equal(version.rows[0]!.value, '40');
         const keepsakes = await db.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'character_keepsakes'",
         );
@@ -344,7 +344,7 @@ test(
         encoding: 'utf8',
       });
       assert.equal(status.status, 0, status.stderr);
-      assert.match(status.stdout, /"current": "0039"/);
+      assert.match(status.stdout, /"current": "0040"/);
       assert.match(status.stdout, /"engine": "postgres"/);
 
       const rollback = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'rollback'], {
@@ -353,17 +353,12 @@ test(
         encoding: 'utf8',
       });
       assert.equal(rollback.status, 0, rollback.stderr);
-      assert.match(rollback.stdout, /rolled back 0039/);
+      assert.match(rollback.stdout, /rolled back 0040/);
 
-      // Rolling back 0039 removes the mentorship table and the two mentor columns
-      // and nothing else: the companion table and its active pointer (0038), the
-      // rotation's source and dedupe columns (0037), the bounty table (0036), the
-      // keepsakes and the journey columns and every earlier table stay: the
-      // wardrobe, the reward ledger, the goal table, the streak columns and every
-      // earlier table stay in place, along with the dialogue tables, the respec
-      // flag, the world calendar, the guestbook, the house-name column, the
-      // contribution world column, the housing tables, the season cap and the
-      // cosmetics.
+      // Rolling back 0040 removes the loadout table and nothing else. The
+      // mentorship table and its two character columns (0039), the companion
+      // table and its active pointer (0038), the rotation columns (0037), the
+      // bounty table (0036) and every earlier table stay.
       const afterQuestRollback = client();
       await afterQuestRollback.connect();
       try {
@@ -419,14 +414,18 @@ test(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'characters' AND column_name = 'active_companion_id'",
         );
         assert.equal(Number(activeCompanion.rows[0]!.n), 1, 'the active pointer survives a 0039 rollback');
+        const loadoutTable = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'character_loadouts'",
+        );
+        assert.equal(Number(loadoutTable.rows[0]!.n), 0, 'the loadout table is gone after a 0040 rollback');
         const mentorshipTable = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'mentorships'",
         );
-        assert.equal(Number(mentorshipTable.rows[0]!.n), 0, 'the mentorship table is gone after a 0039 rollback');
+        assert.equal(Number(mentorshipTable.rows[0]!.n), 1, 'the mentorship table survives a 0040 rollback');
         const mentorColumns = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'characters' AND column_name IN ('mentor_points', 'mentorship_graduated')",
         );
-        assert.equal(Number(mentorColumns.rows[0]!.n), 0, 'the mentor columns are gone after a 0039 rollback');
+        assert.equal(Number(mentorColumns.rows[0]!.n), 2, 'the mentor columns survive a 0040 rollback');
         const bountyTable = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'bounty_progress'",
         );
@@ -492,7 +491,7 @@ test(
         const version = await afterQuestRollback.query<{ value: string }>(
           "SELECT value FROM meta WHERE key = 'schema_version'",
         );
-        assert.equal(version.rows[0]!.value, '38', 'the schema version moves back with the rollback');
+        assert.equal(version.rows[0]!.value, '39', 'the schema version moves back with the rollback');
         // 0013 is still applied, so the quest channel survives a 0014 rollback.
         await afterQuestRollback.query(
           "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-quest-rollback', 'quest', 'Double quest gold', 2, 1, 2, 1)",
@@ -552,6 +551,7 @@ test(
             '0037',
             '0038',
             '0039',
+            '0040',
           ],
         );
         const cosmetics = await reapplied.query<{ n: string }>(
@@ -562,6 +562,10 @@ test(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'mentorships'",
         );
         assert.equal(Number(mentorship.rows[0]!.n), 1, 'the mentorship table is back after migrate');
+        const loadouts = await reapplied.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'character_loadouts'",
+        );
+        assert.equal(Number(loadouts.rows[0]!.n), 1, 'the loadout table is back after migrate');
         const mentorColumns = await reapplied.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'characters' AND column_name IN ('mentor_points', 'mentorship_graduated')",
         );

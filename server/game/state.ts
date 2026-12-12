@@ -30,6 +30,7 @@ import { professionViewsFor, type ProfessionView } from '../content/professions.
 import { prestigeSummary, type PrestigeSummary } from './prestige.ts';
 import { mailUnread } from './mail.ts';
 import { bountyBoard } from './bounties.ts';
+import { loadoutsFor, type LoadoutsView } from './loadouts.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -166,6 +167,8 @@ export interface GameState {
     locations: { id: string; name: string; kind: string; danger: number; reached: boolean }[];
   };
   inventory: { items: ItemView[]; equipped: Record<string, ItemView | null>; capacity: number };
+  /** Four free arrangements of the equipment already in the bag. */
+  loadouts: LoadoutsView;
   abilities: { known: AbilityView[]; trainers: ReturnType<typeof trainerOffers> };
   quests: {
     active: ReturnType<typeof activeQuestViews>;
@@ -442,6 +445,7 @@ export function buildState(charId: string): GameState {
       })),
     },
     inventory: { items, equipped, capacity: 60 },
+    loadouts: loadoutsFor(charId),
     abilities: { known: abilities, trainers: trainerOffers(char) },
     quests: { active: activeQuestViews(charId), available: availableQuests(char), counts: questCounts(charId) },
     encounter: encounter ? combatView(encounter, stats, char) : null,

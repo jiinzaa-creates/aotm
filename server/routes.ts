@@ -148,6 +148,7 @@ import {
   useConsumableOutOfCombat,
   inventoryView,
 } from './game/inventory.ts';
+import { applyLoadout, deleteLoadout, renameLoadout, saveLoadout } from './game/loadouts.ts';
 import { joinFaction, leaderboards, profileByName } from './game/social.ts';
 import { buyFactionItem, factionWarState, supplyWar } from './game/factionwar.ts';
 import {
@@ -1760,6 +1761,63 @@ export const routes: RouteDef[] = [
       const char = activeChar(ctx);
       const body = (ctx.body ?? {}) as { itemId?: string };
       const result = unequip(char.id, str(body.itemId, 'Item', 64));
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  /* -------------------------------------------------------------- loadouts --- */
+  {
+    // The client sends a position and a name. The equipped ids are read here,
+    // never trusted from the request, so a loadout cannot name something the
+    // character does not own.
+    method: 'POST',
+    path: '/api/loadouts/save',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`loadouts:${char.id}`, 30, 60_000);
+      const body = validateBody(
+        schema.object({
+          position: schema.number({ min: 0, max: 3, integer: true }),
+          name: schema.string({ min: 1, max: 24 }),
+        }),
+        ctx.body,
+      );
+      const result = saveLoadout(char.id, body.position, body.name);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/loadouts/:id/apply',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`loadouts:${char.id}`, 30, 60_000);
+      const result = applyLoadout(char.id, str(ctx.params.id, 'Loadout', 80));
+      return {
+        state: buildState(char.id),
+        message: result.message,
+        applied: result.applied,
+        skipped: result.skipped,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/loadouts/:id/rename',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`loadouts:${char.id}`, 30, 60_000);
+      const body = validateBody(schema.object({ name: schema.string({ min: 1, max: 24 }) }), ctx.body);
+      const result = renameLoadout(char.id, str(ctx.params.id, 'Loadout', 80), body.name);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/loadouts/:id/delete',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`loadouts:${char.id}`, 30, 60_000);
+      const result = deleteLoadout(char.id, str(ctx.params.id, 'Loadout', 80));
       return { state: buildState(char.id), message: result.message };
     },
   },

@@ -145,9 +145,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0037',
       '0038',
       '0039',
+      '0040',
     ],
   );
-  assert.equal(status.current, '0039');
+  assert.equal(status.current, '0040');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -211,6 +212,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'live_events',
     'character_companions',
     'mentorships',
+    'character_loadouts',
   ]) {
     assert.ok(tables.includes(expected), `missing table ${expected}`);
   }
@@ -277,6 +279,8 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_mentorships_pair_open',
     'idx_mentorships_mentor_status',
     'idx_mentorships_mentee_status',
+    'idx_character_loadouts_position',
+    'idx_character_loadouts_char',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -290,7 +294,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '39');
+  assert.equal(version.value, '40');
   // The streak grace, the freezes, the bank and the welcome bundle live beside
   // the streak they belong to; the age attestation is one stamp on the account.
   const dailyColumns = (db.prepare("SELECT name FROM pragma_table_info('character_daily')").all() as { name: string }[])
@@ -354,7 +358,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0039');
+  assert.equal(migrationStatus(db).current, '0040');
   db.close();
 });
 
@@ -1199,8 +1203,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0040',
       '0039',
       '0038',
       '0037',

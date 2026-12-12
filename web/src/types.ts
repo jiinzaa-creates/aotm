@@ -122,6 +122,44 @@ export interface ItemView {
   appearance?: { art: string; layer: string };
 }
 
+export type LoadoutSlotStatus =
+  | 'present'
+  | 'missing'
+  | 'listed'
+  | 'level'
+  | 'not_equippable'
+  | 'slot'
+  | 'vow'
+  | 'empty';
+
+/** One equipment slot in a saved arrangement, resolved against the bag. */
+export interface LoadoutSlotView {
+  slot: string;
+  label: string;
+  /** Remembered name; shown struck through when the row is not usable. */
+  savedName: string | null;
+  status: LoadoutSlotStatus;
+  reason: string | null;
+  /** Null for missing, listed or empty slots: the client never invents an item. */
+  item: ItemView | null;
+  minLevel: number | null;
+}
+
+export interface LoadoutView {
+  id: string;
+  position: number;
+  name: string;
+  slots: LoadoutSlotView[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface LoadoutsView {
+  max: number;
+  slots: { id: string; label: string }[];
+  loadouts: LoadoutView[];
+}
+
 export interface City {
   name: string;
 }
@@ -561,6 +599,8 @@ export interface GameState {
     locations: { id: string; name: string; kind: string; danger: number; reached: boolean }[];
   };
   inventory: { items: ItemView[]; equipped: Record<string, ItemView | null>; capacity: number };
+  /** Four free arrangements of owned equipment. */
+  loadouts: LoadoutsView;
   abilities: { known: AbilityView[]; trainers: TrainerOffer[] };
   quests: {
     active: QuestView[];

@@ -47,7 +47,7 @@ function refusePassOnly(item: ItemInstance): void {
     throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
   }
 }
-const SLOT_LABELS: Record<string, string> = {
+export const SLOT_LABELS: Record<string, string> = {
   weapon: 'Weapon',
   head: 'Head',
   chest: 'Chest',
