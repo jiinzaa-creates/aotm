@@ -2163,6 +2163,11 @@ textarea {
   margin-top: var(--sp-3);
 }
 .sheet-stats > div {
+  /* Label on one line, then the figure right below it. Every cell is built the
+     same way, so the four values share one baseline (Batch 27). */
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
   flex: 1 1 115px;
   /* The floor: a cell grows with its label and figure, it never squeezes them. */
   min-width: min-content;

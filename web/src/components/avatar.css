@@ -24,6 +24,18 @@
 .avatar-sm .avatar-portrait {
   width: 38px;
   height: 38px;
+  /* The art is full body, so the small card frames the head and shoulders
+     instead of showing a 38px figure nobody can read. */
+  overflow: hidden;
+}
+.avatar-sm .avatar-layer {
+  /* 2.9× shows 176 source pixels of the 512 canvas, centred on the head. */
+  transform-origin: 50% 16.6%;
+  transform: translateY(12.7px) scale(2.9);
+}
+/* The aura ring sits outside the box, and this box now clips. */
+.avatar-sm .avatar-aura {
+  display: none;
 }
 
 .avatar-md .avatar-portrait {

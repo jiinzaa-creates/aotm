@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useGame } from '../useGame.ts';
 import type { PanelProps, TabId } from '../game-types.ts';
-import type { Bootstrap, CombatRewards, GameState, MeResponse } from '../types.ts';
+import type { AvatarView, Bootstrap, CombatRewards, GameState, MeResponse } from '../types.ts';
+import { http } from '../api.ts';
 import { Bar, Chip, Modal, useUiPref } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import { Glyph } from '../glyphs.tsx';
@@ -128,10 +129,30 @@ export default function GameShell({
   // main panel. The choice is remembered, and the summary stays the default.
   const [sideTab, setSideTab] = useUiPref<SideTab>('side.tab', 'you');
   const [chatSeen, setChatSeen] = useState(0);
+  // The game state carries no avatar view, so the header and the rail read the
+  // character's own profile once. The sigil stands in until the art arrives.
+  const [ownAvatar, setOwnAvatar] = useState<AvatarView | null>(null);
 
   const state = game.state!;
   const pinnedQuest = pinnedQuestId ? (state.quests.active.find((q) => q.id === pinnedQuestId) ?? null) : null;
   const inCombat = Boolean(state.encounter);
+
+  // A new look, a new worn item or a new screen refreshes the small portrait.
+  const lookKey = `${state.character.gearScore}|${state.cosmetics.equipped.map((piece) => piece.id).join(',')}`;
+  useEffect(() => {
+    let cancelled = false;
+    http<{ avatar: AvatarView }>(`/api/profile/${encodeURIComponent(state.character.name)}`)
+      .then((data) => {
+        if (!cancelled) setOwnAvatar(data.avatar);
+      })
+      .catch(() => {
+        /* the sigil fallback stays */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.character.name, lookKey, tab]);
+  const meAvatar = ownAvatar ?? selfAvatar(state.character, state.cosmetics.equipped);
 
   useEffect(() => {
     document.documentElement.dataset.world = state.world.id;
@@ -321,7 +342,7 @@ export default function GameShell({
               <Glyph name="tag" size={14} /> {state.character.gold.toLocaleString()}
             </div>
             <button className="header-avatar" onClick={() => setTab('character')} title={state.character.name}>
-              <AvatarCard avatar={selfAvatar(state.character, state.cosmetics.equipped)} size="sm" />
+              <AvatarCard avatar={meAvatar} size="sm" />
             </button>
           </div>
         </header>
@@ -388,7 +409,7 @@ export default function GameShell({
           {sideTab === 'you' && (
             <section className="side-card">
               <div className="side-char">
-                <AvatarCard avatar={selfAvatar(state.character, state.cosmetics.equipped)} size="sm" />
+                <AvatarCard avatar={meAvatar} size="sm" />
                 <div>
                   <small>
                     {state.character.speciesName} · {state.character.backgroundName}

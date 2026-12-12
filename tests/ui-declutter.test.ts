@@ -16,6 +16,7 @@ const CSS = readFileSync('web/src/styles.css', 'utf8');
 const SHELL = readFileSync('web/src/screens/GameShell.tsx', 'utf8');
 const TOPNAV = readFileSync('web/src/components/TopNav.tsx', 'utf8');
 const SHEET = readFileSync('web/src/panels/Character.tsx', 'utf8');
+const AVATAR = readFileSync('web/src/components/AvatarCard.tsx', 'utf8');
 const SHEET_CSS = readFileSync('web/src/panels/Character.css', 'utf8');
 const AVATAR_CSS = readFileSync('web/src/components/avatar.css', 'utf8');
 
@@ -182,6 +183,63 @@ test('every hero number holds one line, with its label, at every width', () => {
     'two cells share one phone row',
   );
   assert.match(phone, /\.sheet-stats strong \{\s*font-size:\s*18px;\s*\}/, 'the figure steps down on a phone');
+});
+
+test('Batch 27: the four hero labels hold one line, so their values align', () => {
+  // The owner read a two-line "POWER RATING", which pushed 548430 a line below
+  // the other three values. One line per label puts every value on one baseline.
+  const cell = rule(CSS, '.sheet-stats > div');
+  assert.match(cell, /display:\s*flex/, 'a cell is a column, not a text box');
+  assert.match(cell, /flex-direction:\s*column/, 'the label sits above its figure');
+  assert.match(cell, /gap:\s*var\(--sp-1\)/, 'the same 4px gap in every cell');
+  assert.match(rule(CSS, '.sheet-stats span'), /white-space:\s*nowrap/, 'no label wraps onto a second line');
+  assert.match(rule(CSS, '.sheet-stats strong'), /white-space:\s*nowrap/, 'the figure holds one line');
+  // All four labels are still on the sheet, printed once each, in this order.
+  const labels = ['power rating', 'gear score', 'gold', 'affinity'];
+  const found = labels.map((label) => SHEET.indexOf(`>${label}</span>`));
+  assert.ok(
+    found.every((at) => at > 0),
+    'every hero label is still on the sheet',
+  );
+  assert.deepEqual(
+    [...found].sort((a, b) => a - b),
+    found,
+    'the labels keep their order, so the values line up under them',
+  );
+});
+
+test('Batch 27: a small avatar draws the character, not a glyph', () => {
+  // The layered look is no longer a md/lg privilege: sm stacks it too.
+  assert.match(
+    AVATAR,
+    /const baseArt = customization\?\.baseArt \?\? avatar\?\.baseArt \?\? null;/,
+    'the base is not gated by size',
+  );
+  assert.match(AVATAR, /const worn = avatar\?\.layers \?\? \[\];/, 'worn layers reach the small card');
+  assert.match(AVATAR, /const features = avatar\?\.features \?\? \[\];/, 'species features reach it too');
+  // The sigil stays underneath until the base file loads.
+  assert.ok(AVATAR.includes('!baseArt || !baseLoaded'), 'a missing art file still falls back to the sigil');
+  assert.ok(AVATAR.includes('<Glyph name="aura"'), 'and that fallback is the sigil');
+  // A 38px row would be crowded by chips; they stay at md and lg.
+  assert.match(AVATAR, /const chips = size === 'sm' \? \[\] :/, 'the chip row stays on the big cards');
+  // Long lists: art below the fold waits, and no layer can shift the row.
+  assert.match(AVATAR, /loading="lazy"/, 'a layer below the fold is not fetched');
+  assert.match(AVATAR, /decoding="async"/, 'decoding never blocks the row');
+  // 38px: crop to head and shoulders instead of shrinking the whole body.
+  const small = /^\.avatar-sm \.avatar-portrait \{([^}]*)\}/m.exec(AVATAR_CSS)?.[1] ?? '';
+  assert.match(small, /overflow:\s*hidden/, 'the small portrait clips the crop');
+  assert.match(
+    AVATAR_CSS,
+    /\.avatar-sm \.avatar-layer \{[^}]*transform:[^}]*scale\(2\.9\)/s,
+    'the small card zooms on the head',
+  );
+  // The header and the rail read the real profile, not a stub view.
+  assert.match(
+    SHELL,
+    /http<\{ avatar: AvatarView \}>\(`\/api\/profile\/\$\{encodeURIComponent/,
+    'the shell reads the own look',
+  );
+  assert.equal((SHELL.match(/avatar=\{meAvatar\}/g) ?? []).length, 2, 'header and rail share it');
 });
 
 test('Batch 26: the navigation is one sticky header at the top', () => {

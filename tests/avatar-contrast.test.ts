@@ -112,7 +112,11 @@ test('every skin tone is still a real, server-owned choice', () => {
   assert.match(CARD, /customization\.skinTone\.tint/);
 });
 
-test('the 38px sigil is untouched', () => {
-  assert.match(CSS, /\.avatar-sm \.avatar-portrait \{\s*width: 38px;\s*height: 38px;/, 'sm stays 38px');
-  assert.match(CARD, /const layered = size !== 'sm';/, 'sm keeps the sigil, md and lg stack the art');
+test('the 38px card shows the character, cropped to the head', () => {
+  // Batch 27 turned the small card into the character too. It stays 38px and
+  // frames the head, so the plate contrast this file guards still applies.
+  assert.match(CSS, /\.avatar-sm \.avatar-portrait \{[^}]*width: 38px;[^}]*height: 38px;/, 'sm stays 38px');
+  assert.match(CSS, /\.avatar-sm \.avatar-portrait \{[^}]*overflow: hidden/, 'the crop stays inside the tile');
+  assert.match(CSS, /\.avatar-sm \.avatar-layer \{[^}]*scale\(2\.9\)/, 'the head fills the small tile');
+  assert.doesNotMatch(CARD, /const layered = size !== 'sm';/, 'the small card no longer forces the sigil');
 });

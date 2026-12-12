@@ -41,22 +41,23 @@ export function AvatarCard({
   const portrait = size === 'sm' ? 38 : size === 'md' ? 92 : 148;
   const glyph = Math.round(portrait * 0.58);
 
-  // A 38px portrait cannot show layers legibly, so the small list card keeps the
-  // Batch 15 sigil. md and lg stack the real art instead.
-  const layered = size !== 'sm';
-  const customization = layered ? (avatar?.customization ?? null) : null;
+  // Batch 27: every size draws the layered art, sm included. The 38px card crops
+  // to head and shoulders in CSS, so the face reads instead of a whole body at a
+  // smudge. A view without art still falls back to the sigil below.
+  const customization = avatar?.customization ?? null;
   // The build decides the base file; older views without customization fall back
   // to the plain species base.
-  const baseArt = layered ? (customization?.baseArt ?? avatar?.baseArt ?? null) : null;
-  const features = layered ? (avatar?.features ?? []) : [];
+  const baseArt = customization?.baseArt ?? avatar?.baseArt ?? null;
+  const features = avatar?.features ?? [];
   const behind = features.filter((feature) => feature.layer === 'behind' && feature.art);
   const body = features.filter((feature) => feature.layer === 'body' && feature.art);
   const front = features.filter((feature) => feature.layer === 'front' && feature.art);
   // A configured base whose file is missing must not leave an empty tile: the
   // sigil stays underneath until the base image actually loads.
   const [baseLoaded, setBaseLoaded] = useState(false);
-  const worn = layered ? (avatar?.layers ?? []) : [];
-  const chips = layered ? (avatar?.chips ?? []) : [];
+  const worn = avatar?.layers ?? [];
+  // A chip row would crowd a 38px row, so ring, amulet and relic stay at md/lg.
+  const chips = size === 'sm' ? [] : (avatar?.chips ?? []);
   const bodyLayers = worn.filter((layer) => layer.slot !== 'weapon');
   const weaponLayers = worn.filter((layer) => layer.slot === 'weapon');
 
@@ -130,7 +131,14 @@ export function AvatarCard({
           <span className="avatar-chips">
             {chips.map((chip) => (
               <span key={chip.slot} className="avatar-chip" title={`${chip.slot}: ${chip.itemName}`}>
-                <img src={artUrl(chip.art)} alt={chip.itemName} draggable={false} onError={hideImage} />
+                <img
+                  src={artUrl(chip.art)}
+                  alt={chip.itemName}
+                  draggable={false}
+                  loading="lazy"
+                  decoding="async"
+                  onError={hideImage}
+                />
                 <span>{chip.itemName}</span>
               </span>
             ))}
@@ -172,6 +180,12 @@ function LayerImage({
       aria-hidden="true"
       draggable={false}
       title={label}
+      /* A list can hold hundreds of rows: a layer below the fold waits, and the
+         square box it fills is set by CSS, so nothing shifts when it arrives. */
+      loading="lazy"
+      decoding="async"
+      width={512}
+      height={512}
       onLoad={onLoad}
       onError={(event) => {
         event.currentTarget.style.display = 'none';
