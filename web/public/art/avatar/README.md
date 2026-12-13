@@ -454,3 +454,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - seraphim-slim-androgynous.png + skinmask: bodysuit Dec 13 generated.
 
 - seraphim-broad-masculine.png + skinmask: bodysuit Dec 13 generated.
+
+- custom/*.png re-anchored Dec 13: eyes center y36, smile y54, hair width 54-72 (was 116) to measured human head x231-280 y1-66.
