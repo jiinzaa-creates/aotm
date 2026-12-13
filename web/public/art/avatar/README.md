@@ -582,3 +582,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - veyra-slim-androgynous.png + skinmask: bodysuit Dec 13 generated. Veyra slim trio complete.
 
 - veyra-broad-masculine.png + skinmask: bodysuit Dec 13 generated.
+
+- veyra-broad-feminine.png + skinmask: bodysuit Dec 13 generated.
