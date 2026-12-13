@@ -85,6 +85,6 @@ the mechanical gate.
 ## Current status
 
 **FAIL, not production ready.** See [validation-report.md](validation-report.md):
-111 rig bases missing, 111 skin masks missing, 11 masks blank, 1 mask with no
+111 rig bases missing, 111 skin masks missing, 11 masks blank, 2 masks with no
 alpha channel, 0 proofs, 0 of 45 non-human bases inside the anatomy limit, and 0
-occlusion mask files. The gate exits 1 with 437 defects.
+occlusion mask files. The gate exits 1 with 439 defects.

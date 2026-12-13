@@ -6,6 +6,7 @@ backups/
 coverage/
 .tmp/
 artifacts/
+out/
 *.db
 *.db-wal
 *.db-shm

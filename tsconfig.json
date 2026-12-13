@@ -24,6 +24,7 @@
     "web/src/**/*.tsx",
     "tests/**/*.ts",
     "scripts/**/*.mjs",
+    "tools/**/*.ts",
     "web/vite.config.ts",
     "eslint.config.js"
   ],

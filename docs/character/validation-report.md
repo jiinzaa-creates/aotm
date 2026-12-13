@@ -1,13 +1,15 @@
 # Character art validation report
 
 Run: `node scripts/paperdoll-preflight.mjs --json`
-Date: 2026-12-13. Batch 48. Source tree at Batch 47 (`282656e`), Muse's celestial repair (`732bcda`) and
-this batch.
+Date: 2026-12-13. Batch 48. Source tree at Batch 47 (`282656e`), Muse's celestial repairs (`732bcda` and
+`86adddf`) and this batch.
 No art was generated, stretched, warped or repaired to make a check pass.
+Batch 49 adds the segmentation tool (`tools/segment-layers`) and changes no art,
+so the counts below stand.
 
 ## Verdict
 
-**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 437 defects.
+**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 439 defects.
 
 The Batch 47 report counted files. This report measures them. The gold test from
 Muse is the reason: a reconstruction changed 2133 pixels, the head drew 47 px
@@ -29,7 +31,7 @@ those is a gate now, and every failure carries its coordinates.
 | Extraction fidelity | not run: no proof file ships |
 | Rectangular cuts | 0 |
 | Skin mask files | 57 |
-| Skin masks with pixels | 45 |
+| Skin masks with pixels | 44 |
 | Skin masks blank | 11 |
 | Occlusion mask metadata | 4 pieces declared |
 | Occlusion mask files | **0** |
@@ -43,20 +45,24 @@ those is a gate now, and every failure carries its coordinates.
 | `missing` | 111 | a rig has no base |
 | `missing-skinmask` | 111 | that rig has no skin mask |
 | `proof-missing` | 57 | a drawn base has no proof; the extraction is unmeasured |
-| `anatomy-drift` | 141 | a protected region is wider or narrower than the reference |
+| `anatomy-drift` | 142 | a protected region is wider or narrower than the reference |
 | `anatomy-bbox` | 5 | the crown, the soles or the seam moved more than 4 px |
 | `empty` | 11 | a skin mask is fully transparent |
-| `transparency` | 1 | a mask has no alpha channel at all |
+| `transparency` | 2 | a mask has no alpha channel at all |
 | `leak` | 0 | no rectangular cut in the drawn bases |
 | `mask-hole` | 0 | no occlusion mask file exists yet |
 | `rig-record` | 0 | every rig answers the record check |
 | `canonical` | 0 | every rig composites the canonical look |
 
-The one `transparency` defect is the celestial athletic masculine skin mask from
-Muse's `732bcda`: the regenerated file is colour type 0, so it has no alpha
-channel and cannot cut anything. The gate caught it on the first run after the
-rebase. It is a defect in the art, not in the check, and this batch does not
-repair it.
+The two `transparency` defects are the celestial athletic skin masks: the
+masculine one from Muse's `732bcda` and the feminine one from `86adddf`. Both
+regenerated files are colour type 0, so they have no alpha channel and cannot
+cut anything. The gate caught each on the first run after the rebase. They are
+defects in the art, not in the check, and this batch does not repair them.
+
+The feminine repair also moved that base: head 110 px against 54, shoulders 186
+against 122, waist 224 against 140, hips 193 against 138. That is why the drift
+count is 142, one more than Batch 48.
 
 ## The protected-region anatomy
 

@@ -13,7 +13,7 @@
  *
  * Nothing here imports the server or the client, so both can use it.
  */
-import { inflateSync } from 'node:zlib';
+import { deflateSync, inflateSync } from 'node:zlib';
 
 /** A decoded image: RGBA, four bytes per pixel, row major, top-left origin. */
 export interface PngImage {
@@ -585,4 +585,66 @@ export function transparentHoles(
     }
   }
   return holes.sort((a, b) => b.pixels - a.pixels);
+}
+
+/* --------------------------------------------------------------- writing -- */
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let bit = 0; bit < 8; bit += 1) c = (c & 1) === 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(data: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of data) crc = CRC_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const name = Buffer.from(type, 'ascii');
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([name, data])));
+  return Buffer.concat([length, name, data, crc]);
+}
+
+/**
+ * Writes an RGBA image as an 8-bit, non-interlaced PNG, the layout the art
+ * standard allows and the decoder above reads.
+ *
+ * Batch 49 needs to write the layers it splits from a proof: an extraction tool
+ * that cannot emit the pixels it measured cannot be checked. Rows use filter 0
+ * and the zlib stream is deflated at level 9, so the same image gives the same
+ * bytes on the same Node version. The function never resizes or warps: it writes
+ * the canvas it is given, and the caller keeps the proof's coordinates.
+ */
+export function encodePng(image: PngImage): Buffer {
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(image.width, 0);
+  header.writeUInt32BE(image.height, 4);
+  header[8] = 8; // bit depth
+  header[9] = 6; // colour type: RGBA
+  header[10] = 0; // compression
+  header[11] = 0; // filter
+  header[12] = 0; // interlace
+  const stride = image.width * 4;
+  const raw = Buffer.alloc((stride + 1) * image.height);
+  for (let y = 0; y < image.height; y += 1) {
+    const rowStart = y * (stride + 1);
+    raw[rowStart] = 0;
+    Buffer.from(image.pixels.buffer, image.pixels.byteOffset + y * stride, stride).copy(raw, rowStart + 1);
+  }
+  return Buffer.concat([
+    signature,
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(raw, { level: 9 })),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
 }

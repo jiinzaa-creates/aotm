@@ -1,7 +1,8 @@
 # Character asset manifest
 
-Measured from the repository on 2026-12-13, Batch 48. Every number below is a
-count of files or entries, not a plan.
+Measured from the repository on 2026-12-13, Batch 49. Every number below is a
+count of files or entries, not a plan. Batch 49 adds the segmentation tool and
+changes no art.
 
 ## Totals
 
@@ -12,9 +13,9 @@ count of files or entries, not a plan.
 | Rig bases missing | **111** |
 | Proof files (`proofs/*.png`) | **0** |
 | Skin mask files | 57 |
-| Skin masks with pixels | 45 |
+| Skin masks with pixels | 44 |
 | Skin masks blank | 11 |
-| Skin masks with no alpha channel | 1 |
+| Skin masks with no alpha channel | 2 |
 | Occlusion mask files (`equipment/masks/*.png`) | **0** |
 | Occlusion mask metadata records | 4 |
 | Rig compatibility records | 168 (56 species-build pairs × 3) |
@@ -33,12 +34,12 @@ count of files or entries, not a plan.
 | Anatomy pass | **12 of 57** — the 12 human bases, which are their own reference |
 | Non-human bases inside 4 px | **0 of 45** |
 | Anatomy bbox failures | 5 |
-| Anatomy width failures | 141 |
+| Anatomy width failures | 142 |
 | Extraction fidelity | not run: 0 proofs |
 | Bases with no proof | 57 |
 | Rectangular cuts | 0 |
 | Mask holes | 0: no occlusion mask file |
-| Masks with no alpha channel | 1 (celestial athletic masculine) |
+| Masks with no alpha channel | 2 (celestial athletic masculine and feminine) |
 | Compatibility records failing | 0 |
 | Canonical composites failing | 0 |
 

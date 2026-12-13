@@ -100,12 +100,23 @@ presentations, grouped as 56 species-build pairs. Each record carries:
 A record that disagrees with the rigs, the equipment table, the paperdoll order
 or the mask metadata fails the boot check and the gate.
 
+## Segmentation
+
+Batch 49 adds the extraction side: `tools/segment-layers` cuts a proof into
+armour, cloak, weapon and head layers by named colour rules, then runs these
+gates on the result. It keeps the proof's canvas and copies pixels byte for byte,
+so a failure keeps its coordinates. See
+[segmentation.md](segmentation.md).
+
 ## Run it
 
 ```
 npm run art:preflight                         # report, exits 1 on any defect
 node scripts/paperdoll-preflight.mjs --json   # the same report as JSON
 node scripts/paperdoll-preflight.mjs --report # print, exit 0, for a slice
+npm run art:segment -- --proof proofs/<rig>.png \
+  --template bases/human-<build>-<presentation>.png \
+  --rules tools/segment-layers/rules.example.json
 ```
 
 The JSON carries `thresholds`, `counts`, and an `errors` array. Every
