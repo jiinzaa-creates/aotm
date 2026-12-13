@@ -470,3 +470,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - nightblood-slim-masculine.png + skinmask: bodysuit Dec 13 generated.
 
 - nightblood-slim-feminine.png + skinmask: bodysuit Dec 13 generated (v2 blank face).
+
+- nightblood-slim-androgynous.png + skinmask: bodysuit Dec 13 generated.
