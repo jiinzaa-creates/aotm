@@ -656,3 +656,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Blank skinmasks regenerated Dec 13: seraphim athletic masculine, umbral athletic androgynous, umbral stocky masculine.
 
 - chest-aegis-plate-feminine.png: fitted feminine variant Dec 13 generated.
+
+- chest-void-mantle-feminine.png: fitted feminine variant Dec 13 generated.
