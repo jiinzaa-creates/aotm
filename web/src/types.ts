@@ -1133,6 +1133,7 @@ export interface AdminPlayerCharacter {
   locationId: string;
   lastSeen: number;
   online: boolean;
+  nameHistory: { name: string; renamedAt: number; source: 'player' | 'admin' }[];
 }
 
 export interface AdminPlayerDetail {
@@ -1669,6 +1670,20 @@ export interface Profile {
   avatar: AvatarView;
   /** Role and name only: no location, presence or account detail. */
   mentorship: MentorshipChipView | null;
+  /** Shown only when the owner opted in; null otherwise. */
+  formerName: string | null;
+}
+
+/** The server's answer to "may I rename, and when next?". */
+export interface RenameView {
+  name: string;
+  cooldownDays: number;
+  lastRenamedAt: number | null;
+  nextRenameAt: number | null;
+  canRename: boolean;
+  free: true;
+  formerName: string | null;
+  showFormerName: boolean;
 }
 
 export interface RewardItem {

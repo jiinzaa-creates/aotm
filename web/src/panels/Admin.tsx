@@ -641,6 +641,17 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
                         </select>
                       </label>
 
+                      {character && character.nameHistory.length > 0 && (
+                        <p className="fineprint">
+                          Former names: {character.nameHistory
+                            .map(
+                              (entry) =>
+                                `${entry.name} (${entry.source}, ${new Date(entry.renamedAt).toISOString().slice(0, 10)})`,
+                            )
+                            .join(' · ')}
+                        </p>
+                      )}
+
                       {character && (
                         <div className="admin-char-grid">
                           <div>

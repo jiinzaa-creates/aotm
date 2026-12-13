@@ -85,16 +85,23 @@ export function recentPlayerReports(limit = 50): PlayerReportView[] {
     REPORT_EVENT,
     bounded,
   ).map((row) => {
-    let detail: { targetName?: unknown; reason?: unknown; note?: unknown } = {};
+    let detail: { targetCharId?: unknown; targetName?: unknown; reason?: unknown; note?: unknown } = {};
     try {
       detail = JSON.parse(row.detail_json) as typeof detail;
     } catch {
       /* a report is still a report without a parseable detail */
     }
+    // A report resolves its target by id, so a renamed character is shown
+    // under the live name. The stored snapshot is the fallback for a character
+    // that no longer exists.
+    const targetId = typeof detail.targetCharId === 'string' ? detail.targetCharId : null;
+    const live = targetId
+      ? one<{ name: string }>('SELECT name FROM characters WHERE id = ?', targetId)?.name
+      : undefined;
     return {
       at: row.at,
       reporter: row.reporter,
-      target: typeof detail.targetName === 'string' ? detail.targetName : 'unknown',
+      target: live ?? (typeof detail.targetName === 'string' ? detail.targetName : 'unknown'),
       reason: typeof detail.reason === 'string' ? detail.reason : 'unknown',
       note: typeof detail.note === 'string' ? detail.note : '',
     };

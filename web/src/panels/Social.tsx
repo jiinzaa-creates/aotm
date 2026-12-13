@@ -1039,6 +1039,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 <p className="fineprint">
                   {profile.guild ? `${profile.guild.name} [${profile.guild.tag}]` : 'no guild'}
                 </p>
+                {profile.formerName && <p className="fineprint">Formerly {profile.formerName}.</p>}
                 <p className="fineprint">
                   {profile.factionName ?? 'unaffiliated'} · boss damage {profile.bossDamage.toLocaleString()}
                 </p>

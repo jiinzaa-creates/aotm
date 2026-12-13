@@ -32,6 +32,7 @@ import {
 import { WORLD_BY_ID } from '../content/worlds.ts';
 import { addItem, loadCharacterOrThrow, refreshDerived, saveCharacter, teachAbility } from './character.ts';
 import { validateCharacterName } from './creation.ts';
+import { formerNamesFor, recordVacatedName } from './rename.ts';
 import { ATTR_KEYS, ATTR_LABELS, now, uid, type Attributes, type Character, type RarityId } from '../core.ts';
 import { grantXp } from './progression.ts';
 import { syncFactionRankTitle } from './factionranks.ts';
@@ -70,6 +71,8 @@ export interface PlayerCharacterView {
   locationId: string;
   lastSeen: number;
   online: boolean;
+  /** Names this character has left behind. Operators see the full list. */
+  nameHistory: { name: string; renamedAt: number; source: 'player' | 'admin' }[];
 }
 
 export interface AdminActivityView {
@@ -157,9 +160,14 @@ export function listPlayers(query = '', limit = 25): PlayerSummary[] {
        FROM users u
       WHERE ? = '' OR u.username_lower LIKE ? OR EXISTS (
             SELECT 1 FROM characters c WHERE c.user_id = u.id AND c.name_lower LIKE ?)
+         OR EXISTS (
+            SELECT 1 FROM character_name_history h
+              JOIN characters hc ON hc.id = h.char_id
+             WHERE hc.user_id = u.id AND h.name_lower LIKE ?)
       ORDER BY COALESCE((SELECT MAX(c.last_seen) FROM characters c WHERE c.user_id = u.id), u.created_at) DESC
       LIMIT ?`,
     needle,
+    like,
     like,
     like,
     bounded,
@@ -197,6 +205,9 @@ function characterView(row: CharacterAdminRow, online: Set<string>): PlayerChara
     locationId: row.location_id,
     lastSeen: row.last_seen,
     online: online.has(row.id),
+    // Filled by `playerDetail`, which knows the history table; a bare admin
+    // character row carries no names list.
+    nameHistory: [],
   };
 }
 
@@ -221,7 +232,15 @@ export function playerDetail(userId: string): PlayerDetail {
       bannedUntil: user.banned_until,
       sessions,
     },
-    characters: characters.map((row) => characterView(row, online)),
+    characters: characters.map((row) => ({
+      ...characterView(row, online),
+      // Admin-visible history: the sheet names every name the character wore.
+      nameHistory: formerNamesFor(row.id).map((entry) => ({
+        name: entry.name,
+        renamedAt: entry.renamedAt,
+        source: entry.source,
+      })),
+    })),
     online: characters.some((row) => online.has(row.id)),
   };
 }
@@ -802,6 +821,7 @@ export function updateCharacterProfile(
   patch: CharacterProfileInput,
 ): ProfileUpdateResult {
   const char = loadCharacterOrThrow(charId);
+  const oldName = char.name;
   const changes: string[] = [];
   const mark = (label: string, changed: boolean) => {
     if (changed) changes.push(label);
@@ -1025,6 +1045,20 @@ export function updateCharacterProfile(
       char.id,
     );
     saveCharacter(char);
+    // An operator rename leaves the same history and a `character.rename` row,
+    // but it never touches the player's 30-day clock: support must not spend
+    // the one change a player has this month. A case-only restyle vacates no
+    // name, so it writes no history row.
+    if (oldName.toLowerCase() !== name.toLowerCase()) {
+      recordVacatedName(charId, oldName, 'admin');
+      audit(actorCharId, 'character.rename', {
+        charId,
+        oldName,
+        newName: name,
+        source: 'admin',
+        caseOnly: false,
+      });
+    }
     audit(actorCharId, 'admin_player_profile', {
       userId: char.userId,
       charId,

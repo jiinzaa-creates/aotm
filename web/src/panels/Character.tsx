@@ -6,6 +6,7 @@ import type {
   ExpeditionView,
   MentorshipView,
   PrestigePreview,
+  RenameView,
 } from '../types.ts';
 import { PrestigePips } from '../components/PrestigePips.tsx';
 import { ApiError, http } from '../api.ts';
@@ -151,6 +152,59 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
     setMirrorPicks(Object.keys(current).length > 0 ? current : defaultPicks(catalog, character.species));
     setMirrorError('');
     setMirrorOpen(true);
+  }
+
+  // A new name, same legend. The availability comes from the server; the panel
+  // only renders the date it was given and never runs its own clock.
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameView, setRenameView] = useState<RenameView | null>(null);
+  const [newName, setNewName] = useState('');
+  const [renameError, setRenameError] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+
+  async function openRename() {
+    setRenameError('');
+    setNewName('');
+    setRenameView(null);
+    setRenameOpen(true);
+    try {
+      const data = await http<{ rename: RenameView }>('/api/character/rename');
+      setRenameView(data.rename);
+    } catch (err) {
+      setRenameError(err instanceof ApiError ? err.message : 'The registrar could not read your name.');
+    }
+  }
+
+  async function saveRename() {
+    if (renameBusy) return;
+    setRenameBusy(true);
+    setRenameError('');
+    try {
+      await http('/api/character/rename', { name: newName.trim() });
+      await game.refresh();
+      setAvatarKey((key) => key + 1);
+      setRenameOpen(false);
+    } catch (err) {
+      setRenameError(err instanceof ApiError ? err.message : 'The registrar refused the name.');
+      try {
+        const data = await http<{ rename: RenameView }>('/api/character/rename');
+        setRenameView(data.rename);
+      } catch {
+        /* the message above is enough */
+      }
+    } finally {
+      setRenameBusy(false);
+    }
+  }
+
+  async function setFormerName(show: boolean) {
+    setRenameError('');
+    try {
+      const data = await http<{ rename: RenameView }>('/api/character/formerly', { show });
+      setRenameView(data.rename);
+    } catch (err) {
+      setRenameError(err instanceof ApiError ? err.message : 'The switch did not move.');
+    }
   }
 
   async function saveMirror() {
@@ -1108,6 +1162,9 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                 <button className="btn tiny" onClick={() => navigate('cosmetics')}>
                   Wardrobe
                 </button>
+                <button className="btn tiny" onClick={() => void openRename()} title="Choose a new name">
+                  Rename
+                </button>
               </>
             }
           >
@@ -1326,6 +1383,62 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       >
         The journey continues, and nothing else is lost. This vow will not pay its title.
       </ConfirmDialog>
+
+      <Modal open={renameOpen} onClose={() => setRenameOpen(false)} title="A new name, same legend">
+        <p className="fineprint">
+          A name is free: there is no fee, no item and no token, now or later. The Mirror costs nothing, so a rename
+          does too.
+        </p>
+        <ul className="fineprint">
+          <li>Your name is {character.name}. You can change it once every {renameView?.cooldownDays ?? 30} days.</li>
+          <li>Your first change is immediate.</li>
+          <li>The name you leave stays reserved to you. Nobody else can take it.</li>
+          <li>Friends, your guild, your mail and your blocks follow you. Old letters keep the name they were sent to.</li>
+          <li>A change of letters only (Ash to ash) does not use the 30-day wait.</li>
+        </ul>
+        {renameView && !renameView.canRename && renameView.nextRenameAt && (
+          <p className="fineprint">
+            Your next change is on {new Date(renameView.nextRenameAt).toISOString().slice(0, 10)}.
+          </p>
+        )}
+        <label className="fineprint" style={{ display: 'block', marginTop: 8 }}>
+          New name
+          <input
+            value={newName}
+            maxLength={16}
+            placeholder={character.name}
+            disabled={renameBusy || (renameView ? !renameView.canRename : false)}
+            onChange={(event) => setNewName(event.target.value)}
+            style={{ display: 'block', width: '100%', marginTop: 4 }}
+          />
+        </label>
+        {renameView?.formerName && (
+          <label className="fineprint" style={{ display: 'block', marginTop: 8 }}>
+            <input
+              type="checkbox"
+              checked={renameView.showFormerName}
+              disabled={renameBusy}
+              onChange={(event) => void setFormerName(event.target.checked)}
+            />{' '}
+            Show “formerly {renameView.formerName}” on my public profile. Off by default.
+          </label>
+        )}
+        {renameError && <p className="appearance-mirror-error">{renameError}</p>}
+        <div className="modal-actions">
+          <button
+            className="btn primary"
+            disabled={
+              renameBusy || !newName.trim() || (renameView ? !renameView.canRename : false)
+            }
+            onClick={() => void saveRename()}
+          >
+            {renameBusy ? 'Naming…' : 'Take the name'}
+          </button>
+          <button className="btn ghost" disabled={renameBusy} onClick={() => setRenameOpen(false)}>
+            Keep {character.name}
+          </button>
+        </div>
+      </Modal>
 
       {catalog && (
         <Modal open={mirrorOpen} onClose={() => setMirrorOpen(false)} title="Mirror" wide>

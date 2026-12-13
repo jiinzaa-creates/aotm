@@ -150,9 +150,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0042',
       '0043',
       '0044',
+      '0045',
     ],
   );
-  assert.equal(status.current, '0044');
+  assert.equal(status.current, '0045');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -285,6 +286,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
     'idx_mentorships_mentee_status',
     'idx_character_loadouts_position',
     'idx_character_loadouts_char',
+    'idx_character_name_history_name',
   ]) {
     assert.ok(indexes.includes(expected), `missing index ${expected}`);
   }
@@ -298,7 +300,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '44');
+  assert.equal(version.value, '45');
   // The streak grace, the freezes, the bank and the welcome bundle live beside
   // the streak they belong to; the age attestation is one stamp on the account.
   const dailyColumns = (db.prepare("SELECT name FROM pragma_table_info('character_daily')").all() as { name: string }[])
@@ -362,7 +364,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0044');
+  assert.equal(migrationStatus(db).current, '0045');
   db.close();
 });
 
@@ -1212,8 +1214,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0045',
       '0044',
       '0043',
       '0042',

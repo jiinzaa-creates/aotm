@@ -130,6 +130,7 @@ import {
   tradeViewFor,
   unlockTrade,
 } from './game/trade.ts';
+import { renameAvailability, renameCharacter, setFormerNameVisible } from './game/rename.ts';
 import {
   activateCompanion,
   claimCompanion,
@@ -304,6 +305,16 @@ const tradeOfferSchema = schema.object({
 
 const tradeConfirmSchema = schema.object({
   version: schema.int({ min: 1, max: Number.MAX_SAFE_INTEGER }),
+});
+
+/* A rename body is one name; the cooldown, the reservation and the audit are
+ * the server's. The former-name switch is a boolean and nothing else. */
+const characterRenameSchema = schema.object({
+  name: schema.string({ min: 1, max: 32 }),
+});
+
+const characterFormerlySchema = schema.object({
+  show: schema.boolean(),
 });
 
 const noticesReadSchema = schema.object({
@@ -2495,6 +2506,44 @@ export const routes: RouteDef[] = [
       const body = (ctx.body ?? {}) as { appearance?: unknown };
       const view = setCustomization(char.id, body.appearance);
       return { state: buildState(char.id), customization: view, message: 'Your look is set.' };
+    },
+  },
+  /* ----------------------------------------------------------------- rename --- */
+  {
+    // The server owns the clock. The panel renders the date it is given and
+    // never decides for itself whether a rename is available.
+    method: 'GET',
+    path: '/api/character/rename',
+    cacheControl: 'no-store',
+    handler: (ctx) => ({ rename: renameAvailability(activeChar(ctx).id) }),
+  },
+  {
+    // Free, once every 30 days. Every attempt counts against the limit,
+    // including a refused one, so guessing names stays slow.
+    method: 'POST',
+    path: '/api/character/rename',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`rename:${char.id}`, 8, 300_000);
+      const body = validateBody(characterRenameSchema, ctx.body);
+      const result = renameCharacter(char, body.name);
+      return { state: buildState(char.id), rename: result.rename, message: result.message };
+    },
+  },
+  {
+    // Opt-in, off by default, stored on the server. No notice, no chat line and
+    // no mail: a profile line is not news.
+    method: 'POST',
+    path: '/api/character/formerly',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`rename:${char.id}`, 8, 300_000);
+      const body = validateBody(characterFormerlySchema, ctx.body);
+      const rename = setFormerNameVisible(char.id, body.show);
+      return {
+        rename,
+        message: body.show ? 'Your former name shows on your profile.' : 'Your former name is hidden.',
+      };
     },
   },
   /* --------------------------------------------------------------- housing --- */

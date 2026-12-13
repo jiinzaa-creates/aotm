@@ -286,6 +286,15 @@ export function deleteAccount(user: UserRow, input: DeleteInput, at = Date.now()
 
   const chars = all<{ id: string; name: string }>('SELECT id, name FROM characters WHERE user_id = ?', user.id);
   const ids = chars.map((row) => row.id);
+  // Names left behind by a rename are the account's too, and they are reserved
+  // exactly like the names still worn. They are read before the rows cascade.
+  const formerNames =
+    ids.length > 0
+      ? all<{ name: string }>(
+          `SELECT name FROM character_name_history WHERE char_id IN (${placeholders(ids.length)})`,
+          ...ids,
+        )
+      : [];
   if (ids.length > 0) {
     const led = all<{ name: string }>(
       `SELECT name FROM guilds WHERE leader_char_id IN (${placeholders(ids.length)}) ORDER BY name`,
@@ -340,6 +349,7 @@ export function deleteAccount(user: UserRow, input: DeleteInput, at = Date.now()
     // Remember only the names, so nobody can take them and stand in.
     tombstoneName('username', user.username, at);
     for (const char of chars) tombstoneName('character', char.name, at);
+    for (const former of formerNames) tombstoneName('character', former.name, at);
 
     // One statement removes the account, its characters and every row that
     // cascades from either.

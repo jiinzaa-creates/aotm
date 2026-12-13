@@ -174,6 +174,15 @@ export const TERMS: LegalDocView = {
       ],
     },
     {
+      heading: 'Character names',
+      body: [
+        'A character rename is free. It is never bought with gold, an item or a token, and there is no paid skip.',
+        'A name lasts at least 30 days. The first change is immediate. A change of letters only, such as Ash to ash, does not use the 30-day wait.',
+        'The name you leave stays reserved to you, so nobody else can take it and speak with your history. You may return to your own former name after the same wait.',
+        'Friends, guild, mail and blocks follow the character, not the name. Old letters keep the name they were sent with. Your former name appears on your public profile only if you switch that line on.',
+      ],
+    },
+    {
       heading: 'Contact',
       body: [`Questions, reports and takedown notices: ${CONTACT}.`],
     },

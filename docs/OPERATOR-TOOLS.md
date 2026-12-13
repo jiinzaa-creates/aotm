@@ -241,6 +241,13 @@ Batch 56 adds `0044_direct_trades.sql` to both trees: `trades`, `trade_items` an
 character. See [DIRECT-TRADE.md](DIRECT-TRADE.md). Its down section drops the three tables and
 sets `meta.schema_version` back to `43`.
 
+Batch 57 adds `0045_character_rename.sql` to both trees: `character_name_history` (the names a
+character left, the reservation key) and `character_rename_state` (the player cooldown stamp and
+the opt-in profile line). See [CHARACTER-RENAME.md](CHARACTER-RENAME.md). The operator sheet's
+rename writes history and a `character.rename` row with source `admin`, and leaves the player's
+30-day clock untouched. Its down section drops both tables and sets `meta.schema_version` back to
+`44`.
+
 ## 6. What is deliberately not exposed
 
 - **Entity CRUD.** No creating, deleting or renaming enemies, items, abilities or raids. Structural

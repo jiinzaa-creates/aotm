@@ -55,6 +55,17 @@ export function validateCharacterName(name: unknown, excludeId?: string): string
   if (nameIsTombstoned('character', trimmed)) {
     throw new HttpError(409, 'That name is already taken by another legend.', 'name_taken');
   }
+  // A name a living character left behind stays reserved to that character, so
+  // a rename can never hand a reputation to someone else. `excludeId` is the
+  // owner's own door back to a former name, and it gets the same check as any
+  // other rename: the answer never says who used to hold the name.
+  const former = one<{ char_id: string }>(
+    excludeId
+      ? 'SELECT char_id FROM character_name_history WHERE name_lower = ? AND char_id <> ?'
+      : 'SELECT char_id FROM character_name_history WHERE name_lower = ?',
+    ...(excludeId ? [trimmed.toLowerCase(), excludeId] : [trimmed.toLowerCase()]),
+  );
+  if (former) throw new HttpError(409, 'That name is already taken by another legend.', 'name_taken');
   return trimmed;
 }
 

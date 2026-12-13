@@ -9,6 +9,7 @@ import { inventoryView, type ItemView } from './inventory.ts';
 import { avatarFor, avatarsFor, type AvatarView } from './avatar.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { mentorshipChip, type MentorshipChipView } from './mentorship.ts';
+import { publicFormerName } from './rename.ts';
 import type { GuildBadge } from './playersearch.ts';
 
 export interface LeaderboardEntry {
@@ -107,6 +108,11 @@ export interface ProfileView {
   avatar: AvatarView;
   /** Role and name only: no location, presence or account detail. */
   mentorship: MentorshipChipView | null;
+  /**
+   * The last name this character left, and only when the owner switched the
+   * line on. Off by default; never part of search, chat or any list.
+   */
+  formerName: string | null;
 }
 
 export function profileByName(name: string): ProfileView {
@@ -146,6 +152,7 @@ export function profileByName(name: string): ProfileView {
     createdAt: created?.created_at ?? 0,
     avatar: avatarFor(char.id)!,
     mentorship: mentorshipChip(char.id),
+    formerName: publicFormerName(char.id),
   };
 }
 
