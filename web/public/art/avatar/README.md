@@ -654,3 +654,11 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - celestial-stocky-androgynous.png regenerated Dec 13 (boots removed, bare feet).
 
 - Blank skinmasks regenerated Dec 13: seraphim athletic masculine, umbral athletic androgynous, umbral stocky masculine.
+
+- chest-aegis-plate-feminine.png: fitted feminine variant Dec 13 generated.
+
+- chest-void-mantle-feminine.png: fitted feminine variant Dec 13 generated.
+
+- chest-spirit-weave-robe-feminine.png: fitted feminine variant Dec 13 generated.
+
+- chest-cinder-fox-mantle-feminine.png: fitted feminine variant Dec 13 generated. All 6 chest feminine variants done.
