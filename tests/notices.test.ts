@@ -45,6 +45,8 @@ import { prestige } from '../server/game/prestige.ts';
 
 const NOW = Date.UTC(2026, 6, 1, 12, 0, 0);
 const RUN = Math.random().toString(36).slice(2, 8);
+// Guild tags are letters only, so digits in RUN must not reach a tag.
+const RUN_LETTERS = RUN.replace(/[0-9]/g, (digit) => 'abcdefghij'[Number(digit)]!);
 let seq = 0;
 
 function seedCharacter(gold = 0): { userId: string; charId: string; name: string } {
@@ -130,7 +132,7 @@ test('a guild invitation and a friend request write their own rows and dedupe', 
   const founder = seedCharacter(5000);
   const guest = seedCharacter();
   // Guild tags are unique on main: a tag from another suite would collide.
-  createGuild(loadCharacterOrThrow(founder.charId), { name: `Guild ${RUN}`, tag: `N${RUN.slice(0, 3)}`.toUpperCase() });
+  createGuild(loadCharacterOrThrow(founder.charId), { name: `Guild ${RUN}`, tag: `N${RUN_LETTERS.slice(0, 3)}`.toUpperCase() });
   inviteToGuild(loadCharacterOrThrow(founder.charId), guest.name);
 
   sendFriendRequest(loadCharacterOrThrow(founder.charId), guest.name);
@@ -268,7 +270,7 @@ test('a resolved invitation stops counting as unread', () => {
   const guest = seedCharacter();
   createGuild(loadCharacterOrThrow(guildLeader.charId), {
     name: `Guild B ${RUN}`,
-    tag: `M${RUN.slice(0, 3)}`.toUpperCase(),
+    tag: `M${RUN_LETTERS.slice(0, 3)}`.toUpperCase(),
   });
   inviteToGuild(loadCharacterOrThrow(guildLeader.charId), guest.name);
   const guildInvite = one<{ id: string }>('SELECT id FROM guild_invites WHERE invitee_char_id = ?', guest.charId)!;
