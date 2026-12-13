@@ -602,3 +602,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - {beastkin-athletic-feminine,deepstone-stocky-androgynous,demonborn-athletic-masculine,nightblood-athletic-androgynous,sylvan-athletic-androgynous,vaelin-athletic-masculine,veyra-athletic-androgynous}-skinmask.png: regenerated Dec 13 (prior masks blank); segmented from committed bases by skin lightness/saturation, small components (aura/orb/wreath fragments) removed, overlay-verified; bodysuit, tails and aura excluded.
 
 - synthetic-slim-androgynous.png + skinmask: bodysuit Dec 13 generated.
+
+- synthetic-broad-masculine.png + skinmask: bodysuit Dec 13 generated.
