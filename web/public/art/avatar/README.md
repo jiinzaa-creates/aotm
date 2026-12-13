@@ -648,3 +648,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - umbral-stocky-masculine.png + skinmask: bodysuit Dec 13 generated.
 
 - umbral-stocky-feminine.png + skinmask: bodysuit Dec 13 generated.
+
+- umbral-stocky-androgynous.png + skinmask: bodysuit Dec 13 generated. Umbral 12/12. ALL 168 rigs drawn.
