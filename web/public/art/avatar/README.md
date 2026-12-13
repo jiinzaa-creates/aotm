@@ -402,3 +402,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - celestial-athletic-masculine.png + skinmask: bodysuit repair Dec 12, generated reference-driven, replaces training outfit.
 
 - celestial-athletic-feminine.png + skinmask: bodysuit repair Dec 13 generated.
+
+- sylvan-athletic-feminine.png + skinmask: dark bodysuit repair Dec 13 generated.
