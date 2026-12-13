@@ -341,18 +341,20 @@ test('the preflight reads the real tree and reports the Batch 48 gates', () => {
   assert.equal(report.thresholds.holeMinPixels, HOLE_MIN_PIXELS);
   assert.equal(report.counts.rigs, 168);
   // The real tree after Muse's latest bases; the gate reads the files.
-  assert.equal(report.counts.bases, 167);
-  assert.equal(report.counts.missing, 1);
+  assert.equal(report.counts.bases, 168);
+  assert.equal(report.counts.missing, 0);
   assert.equal(report.counts.proofs, 0, 'no proof ships yet, so no extraction is measured');
   assert.equal(report.counts.maskBlank, 2, 'the two blank masks are counted');
   assert.equal(report.counts.occlusionMasks, 0, 'the mask metadata ships before the art');
   assert.equal(report.ready, false);
   const codes = new Set(report.errors.map((error) => error.code));
-  for (const code of ['proof-missing', 'missing', 'missing-skinmask', 'anatomy-drift', 'empty']) {
+  assert.ok(!codes.has('missing'), 'no base is missing at 168 of 168');
+  assert.equal(report.counts.skinMasks, 43, 'skinmask coverage is still partial');
+  for (const code of ['proof-missing', 'anatomy-drift', 'empty']) {
     assert.ok(codes.has(code), `the gate reports ${code}`);
   }
   const proofMissing = report.errors.filter((error) => error.code === 'proof-missing');
-  assert.equal(proofMissing.length, 167, 'every drawn base must have a proof');
+  assert.equal(proofMissing.length, 168, 'every drawn base must have a proof');
   for (const error of report.errors) {
     assert.ok(error.code && error.path && error.detail);
     if (error.code.startsWith('anatomy-') || error.code === 'leak' || error.code === 'mask-hole') {
