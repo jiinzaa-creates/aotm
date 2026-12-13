@@ -165,7 +165,9 @@ export function factionViews(char: Character): FactionView[] {
       alignment: f.alignment,
       description: f.description,
       color: f.color,
-      ranks: f.ranks,
+      // The ladder is public as name, threshold and prose only: the structured
+      // effect stays on the server, and the state payload stays small.
+      ranks: f.ranks.map((rank) => ({ name: rank.name, rep: rank.rep, perk: rank.perk })),
       rivals: f.rivals,
       joined,
       reputation,

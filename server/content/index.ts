@@ -5,7 +5,7 @@ import { ITEM_BY_ID, ITEM_SET_BY_ID, ITEM_SETS, ITEM_TEMPLATES, RECIPES, itemApp
 import { NPCS, PORTALS, LOCATION_BY_ID, LOCATIONS, WORLD_BY_ID, WORLDS } from './worlds.ts';
 import { QUESTS } from './quests.ts';
 import { DIALOGUES, DIALOGUE_LABEL_LIMIT, DIALOGUE_TEXT_LIMIT } from './dialogues.ts';
-import { FACTIONS } from './factions.ts';
+import { FACTIONS, factionRankErrors } from './factions.ts';
 import { RAIDS } from './raids.ts';
 import { COSMETIC_BY_ID, COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
 import { PASS_TIERS, passRewardErrors } from './pass.ts';
@@ -619,6 +619,9 @@ export function validateContent(): string[] {
   errors.push(...customizationContentErrors());
   errors.push(...avatarCandidateErrors());
   errors.push(...bodyAnchorErrors());
+  // Every faction rank carries exactly one thing it does: a merchant discount
+  // or one structured effect, with real worlds and exact titles.
+  errors.push(...factionRankErrors());
 
   return errors;
 }

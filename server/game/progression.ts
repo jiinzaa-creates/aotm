@@ -8,6 +8,7 @@ import { track } from './telemetry.ts';
 import { CONSTRAINT_BY_ID, PRESTIGE_GATE_LEVEL } from '../content/prestige.ts';
 import { xpKeepsakeBonusFor } from './prestige.ts';
 import { sendToChar } from '../hub.ts';
+import { factionXpFactorFor } from './factionranks.ts';
 
 export function talentMultiplier(talent: string): number {
   return TALENTS.find((t) => t.id === talent)?.xpMultiplier ?? 1;
@@ -56,7 +57,11 @@ export function eventXpFactor(event: number, companionPct: number): number {
 }
 
 export function grantXp(char: Character, amount: number, options: GrantXpOptions = {}): LevelResult {
-  const talent = options.applyTalent === false ? 1 : xpMultiplier(char);
+  // A faction rank that pays experience in its own world joins the same
+  // product as talent and the event, so the reward is rounded once. A fixed
+  // grant (admin, daily, bounty) turns talent off and keeps its typed number.
+  const talent =
+    options.applyTalent === false ? 1 : xpMultiplier(char) * factionXpFactorFor(char, char.worldId);
   const event = options.eventBoost === false ? 1 : eventModifiers(char.worldId).xp;
   let companionPct = 0;
   if (options.companionBoost !== false) {

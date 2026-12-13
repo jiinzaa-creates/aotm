@@ -25,6 +25,7 @@ import { progressQuestObjectives } from './quests.ts';
 import { startWildEncounter } from './combat.ts';
 import { track } from './telemetry.ts';
 import { travelStaminaCost } from './stamina.ts';
+import { tollWaivedFor } from './factionranks.ts';
 import { consumeAccess, hasAccess } from './achievements.ts';
 import { grantProfessionPoints, learnRecipe, professionTier } from './professions.ts';
 import { QUEST_BY_ID } from '../content/quests.ts';
@@ -120,7 +121,11 @@ export function travel(charId: string, toId: string): TravelResult {
           );
         }
       }
-      toll = portal.toll;
+      // A rank that waives the toll into a world makes the step free. The
+      // waiver is read from the rank effect, keyed on the destination world, so
+      // the row does not care which portal leads there and a return step still
+      // charges unless its own destination is waived.
+      toll = tollWaivedFor(char, to.worldId) ? 0 : portal.toll;
       if (toll > 0) spendGold(char, toll);
     }
 

@@ -34,6 +34,7 @@ import { addItem, loadCharacterOrThrow, refreshDerived, saveCharacter, teachAbil
 import { validateCharacterName } from './creation.ts';
 import { ATTR_KEYS, ATTR_LABELS, now, uid, type Attributes, type Character, type RarityId } from '../core.ts';
 import { grantXp } from './progression.ts';
+import { syncFactionRankTitle } from './factionranks.ts';
 import { xpToNext } from './formulas.ts';
 import { generateItem } from './loot.ts';
 import { forceDisconnect, onlineCharacterIds } from '../hub.ts';
@@ -1001,6 +1002,8 @@ export function updateCharacterProfile(
   char.faction = faction;
   char.factionRank = factionRank;
   char.factionRep = factionRep;
+  // An operator-set standing hands over the titles it has earned, once.
+  if (syncFactionRankTitle(char)) mark('faction title', true);
 
   // Same derivation the game uses: gear, mastery and level feed power and caps.
   refreshDerived(char);

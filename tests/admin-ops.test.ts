@@ -617,6 +617,18 @@ test('operators can manage players and run live events', async (t) => {
   assert.equal(endedScoped.status, 200, JSON.stringify(endedScoped.body));
   assert.equal(endedScoped.body.event.status, 'ended');
 
+  // The published rotation can put a multiplier on this world today. End its
+  // live windows through the operator API, which reloads the server's event
+  // cache, so the operator events under test are the only multipliers on the
+  // measurement.
+  const overview = await api(admin, '/api/admin/events');
+  assert.equal(overview.status, 200, JSON.stringify(overview.body));
+  for (const event of overview.body.active as any[]) {
+    if (event.source !== 'rotation') continue;
+    const ended = await api(admin, `/api/admin/events/${event.id}/end`, {});
+    assert.equal(ended.status, 200, JSON.stringify(ended.body));
+  }
+
   // Measure one clean kill, then double XP and gold and measure another.
   const plainKill = await killConstruct(player);
   assert.ok(plainKill.xp > 0 && plainKill.gold > 0, JSON.stringify(plainKill));

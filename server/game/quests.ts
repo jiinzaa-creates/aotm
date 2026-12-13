@@ -10,6 +10,7 @@ import { addItem, grantGold, safeJson, saveCharacter, teachAbility } from './cha
 import { eventModifiers } from './events.ts';
 import { generateItem } from './loot.ts';
 import { grantXp } from './progression.ts';
+import { syncFactionRankTitle } from './factionranks.ts';
 import { track } from './telemetry.ts';
 import { tx } from '../db.ts';
 import { awardFor } from './achievements.ts';
@@ -295,6 +296,8 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
         const rank = rankForReputation(def.faction, char.factionRep);
         char.factionRank = Math.max(char.factionRank, rank);
         result.factionRank = rank;
+        // A new threshold can hand over a title without a separate turn-in.
+        syncFactionRankTitle(char);
       }
     }
     char.titles = [...new Set(char.titles)];

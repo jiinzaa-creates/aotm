@@ -452,12 +452,25 @@ export interface QuestDef {
   faction?: string;
 }
 
+/**
+ * What a rank does beyond its prose. A rank carries either a merchant discount
+ * or one effect, never both and never neither, so no rank promises what the
+ * game does not do.
+ */
+export type FactionRankEffect =
+  | { kind: 'title'; title: string }
+  | { kind: 'toll-waiver'; worldId: string }
+  | { kind: 'xp-bonus'; rate: number; worldId: string }
+  | { kind: 'honour'; text: string };
+
 export interface FactionRankDef {
   name: string;
   rep: number;
   perk: string;
   /** A merchant discount this rank actually grants at its quartermaster, e.g. 0.05. */
   merchantDiscount?: number;
+  /** The one structured effect this rank grants when it carries no discount. */
+  effect?: FactionRankEffect;
 }
 
 export interface FactionDef {

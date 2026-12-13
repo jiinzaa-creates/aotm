@@ -16,7 +16,14 @@ import { LOCATION_BY_ID, NPC_BY_ID, PORTALS_FROM, WORLD_BY_ID } from '../content
 import { QUEST_BY_ID } from '../content/quests.ts';
 import { DIALOGUE_BY_NPC } from '../content/dialogues.ts';
 import type { Character, Element, StatusInstance } from '../core.ts';
-import { derivedFor, knownAbilityIds, loadCharacterOrThrow, refundablePoints, respecCost } from './character.ts';
+import {
+  derivedFor,
+  knownAbilityIds,
+  loadCharacterOrThrow,
+  refundablePoints,
+  respecCost,
+  saveCharacter,
+} from './character.ts';
 import { activeCompanionBonus, type ActiveCompanionBonus } from './companionbonus.ts';
 import { applyOutOfCombatStaminaRegen, travelStaminaCost, type StaminaRecovery } from './stamina.ts';
 import { xpToNext } from './formulas.ts';
@@ -39,6 +46,7 @@ import { prestigeSummary, type PrestigeSummary } from './prestige.ts';
 import { mailUnread } from './mail.ts';
 import { bountyBoard } from './bounties.ts';
 import { loadoutsFor, type LoadoutsView } from './loadouts.ts';
+import { syncFactionRankTitle, tollWaivedFor } from './factionranks.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -317,7 +325,8 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
       toName: target?.name ?? p.to,
       name: p.name,
       flavor: p.flavor,
-      toll: p.toll,
+      // The counter shows the price this character would pay now.
+      toll: tollWaivedFor(char, target?.worldId ?? '') ? 0 : p.toll,
       staminaCost: travelStaminaCost(target?.danger ?? 0),
       locked,
     };
@@ -383,6 +392,12 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
 
 export function buildState(charId: string): GameState {
   const char = loadCharacterOrThrow(charId);
+  // A rank earned before its title shipped still keeps its word on the next
+  // read: the title is granted here and saved once, and never revoked.
+  if (syncFactionRankTitle(char)) {
+    char.titles = [...new Set(char.titles)];
+    saveCharacter(char);
+  }
   // Reading the state is also the moment free recovery happens: a character who
   // has been away regains stamina before the panel is rendered.
   const recovery = applyOutOfCombatStaminaRegen(char);
