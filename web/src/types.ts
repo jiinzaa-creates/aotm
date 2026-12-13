@@ -939,6 +939,18 @@ export interface MeResponse {
   state: GameState | null;
 }
 
+/** Counts only: the server never sends a recovery code except in a fresh set. */
+export interface RecoveryCodeStatus {
+  total: number;
+  remaining: number;
+  createdAt: number | null;
+}
+
+export interface RecoveryCodeSet {
+  codes: string[];
+  createdAt: number | null;
+}
+
 export type AdminContentKind = 'enemy' | 'item' | 'ability' | 'raid';
 
 export interface AdminContentField {

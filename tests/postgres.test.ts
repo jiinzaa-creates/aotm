@@ -157,7 +157,7 @@ test(
       assert.equal(health.status, 200, JSON.stringify(health.body));
       assert.equal(health.body.db, 'ok');
       assert.equal(health.body.ready, true);
-      assert.equal(health.body.migrations.current, '0041');
+      assert.equal(health.body.migrations.current, '0042');
       assert.equal(health.body.migrations.pending, 0);
       const metrics = await api('/api/metrics');
       assert.equal(metrics.body.database.kind, 'postgres');
@@ -202,7 +202,7 @@ test(
         );
         assert.match(role.rows[0]!.column_default, /'player'/);
         const version = await db.query<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-        assert.equal(version.rows[0]!.value, '41');
+        assert.equal(version.rows[0]!.value, '42');
         const keepsakes = await db.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'character_keepsakes'",
         );
@@ -344,20 +344,20 @@ test(
         encoding: 'utf8',
       });
       assert.equal(status.status, 0, status.stderr);
-      assert.match(status.stdout, /"current": "0041"/);
+      assert.match(status.stdout, /"current": "0042"/);
       assert.match(status.stdout, /"engine": "postgres"/);
 
-      // Batch 44 added 0041, so the newest rollback removes the tombstone table.
+      // Batch 53 added 0042, so the newest rollback removes the recovery table.
       const rollback = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'rollback'], {
         cwd: ROOT,
         env,
         encoding: 'utf8',
       });
       assert.equal(rollback.status, 0, rollback.stderr);
-      assert.match(rollback.stdout, /rolled back 0041/);
+      assert.match(rollback.stdout, /rolled back 0042/);
 
-      // Rolling back 0041 removes the tombstone table and nothing else. The
-      // loadout table (0040), the mentorship table and its two character columns
+      // Rolling back 0042 removes the recovery table and nothing else. The
+      // tombstone table (0041), the loadout table (0040), the mentorship table and its two character columns
       // (0039), the companion table and its active pointer (0038), the rotation
       // columns (0037), the bounty table (0036) and every earlier table stay.
       const afterQuestRollback = client();
@@ -418,11 +418,15 @@ test(
         const loadoutTable = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'character_loadouts'",
         );
-        assert.equal(Number(loadoutTable.rows[0]!.n), 1, 'the loadout table survives a 0041 rollback');
+        assert.equal(Number(loadoutTable.rows[0]!.n), 1, 'the loadout table survives a 0042 rollback');
+        const recoveryTable = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'recovery_codes'",
+        );
+        assert.equal(Number(recoveryTable.rows[0]!.n), 0, 'the recovery table is gone after a 0042 rollback');
         const tombstones = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'name_tombstones'",
         );
-        assert.equal(Number(tombstones.rows[0]!.n), 0, 'the tombstone table is gone after a 0041 rollback');
+        assert.equal(Number(tombstones.rows[0]!.n), 1, 'the tombstone table survives a 0042 rollback');
         const mentorshipTable = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'mentorships'",
         );
@@ -496,7 +500,7 @@ test(
         const version = await afterQuestRollback.query<{ value: string }>(
           "SELECT value FROM meta WHERE key = 'schema_version'",
         );
-        assert.equal(version.rows[0]!.value, '40', 'the schema version moves back with the rollback');
+        assert.equal(version.rows[0]!.value, '41', 'the schema version moves back with the rollback');
         // 0013 is still applied, so the quest channel survives a 0014 rollback.
         await afterQuestRollback.query(
           "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-quest-rollback', 'quest', 'Double quest gold', 2, 1, 2, 1)",
@@ -558,8 +562,13 @@ test(
             '0039',
             '0040',
             '0041',
+            '0042',
           ],
         );
+        const recovery = await reapplied.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'recovery_codes'",
+        );
+        assert.equal(Number(recovery.rows[0]!.n), 1, 'the recovery table is back after migrate');
         const cosmetics = await reapplied.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('cosmetic_owned', 'cosmetic_equipped')",
         );

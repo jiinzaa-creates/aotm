@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError, http } from '../api.ts';
 import type { PanelProps } from '../game-types.ts';
+import type { RecoveryCodeSet, RecoveryCodeStatus } from '../types.ts';
 import { Chip, Panel, useUiPref } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
 import { LegalLinks, LegalOverlay, type LegalDocId } from './Legal.tsx';
@@ -57,6 +58,90 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
   const [armed, setArmed] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [pwCurrent, setPwCurrent] = useState('');
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwNotice, setPwNotice] = useState('');
+  const [codePassword, setCodePassword] = useState('');
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [codesBusy, setCodesBusy] = useState(false);
+  const [codesError, setCodesError] = useState('');
+  const [codeNotice, setCodeNotice] = useState('');
+  const [recovery, setRecovery] = useState<RecoveryCodeStatus | null>(null);
+
+  /** The status is counts and a date; the codes themselves never leave the server. */
+  async function loadRecoveryStatus() {
+    try {
+      setRecovery(await http<RecoveryCodeStatus>('/api/auth/recovery-codes'));
+    } catch {
+      setRecovery(null);
+    }
+  }
+
+  useEffect(() => {
+    void loadRecoveryStatus();
+  }, []);
+
+  async function changeMyPassword() {
+    setPwError('');
+    setPwNotice('');
+    if (pwNew !== pwConfirm) {
+      setPwError('The two new passwords do not match.');
+      return;
+    }
+    if (pwNew.length < 8) {
+      setPwError('Password must be at least 8 characters.');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      const result = await http<{ sessionsEnded: number }>('/api/auth/change-password', {
+        currentPassword: pwCurrent,
+        newPassword: pwNew,
+      });
+      const other = result?.sessionsEnded ?? 0;
+      setPwNotice(
+        other === 0
+          ? 'Password changed. This session is the only one left.'
+          : `Password changed. ${other} other session(s) signed out.`,
+      );
+      setPwCurrent('');
+      setPwNew('');
+      setPwConfirm('');
+    } catch (err) {
+      setPwError(err instanceof ApiError ? err.message : 'Could not reach the server.');
+    } finally {
+      setPwBusy(false);
+    }
+  }
+
+  async function makeRecoveryCodes() {
+    setCodesError('');
+    setCodeNotice('');
+    setCodesBusy(true);
+    try {
+      const result = await http<RecoveryCodeSet>('/api/auth/recovery-codes', { currentPassword: codePassword });
+      setCodes(result?.codes ?? []);
+      setCodePassword('');
+      await loadRecoveryStatus();
+    } catch (err) {
+      setCodesError(err instanceof ApiError ? err.message : 'Could not reach the server.');
+    } finally {
+      setCodesBusy(false);
+    }
+  }
+
+  async function copyRecoveryCodes() {
+    if (!codes) return;
+    try {
+      await navigator.clipboard.writeText(codes.join('\n'));
+      setCodeNotice('Copied. Store them away from this browser.');
+    } catch {
+      setCodeNotice('Copy did not work in this browser. Write the codes down before you close this.');
+    }
+  }
 
   /** The server builds the file; the browser only saves what it was sent. */
   async function downloadExport() {
@@ -155,6 +240,121 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
               <strong>yes — stats, loot and rolls are server-side</strong>
             </div>
           </div>
+          <div className="account-security mt">
+            <form
+              className="security-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void changeMyPassword();
+              }}
+            >
+              <p className="kicker">change password</p>
+              <p className="fineprint">
+                The current password proves it is you. A new password ends every other session at once; this one stays
+                signed in.
+              </p>
+              <label>
+                <span className="kicker">current password</span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={pwCurrent}
+                  onChange={(e) => setPwCurrent(e.target.value)}
+                  disabled={pwBusy}
+                />
+              </label>
+              <label>
+                <span className="kicker">new password</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={pwNew}
+                  onChange={(e) => setPwNew(e.target.value)}
+                  disabled={pwBusy}
+                />
+              </label>
+              <label>
+                <span className="kicker">repeat new password</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={pwConfirm}
+                  onChange={(e) => setPwConfirm(e.target.value)}
+                  disabled={pwBusy}
+                />
+              </label>
+              <div className="button-row">
+                <button
+                  type="submit"
+                  className="btn"
+                  disabled={pwBusy || !pwCurrent || !pwNew || !pwConfirm}
+                >
+                  {pwBusy ? 'Changing it…' : 'Change password'}
+                </button>
+              </div>
+              {pwError && <p className="form-error">{pwError}</p>}
+              {pwNotice && <p className="fineprint account-security-ok">{pwNotice}</p>}
+            </form>
+
+            <div className="security-form mt">
+              <p className="kicker">recovery codes</p>
+              <p className="fineprint">
+                No email is on this account, so a recovery code is the only way back in if the password is lost. Eight
+                codes, each good once; a new set cancels the old one.
+                {recovery && recovery.total > 0
+                  ? ` ${recovery.remaining} of ${recovery.total} unused, set ${new Date(recovery.createdAt ?? 0).toLocaleDateString()}.`
+                  : ' No set yet.'}
+              </p>
+              {codes ? (
+                <div className="recovery-once">
+                  <p className="fineprint">
+                    <strong>This is the only time these codes are shown.</strong> Store them away from this browser.
+                  </p>
+                  <ul className="recovery-list mono">
+                    {codes.map((code) => (
+                      <li key={code}>{code}</li>
+                    ))}
+                  </ul>
+                  <div className="button-row">
+                    <button type="button" className="btn" onClick={() => void copyRecoveryCodes()}>
+                      Copy all eight
+                    </button>
+                    <button type="button" className="btn ghost" onClick={() => setCodes(null)}>
+                      I saved them
+                    </button>
+                  </div>
+                  {codeNotice && <p className="fineprint">{codeNotice}</p>}
+                </div>
+              ) : (
+                <>
+                  <label>
+                    <span className="kicker">current password</span>
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={codePassword}
+                      onChange={(e) => setCodePassword(e.target.value)}
+                      disabled={codesBusy}
+                    />
+                  </label>
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => void makeRecoveryCodes()}
+                      disabled={codesBusy || !codePassword}
+                    >
+                      {codesBusy ? 'Making codes…' : 'New set of eight codes'}
+                    </button>
+                  </div>
+                </>
+              )}
+              {codesError && <p className="form-error">{codesError}</p>}
+            </div>
+          </div>
+
           <div className="button-row mt">
             <button className="btn" onClick={onSwitchCharacter}>
               Switch character

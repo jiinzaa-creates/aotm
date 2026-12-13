@@ -23,6 +23,13 @@ import {
   type UserRow,
 } from './auth.ts';
 import { SESSION_COOKIE } from './http.ts';
+import {
+  changePassword,
+  createRecoveryCodes,
+  recoveryStatus,
+  refusePasswordChange,
+  resetPassword,
+} from './accountsecurity.ts';
 import { CONTENT_VERSION } from './content/index.ts';
 import {
   SPECIES,
@@ -253,6 +260,24 @@ const registerSchema = schema.object({
   username: schema.string({ min: 1, max: 64 }),
   password: schema.string({ min: 1, max: 200, trim: false }),
   ageConfirmed: schema.boolean().optional(),
+});
+
+/* Account security: the current password proves the owner, the new one is
+ * checked by the same rule as registration. Recovery codes and the reset carry
+ * no username from the session: the reset is public and names its own account. */
+const changePasswordSchema = schema.object({
+  currentPassword: schema.string({ min: 1, max: 200, trim: false }),
+  newPassword: schema.string({ min: 1, max: 200, trim: false }),
+});
+
+const recoveryCodesSchema = schema.object({
+  currentPassword: schema.string({ min: 1, max: 200, trim: false }),
+});
+
+const resetPasswordSchema = schema.object({
+  username: schema.string({ min: 1, max: 64 }),
+  code: schema.string({ min: 1, max: 64 }),
+  newPassword: schema.string({ min: 1, max: 200, trim: false }),
 });
 
 const goalKeySchema = schema.object({
@@ -1107,6 +1132,66 @@ export const routes: RouteDef[] = [
       ctx.clearCookie(SESSION_COOKIE);
       if (char) forceDisconnect(char.id);
       return { ok: true };
+    },
+  },
+  {
+    // A new password ends every other session, keeps this one, and closes the
+    // account's live sockets. A refused current password changes nothing.
+    method: 'POST',
+    path: '/api/auth/change-password',
+    handler: (ctx) => {
+      const userId = ctx.session!.userId;
+      rateLimit(`pwchange:${userId}`, 5, 900_000);
+      const body = validateBody(changePasswordSchema, ctx.body);
+      const user = one<UserRow>('SELECT * FROM users WHERE id = ?', userId);
+      if (!user) throw new HttpError(401, 'Your session has ended. Sign in again.', 'no_session');
+      const passError = validPassword(body.newPassword);
+      if (passError) throw new HttpError(400, passError, 'bad_password');
+      if (!verifyPassword(body.currentPassword, user.pass_hash)) refusePasswordChange(user, ctx.ip);
+      if (verifyPassword(body.newPassword, user.pass_hash)) {
+        throw new HttpError(400, 'The new password is the same as the current one.', 'password_unchanged');
+      }
+      return changePassword(user, ctx.token, body.newPassword, ctx.ip);
+    },
+  },
+  {
+    // A fresh set of eight codes, shown once in this response and never again.
+    // The old set dies inside the same transaction.
+    method: 'POST',
+    path: '/api/auth/recovery-codes',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const userId = ctx.session!.userId;
+      rateLimit(`recovery:${userId}`, 5, 3_600_000);
+      const body = validateBody(recoveryCodesSchema, ctx.body);
+      const user = one<UserRow>('SELECT * FROM users WHERE id = ?', userId);
+      if (!user) throw new HttpError(401, 'Your session has ended. Sign in again.', 'no_session');
+      if (!verifyPassword(body.currentPassword, user.pass_hash)) refusePasswordChange(user, ctx.ip);
+      const codes = createRecoveryCodes(user.id);
+      return { codes, createdAt: recoveryStatus(user.id).createdAt };
+    },
+  },
+  {
+    // Counts and the date of the set. Never a code, never a hash.
+    method: 'GET',
+    path: '/api/auth/recovery-codes',
+    cacheControl: 'no-store',
+    handler: (ctx) => recoveryStatus(ctx.session!.userId),
+  },
+  {
+    // The way back in without email. The cookie this request carried is not
+    // replaced: every session of the account is gone, including that one.
+    method: 'POST',
+    path: '/api/auth/reset-password',
+    public: true,
+    handler: (ctx) => {
+      const body = validateBody(resetPasswordSchema, ctx.body);
+      const name = body.username.trim().toLowerCase().slice(0, 64);
+      rateLimit(`reset:ip:${ctx.ip}`, 10, 900_000);
+      rateLimit(`reset:user:${name}`, 5, 900_000);
+      const passError = validPassword(body.newPassword);
+      if (passError) throw new HttpError(400, passError, 'bad_password');
+      return { ok: true, ...resetPassword(body.username, body.code, body.newPassword, ctx.ip) };
     },
   },
   {

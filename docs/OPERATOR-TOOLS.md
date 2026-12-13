@@ -226,6 +226,10 @@ faction standing already exist on `characters`, and learned arts already live in
 editor writes those columns through the same row shape the game reads, so a schema rollback cannot
 leave it pointing at a missing field.
 
+Batch 53 adds `0042_recovery_codes.sql` to both trees: `recovery_codes(user_id, code_hash,
+created_at, used_at)`, hashes only, one row per code. Its down section drops the table and sets
+`meta.schema_version` back to `41`.
+
 ## 6. What is deliberately not exposed
 
 - **Entity CRUD.** No creating, deleting or renaming enemies, items, abilities or raids. Structural
@@ -234,6 +238,8 @@ leave it pointing at a missing field.
 - **Account or character deletion.** A ban is reversible; deletion is not. Deletion remains an
   explicit database operation.
 - **Password reset / impersonation.** No admin action can set a password or read a session token.
+  The owner alone can change a password with the current one, or reset it with a single-use recovery
+  code; see [ACCOUNT-SECURITY.md](ACCOUNT-SECURITY.md).
 - **Item generation from client data.** The browser names a template, rarity and quantity; the server
   builds the instance.
 - **IP bans, moderation queue, appeals.** Account bans only.
