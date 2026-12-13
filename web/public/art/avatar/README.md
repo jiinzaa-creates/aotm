@@ -670,3 +670,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - legs-frontier-greaves-feminine.png: fitted feminine variant Dec 13 generated.
 
 - legs-spirit-weave-leggings-feminine.png: fitted feminine variant Dec 13 generated.
+
+- legs-void-leggings-feminine.png: fitted feminine variant Dec 13 generated.
