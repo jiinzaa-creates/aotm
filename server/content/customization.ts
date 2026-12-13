@@ -21,6 +21,7 @@ import { SPECIES } from './species.ts';
 import { ITEM_TEMPLATES } from './items.ts';
 import { AVATAR_ART_PATH, AVATAR_SLUG, avatarCandidates, customCandidates } from './avatarart.ts';
 import { SLOT_ANCHORS, anchorCatalog } from './bodyanchors.ts';
+import { faceAnchorFor, type ResolvedFaceAnchor } from './faceanchors.ts';
 
 /** The fixed draw order the avatar card composites in. */
 export const CUSTOM_LAYERS = [
@@ -454,6 +455,12 @@ export interface CustomPickView {
 }
 
 export interface AvatarCustomizationView {
+  /**
+   * Where the generic face sits on this rig's drawn head, in art pixels. The
+   * client places eyes, smile, ears and hair from it with one translate and one
+   * uniform scale; see `shared/faceanchor.ts`.
+   */
+  faceAnchor: ResolvedFaceAnchor;
   presentation: CustomPickView;
   hairStyle: CustomPickView;
   hairColor: CustomPickView;
@@ -519,6 +526,7 @@ export function customizationView(speciesId: string, look: Partial<Customization
     baseFallbackArt: legacyBaseArtFor(speciesId, full.bodyShape),
     skinMask: skinMaskFor(speciesId, full.bodyShape, presentation),
     hairAnchor: hairAnchorFor(speciesId, presentation),
+    faceAnchor: faceAnchorFor(speciesId, full.bodyShape, presentation),
     earsLocked: earsLocked(speciesId),
   };
 }
@@ -687,6 +695,7 @@ export function customizationCatalog(): {
   bases: Record<string, Record<string, string>>;
   baseVariants: Record<string, Record<string, Record<string, { art: string; fallback: string; skinMask: string }>>>;
   hairAnchors: Record<string, Record<string, HairAnchor>>;
+  faceAnchors: Record<string, Record<string, ResolvedFaceAnchor>>;
   earsLocked: string[];
   bodyAnchors: { slots: Record<string, string[]>; bodies: ReturnType<typeof anchorCatalog> };
 } {
@@ -694,11 +703,13 @@ export function customizationCatalog(): {
   const bases: Record<string, Record<string, string>> = {};
   const baseVariants: Record<string, Record<string, Record<string, { art: string; fallback: string; skinMask: string }>>> = {};
   const hairAnchors: Record<string, Record<string, HairAnchor>> = {};
+  const faceAnchors: Record<string, Record<string, ResolvedFaceAnchor>> = {};
   for (const species of SPECIES) {
     defaults[species.id] = defaultCustomization(species.id);
     bases[species.id] = {};
     baseVariants[species.id] = {};
     hairAnchors[species.id] = {};
+    faceAnchors[species.id] = {};
     for (const shape of BODY_SHAPES) {
       // `bases` stays the old path so a cached client keeps a working base. New
       // clients read `baseVariants` and fall back from the presentation file.
@@ -715,6 +726,13 @@ export function customizationCatalog(): {
     for (const presentation of PRESENTATIONS) {
       hairAnchors[species.id]![presentation] = hairAnchorFor(species.id, presentation);
     }
+    // Batch 52: the face anchor is keyed by build as well, because a head's
+    // place depends on the body it was drawn on. The Mirror reads this table.
+    for (const shape of BODY_SHAPES) {
+      for (const presentation of PRESENTATIONS) {
+        faceAnchors[species.id]![`${shape.id}-${presentation}`] = faceAnchorFor(species.id, shape.id, presentation);
+      }
+    }
   }
   return {
     fields: CUSTOM_FIELD_DEFS,
@@ -722,6 +740,7 @@ export function customizationCatalog(): {
     bases,
     baseVariants,
     hairAnchors,
+    faceAnchors,
     earsLocked: [...EARS_LOCKED_SPECIES],
     // Batch 45: one anchor table for every body, so the card can warp a file
     // drawn on one body onto another. The Mirror preview reads the same table.

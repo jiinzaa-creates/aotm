@@ -1,6 +1,6 @@
 # Character asset manifest
 
-Measured from the repository on 2026-12-13, Batch 50. Every number below is a
+Measured from the repository on 2026-12-13, Batch 52. Every number below is a
 count of files or entries, not a plan. Batch 50 puts the Batch 49 segmentation
 tool in the preview and changes no art; the numbers were measured again after
 Muse's `177cb3b`, `a6e8b9f`, `e07efb1`, `aff9e5e`, `a47bf3d`, `1a528aa`, `7a6d7ea`,
@@ -11,13 +11,13 @@ Muse's `177cb3b`, `a6e8b9f`, `e07efb1`, `aff9e5e`, `a47bf3d`, `1a528aa`, `7a6d7e
 | Kind | Count |
 | --- | --- |
 | Rig ids in the registry | 168 |
-| Rig bases drawn | **57** |
-| Rig bases missing | **111** |
+| Rig bases drawn | **77** |
+| Rig bases missing | **91** |
 | Proof files (`proofs/*.png`) | **0** |
-| Skin mask files | 57 |
-| Skin masks with pixels | 35 |
+| Skin mask files | 77 |
+| Skin masks with pixels | 34 |
 | Skin masks blank | 11 |
-| Skin masks with no alpha channel | 11 |
+| Skin masks with no alpha channel | 32 |
 | Occlusion mask files (`equipment/masks/*.png`) | **0** |
 | Occlusion mask metadata records | 4 |
 | Rig compatibility records | 168 (56 species-build pairs × 3) |
@@ -36,12 +36,12 @@ Muse's `177cb3b`, `a6e8b9f`, `e07efb1`, `aff9e5e`, `a47bf3d`, `1a528aa`, `7a6d7e
 | Anatomy pass | **12 of 57** — the 12 human bases, which are their own reference |
 | Non-human bases inside 4 px | **0 of 45** |
 | Anatomy bbox failures | 6 |
-| Anatomy width failures | 143 |
+| Anatomy width failures | 218 |
 | Extraction fidelity | not run: 0 proofs |
-| Bases with no proof | 57 |
+| Bases with no proof | 77 |
 | Rectangular cuts | 0 |
 | Mask holes | 0: no occlusion mask file |
-| Masks with no alpha channel | 11 (seven celestial, all three human stocky, sylvan athletic feminine) |
+| Masks with no alpha channel | 32 (nine demonborn, eleven celestial, three human stocky, eight seraphim, sylvan athletic feminine) |
 | Compatibility records failing | 0 |
 | Canonical composites failing | 0 |
 
@@ -122,7 +122,7 @@ remaining 15 equipment files are chip icons.
 
 ## Missing rig list
 
-All 111 ids are printed by:
+All 91 ids are printed by:
 
 ```
 node scripts/paperdoll-preflight.mjs --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).missingRigs.join('\n')))"

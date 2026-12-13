@@ -221,7 +221,11 @@ test('Batch 27: a small avatar draws the character, not a glyph', () => {
   assert.ok(AVATAR.includes('!baseArt || !baseLoaded'), 'a missing art file still falls back to the sigil');
   assert.ok(AVATAR.includes('<Glyph name="aura"'), 'and that fallback is the sigil');
   assert.ok(AVATAR.includes('BaseLayer'), 'the old face base is a fallback, not the primary');
-  assert.match(AVATAR, /translate\(\$\{anchor\.dx\}%, \$\{anchor\.dy\}%\)/, 'hair uses the server anchor');
+  // Batch 52: every face layer is placed by the measured anchor, not by a
+  // hardcoded offset, and the placement is one translate plus one uniform scale.
+  assert.match(AVATAR, /faceLayerCssFor\(anchor, kind\)/, 'eyes and smile use the measured anchor');
+  assert.match(AVATAR, /faceLayerCssFor\(anchor, 'hair'\)/, 'hair uses the measured anchor');
+  assert.ok(AVATAR.includes("'--face-transform'"), 'the placement reaches the art as one CSS transform');
   assert.match(AVATAR, /avatar-base-aura-\$\{aura\.style\}/, 'the base aura is CSS, not art');
   // A 38px row would be crowded by chips; they stay at md and lg.
   assert.match(AVATAR, /const chips = size === 'sm' \? \[\] :/, 'the chip row stays on the big cards');

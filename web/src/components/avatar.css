@@ -159,7 +159,8 @@
  * property are set, so the mask applies in every engine.
  */
 .avatar-layer.avatar-skin,
-.avatar-layer.avatar-hair {
+.avatar-layer.avatar-hair,
+.avatar-face-art.avatar-hair {
   -webkit-mask-image: var(--avatar-art, none);
   mask-image: var(--avatar-art, none);
   -webkit-mask-size: contain;
@@ -179,8 +180,32 @@
   will-change: mask-image;
 }
 
-.avatar-layer.avatar-hair {
+.avatar-layer.avatar-hair,
+.avatar-face-art.avatar-hair {
   opacity: 0.92;
+}
+
+/*
+ * A face layer travels in two parts. The wrapper is an ordinary layer, so the
+ * small card's head-and-shoulders crop applies to it like every other file. The
+ * art inside carries the measured placement: one translate and one uniform
+ * scale, about the layer's own anchor, so the file lands on the drawn head.
+ */
+.avatar-face {
+  display: block;
+}
+
+.avatar-face-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  transform: var(--face-transform, none);
+  transform-origin: var(--face-origin, 50% 50%);
+  z-index: 2;
 }
 
 /*

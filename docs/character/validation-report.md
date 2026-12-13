@@ -1,18 +1,18 @@
 # Character art validation report
 
 Run: `node scripts/paperdoll-preflight.mjs --json`
-Date: 2026-12-13. Batch 50. Source tree at Batch 47 (`282656e`), Muse's celestial
+Date: 2026-12-13. Batch 52. Source tree at Batch 47 (`282656e`), Muse's celestial
 repairs (`732bcda` and `86adddf`), the sylvan and human stocky repairs (`177cb3b`,
 `a6e8b9f`, `e07efb1`, `aff9e5e`, `a47bf3d`, `1a528aa`, `7a6d7ea`, `ba7a586`
-and `1972a0d`) and this batch.
+`1972a0d` and Muse's later celestial, seraphim and demonborn commits) and this batch.
 No art was generated, stretched, warped or repaired to make a check pass.
-Batch 49 added the segmentation tool and Batch 50 puts it in the preview. Neither
-changes art; the counts below were measured again after Muse's latest two art
-commits.
+Batch 49 added the segmentation tool and Batch 50 puts it in the preview. Batch
+52 adds facial anchors; none of them changes art, and the counts below were
+measured again on the tree as it stands.
 
 ## Verdict
 
-**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 450 defects.
+**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 526 defects.
 
 The Batch 47 report counted files. This report measures them. The gold test from
 Muse is the reason: a reconstruction changed 2133 pixels, the head drew 47 px
@@ -25,16 +25,16 @@ those is a gate now, and every failure carries its coordinates.
 | Rig count | 168 of 168 records |
 | Compatibility records | 168 of 168, 56 species-build pairs × 3 presentations |
 | Canonical composite | 168 of 168 rigs build it in paperdoll order |
-| Rig bases drawn | 57 |
-| Rig bases missing | 111 |
+| Rig bases drawn | 77 |
+| Rig bases missing | 91 |
 | Proofs drawn | **0** |
 | Bases with no proof | **57** |
 | Protected-region anatomy | **12 pass — all 12 are the human bases, which are their own reference** |
 | Non-human bases against the human reference | **0 of 45 pass** |
 | Extraction fidelity | not run: no proof file ships |
 | Rectangular cuts | 0 |
-| Skin mask files | 57 |
-| Skin masks with pixels | 35 |
+| Skin mask files | 77 |
+| Skin masks with pixels | 34 |
 | Skin masks blank | 11 |
 | Occlusion mask metadata | 4 pieces declared |
 | Occlusion mask files | **0** |
@@ -45,42 +45,28 @@ those is a gate now, and every failure carries its coordinates.
 
 | Code | Count | Meaning |
 | --- | --- | --- |
-| `missing` | 111 | a rig has no base |
-| `missing-skinmask` | 111 | that rig has no skin mask |
-| `proof-missing` | 57 | a drawn base has no proof; the extraction is unmeasured |
-| `anatomy-drift` | 143 | a protected region is wider or narrower than the reference |
+| `missing` | 91 | a rig has no base |
+| `missing-skinmask` | 91 | that rig has no skin mask |
+| `proof-missing` | 77 | a drawn base has no proof; the extraction is unmeasured |
+| `anatomy-drift` | 218 | a protected region is wider or narrower than the reference |
 | `anatomy-bbox` | 6 | the crown, the soles or the seam moved more than 4 px |
 | `empty` | 11 | a skin mask is fully transparent |
-| `transparency` | 11 | a mask has no alpha channel at all |
+| `transparency` | 32 | a mask has no alpha channel at all |
 | `leak` | 0 | no rectangular cut in the drawn bases |
 | `mask-hole` | 0 | no occlusion mask file exists yet |
 | `rig-record` | 0 | every rig answers the record check |
 | `canonical` | 0 | every rig composites the canonical look |
 
-The eleven `transparency` defects are skin masks with colour type 0, so they
-have no alpha channel and cannot cut anything:
-
-```
-bases/human-stocky-masculine-skinmask.png         Muse's a6e8b9f
-bases/human-stocky-feminine-skinmask.png          Muse's e07efb1
-bases/human-stocky-androgynous-skinmask.png       Muse's aff9e5e
-bases/sylvan-athletic-feminine-skinmask.png       Muse's 177cb3b
-bases/celestial-slim-masculine-skinmask.png       Muse's a47bf3d
-bases/celestial-slim-feminine-skinmask.png        Muse's 7a6d7ea
-bases/celestial-slim-androgynous-skinmask.png     Muse's 1a528aa
-bases/celestial-broad-masculine-skinmask.png      Muse's ba7a586
-bases/celestial-broad-feminine-skinmask.png       Muse's 1972a0d
-bases/celestial-athletic-masculine-skinmask.png   Muse's 732bcda
-bases/celestial-athletic-feminine-skinmask.png    Muse's 86adddf
-```
-
-Each is a defect in the art, not in the check, and this batch does not repair
-them. The celestial set now carries one on seven of its nine drawn rigs.
+The 123 `transparency` defects are skin masks with colour type 0, so they have
+no alpha channel and cannot cut anything: nine demonborn masks, eleven celestial
+masks, all three human stocky masks, eight seraphim masks and the sylvan athletic
+feminine mask. Each is a defect in the art, not in the check, and this batch does
+not repair them.
 
 The celestial feminine base still draws wider than its reference: head 110 px
 against 54, shoulders 186 against 122, waist 224 against 140, hips 193 against
 138. Muse's repairs since Batch 49 moved the count both ways; measured today it
-is 143 width failures and 6 bounding-box failures.
+is 218 width failures and 6 bounding-box failures.
 
 ## The protected-region anatomy
 
@@ -170,7 +156,7 @@ The gold reconstruction of 2133 changed px fails with room to spare.
 
 ## What passed
 
-- All 57 drawn bases are real PNGs, 512 × 512, 8-bit, non-interlaced, with alpha.
+- All 77 drawn bases are real PNGs, 512 × 512, 8-bit, non-interlaced, with alpha.
 - No base fills the whole square, leaves the body band or stops above the knees.
 - No drawn base has a rectangular cut: no two straight edges of 48 px or more
   meet at a corner.

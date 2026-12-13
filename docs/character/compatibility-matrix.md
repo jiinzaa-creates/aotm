@@ -3,7 +3,7 @@
 Three matrices: rig bases, equipment stations, and the rigs an item is verified
 for. All counts are measured from the repository, not planned.
 
-## 1. Rig bases: 57 of 168
+## 1. Rig bases: 77 of 168
 
 `●` drawn, `·` missing. Columns: slim, athletic, broad, stocky, each with
 masculine / feminine / androgynous.
@@ -11,11 +11,11 @@ masculine / feminine / androgynous.
 | Species | slim m/f/a | athletic m/f/a | broad m/f/a | stocky m/f/a | drawn |
 | --- | --- | --- | --- | --- | --- |
 | human | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
-| celestial | ● ● ● | ● ● ● | ● ● ● | · · · | 9/12 |
+| celestial | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
 | vaelin | · · · | ● ● ● | · · · | · · · | 3/12 |
 | veyra | · · · | ● ● ● | · · · | · · · | 3/12 |
-| demonborn | · · · | ● ● ● | · · · | · · · | 3/12 |
-| seraphim | · · · | ● ● ● | · · · | · · · | 3/12 |
+| demonborn | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
+| seraphim | ● ● ● | ● ● ● | ● ● ● | ● ● · | 11/12 |
 | nightblood | · · · | ● ● ● | · · · | · · · | 3/12 |
 | moonhowl | · · · | · · · | ● ● ● | · · · | 3/12 |
 | sylvan | · · · | ● ● ● | · · · | · · · | 3/12 |
@@ -25,15 +25,17 @@ masculine / feminine / androgynous.
 | revenant | · · · | ● ● ● | · · · | · · · | 3/12 |
 | umbral | · · · | ● ● ● | · · · | · · · | 3/12 |
 
-Missing: **111 rig bases**. Ten species miss nine (every build except athletic),
-moonhowl misses slim, athletic and stocky, deepstone misses slim, athletic and
-broad, and celestial misses stocky. Human is the only complete species.
+Missing: **91 rig bases**. Nine species still miss nine (every build
+except the one drawn: athletic, broad for moonhowl, stocky for deepstone).
+Seraphim now misses one (stocky androgynous). Human, demonborn and celestial are
+complete.
 
 ## 2. Skin masks
 
-57 mask files exist. 35 contain pixels. 11 are a fully transparent 512 square,
-and 11 have no alpha channel at all: seven celestial masks, all three human
-stocky masks and the sylvan athletic feminine mask. The blank masks are:
+77 mask files exist. 34 contain pixels. 11 are a fully transparent 512 square,
+and 123 have no alpha channel at all: nine demonborn masks, eleven celestial
+masks, all three human stocky masks, eight seraphim masks and the sylvan athletic
+feminine mask. The blank masks are:
 
 - vaelin-athletic-masculine
 - veyra-athletic-androgynous

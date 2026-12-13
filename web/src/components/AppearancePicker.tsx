@@ -114,6 +114,17 @@ export function previewAvatar({
     baseFallbackArt: variant?.fallback ?? catalog.bases[speciesId]?.[bodyShape] ?? '',
     skinMask: variant?.skinMask ?? null,
     hairAnchor: catalog.hairAnchors?.[speciesId]?.[presentation] ?? { dx: 0, dy: 0, scale: 1 },
+    faceAnchor:
+      catalog.faceAnchors?.[speciesId]?.[`${bodyShape}-${presentation}`] ?? {
+        cx: 256,
+        eyeY: 36,
+        mouthY: 54,
+        headW: 49,
+        hairW: 55,
+        hairY: 0,
+        rigId: `${speciesId}-${bodyShape}-${presentation}`,
+        source: 'canonical',
+      },
     earsLocked: catalog.earsLocked.includes(speciesId),
   };
   return {
