@@ -341,8 +341,8 @@ test('the preflight reads the real tree and reports the Batch 48 gates', () => {
   assert.equal(report.thresholds.holeMinPixels, HOLE_MIN_PIXELS);
   assert.equal(report.counts.rigs, 168);
   // The real tree after Muse's latest bases; the gate reads the files.
-  assert.equal(report.counts.bases, 145);
-  assert.equal(report.counts.missing, 23);
+  assert.equal(report.counts.bases, 146);
+  assert.equal(report.counts.missing, 22);
   assert.equal(report.counts.proofs, 0, 'no proof ships yet, so no extraction is measured');
   assert.equal(report.counts.maskBlank, 2, 'the two blank masks are counted');
   assert.equal(report.counts.occlusionMasks, 0, 'the mask metadata ships before the art');
@@ -352,15 +352,16 @@ test('the preflight reads the real tree and reports the Batch 48 gates', () => {
     assert.ok(codes.has(code), `the gate reports ${code}`);
   }
   const proofMissing = report.errors.filter((error) => error.code === 'proof-missing');
-  assert.equal(proofMissing.length, 145, 'every drawn base must have a proof');
+  assert.equal(proofMissing.length, 146, 'every drawn base must have a proof');
   for (const error of report.errors) {
     assert.ok(error.code && error.path && error.detail);
     if (error.code.startsWith('anatomy-') || error.code === 'leak' || error.code === 'mask-hole') {
       assert.ok(typeof error.x === 'number' && typeof error.y === 'number', `${error.code} carries coordinates`);
     }
   }
-  // The twelve human bases are their own reference, so they pass anatomy.
-  assert.equal(report.counts.anatomyPass, 12);
+  // The twelve human bases are their own reference, so they pass anatomy;
+  // synthetic broad feminine also passes against its reference.
+  assert.equal(report.counts.anatomyPass, 13);
 });
 
 test('a seeded tree fails anatomy, leak, hole and proof defects by code', () => {

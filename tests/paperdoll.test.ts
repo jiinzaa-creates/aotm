@@ -256,7 +256,7 @@ test('coverage gaps are reported, not painted over', () => {
   assert.deepEqual(suited.gaps, [], 'a full look leaves no required station empty');
 });
 
-test('the preflight gate reads the real tree and states 145 of 168, 23 missing', () => {
+test('the preflight gate reads the real tree and states 146 of 168, 22 missing', () => {
   const report = runPreflight(process.cwd()) as {
     ready: boolean;
     counts: { rigs: number; bases: number; missing: number };
@@ -265,9 +265,9 @@ test('the preflight gate reads the real tree and states 145 of 168, 23 missing',
   };
   assert.equal(report.counts.rigs, 168);
   // Muse's later art commits moved the drawn count; these read the tree.
-  assert.equal(report.counts.bases, 145, 'the audit measured 145 drawn bases');
-  assert.equal(report.counts.missing, 23, 'and 23 still missing');
-  assert.equal(report.missingRigs.length, 23);
+  assert.equal(report.counts.bases, 146, 'the audit measured 146 drawn bases');
+  assert.equal(report.counts.missing, 22, 'and 22 still missing');
+  assert.equal(report.missingRigs.length, 22);
   assert.equal(report.ready, false, 'the slice is not production ready yet');
   // The gate names real defects, never a date or a vibe.
   for (const error of report.errors) {
@@ -380,9 +380,9 @@ test('the preview builds one rig, its stack and the honest missing list', () => 
   assert.equal(preview.rig.base, 'bases/vaelin-broad-feminine.png');
   assert.equal(preview.summary.rigs, 168);
   // Muse's art moved these two numbers; the truth is the count on disk.
-  assert.equal(preview.summary.missing, 23);
+  assert.equal(preview.summary.missing, 22);
   assert.equal(preview.contactSheet.length, 168, 'the contact sheet names every rig');
-  assert.equal(preview.contactSheet.filter((rig) => rig.baseExists).length, 145);
+  assert.equal(preview.contactSheet.filter((rig) => rig.baseExists).length, 146);
   assert.deepEqual(preview.incompatible, [], 'no item is drawn for a rig list yet');
   assert.equal(preview.equipment.length, 2);
   assert.ok(preview.equipment.every((fit) => fit.status === 'unverified'));
