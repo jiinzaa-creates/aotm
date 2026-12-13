@@ -664,3 +664,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - chest-cinder-fox-mantle-feminine.png: fitted feminine variant Dec 13 generated. All 6 chest feminine variants done.
 
 - legs-eternity-greaves-feminine.png: fitted feminine variant Dec 13 generated.
+
+- legs-aegis-greaves-feminine.png: fitted feminine variant Dec 13 generated.
