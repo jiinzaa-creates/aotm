@@ -260,3 +260,51 @@
 .account-deleted-notice {
   color: var(--good, #7ff5b0);
 }
+
+/* Batch 53: account security. A form stack beside the session facts, and the
+   one-time code list that must be readable before it is copied. */
+.account-security {
+  display: grid;
+  gap: 18px;
+}
+
+.security-form {
+  display: grid;
+  gap: 8px;
+}
+
+.security-form label {
+  display: grid;
+  gap: 4px;
+}
+
+.security-form input {
+  font: inherit;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.14));
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.account-security-ok {
+  color: var(--good, #7ff5b0);
+}
+
+.recovery-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 6px 14px;
+  list-style: none;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.14));
+  border-radius: 8px;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+
+.recovery-once {
+  display: grid;
+  gap: 6px;
+}

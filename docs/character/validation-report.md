@@ -12,7 +12,7 @@ measured again on the tree as it stands.
 
 ## Verdict
 
-**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 526 defects.
+**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 563 defects.
 
 The Batch 47 report counted files. This report measures them. The gold test from
 Muse is the reason: a reconstruction changed 2133 pixels, the head drew 47 px
@@ -25,15 +25,15 @@ those is a gate now, and every failure carries its coordinates.
 | Rig count | 168 of 168 records |
 | Compatibility records | 168 of 168, 56 species-build pairs × 3 presentations |
 | Canonical composite | 168 of 168 rigs build it in paperdoll order |
-| Rig bases drawn | 77 |
-| Rig bases missing | 91 |
+| Rig bases drawn | 85 |
+| Rig bases missing | 83 |
 | Proofs drawn | **0** |
 | Bases with no proof | **57** |
 | Protected-region anatomy | **12 pass — all 12 are the human bases, which are their own reference** |
 | Non-human bases against the human reference | **0 of 45 pass** |
 | Extraction fidelity | not run: no proof file ships |
 | Rectangular cuts | 0 |
-| Skin mask files | 77 |
+| Skin mask files | 85 |
 | Skin masks with pixels | 34 |
 | Skin masks blank | 11 |
 | Occlusion mask metadata | 4 pieces declared |
@@ -45,28 +45,32 @@ those is a gate now, and every failure carries its coordinates.
 
 | Code | Count | Meaning |
 | --- | --- | --- |
-| `missing` | 91 | a rig has no base |
-| `missing-skinmask` | 91 | that rig has no skin mask |
-| `proof-missing` | 77 | a drawn base has no proof; the extraction is unmeasured |
-| `anatomy-drift` | 218 | a protected region is wider or narrower than the reference |
-| `anatomy-bbox` | 6 | the crown, the soles or the seam moved more than 4 px |
+| `missing` | 83 | a rig has no base |
+| `missing-skinmask` | 83 | that rig has no skin mask |
+| `proof-missing` | 85 | a drawn base has no proof; the extraction is unmeasured |
+| `anatomy-drift` | 249 | a protected region is wider or narrower than the reference |
+| `anatomy-bbox` | 11 | the crown, the soles or the seam moved more than 4 px |
 | `empty` | 11 | a skin mask is fully transparent |
-| `transparency` | 32 | a mask has no alpha channel at all |
-| `leak` | 0 | no rectangular cut in the drawn bases |
+| `transparency` | 40 | a mask has no alpha channel at all |
+| `leak` | 1 | one drawn base was cut by a rectangle |
 | `mask-hole` | 0 | no occlusion mask file exists yet |
 | `rig-record` | 0 | every rig answers the record check |
 | `canonical` | 0 | every rig composites the canonical look |
 
-The 123 `transparency` defects are skin masks with colour type 0, so they have
+The 40 `transparency` defects are skin masks with colour type 0, so they have
 no alpha channel and cannot cut anything: nine demonborn masks, eleven celestial
-masks, all three human stocky masks, eight seraphim masks and the sylvan athletic
-feminine mask. Each is a defect in the art, not in the check, and this batch does
-not repair them.
+masks, three human stocky masks, nine seraphim masks, seven nightblood masks and
+the sylvan athletic feminine mask. Each is a defect in the art, not in the check,
+and this batch does not repair them.
+
+Muse's newest nightblood broad masculine base also carries one `leak`: the figure
+has a rectangular cut, which the gate rejects by code. It is one more art defect
+for the art pass, not a change to the check.
 
 The celestial feminine base still draws wider than its reference: head 110 px
 against 54, shoulders 186 against 122, waist 224 against 140, hips 193 against
 138. Muse's repairs since Batch 49 moved the count both ways; measured today it
-is 218 width failures and 6 bounding-box failures.
+is 249 width failures and 11 bounding-box failures.
 
 ## The protected-region anatomy
 
@@ -156,7 +160,7 @@ The gold reconstruction of 2133 changed px fails with room to spare.
 
 ## What passed
 
-- All 77 drawn bases are real PNGs, 512 × 512, 8-bit, non-interlaced, with alpha.
+- All 85 drawn bases are real PNGs, 512 × 512, 8-bit, non-interlaced, with alpha.
 - No base fills the whole square, leaves the body band or stops above the knees.
 - No drawn base has a rectangular cut: no two straight edges of 48 px or more
   meet at a corner.

@@ -65,9 +65,17 @@ export const MEASURED_FACE_ANCHORS: Record<string, FaceAnchor> = {
   'seraphim-broad-feminine': { cx: 254, eyeY: 40, mouthY: 57, headW: 56, hairW: 63, hairY: 4 }, // top 5 chin 70
   'seraphim-broad-androgynous': { cx: 256, eyeY: 92, mouthY: 106, headW: 42, hairW: 47, hairY: 63 }, // top 64 chin 116
   'seraphim-stocky-masculine': { cx: 254, eyeY: 50, mouthY: 67, headW: 50, hairW: 56, hairY: 16 }, // top 17 chin 79
+  'seraphim-stocky-androgynous': { cx: 252, eyeY: 39, mouthY: 57, headW: 60, hairW: 67, hairY: 0 }, // top 1 chin 71
+  'nightblood-slim-masculine': { cx: 254, eyeY: 37, mouthY: 55, headW: 56, hairW: 63, hairY: 0 }, // top 1 chin 68
+  'nightblood-slim-feminine': { cx: 256, eyeY: 39, mouthY: 57, headW: 57, hairW: 64, hairY: 0 }, // top 1 chin 71
+  'nightblood-slim-androgynous': { cx: 254, eyeY: 38, mouthY: 56, headW: 57, hairW: 64, hairY: 0 }, // top 1 chin 69
   'nightblood-athletic-masculine': { cx: 258, eyeY: 36, mouthY: 54, headW: 55, hairW: 62, hairY: 1 }, // top 2 chin 66
   'nightblood-athletic-feminine': { cx: 256, eyeY: 37, mouthY: 55, headW: 54, hairW: 61, hairY: 0 }, // top 1 chin 68
   'nightblood-athletic-androgynous': { cx: 244, eyeY: 39, mouthY: 58, headW: 58, hairW: 65, hairY: 1 }, // top 2 chin 71
+  'nightblood-broad-masculine': { cx: 254, eyeY: 54, mouthY: 70, headW: 48, hairW: 54, hairY: 20 }, // top 21 chin 82
+  'nightblood-broad-feminine': { cx: 252, eyeY: 35, mouthY: 53, headW: 50, hairW: 56, hairY: 0 }, // top 1 chin 65
+  'nightblood-broad-androgynous': { cx: 252, eyeY: 35, mouthY: 52, headW: 51, hairW: 57, hairY: 0 }, // top 1 chin 64
+  'nightblood-stocky-masculine': { cx: 252, eyeY: 35, mouthY: 52, headW: 53, hairW: 59, hairY: 0 }, // top 1 chin 64
   'moonhowl-broad-masculine': { cx: 256, eyeY: 57, mouthY: 74, headW: 69, hairW: 77, hairY: 22 }, // top 23 chin 86
   'deepstone-stocky-masculine': { cx: 252, eyeY: 45, mouthY: 66, headW: 97, hairW: 109, hairY: 0 }, // top 1 chin 82
   'deepstone-stocky-feminine': { cx: 256, eyeY: 40, mouthY: 59, headW: 52, hairW: 58, hairY: 0 }, // top 1 chin 73

@@ -4922,3 +4922,21 @@ html.reduce-motion .orbit-ring {
     grid-template-columns: 1fr;
   }
 }
+
+/* Batch 53: the sign-in card's way to the reset form, and its honest copy. */
+.auth-form .auth-reset-link {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: var(--accent, #7aa2ff);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.auth-form .auth-reset-copy {
+  margin: 0 0 4px;
+  line-height: 1.5;
+}
