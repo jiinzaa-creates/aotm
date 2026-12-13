@@ -400,3 +400,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Bodysuit base: human-broad-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 
 - celestial-athletic-masculine.png + skinmask: bodysuit repair Dec 12, generated reference-driven, replaces training outfit.
+
+- celestial-athletic-feminine.png + skinmask: bodysuit repair Dec 13 generated.
