@@ -11,6 +11,7 @@ import type {
 import { Glyph } from '../glyphs.tsx';
 import { nextArtCandidate } from './avatarart.ts';
 import { renderWarped } from './avatarwarpcanvas.ts';
+import { composePaperdoll, type DollLayer, type DollLayerInput, type PaperdollLayer } from '../../../shared/paperdoll.ts';
 import './avatar.css';
 
 export type AvatarSize = 'sm' | 'md' | 'lg';
@@ -79,8 +80,143 @@ export function AvatarCard({
   const worn = avatar?.layers ?? [];
   // A chip row would crowd a 38px row, so ring, amulet and relic stay at md/lg.
   const chips = size === 'sm' ? [] : (avatar?.chips ?? []);
-  const bodyLayers = worn.filter((layer) => layer.slot !== 'weapon');
-  const weaponLayers = worn.filter((layer) => layer.slot === 'weapon');
+
+  // Batch 47: one stack, from the one draw order. The card names the layers it
+  // has; `composePaperdoll` puts them in order and applies occlusion, so a helm
+  // hides the hair and a full hood hides the face on every screen alike.
+  const dollInputs: DollLayerInput[] = [];
+  if (baseArt) dollInputs.push({ id: 'base', layer: 'base', kind: 'base', art: baseArt });
+  if (customization?.skinMask) dollInputs.push({ id: 'skin', layer: 'skin', kind: 'skin' });
+  for (const feature of behind) {
+    dollInputs.push({ id: `feature-${feature.id}`, layer: 'back', kind: 'feature', art: feature.art, label: feature.label });
+  }
+  for (const feature of body) {
+    dollInputs.push({ id: `feature-${feature.id}`, layer: 'under', kind: 'feature', art: feature.art, label: feature.label });
+  }
+  for (const feature of front) {
+    dollInputs.push({ id: `feature-${feature.id}`, layer: 'effects', kind: 'feature', art: feature.art, label: feature.label });
+  }
+  if (customization) {
+    dollInputs.push(
+      {
+        id: 'ears',
+        layer: 'face',
+        kind: 'ears',
+        art: customization.ears.art,
+        candidates: customization.ears.candidates,
+        label: customization.ears.label,
+      },
+      {
+        id: 'eyes',
+        layer: 'eyes',
+        kind: 'eyes',
+        art: customization.eyes.art,
+        candidates: customization.eyes.candidates,
+        label: customization.eyes.label,
+      },
+      {
+        id: 'smile',
+        layer: 'face',
+        kind: 'smile',
+        art: customization.smile.art,
+        candidates: customization.smile.candidates,
+        label: customization.smile.label,
+      },
+      {
+        id: 'hair',
+        layer: 'front-hair',
+        kind: 'hair',
+        art: customization.hairStyle.art,
+        candidates: customization.hairStyle.candidates,
+        label: customization.hairStyle.label,
+      },
+    );
+  }
+  for (const layer of worn) {
+    dollInputs.push({
+      id: `slot-${layer.slot}-${layer.itemId}`,
+      layer: stationForSlot(layer.slot, layer.layer),
+      kind: 'equipment',
+      art: layer.art,
+      candidates: layer.candidates,
+      label: layer.itemName,
+      slot: layer.slot,
+      itemId: layer.itemId,
+      hidesHair: layer.hidesHair,
+      hidesFace: layer.hidesFace,
+    });
+  }
+  if (avatar?.aura && avatar.aura.source !== 'none') {
+    dollInputs.push({ id: 'aura', layer: 'aura', kind: 'aura', label: avatar.aura.style });
+  }
+  const doll = composePaperdoll(dollInputs);
+  const drawDollLayer = (layer: DollLayer) => {
+    if (layer.hidden) return null;
+    switch (layer.kind) {
+      case 'base':
+        return (
+          <BaseLayer
+            key={`${baseArt}|${baseFallback ?? ''}`}
+            primary={baseArt!}
+            fallback={baseFallback}
+            onState={(loaded, legacy) => {
+              setBaseLoaded(loaded);
+              setLegacyFace(legacy);
+            }}
+          />
+        );
+      case 'skin':
+        if (!showFace || !customization?.skinMask || !customization.skinTone.tint) return null;
+        return (
+          <SkinLayer
+            key={customization.skinMask}
+            mask={customization.skinMask}
+            tint={customization.skinTone.tint}
+            blend={customization.skinTone.blend ?? 'multiply'}
+            opacity={customization.skinTone.opacity ?? 1}
+          />
+        );
+      case 'feature':
+        return (
+          <FeatureImage
+            key={layer.id}
+            feature={{ id: layer.id, label: layer.label ?? '', art: layer.art ?? null, layer: 'body' }}
+          />
+        );
+      case 'ears':
+      case 'eyes':
+      case 'smile':
+        return <PickLayer key={layer.id} pick={pickFor(layer)} kind={layer.kind} />;
+      case 'hair':
+        return (
+          <HairLayer
+            key={layer.id}
+            pick={pickFor(layer)}
+            tint={customization?.hairColor.tint ?? null}
+            anchor={legacyFace ? null : (customization?.hairAnchor ?? null)}
+            warp={warp}
+            size={size}
+          />
+        );
+      case 'equipment':
+        return (
+          <LayerImage
+            key={layer.id}
+            art={layer.art ?? ''}
+            candidates={layer.candidates}
+            kind="equipment"
+            label={layer.label}
+            warp={warp}
+            slot={layer.slot}
+            size={size}
+          />
+        );
+      case 'aura':
+        return <AuraLayer key={layer.id} avatar={avatar} fallbackVfx={aura} />;
+      default:
+        return null;
+    }
+  };
 
   return (
     <div
@@ -99,73 +235,9 @@ export function AvatarCard({
     >
       <span className="avatar-portrait">
         {(!baseArt || !baseLoaded) && <Glyph name="aura" size={glyph} style={{ color: cloth }} />}
-        {baseArt && (
-          <BaseLayer
-            key={`${baseArt}|${baseFallback ?? ''}`}
-            primary={baseArt}
-            fallback={baseFallback}
-            onState={(loaded, legacy) => {
-              setBaseLoaded(loaded);
-              setLegacyFace(legacy);
-            }}
-          />
-        )}
-        {/* Skin is a full-strength tint through the skin-only mask. A missing
-            mask draws nothing: the old whole-silhouette wash is gone. */}
-        {showFace && customization?.skinMask && customization.skinTone.tint && (
-          <SkinLayer
-            key={customization.skinMask}
-            mask={customization.skinMask}
-            tint={customization.skinTone.tint}
-            blend={customization.skinTone.blend ?? 'multiply'}
-            opacity={customization.skinTone.opacity ?? 1}
-          />
-        )}
-        {behind.map((feature) => (
-          <FeatureImage key={`behind-${feature.id}`} feature={feature} />
-        ))}
-        <PickLayer pick={customization?.ears} kind="ears" />
-        {showFace && <PickLayer pick={customization?.eyes} kind="eyes" />}
-        {showFace && <PickLayer pick={customization?.smile} kind="smile" />}
-        {/* Hair sits under the head slot, so a helm covers it where they overlap. */}
-        <HairLayer
-          pick={customization?.hairStyle}
-          tint={customization?.hairColor.tint ?? null}
-          anchor={legacyFace ? null : (customization?.hairAnchor ?? null)}
-          warp={warp}
-          size={size}
-        />
-        {body.map((feature) => (
-          <FeatureImage key={`body-${feature.id}`} feature={feature} />
-        ))}
-        {bodyLayers.map((layer) => (
-          <LayerImage
-            key={`slot-${layer.slot}-${layer.itemId}`}
-            art={layer.art}
-            candidates={layer.candidates}
-            kind="equipment"
-            label={layer.itemName}
-            warp={warp}
-            slot={layer.slot}
-            size={size}
-          />
-        ))}
-        {front.map((feature) => (
-          <FeatureImage key={`front-${feature.id}`} feature={feature} />
-        ))}
-        {weaponLayers.map((layer) => (
-          <LayerImage
-            key={`slot-${layer.slot}-${layer.itemId}`}
-            art={layer.art}
-            candidates={layer.candidates}
-            kind="equipment"
-            label={layer.itemName}
-            warp={warp}
-            slot={layer.slot}
-            size={size}
-          />
-        ))}
-        <AuraLayer avatar={avatar} fallbackVfx={aura} />
+        {/* One ordered stack: rear art, base, skin, under, legs, chest, gloves,
+            face, hair, head, weapon, effects, aura. Occlusion is already applied. */}
+        {doll.map((layer) => drawDollLayer(layer))}
       </span>
       <span className="avatar-body">
         <span className="avatar-name">
@@ -192,6 +264,29 @@ export function AvatarCard({
 
 function artUrl(art: string): string {
   return `/art/avatar/${art}`;
+}
+
+/** The paperdoll station for a worn slot; an older payload carries no layer. */
+function stationForSlot(slot: string, layer: string | undefined): PaperdollLayer {
+  if (layer) return layer as PaperdollLayer;
+  if (slot === 'weapon') return 'weapon-front';
+  if (slot === 'hands') return 'gloves';
+  if (slot === 'feet' || slot === 'legs') return 'legs';
+  if (slot === 'head') return 'head';
+  return 'chest';
+}
+
+/** A composed layer as a pick: the card needs a label, art and its candidates. */
+function pickFor(layer: DollLayer): AvatarPick {
+  return {
+    id: layer.id,
+    label: layer.label ?? '',
+    art: layer.art ?? null,
+    candidates: layer.candidates ?? [],
+    tint: null,
+    blend: null,
+    opacity: null,
+  };
 }
 
 /** A chip icon: the same candidate walk, because a ring can fit a hand too. */

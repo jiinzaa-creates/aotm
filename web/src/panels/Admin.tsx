@@ -21,6 +21,7 @@ import type {
 } from '../types.ts';
 import type { GameApi } from '../useGame.ts';
 import { Chip, Empty, Panel } from '../ui.tsx';
+import { PaperdollStudio } from './PaperdollPreview.tsx';
 
 /* ------------------------------------------------------------------ shared --- */
 
@@ -1794,7 +1795,7 @@ function BetaReport() {
 /* ------------------------------------------------------------------- panel --- */
 
 export default function AdminPanel({ game, boot, me }: PanelProps) {
-  const [section, setSection] = useState<'content' | 'players' | 'events' | 'beta'>('content');
+  const [section, setSection] = useState<'content' | 'players' | 'events' | 'beta' | 'paperdoll'>('content');
 
   return (
     <div className="admin-panel">
@@ -1829,6 +1830,12 @@ export default function AdminPanel({ game, boot, me }: PanelProps) {
           <button className={`chip-button ${section === 'beta' ? 'active' : ''}`} onClick={() => setSection('beta')}>
             Beta
           </button>
+          <button
+            className={`chip-button ${section === 'paperdoll' ? 'active' : ''}`}
+            onClick={() => setSection('paperdoll')}
+          >
+            Paperdoll
+          </button>
         </div>
       </header>
 
@@ -1836,6 +1843,7 @@ export default function AdminPanel({ game, boot, me }: PanelProps) {
       {section === 'players' && <PlayerManager game={game} adminId={me.user.id} />}
       {section === 'events' && <EventManager game={game} boot={boot} />}
       {section === 'beta' && <BetaReport />}
+      {section === 'paperdoll' && <PaperdollStudio boot={boot} />}
     </div>
   );
 }

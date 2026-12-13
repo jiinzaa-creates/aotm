@@ -313,7 +313,9 @@ test('the avatar payload carries the warp and leaves every layer as it was', () 
     'equipment/feet-frontier-boots.png',
   ]);
   for (const layer of after.layers) {
-    assert.deepEqual(Object.keys(layer).sort(), ['art', 'candidates', 'itemId', 'itemName', 'slot']);
+    // Batch 47 added the paperdoll station. No other field moved, and a false
+    // occlusion flag is not sent, so a list payload stays small.
+    assert.deepEqual(Object.keys(layer).sort(), ['art', 'candidates', 'itemId', 'itemName', 'layer', 'slot']);
   }
 });
 

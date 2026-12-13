@@ -17,6 +17,11 @@ export interface AvatarLayer {
   /** Ordered files for this body, most specific first; the last one is `art`. */
   candidates: string[];
   tint?: string;
+  /** The paperdoll station from the one draw order (Batch 47). */
+  layer?: string;
+  /** A helm covers the hair under it; a full hood also covers the face. */
+  hidesHair?: boolean;
+  hidesFace?: boolean;
 }
 
 /** One piece of anatomy: wings, horns, war paint. */

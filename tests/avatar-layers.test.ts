@@ -161,6 +161,9 @@ test('every equippable item becomes a layer and a consumable does not', () => {
     itemId: 'scrap-sword',
     itemName: 'Scrap Sword',
     art: 'equipment/weapon-scrap-sword.png',
+    // Batch 47: the item names its paperdoll station, so the card draws it in the
+    // one order every screen uses.
+    layer: 'weapon-front',
     // Batch 43: the fitted files come first and the generic file still ends
     // the list, so a body with no fitted art yet looks exactly as before.
     candidates: [

@@ -13,6 +13,8 @@ import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUS
 import { BACKGROUNDS, speciesFeatureErrors, speciesPercentErrors } from './species.ts';
 import { avatarCandidateErrors, customizationContentErrors } from './customization.ts';
 import { bodyAnchorErrors } from './bodyanchors.ts';
+import { rigErrors } from './rigs.ts';
+import { equipmentDollErrors } from './equipmentdoll.ts';
 import { CROSS_BOSSES } from './crossboss.ts';
 import { CADENCE_DAYS, CADENCE_EPOCH_MS, WORLD_WINDOWS } from './cadence.ts';
 import {
@@ -619,6 +621,10 @@ export function validateContent(): string[] {
   errors.push(...customizationContentErrors());
   errors.push(...avatarCandidateErrors());
   errors.push(...bodyAnchorErrors());
+  // Batch 47: the canonical rig registry and one paperdoll entry per worn item.
+  // A missing base file is reported by the preflight script, not a boot error.
+  errors.push(...rigErrors());
+  errors.push(...equipmentDollErrors());
   // Every faction rank carries exactly one thing it does: a merchant discount
   // or one structured effect, with real worlds and exact titles.
   errors.push(...factionRankErrors());

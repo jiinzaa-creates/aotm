@@ -61,6 +61,7 @@ import { deleteAccount, exportAccount } from './game/account.ts';
 import { nameIsTombstoned } from './game/tombstones.ts';
 import { abandonConstraint, prestige, prestigePreview } from './game/prestige.ts';
 import { buildState } from './game/state.ts';
+import { equipmentBySlot, paperdollPreview } from './game/paperdoll.ts';
 import { learnAbility, gather, rest, scout, travel } from './game/world.ts';
 import {
   performAction,
@@ -1206,6 +1207,47 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       adminChar(ctx);
       return betaOverview(clampBetaDays(Number(ctx.query.get('days') ?? 14)));
+    },
+  },
+  /* ------------------------------------------------- operator: paperdoll ------ */
+  {
+    method: 'GET',
+    path: '/api/admin/paperdoll',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const list = (key: string): string[] =>
+        (ctx.query.get(key) ?? '')
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean);
+      const picks: Record<string, string> = {};
+      for (const [field, key] of [
+        ['hairStyle', 'hair'],
+        ['eyes', 'eyes'],
+        ['smile', 'smile'],
+        ['ears', 'ears'],
+        ['skinTone', 'skin'],
+      ] as const) {
+        const value = ctx.query.get(key);
+        if (value) picks[field] = value;
+      }
+      return paperdollPreview({
+        species: ctx.query.get('species') ?? 'human',
+        build: ctx.query.get('build') ?? 'athletic',
+        presentation: ctx.query.get('presentation') ?? 'masculine',
+        picks,
+        equipment: list('equipment'),
+        cosmetic: ctx.query.get('cosmetic'),
+        hidden: list('hidden'),
+      });
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/paperdoll/matrix',
+    handler: (ctx) => {
+      adminChar(ctx);
+      return { bySlot: equipmentBySlot() };
     },
   },
   /* ------------------------------------------------- operator: world windows --- */

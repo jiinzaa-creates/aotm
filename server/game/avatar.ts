@@ -24,6 +24,8 @@ import { all, audit, one, run } from '../db.ts';
 import { COSMETIC_BY_ID, COSMETIC_SLOTS, type CosmeticRarity, type CosmeticSlot } from '../content/cosmetics.ts';
 import { CHIP_SLOTS, ITEM_BY_ID } from '../content/items.ts';
 import { avatarCandidates } from '../content/avatarart.ts';
+import { equipmentDoll } from '../content/equipmentdoll.ts';
+import type { PaperdollLayer } from '../../shared/paperdoll.ts';
 import { SLOT_ANCHORS, warpBodiesFor, type AnchorBody } from '../content/bodyanchors.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
 import type { AuraStyle, AvatarCustomizationView, Customization } from '../content/customization.ts';
@@ -54,6 +56,11 @@ export interface AvatarLayer {
   candidates: string[];
   /** Optional recolour the client can apply; absent means draw as-is. */
   tint?: string;
+  /** The paperdoll station from the one draw order (Batch 47). */
+  layer?: PaperdollLayer;
+  /** A helm covers the hair under it; a full hood also covers the face. */
+  hidesHair?: boolean;
+  hidesFace?: boolean;
 }
 
 /** The body a layer is drawn on, so its fitted art can be named. */
@@ -181,6 +188,22 @@ function featuresOf(speciesId: string): AvatarFeatureView[] {
 }
 
 /**
+ * The paperdoll station and occlusion one item declares, so the card draws it in
+ * the one order every other screen uses.
+ */
+function stationFor(itemId: string): { layer?: PaperdollLayer; hidesHair?: boolean; hidesFace?: boolean } {
+  const doll = equipmentDoll(itemId);
+  if (!doll) return {};
+  // Only a true flag travels: a false one is the default and would cost bytes on
+  // every list payload for nothing.
+  return {
+    layer: doll.layer,
+    ...(doll.occlusion.hidesHair ? { hidesHair: true } : {}),
+    ...(doll.occlusion.hidesFace ? { hidesFace: true } : {}),
+  };
+}
+
+/**
  * The layers a character shows: one per worn item that has art, with any
  * override applied. A cosmetic override has no equipment art of its own (the
  * slice ships no cosmetic art), so it hides the slot's layer and shows the
@@ -208,13 +231,15 @@ function layersFor(
     const override = overrides.get(item.slot);
     if (override) {
       if (override.source === 'item' && override.art && override.templateId) {
-        // An override draws the same fitted list as the item it stands in for.
+        // An override draws the same fitted list and the same paperdoll station
+        // as the item it stands in for: a look never changes how a slot draws.
         put(item.slot, {
           slot: item.slot,
           itemId: override.templateId,
           itemName: override.label,
           art: override.art,
           candidates: avatarCandidates(override.art, fit.build, fit.presentation),
+          ...stationFor(override.templateId),
         });
       }
       continue;
@@ -226,6 +251,7 @@ function layersFor(
       itemName: template.name,
       art: template.appearance.art,
       candidates: avatarCandidates(template.appearance.art, fit.build, fit.presentation),
+      ...stationFor(template.id),
     });
   }
 

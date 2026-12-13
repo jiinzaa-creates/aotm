@@ -4662,3 +4662,179 @@ html.reduce-motion .orbit-ring {
   margin: 0;
   font-size: 0.82rem;
 }
+
+/* ------------------------------------------------ Batch 47: paperdoll preview -- */
+
+.paperdoll-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.paperdoll-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 120px;
+}
+
+.paperdoll-controls select {
+  min-height: 34px;
+}
+
+.paperdoll-stage {
+  display: grid;
+  grid-template-columns: auto auto minmax(200px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.paperdoll-overlay {
+  width: 200px;
+  height: 200px;
+  border-radius: 10px;
+  border: 1px solid var(--line, #2a2f3d);
+  background: #0b0c12;
+}
+
+.paperdoll-stack {
+  min-width: 0;
+}
+
+.paperdoll-layers {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.paperdoll-layers li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.paperdoll-layers label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.paperdoll-report {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 14px 0;
+}
+
+.paperdoll-report div {
+  display: flex;
+  flex-direction: column;
+}
+
+.paperdoll-report strong {
+  font-size: 1.2rem;
+}
+
+.paperdoll-report span {
+  color: var(--muted, #9aa4b2);
+  font-size: 0.78rem;
+}
+
+.paperdoll-equipment {
+  margin-top: 12px;
+}
+
+.paperdoll-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 4px 12px;
+  margin-top: 8px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.paperdoll-picker label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+}
+
+.paperdoll-picker label.incompatible {
+  color: var(--danger, #ff5e6c);
+}
+
+.paperdoll-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.paperdoll-sheet figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  background: #0b0c12;
+  border: 1px solid var(--line, #2a2f3d);
+  border-radius: 8px;
+  padding: 4px;
+}
+
+.paperdoll-sheet img {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+
+.paperdoll-sheet figure.missing {
+  opacity: 0.5;
+}
+
+.paperdoll-gap {
+  width: 80px;
+  height: 80px;
+  display: grid;
+  place-items: center;
+  font-size: 0.7rem;
+  color: var(--muted, #9aa4b2);
+  border: 1px dashed var(--line, #2a2f3d);
+  border-radius: 6px;
+}
+
+.paperdoll-sheet figcaption {
+  font-size: 0.68rem;
+  text-align: center;
+  word-break: break-word;
+}
+
+.paperdoll-matrix-wrap {
+  overflow: auto;
+}
+
+.paperdoll-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.paperdoll-matrix th,
+.paperdoll-matrix td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line, #2a2f3d);
+  white-space: nowrap;
+}
+
+@media (max-width: 1080px) {
+  .paperdoll-stage {
+    grid-template-columns: 1fr;
+  }
+}
