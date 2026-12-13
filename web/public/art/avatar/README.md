@@ -652,3 +652,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - umbral-stocky-androgynous.png + skinmask: bodysuit Dec 13 generated. Umbral 12/12. ALL 168 rigs drawn.
 
 - celestial-stocky-androgynous.png regenerated Dec 13 (boots removed, bare feet).
+
+- Blank skinmasks regenerated Dec 13: seraphim athletic masculine, umbral athletic androgynous, umbral stocky masculine.
