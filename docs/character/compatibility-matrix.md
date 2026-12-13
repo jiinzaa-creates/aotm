@@ -3,7 +3,7 @@
 Three matrices: rig bases, equipment stations, and the rigs an item is verified
 for. All counts are measured from the repository, not planned.
 
-## 1. Rig bases: 87 of 168
+## 1. Rig bases: 111 of 168
 
 `●` drawn, `·` missing. Columns: slim, athletic, broad, stocky, each with
 masculine / feminine / androgynous.
@@ -12,29 +12,30 @@ masculine / feminine / androgynous.
 | --- | --- | --- | --- | --- | --- |
 | human | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
 | celestial | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
-| vaelin | · · · | ● ● ● | · · · | · · · | 3/12 |
+| vaelin | · · · | ● ● ● | ● ● ● | · · · | 9/12 |
 | veyra | · · · | ● ● ● | · · · | · · · | 3/12 |
 | demonborn | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
 | seraphim | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
 | nightblood | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
 | moonhowl | · · · | · · · | ● ● ● | · · · | 3/12 |
-| sylvan | · · · | ● ● ● | · · · | · · · | 3/12 |
+| sylvan | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
 | deepstone | · · · | · · · | · · · | ● ● ● | 3/12 |
-| beastkin | · · · | ● ● ● | · · · | · · · | 3/12 |
+| beastkin | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
 | synthetic | · · · | ● ● ● | · · · | · · · | 3/12 |
 | revenant | · · · | ● ● ● | · · · | · · · | 3/12 |
 | umbral | · · · | ● ● ● | · · · | · · · | 3/12 |
 
-Missing: **81 rig bases**. Nine species miss all nine of their undrawn builds
-(vaelin, veyra, moonhowl, sylvan, deepstone, beastkin, synthetic, revenant and
-umbral). Human, celestial, demonborn, seraphim and nightblood are complete.
+Missing: **57 rig bases**. Six species miss all nine of their undrawn builds
+(veyra, moonhowl, deepstone, synthetic, revenant and umbral) and Vaelin misses
+its three stocky builds. Human, celestial, demonborn, seraphim, nightblood,
+sylvan and beastkin are complete.
 
 ## 2. Skin masks
 
-87 mask files exist. 34 contain pixels. 11 are a fully transparent 512 square,
-and 42 have no alpha channel at all: nine demonborn masks, eleven celestial
-masks, all three human stocky masks, nine seraphim masks, nine nightblood masks
-and the sylvan athletic feminine mask.
+111 mask files exist, one beside each drawn base. 37 contain pixels. 11 are a
+fully transparent 512 square, 2 fail the envelope, and 61 have no alpha channel
+at all: eleven celestial masks, nine demonborn, nine seraphim, nine nightblood,
+nine sylvan, seven beastkin, four Vaelin and the three human stocky masks.
 - veyra-athletic-androgynous
 - demonborn-athletic-masculine
 - seraphim-athletic-masculine
@@ -119,10 +120,10 @@ occlusion masks and the verified items (none today).
 The split sits on `base`: 3 stations behind, 19 in front. Every station appears
 exactly once. A rig may override its split when its art needs to; no rig does.
 
-## 6. Anatomy gates: 12 pass, 45 fail
+## 6. Anatomy gates: 12 pass, 99 fail
 
 The reference body is `bases/human-<build>-<presentation>.png`. The twelve human
-bases pass as their own reference. The 45 non-human bases drift past 4 px: Vaelin
+bases pass as their own reference. The 99 non-human bases drift past 4 px: Vaelin
 is 6 to 11 px wider, Veyra's head is 67 px wider, Demonborn and Beastkin stand
 off the seam. The measurements and coordinates are in
 [validation-report.md](validation-report.md). No fitted item is verified, so no

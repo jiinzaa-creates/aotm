@@ -10,6 +10,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { all, audit, one, run, tx } from '../db.ts';
+import { notifyMany } from '../notices.ts';
 import { HttpError } from '../http.ts';
 import { FACTION_BY_ID, rankForReputation } from '../content/factions.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
@@ -177,6 +178,9 @@ export function ensureFactionWars(now = Date.now()): void {
 
 function settleDueWars(now: number): void {
   const due = all<WarRow>("SELECT * FROM faction_wars WHERE status != 'settled' AND ends_at <= ?", now);
+  // A settled war names itself to the people who fought in it. Collected inside
+  // the transaction, written to the board after it commits.
+  const closed: { warId: string; world: string; winner: string; points: number }[] = [];
   for (const row of due) {
     const message = tx(() => {
       const fresh = one<WarRow>('SELECT * FROM faction_wars WHERE id = ?', row.id);
@@ -212,6 +216,12 @@ function settleDueWars(now: number): void {
       const world = WAR_WORLD_BY_ID.get(fresh.world_id);
       const faction = winner ? FACTION_BY_ID.get(winner) : undefined;
       if (!world) return null;
+      closed.push({
+        warId: fresh.id,
+        world: world.name,
+        winner: faction?.name ?? '',
+        points: top?.points ?? 0,
+      });
       if (faction) {
         return changed
           ? `${faction.name} takes ${world.name}. The quartermaster opens the good shelf.`
@@ -222,6 +232,20 @@ function settleDueWars(now: number): void {
     if (message) {
       announce(message);
       broadcastAll({ type: 'factionWar', reason: 'settled', at: now });
+    }
+    const settled = closed.pop();
+    if (settled) {
+      // The people who gave points are the ones the result concerns.
+      const contributors = all<{ char_id: string }>(
+        'SELECT char_id FROM faction_war_contributions WHERE war_id = ?',
+        settled.warId,
+      );
+      notifyMany(
+        contributors.map((row) => row.char_id),
+        'faction_war_closed',
+        { world: settled.world, winner: settled.winner, points: settled.points },
+        { dedupeKey: `faction-war:${settled.warId}` },
+      );
     }
   }
 }

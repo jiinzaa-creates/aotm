@@ -14,6 +14,7 @@ import type { Character, RarityId } from '../core.ts';
 import { chance } from '../core.ts';
 import { grantTitle } from './character.ts';
 import { sendToChar } from '../hub.ts';
+import { notify } from '../notices.ts';
 import { ITEM_BY_ID, RECIPES, type RecipeDef } from '../content/items.ts';
 import {
   ALCHEMY_BONUS_TIER,
@@ -109,6 +110,8 @@ export function learnRecipe(charId: string, recipeId: string, source: 'tier' | '
     source,
     at: Date.now(),
   });
+  // A recipe is learned once, so the id of the recipe is the whole key.
+  notify(charId, 'profession_recipe', { name: recipe.name }, { dedupeKey: `profession-recipe:${recipe.id}` });
   return recipe.name;
 }
 
@@ -149,6 +152,13 @@ export function grantProfessionPoints(
       tierName: tierNameFor(profession, after),
       at: Date.now(),
     });
+    // A trade cannot reach the same tier twice, so trade and tier are the key.
+    notify(
+      char.id,
+      'profession_tier',
+      { profession: PROFESSION_LABELS[profession], tier: after, tierName: tierNameFor(profession, after) },
+      { dedupeKey: `profession-tier:${profession}:${after}` },
+    );
   }
   return { tierUp: after > before ? after : null, tierName: tierNameFor(profession, after), learned, titleGranted };
 }

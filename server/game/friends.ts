@@ -14,6 +14,7 @@ import { all, one, run } from '../db.ts';
 import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { sendToChar } from '../hub.ts';
+import { clearNotice, notify, resolveNotice } from '../notices.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { awardFor } from './achievements.ts';
 import { blockedRows } from './blocks.ts';
@@ -168,15 +169,22 @@ export function sendFriendRequest(char: Character, name: string): FriendRequestA
   if (target) {
     const existing = pairRow(char.id, target.id);
     if (!existing) {
+      const requestId = randomUUID();
       run(
         `INSERT INTO friendships (id, requester_char_id, addressee_char_id, status, note, created_at)
          VALUES (?, ?, ?, 'pending', '', ?)`,
-        randomUUID(),
+        requestId,
         char.id,
         target.id,
         Date.now(),
       );
       notifyFriends([target.id], 'request');
+      notify(
+        target.id,
+        'friend_request',
+        { name: char.name },
+        { dedupeKey: `friend-request:${requestId}`, actorId: char.id },
+      );
     } else if (existing.status === 'blocked') {
       // A block, in either direction, is answered exactly like an unknown name:
       // no row is touched, so a request cannot reveal who blocked whom.
@@ -193,6 +201,15 @@ export function sendFriendRequest(char: Character, name: string): FriendRequestA
         existing.id,
       );
       notifyFriends([target.id], 'request');
+      // A second request reuses the pair row and its id, so the old notice is
+      // cleared first: the new request deserves one unread row of its own.
+      clearNotice(target.id, `friend-request:${existing.id}`);
+      notify(
+        target.id,
+        'friend_request',
+        { name: char.name },
+        { dedupeKey: `friend-request:${existing.id}`, actorId: char.id },
+      );
     }
     // pending, accepted or blocked: nothing changes, so there is nothing to announce.
   }
@@ -216,6 +233,7 @@ export function respondToFriendRequest(char: Character, requestId: string, accep
     Date.now(),
     row.id,
   );
+  resolveNotice(char.id, `friend-request:${row.id}`);
   // Accepting changes both lists. Declining is private to the addressee, whose
   // inbox shrinks — announcing it would turn a silent "no" into an answer.
   if (accept) {

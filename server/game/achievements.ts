@@ -17,6 +17,7 @@
  * pass and the gold is never paid twice.
  */
 import { all, audit, one, run, tx } from '../db.ts';
+import { notify } from '../notices.ts';
 import {
   ACHIEVEMENTS,
   ACHIEVEMENT_BY_ID,
@@ -491,6 +492,14 @@ function announce(charId: string, unlock: AchievementUnlock, now: number): void 
     rewards: unlock.rewards,
     at: now,
   });
+  // One row per achievement, forever: a settled reward and a fresh unlock name
+  // the same record, and the key is that record.
+  notify(
+    charId,
+    'achievement',
+    { name: unlock.name, gold: unlock.gold, title: unlock.title },
+    { dedupeKey: `achievement:${unlock.id}` },
+  );
 }
 
 /**

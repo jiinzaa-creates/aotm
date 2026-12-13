@@ -20,6 +20,7 @@ import { activeCompanionsFor, type CompanionChipView } from './companions.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { settleForDisband } from './expeditions.ts';
 import { awardFor } from './achievements.ts';
+import { clearNotice, notify, resolveNotice } from '../notices.ts';
 import { addItem, parseItem, removeItem, spendGold } from './character.ts';
 import {
   GUILD_ACTIVE_MISSIONS,
@@ -679,12 +680,18 @@ export function inviteToGuild(char: Character, name: string): { message: string 
   if (members >= guild.member_limit) throw new HttpError(409, 'Your guild is full.', 'guild_full');
 
   const now = Date.now();
+  const inviteId = randomUUID();
+  const replaced = one<{ id: string }>(
+    'SELECT id FROM guild_invites WHERE guild_id = ? AND invitee_char_id = ?',
+    guild.id,
+    target.id,
+  );
   tx(() => {
     run('DELETE FROM guild_invites WHERE guild_id = ? AND invitee_char_id = ?', guild.id, target.id);
     run(
       `INSERT INTO guild_invites (id, guild_id, inviter_char_id, invitee_char_id, created_at, expires_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      randomUUID(),
+      inviteId,
       guild.id,
       char.id,
       target.id,
@@ -693,6 +700,13 @@ export function inviteToGuild(char: Character, name: string): { message: string 
     );
   });
   sendToChar(target.id, { type: 'guild', reason: 'invited', actorCharId: char.id, actorName: char.name, at: now });
+  if (replaced) clearNotice(target.id, `guild-invite:${replaced.id}`);
+  notify(
+    target.id,
+    'guild_invite',
+    { inviter: char.name, guild: guild.name, tag: guild.tag },
+    { dedupeKey: `guild-invite:${inviteId}`, actorId: char.id },
+  );
   return { message: INVITE_ACK };
 }
 
@@ -711,6 +725,7 @@ export function respondToGuildInvite(char: Character, inviteId: string, accept: 
   );
   const guild = invite ? guildRow(invite.guild_id) : undefined;
   if (!invite || !guild) throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
+  resolveNotice(char.id, `guild-invite:${invite.id}`);
 
   if (!accept) {
     run('DELETE FROM guild_invites WHERE id = ?', invite.id);

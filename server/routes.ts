@@ -30,6 +30,7 @@ import {
   refusePasswordChange,
   resetPassword,
 } from './accountsecurity.ts';
+import { markNoticesRead, noticesFor } from './notices.ts';
 import { CONTENT_VERSION } from './content/index.ts';
 import {
   SPECIES,
@@ -278,6 +279,13 @@ const resetPasswordSchema = schema.object({
   username: schema.string({ min: 1, max: 64 }),
   code: schema.string({ min: 1, max: 64 }),
   newPassword: schema.string({ min: 1, max: 200, trim: false }),
+});
+
+/* Notices: the client names the rows it has read, or says "all". No text, no
+ * kind and no author is accepted, because only the server writes a notice. */
+const noticesReadSchema = schema.object({
+  ids: schema.array(schema.string({ min: 1, max: 64 }), { max: 200 }).optional(),
+  all: schema.boolean().optional(),
 });
 
 const goalKeySchema = schema.object({
@@ -1192,6 +1200,26 @@ export const routes: RouteDef[] = [
       const passError = validPassword(body.newPassword);
       if (passError) throw new HttpError(400, passError, 'bad_password');
       return { ok: true, ...resetPassword(body.username, body.code, body.newPassword, ctx.ip) };
+    },
+  },
+  {
+    // The board, newest first. The count of unread rows travels with it, so the
+    // panel and the rail badge read one answer.
+    method: 'GET',
+    path: '/api/notices',
+    cacheControl: 'no-store',
+    handler: (ctx) => noticesFor(activeChar(ctx).id),
+  },
+  {
+    // Idempotent by design: an id that is not this character's own changes
+    // nothing, and a repeat read is the same answer.
+    method: 'POST',
+    path: '/api/notices/read',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`notices:${char.id}`, 120, 60_000);
+      const body = validateBody(noticesReadSchema, ctx.body ?? {});
+      return markNoticesRead(char.id, body);
     },
   },
   {

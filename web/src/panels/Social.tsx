@@ -20,12 +20,24 @@ import type {
   MailEntry,
   MailInbox,
   MentorshipView,
+  NoticeAction,
+  NoticeKind,
+  NoticeList,
   PlayerSearchView,
   Profile,
   ReportReason,
 } from '../types.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import './social-kit.css';
+
+/**
+ * Where a notice sends the reader. The action is the server's intent; a social
+ * board is narrowed by kind, because one intent covers People and Factions.
+ */
+function noticeTab(action: NoticeAction, kind: NoticeKind): Parameters<PanelProps['navigate']>[0] {
+  if (action === 'open-social') return kind === 'faction_war_closed' ? 'factions' : 'social';
+  return action;
+}
 
 export default function SocialPanel({ game, navigate }: PanelProps) {
   const state = game.state!;
@@ -58,6 +70,10 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const [reportReason, setReportReason] = useState<ReportReason>('harassment');
   const [reportNote, setReportNote] = useState('');
   const [reportBusy, setReportBusy] = useState(false);
+  // Batch 54: the notice board. The server writes every row; this panel reads,
+  // marks read and follows an action to a tab the game already has.
+  const [notices, setNotices] = useState<NoticeList | null>(null);
+  const [noticeBusy, setNoticeBusy] = useState(false);
   const [mentorship, setMentorship] = useState<MentorshipView | null>(null);
   const [mentorName, setMentorName] = useState('');
   const [mentorBusy, setMentorBusy] = useState('');
@@ -96,17 +112,28 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     }
   }, []);
 
+  const loadNotices = useCallback(async () => {
+    try {
+      setNotices(await http<NoticeList>('/api/notices'));
+    } catch {
+      /* the board is optional: the rest of People still works */
+    }
+  }, []);
+
   const { onSocial } = game;
   useEffect(() => {
     void loadFriends();
     void loadMail();
     void loadMentorship();
+    void loadNotices();
     return onSocial((event) => {
       void loadFriends();
       if (event.type === 'mail') void loadMail();
       if (event.type === 'mentorship') void loadMentorship();
+      // Invitations land on the board as well as in their own tab.
+      void loadNotices();
     });
-  }, [loadFriends, loadMail, loadMentorship, onSocial]);
+  }, [loadFriends, loadMail, loadMentorship, loadNotices, onSocial]);
 
   // A partial, case-insensitive search goes to the server after a short pause.
   // Two letters are the floor there too; the note explains it.
@@ -335,8 +362,20 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     }
   }
 
+  async function markNoticesRead(ids?: string[]) {
+    setNoticeBusy(true);
+    try {
+      const result = await game.act('/api/notices/read', ids ? { ids } : { all: true });
+      if (result) setNotices(result as unknown as NoticeList);
+      void game.refresh();
+    } finally {
+      setNoticeBusy(false);
+    }
+  }
+
   const waiting = friends.incoming.length;
   const unread = letters?.unread ?? 0;
+  const noticesUnread = notices?.unread ?? 0;
   const mailItems = letters?.mail ?? [];
   const eligible = state.inventory.items.filter(
     (item) =>
@@ -441,6 +480,63 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
           Search is partial and ignores case. A card shows name, species, level, power and guild only — never gold,
           account, world or location.
         </p>
+      </Panel>
+
+      <Panel
+        title="Notices"
+        kicker={noticesUnread > 0 ? `${noticesUnread} unread` : 'nothing waiting'}
+        actions={
+          noticesUnread > 0 ? (
+            <button className="btn small ghost" disabled={noticeBusy} onClick={() => void markNoticesRead()}>
+              Mark all read
+            </button>
+          ) : undefined
+        }
+      >
+        {!notices || notices.notices.length === 0 ? (
+          <Empty>Nothing needs you. The doors are quiet.</Empty>
+        ) : (
+          <>
+            <div className="notice-list">
+              {notices.notices.map((notice) => (
+                <div key={notice.id} className={`notice-row ${notice.read ? '' : 'unread'}`}>
+                  <div className="notice-meta">
+                    <span className="notice-label">{notice.label}</span>
+                    <span className="fineprint">{timeAgo(notice.createdAt)}</span>
+                  </div>
+                  <strong className="notice-title">{notice.title}</strong>
+                  <p className="notice-body">{notice.body}</p>
+                  <div className="ps-row-actions">
+                    {notice.action && (
+                      <button
+                        className="btn tiny ghost"
+                        onClick={() => {
+                          if (!notice.read) void markNoticesRead([notice.id]);
+                          navigate(noticeTab(notice.action!, notice.kind));
+                        }}
+                      >
+                        Open
+                      </button>
+                    )}
+                    {!notice.read && (
+                      <button
+                        className="btn tiny ghost"
+                        disabled={noticeBusy}
+                        onClick={() => void markNoticesRead([notice.id])}
+                      >
+                        Mark read
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="fineprint">
+              {notices.total} kept, up to {notices.cap}. Older rows leave after 30 days, and an unanswered invitation
+              stays until you answer it.
+            </p>
+          </>
+        )}
       </Panel>
 
       <div className="social-columns">
@@ -593,9 +689,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 <div className="chips mt">
                   <Chip color="var(--gold)">{mentorship.points.mentorPoints} honour</Chip>
                   {mentorship.role && (
-                    <Chip color="var(--accent)">
-                      {mentorship.role === 'mentor' ? 'mentor' : 'mentee'}
-                    </Chip>
+                    <Chip color="var(--accent)">{mentorship.role === 'mentor' ? 'mentor' : 'mentee'}</Chip>
                   )}
                   {mentorship.eligibility.canMentor && (
                     <Chip>
@@ -724,7 +818,11 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                       placeholder="exact character name"
                     />
                   </label>
-                  <button className="btn small primary" type="submit" disabled={!mentorName.trim() || Boolean(mentorBusy)}>
+                  <button
+                    className="btn small primary"
+                    type="submit"
+                    disabled={!mentorName.trim() || Boolean(mentorBusy)}
+                  >
                     Ask to walk together
                   </button>
                 </form>

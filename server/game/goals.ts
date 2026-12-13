@@ -12,6 +12,7 @@
  * that asks for the board again gets the same answer and no second payment.
  */
 import { all, audit, one, run, tx } from '../db.ts';
+import { notify } from '../notices.ts';
 import {
   GOALS,
   GOAL_BY_KEY,
@@ -246,6 +247,13 @@ function settle(char: Character, ctx: GoalContext, pins: Map<string, PinRow>, no
 
   for (const unlock of unlocks) {
     sendToChar(char.id, { type: 'goal', key: unlock.key, name: unlock.name, gold: unlock.gold, at: now });
+    // A goal settles once, so its notice is keyed by the goal itself.
+    notify(
+      char.id,
+      'ambition_settled',
+      { name: unlock.name, gold: unlock.gold },
+      { dedupeKey: `ambition:${unlock.key}` },
+    );
   }
   // The achievement path reads its own data and pays its own reward, once.
   awardFor(char.id, [], now);

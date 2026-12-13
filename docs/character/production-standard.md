@@ -73,7 +73,7 @@ the covered area must be solid.
    gates and the failure report with coordinates.
 5. Every one of the 168 rigs has a compatibility record and composites the
    canonical look through the one composition service.
-6. The docs count matches the files. A claim of 168 bases with 87 drawn fails the
+6. The docs count matches the files. A claim of 168 bases with 111 drawn fails the
    batch even when the code is green.
 
 ## What "production ready" does not mean
@@ -85,8 +85,8 @@ the mechanical gate.
 ## Current status
 
 **FAIL, not production ready.** See [validation-report.md](validation-report.md):
-81 rig bases missing, 81 skin masks missing, 11 masks blank, 42 masks with no
-alpha channel, 0 proofs, 0 of 75 non-human bases inside the anatomy limit, and 0
-occlusion mask files. The gate exits 1 with 572 defects. The preview runs the
+57 rig bases missing, 57 skin masks missing, 11 masks blank, 61 masks with no
+alpha channel, 0 proofs, 0 of 99 non-human bases inside the anatomy limit, and 0
+occlusion mask files. The gate exits 1 with 668 defects. The preview runs the
 split on the selected rig and reports `not-run` for all 168, because no proof is
 drawn: a split that cannot run is a failure, never an approval.

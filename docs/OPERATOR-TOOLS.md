@@ -230,6 +230,12 @@ Batch 53 adds `0042_recovery_codes.sql` to both trees: `recovery_codes(user_id, 
 created_at, used_at)`, hashes only, one row per code. Its down section drops the table and sets
 `meta.schema_version` back to `41`.
 
+Batch 54 adds `0043_notices.sql` to both trees: `notices(id, character_id, kind, title, body,
+action, dedupe_key, read_at, created_at)`, one index on character and time and one unique index on
+`(character_id, dedupe_key)` where the key is set. The table is written by the server only; see
+[NOTICE-BOARD.md](NOTICE-BOARD.md). Its down section drops the table and sets `meta.schema_version`
+back to `42`.
+
 ## 6. What is deliberately not exposed
 
 - **Entity CRUD.** No creating, deleting or renaming enemies, items, abilities or raids. Structural
