@@ -398,3 +398,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Bodysuit base: veyra-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated). ALL 14 species default-build bodysuit bases complete.
 - Bodysuit base: human-slim-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 - Bodysuit base: human-broad-{masculine,feminine,androgynous} blank mannequin + masks (generated).
+
+- celestial-athletic-masculine.png + skinmask: bodysuit repair Dec 12, generated reference-driven, replaces training outfit.
