@@ -236,6 +236,11 @@ action, dedupe_key, read_at, created_at)`, one index on character and time and o
 [NOTICE-BOARD.md](NOTICE-BOARD.md). Its down section drops the table and sets `meta.schema_version`
 back to `42`.
 
+Batch 56 adds `0044_direct_trades.sql` to both trees: `trades`, `trade_items` and
+`trade_members`, with `trade_members.char_id` as the primary key that keeps one open trade per
+character. See [DIRECT-TRADE.md](DIRECT-TRADE.md). Its down section drops the three tables and
+sets `meta.schema_version` back to `43`.
+
 ## 6. What is deliberately not exposed
 
 - **Entity CRUD.** No creating, deleting or renaming enemies, items, abilities or raids. Structural

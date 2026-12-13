@@ -166,6 +166,14 @@ export const TERMS: LegalDocView = {
       ],
     },
     {
+      heading: 'Direct trade',
+      body: [
+        'Direct trade lets two players swap gold and items in the same moment. It is player to player: the game takes no fee and no tax, and it creates no item.',
+        'Nothing moves until both people lock the offer and then confirm the same version. If either side changes the offer, both locks clear and the earlier confirmation is void.',
+        'Once both confirm, the swap is final. Traded items keep their exact stats, upgrade and affixes. A season reward stays with the account that earned it and cannot be traded. If you think a trade was dishonest, use Report in the trade window or in People; an operator reads it.',
+      ],
+    },
+    {
       heading: 'Contact',
       body: [`Questions, reports and takedown notices: ${CONTACT}.`],
     },

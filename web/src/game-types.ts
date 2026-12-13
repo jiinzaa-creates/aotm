@@ -10,6 +10,7 @@ export type TabId =
   | 'bounties'
   | 'map'
   | 'market'
+  | 'trade'
   | 'cosmetics'
   | 'pass'
   | 'daily'

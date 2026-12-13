@@ -19,6 +19,7 @@ import QuestsPanel from '../panels/Quests.tsx';
 import BountiesPanel from '../panels/Bounties.tsx';
 import WorldMapPanel from '../panels/WorldMap.tsx';
 import MarketPanel from '../panels/Market.tsx';
+import TradePanel from '../panels/Trade.tsx';
 import CosmeticsPanel from '../panels/Cosmetics.tsx';
 import PassPanel from '../panels/Pass.tsx';
 import DailyPanel from '../panels/Daily.tsx';
@@ -68,7 +69,10 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'trade',
     label: 'Trade',
-    items: [{ id: 'market', label: 'Market', icon: 'coin' }],
+    items: [
+      { id: 'market', label: 'Market', icon: 'coin' },
+      { id: 'trade', label: 'Direct Trade', icon: 'tag' },
+    ],
   },
   {
     id: 'social',
@@ -309,6 +313,8 @@ export default function GameShell({
         return <WorldMapPanel {...panelProps} />;
       case 'market':
         return <MarketPanel {...panelProps} />;
+      case 'trade':
+        return <TradePanel {...panelProps} />;
       case 'cosmetics':
         return <CosmeticsPanel {...panelProps} />;
       case 'pass':

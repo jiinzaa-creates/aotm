@@ -38,6 +38,7 @@ or the audit log, and none of those write here.
 | `faction_war_closed` | `settleDueWars`, contributors only | `open-social` |
 | `world_rotation` | the notice sweeper, once per day | none |
 | `arena_timeout` | `sweepArenas`, queue and bout timeouts | `arena` |
+| `trade_settled` | `confirmTrade`, both sides of a direct swap | `trade` |
 | `arena_result` | `settleMatch`, both fighters | `arena` |
 
 The closed action set is `open-social`, `market`, `bounties`, `guild`, `party`,

@@ -12,6 +12,7 @@ import { pruneTelemetry } from './game/telemetry.ts';
 import { metricsAuthorized, prometheusText, renderStatusPage, statusReport } from './monitoring.ts';
 import { ensureFactionWars, sweepFactionWars } from './game/factionwar.ts';
 import { sweepNotices } from './notices.ts';
+import { sweepTrades } from './game/trade.ts';
 import { WORLD_BOSSES } from './content/enemies.ts';
 import { assertContentValid, CONTENT_VERSION } from './content/index.ts';
 import { applyContentTuning } from './game/contentadmin.ts';
@@ -200,6 +201,18 @@ const noticeSweeper = setInterval(() => {
   }
 }, 60_000);
 noticeSweeper.unref?.();
+
+// A direct trade that sits still for five minutes expires with nothing moved.
+// The sweep also closes a trade whose owner logged out and whose grace ran out.
+const tradeSweeper = setInterval(() => {
+  try {
+    const expired = sweepTrades();
+    if (expired > 0) logger.info('trades_expired', { rows: expired });
+  } catch (err) {
+    logger.error('trade_sweep_failed', { message: err instanceof Error ? err.message : String(err) });
+  }
+}, 60_000);
+tradeSweeper.unref?.();
 
 // A burst in the audit trail is worth one log line per rule per 15 minutes; the
 // Admin alerts endpoint reads the same rules on demand.

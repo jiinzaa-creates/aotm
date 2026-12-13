@@ -118,6 +118,19 @@ import { raidViewsFor } from './game/raids.ts';
 import { chooseDialogue, startDialogue } from './game/dialogue.ts';
 import { dismissFirstSteps, dismissPanelHint, showFirstSteps } from './game/firstSteps.ts';
 import {
+  acceptTrade,
+  cancelTrade,
+  cancelTradeBetween,
+  confirmTrade,
+  declineTrade,
+  graceTradeOnLogout,
+  inviteTrade,
+  lockTrade,
+  setTradeOffer,
+  tradeViewFor,
+  unlockTrade,
+} from './game/trade.ts';
+import {
   activateCompanion,
   claimCompanion,
   companionRoster,
@@ -284,6 +297,15 @@ const resetPasswordSchema = schema.object({
 
 /* Notices: the client names the rows it has read, or says "all". No text, no
  * kind and no author is accepted, because only the server writes a notice. */
+const tradeOfferSchema = schema.object({
+  gold: schema.int({ min: 0, max: 5_000_000 }).default(0),
+  itemIds: schema.array(schema.string({ min: 1, max: 64 }), { max: 8 }).default([]),
+});
+
+const tradeConfirmSchema = schema.object({
+  version: schema.int({ min: 1, max: Number.MAX_SAFE_INTEGER }),
+});
+
 const noticesReadSchema = schema.object({
   ids: schema.array(schema.string({ min: 1, max: 64 }), { max: 200 }).optional(),
   all: schema.boolean().optional(),
@@ -1139,7 +1161,11 @@ export const routes: RouteDef[] = [
       const char = loadCharacterByUser(ctx.session!.userId);
       if (ctx.token) destroySession(ctx.token);
       ctx.clearCookie(SESSION_COOKIE);
-      if (char) forceDisconnect(char.id);
+      if (char) {
+        // A live trade gets a short grace, then expires with nothing moved.
+        graceTradeOnLogout(char.id);
+        forceDisconnect(char.id);
+      }
       return { ok: true };
     },
   },
@@ -1221,6 +1247,95 @@ export const routes: RouteDef[] = [
       rateLimit(`notices:${char.id}`, 120, 60_000);
       const body = validateBody(noticesReadSchema, ctx.body ?? {});
       return markNoticesRead(char.id, body);
+    },
+  },
+  /* -------------------------------------------------------------- trade --- */
+  {
+    // The panel reads this on open and every few seconds while a trade is live.
+    method: 'GET',
+    path: '/api/trade',
+    cacheControl: 'no-store',
+    handler: (ctx) => ({ trade: tradeViewFor(activeChar(ctx)) }),
+  },
+  {
+    // Every refusal here is the same refusal, whoever the target is.
+    method: 'POST',
+    path: '/api/trade/invite',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`trade:${char.id}`, 120, 60_000);
+      const body = validateBody(friendRequestSchema, ctx.body);
+      return { trade: inviteTrade(char, body.name), message: 'Invitation sent.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/trade/accept',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`trade:${char.id}`, 120, 60_000);
+      return { trade: acceptTrade(char), message: 'Trade open. Build your offer.' };
+    },
+  },
+  {
+    // Silent by design: the inviter gets no mail, notice or chat line.
+    method: 'POST',
+    path: '/api/trade/decline',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`trade:${char.id}`, 120, 60_000);
+      return { trade: null, ...declineTrade(char) };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/trade/cancel',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`trade:${char.id}`, 120, 60_000);
+      return { trade: null, ...cancelTrade(char) };
+    },
+  },
+  {
+    // Any change clears both locks and both confirmations, and bumps the
+    // version the confirmation must name.
+    method: 'POST',
+    path: '/api/trade/offer',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`trade:${char.id}`, 120, 60_000);
+      const body = validateBody(tradeOfferSchema, ctx.body ?? {});
+      return { trade: setTradeOffer(char, body.gold, body.itemIds), message: 'Offer saved. Both locks cleared.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/trade/lock',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`trade:${char.id}`, 120, 60_000);
+      return { trade: lockTrade(char), message: 'Your side is locked.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/trade/unlock',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`trade:${char.id}`, 120, 60_000);
+      return { trade: unlockTrade(char), message: 'Your side is unlocked.' };
+    },
+  },
+  {
+    // The version is what the player looked at. A stale one is refused before
+    // any row is touched, and the client re-renders the current offer.
+    method: 'POST',
+    path: '/api/trade/confirm',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`trade:${char.id}`, 120, 60_000);
+      const body = validateBody(tradeConfirmSchema, ctx.body);
+      return confirmTrade(char, body.version);
     },
   },
   /* --------------------------------------------------------- first steps --- */
@@ -2861,6 +2976,8 @@ export const routes: RouteDef[] = [
       rateLimit(`friends:${char.id}`, 20, 60_000);
       const body = validateBody(friendRequestSchema, ctx.body);
       const result = blockPlayer(char.id, body.name);
+      // A block ends a live trade between the two, with nothing moved.
+      cancelTradeBetween(char.id, result.block.charId);
       return { ...friendsView(char), ...result };
     },
   },

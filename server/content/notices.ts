@@ -28,11 +28,21 @@ export const NOTICE_KINDS = [
   'world_rotation',
   'arena_timeout',
   'arena_result',
+  'trade_settled',
 ] as const;
 
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
-export const NOTICE_ACTIONS = ['open-social', 'market', 'bounties', 'guild', 'party', 'arena', 'character'] as const;
+export const NOTICE_ACTIONS = [
+  'open-social',
+  'market',
+  'bounties',
+  'guild',
+  'party',
+  'arena',
+  'character',
+  'trade',
+] as const;
 
 export type NoticeAction = (typeof NOTICE_ACTIONS)[number];
 
@@ -51,6 +61,7 @@ export const NOTICE_KIND_LABELS: Record<NoticeKind, string> = {
   world_rotation: 'World',
   arena_timeout: 'Arena',
   arena_result: 'Arena',
+  trade_settled: 'Direct trade',
 };
 
 /** The three kinds that answer a person and can stop being true on their own. */
@@ -179,6 +190,16 @@ const TEMPLATES: Record<NoticeKind, Omit<NoticeTemplate, 'kind' | 'label'>> = {
       if (result === 'win') return `You beat ${opponent}.${rating}`;
       return `You lost to ${opponent}.${rating}`;
     },
+  },
+  // A settled swap is news for both sides. The receipt names gold and rows, not
+  // the contents of a bag nobody offered.
+  trade_settled: {
+    action: 'trade',
+    title: () => 'Trade settled',
+    body: (vars) =>
+      `You traded with ${words(vars.partner, 40)}. ` +
+      `You gave ${whole(vars.gaveGold)} gold and ${whole(vars.gaveItems)} item(s). ` +
+      `You received ${whole(vars.gotGold)} gold and ${whole(vars.gotItems)} item(s).`,
   },
 };
 

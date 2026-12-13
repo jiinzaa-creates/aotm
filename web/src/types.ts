@@ -653,10 +653,11 @@ export type NoticeKind =
   | 'faction_war_closed'
   | 'world_rotation'
   | 'arena_timeout'
-  | 'arena_result';
+  | 'arena_result'
+  | 'trade_settled';
 
 /** Where a notice may send the reader: an intent, not a URL. */
-export type NoticeAction = 'open-social' | 'market' | 'bounties' | 'guild' | 'party' | 'arena' | 'character';
+export type NoticeAction = 'open-social' | 'market' | 'bounties' | 'guild' | 'party' | 'arena' | 'character' | 'trade';
 
 export interface NoticeView {
   id: string;
@@ -1582,6 +1583,46 @@ export interface GuildBadge {
 
 /** The reasons a player report accepts. Fixed on the server too. */
 export type ReportReason = 'harassment' | 'spam' | 'scam' | 'cheating' | 'name' | 'other';
+
+export interface TradeItemView {
+  inventoryId: string;
+  name: string;
+  slot: string;
+  rarity: string;
+  tier: number;
+  upgrade: number;
+  power: number;
+  defense: number;
+  qty: number;
+  icon: string;
+  affixes: { stat: string; value: number }[];
+}
+
+export interface TradeSideView {
+  name: string;
+  level: number;
+  gold: number;
+  items: TradeItemView[];
+  locked: boolean;
+  confirmed: boolean;
+}
+
+export type TradeStatus = 'invited' | 'open' | 'locked' | 'settled' | 'declined' | 'cancelled' | 'expired';
+
+export interface TradeView {
+  id: string;
+  status: TradeStatus;
+  version: number;
+  side: 'inviter' | 'invitee';
+  counterparty: { name: string; level: number };
+  you: TradeSideView;
+  them: TradeSideView;
+  bothLocked: boolean;
+  bothConfirmed: boolean;
+  expiresAt: number;
+  canEdit: boolean;
+  eligible: TradeItemView[];
+}
 
 /** One row of the name search: public facts only. */
 export interface PlayerSearchResult {

@@ -237,6 +237,11 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     void game.act('/api/friends/request', { name });
   }
 
+  function offerTrade(name: string) {
+    void game.act('/api/trade/invite', { name });
+    navigate('trade');
+  }
+
   async function sendReport(event: React.FormEvent) {
     event.preventDefault();
     if (!reportTarget || reportBusy) return;
@@ -460,6 +465,9 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                       <button className="btn tiny ghost" disabled={loading} onClick={() => openProfile(person.name)}>
                         Profile
                       </button>
+                      <button className="btn tiny" onClick={() => offerTrade(person.name)}>
+                        Trade
+                      </button>
                       <button className="btn tiny ghost" onClick={() => askFriend(person.name)}>
                         Add friend
                       </button>
@@ -658,6 +666,9 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                       </button>
                       <button className="btn tiny ghost" disabled={loading} onClick={() => openProfile(friend.name)}>
                         Profile
+                      </button>
+                      <button className="btn tiny" onClick={() => offerTrade(friend.name)}>
+                        Trade
                       </button>
                       <button
                         className="btn tiny danger"
@@ -899,6 +910,9 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                       <button className="btn tiny ghost" disabled={loading} onClick={() => openProfile(player.name)}>
                         Profile
                       </button>
+                      <button className="btn tiny" onClick={() => offerTrade(player.name)}>
+                        Trade
+                      </button>
                       <button className="btn tiny" onClick={() => setTarget(player.name)}>
                         Whisper
                       </button>
@@ -1065,6 +1079,16 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 }}
               >
                 Whisper
+              </button>
+              <button
+                className="btn small"
+                onClick={() => {
+                  void game.act('/api/trade/invite', { name: profile.name });
+                  setProfile(null);
+                  navigate('trade');
+                }}
+              >
+                Trade
               </button>
               <button
                 className="btn small ghost"
