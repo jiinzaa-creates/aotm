@@ -256,7 +256,7 @@ test('coverage gaps are reported, not painted over', () => {
   assert.deepEqual(suited.gaps, [], 'a full look leaves no required station empty');
 });
 
-test('the preflight gate reads the real tree and states 161 of 168, 7 missing', () => {
+test('the preflight gate reads the real tree and states 164 of 168, 4 missing', () => {
   const report = runPreflight(process.cwd()) as {
     ready: boolean;
     counts: { rigs: number; bases: number; missing: number };
@@ -265,9 +265,9 @@ test('the preflight gate reads the real tree and states 161 of 168, 7 missing', 
   };
   assert.equal(report.counts.rigs, 168);
   // Muse's later art commits moved the drawn count; these read the tree.
-  assert.equal(report.counts.bases, 161, 'the audit measured 161 drawn bases');
-  assert.equal(report.counts.missing, 7, 'and 7 still missing');
-  assert.equal(report.missingRigs.length, 7);
+  assert.equal(report.counts.bases, 164, 'the audit measured 164 drawn bases');
+  assert.equal(report.counts.missing, 4, 'and 4 still missing');
+  assert.equal(report.missingRigs.length, 4);
   assert.equal(report.ready, false, 'the slice is not production ready yet');
   // The gate names real defects, never a date or a vibe.
   for (const error of report.errors) {
@@ -380,9 +380,9 @@ test('the preview builds one rig, its stack and the honest missing list', () => 
   assert.equal(preview.rig.base, 'bases/vaelin-broad-feminine.png');
   assert.equal(preview.summary.rigs, 168);
   // Muse's art moved these two numbers; the truth is the count on disk.
-  assert.equal(preview.summary.missing, 7);
+  assert.equal(preview.summary.missing, 4);
   assert.equal(preview.contactSheet.length, 168, 'the contact sheet names every rig');
-  assert.equal(preview.contactSheet.filter((rig) => rig.baseExists).length, 161);
+  assert.equal(preview.contactSheet.filter((rig) => rig.baseExists).length, 164);
   assert.deepEqual(preview.incompatible, [], 'no item is drawn for a rig list yet');
   assert.equal(preview.equipment.length, 2);
   assert.ok(preview.equipment.every((fit) => fit.status === 'unverified'));
@@ -396,7 +396,7 @@ test('the preview builds one rig, its stack and the honest missing list', () => 
 });
 
 test('a missing base is a report and a sigil, never an invented drawing', () => {
-  const preview = paperdollPreview({ species: 'umbral', build: 'slim', presentation: 'androgynous' });
+  const preview = paperdollPreview({ species: 'umbral', build: 'broad', presentation: 'androgynous' });
   assert.equal(preview.rig.baseExists, false);
   assert.equal(preview.avatar.baseArt, preview.rig.base, 'the view names the file it wanted');
   assert.ok(
