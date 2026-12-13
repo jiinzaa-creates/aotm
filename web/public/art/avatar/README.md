@@ -529,3 +529,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - vaelin-broad-masculine.png + skinmask: bodysuit Dec 13 generated.
 
 - vaelin-broad-feminine.png + skinmask: bodysuit Dec 13 generated.
+
+- vaelin-broad-androgynous.png + skinmask: bodysuit Dec 13 generated.
