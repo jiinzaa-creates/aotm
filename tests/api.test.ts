@@ -290,7 +290,11 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     const raw = await plain.text();
     // Batch 33 puts the active rotation rows in the live strip, so the ordinary
     // state carries two more small events. The budget moves from 24k to 25k.
-    assert.ok(Buffer.byteLength(raw) < 25_000, `state payload is ${Buffer.byteLength(raw)} bytes`);
+    // Batch 55 adds the First Steps card (eight labelled steps with one-line
+    // hints) and the ids of untouched-system hints, measured at 26,003 bytes,
+    // so the ceiling moves to 27k rather than dropping fields the card renders
+    // while random names and market rows move the exact size.
+    assert.ok(Buffer.byteLength(raw) < 27_000, `state payload is ${Buffer.byteLength(raw)} bytes`);
     assert.equal(JSON.parse(raw).character.name, characterName);
     assert.match(String(plain.headers.get('vary')), /Accept-Encoding/i);
 

@@ -26,6 +26,12 @@ export const DIALOGUES: DialogueDef[] = [
         speaker: 'oracle',
         text: 'You came back. The number did not change while you were gone. Numbers rarely do. Ask, then. I charge nothing for questions. It is the answers that cost.',
         choices: [
+          {
+            id: 'ask-first-steps',
+            label: 'What should I do first?',
+            nextNodeId: 'oracle-first-steps',
+            setsFlag: 'asked-first-steps',
+          },
           { id: 'ask-number', label: 'What is my number?', nextNodeId: 'oracle-number', setsFlag: 'asked-number' },
           {
             id: 'ask-ledger',
@@ -33,7 +39,17 @@ export const DIALOGUES: DialogueDef[] = [
             nextNodeId: 'oracle-ledger',
             setsFlag: 'asked-ledger',
           },
-          { id: 'ask-self', label: 'What am I?', nextNodeId: 'oracle-self', setsFlag: 'asked-self' },
+        ],
+      },
+      {
+        // The engine replaces this line with the live next step, so the Oracle
+        // and the First Steps card can never name different doors.
+        id: 'oracle-first-steps',
+        speaker: 'oracle',
+        text: 'One door at a time. Ask me again and I will read the next one to you.',
+        choices: [
+          { id: 'again', label: 'Ask something else', nextNodeId: 'oracle-root' },
+          { id: 'leave', label: 'Leave', nextNodeId: null },
         ],
       },
       {
@@ -51,6 +67,7 @@ export const DIALOGUES: DialogueDef[] = [
         speaker: 'oracle',
         text: 'Four, in this order. Number Nine Thousand: go and look at the six doors. Fourteen Million Notes: add two entries to the construct. What the Doors Cost: bring dust from beyond the Verdant door. Farmland With Teeth: report to the hedge, and mind it, because that one bites. Four lines, in that order. Order is the only thing the Ledger forgives slowly.',
         choices: [
+          { id: 'ask-self', label: 'What am I?', nextNodeId: 'oracle-self', setsFlag: 'asked-self' },
           { id: 'again', label: 'Ask something else', nextNodeId: 'oracle-root' },
           { id: 'leave', label: 'Leave', nextNodeId: null },
         ],
