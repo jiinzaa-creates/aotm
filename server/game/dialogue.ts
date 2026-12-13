@@ -13,6 +13,7 @@ import { HttpError } from '../http.ts';
 import { safeJson } from './character.ts';
 import { questsFor } from './quests.ts';
 import { awardFor } from './achievements.ts';
+import { oracleFirstStepsLine, showFirstSteps } from './firstSteps.ts';
 
 export interface DialogueChoiceView {
   id: string;
@@ -38,6 +39,8 @@ export interface DialogueChooseResult {
   ended: boolean;
   node: DialogueNodeView | null;
   flags: string[];
+  /** True when this answer brought a dismissed First Steps card back. */
+  reshown: boolean;
 }
 
 interface DialogueStateRow {
@@ -95,7 +98,10 @@ function choicesFor(char: Character, node: DialogueNodeDef): DialogueChoiceView[
 }
 
 function viewOf(char: Character, node: DialogueNodeDef): DialogueNodeView {
-  return { id: node.id, speaker: node.speaker, text: node.text, choices: choicesFor(char, node) };
+  // One node reads live state instead of a paragraph: the Oracle's answer to
+  // "what should I do first?" must name the same step the card highlights.
+  const text = node.id === 'oracle-first-steps' ? oracleFirstStepsLine(char) : node.text;
+  return { id: node.id, speaker: node.speaker, text, choices: choicesFor(char, node) };
 }
 
 function recordVisit(charId: string, dialogueId: string, nodeId: string, at: number): void {
@@ -178,6 +184,11 @@ export function chooseDialogue(
   const at = Date.now();
   const flags = new Set(dialogueFlagsFor(char.id, def.id));
   if (choice.setsFlag) flags.add(choice.setsFlag);
+  // Asking the Oracle brings a dismissed card back while steps remain. The
+  // answer is read in this same request, and the client is told to read state
+  // again so the card is on screen before the conversation is closed.
+  const reshown = choice.setsFlag === 'asked-first-steps';
+  if (reshown) showFirstSteps(char.id);
 
   if (choice.nextNodeId === null) {
     // Closing the conversation clears the current node but keeps the flags.
@@ -185,7 +196,7 @@ export function chooseDialogue(
     // The end of a tree is the event: finish, all fourteen, and the Oracle's
     // number are checked from these two tables, never from the client.
     awardFor(char.id);
-    return { ended: true, node: null, flags: [...flags] };
+    return { ended: true, node: null, flags: [...flags], reshown };
   }
 
   const next = nodeOf(def, choice.nextNodeId);
@@ -195,5 +206,5 @@ export function chooseDialogue(
   // A branch can set a flag that is a record of its own (the Oracle's number),
   // so every answered choice is checked, not only the one that ends the tree.
   awardFor(char.id);
-  return { ended: false, node: viewOf(char, next), flags: [...flags] };
+  return { ended: false, node: viewOf(char, next), flags: [...flags], reshown };
 }

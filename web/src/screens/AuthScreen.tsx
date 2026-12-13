@@ -41,6 +41,8 @@ export default function AuthScreen({
   // The button stays shut until the box is ticked: the client refuses before the
   // server has to, and the server refuses anyway.
   const blocked = registering && !ageOk;
+  // The count is read from the content the server shipped, never typed by hand.
+  const worldCount = boot.worlds.length;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -81,8 +83,8 @@ export default function AuthScreen({
           <p className="kicker">a persistent multiverse</p>
           <h1 className="display">AGE OF THE MULTIVERSE</h1>
           <p className="auth-lede">
-            The walls between realities collapsed. Ten worlds now touch the same plaza, and everything in them can reach
-            everything else. Start as a nobody. Become the reason the doors stay open.
+            The walls between realities collapsed. {worldCount} worlds now meet at one plaza, and everything in them can
+            reach everything else. Start as a nobody. Become the reason the doors stay open.
           </p>
           <ul className="auth-features">
             <li>Build a character from 14 species and six power systems</li>

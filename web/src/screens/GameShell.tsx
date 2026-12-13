@@ -8,6 +8,7 @@ import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import { PrestigePips } from '../components/PrestigePips.tsx';
 import { Glyph } from '../glyphs.tsx';
 import ChatRoom from '../components/ChatRoom.tsx';
+import FirstStepsCard from '../components/FirstStepsCard.tsx';
 import TopNav, { type NavGroup, type NavItem } from '../components/TopNav.tsx';
 import ExplorePanel from '../panels/Explore.tsx';
 import CombatStage, { type CombatFightInfo } from '../panels/Combat.tsx';
@@ -101,6 +102,16 @@ const NAV_GROUPS: NavGroup[] = [
 
 /** The side rail shows one group of secondary content at a time. */
 type SideTab = 'you' | 'world' | 'chat';
+
+/** One line for a system a new character has not touched yet. */
+const PANEL_HINTS: Partial<Record<TabId, string>> = {
+  market: 'Market: buy gear from other players, or list what you do not need. Start by opening one listing.',
+  guild: 'Guild: a shared bank and weekly work with other players. Start by browsing a guild that is recruiting.',
+  arena: 'Arena: fight another player’s defence on your own turn. Start by reading the ladder.',
+  housing: 'Housing: a room of your own with storage. Start by buying the cheapest room you can afford.',
+  bounties: 'Bounties: short hunts that pay on a daily slate. Start by taking one that names a beast.',
+  factions: 'Factions: pick a side for rank, vendors and war pay. Start by reading what each one offers.',
+};
 
 const NAV: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 const NAV_IDS = new Set<string>(NAV.map((item) => item.id));
@@ -219,6 +230,11 @@ export default function GameShell({
   // counted by the server.
   const socialWaiting = state.mailUnread + (state.noticesUnread ?? 0);
   if (socialWaiting > 0) badges.social = socialWaiting;
+
+  // One hint at most, and only for the panel on screen. The server already
+  // dropped every hint this character dismissed or no longer needs.
+  const panelHint = PANEL_HINTS[tab];
+  const hintWaiting = state.panelHints.includes(tab);
 
   const navGroups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -423,7 +439,27 @@ export default function GameShell({
 
       <div className="game-body">
         <main className="stage">
-          {inCombat ? <CombatStage game={game} onFinished={onCombatFinished} /> : renderPanel()}
+          {inCombat ? (
+            <CombatStage game={game} onFinished={onCombatFinished} />
+          ) : (
+            <>
+              {tab === 'world' && <FirstStepsCard game={game} navigate={setTab} />}
+              {panelHint && hintWaiting && (
+                <div className="panel-hint" role="note">
+                  <p>
+                    <span className="kicker">new</span> {panelHint}
+                  </p>
+                  <button
+                    className="btn ghost tiny"
+                    onClick={() => void game.act('/api/firststeps/hint/dismiss', { id: tab })}
+                  >
+                    Got it
+                  </button>
+                </div>
+              )}
+              {renderPanel()}
+            </>
+          )}
         </main>
 
         <aside className="side" aria-label="Secondary panel">

@@ -676,6 +676,30 @@ export interface NoticeList {
   cap: number;
 }
 
+export type FirstStepId =
+  | 'meet-oracle'
+  | 'first-fight'
+  | 'first-quest'
+  | 'level-two'
+  | 'first-skill'
+  | 'first-equip'
+  | 'second-world'
+  | 'say-hello';
+
+export interface FirstStep {
+  id: FirstStepId;
+  label: string;
+  hint: string;
+  done: boolean;
+}
+
+export interface FirstStepsView {
+  steps: FirstStep[];
+  nextId: FirstStepId | null;
+  complete: boolean;
+  dismissed: boolean;
+}
+
 export interface GameState {
   character: CharacterView;
   /** Whether today's daily reward is still waiting, for the rail badge. */
@@ -698,6 +722,10 @@ export interface GameState {
   noticesUnread: number;
   /** Server count of finished hunts waiting for a claim, for the PLAY badge. */
   bountyClaimable: number;
+  /** The first hour, read from state the server already keeps. */
+  firstSteps: FirstStepsView;
+  /** Ids of untouched systems whose one-line hint is not dismissed yet. */
+  panelHints: string[];
   location: LocationView;
   world: {
     id: string;

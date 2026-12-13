@@ -55,6 +55,9 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
       choiceId,
     });
     if (!result) return;
+    // Asking the Oracle for the first step can bring a hidden card back. The
+    // dialogue answer carries the signal; the card itself is read from state.
+    if (result.reshown) void game.refresh();
     const node = result.node as DialogueNodeView | undefined;
     if (result.ended || !node) {
       setTalk(null);

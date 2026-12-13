@@ -126,12 +126,12 @@ test('there are fourteen trees, one per quest giver, and each stands where its N
   assert.equal(validateContent().length, 0, `content errors:\n${validateContent().join('\n')}`);
 });
 
-test('the Oracle keeps her 7 to 9 nodes and her three flags', () => {
+test('the Oracle keeps her 7 to 9 nodes and her four flags', () => {
   assert.ok(oracle.nodes.length >= 7 && oracle.nodes.length <= 9, `saw ${oracle.nodes.length} nodes`);
   const flags = oracle.nodes.flatMap((node) =>
     node.choices.flatMap((choice) => (choice.setsFlag ? [choice.setsFlag] : [])),
   );
-  assert.deepEqual(flags.sort(), ['asked-ledger', 'asked-number', 'asked-self']);
+  assert.deepEqual(flags.sort(), ['asked-first-steps', 'asked-ledger', 'asked-number', 'asked-self']);
 });
 
 test('each new tree has 5 to 7 nodes and every line fits the UI', () => {
@@ -402,7 +402,7 @@ test('the Oracle answers over HTTP and the client never sends a node', { timeout
     assert.equal(started.body.node.speaker, 'oracle');
     assert.deepEqual(
       started.body.node.choices.map((choice: any) => choice.label),
-      ['What is my number?', 'What does the Ledger want?', 'What am I?'],
+      ['What should I do first?', 'What is my number?', 'What does the Ledger want?'],
     );
     assert.deepEqual(started.body.flags, []);
   });
@@ -847,8 +847,13 @@ test('every branch and every end of the Oracle tree is reachable', { timeout: 12
   assert.equal((await choose('oracle-root', 'ask-ledger')).body.node.id, 'oracle-ledger');
   assert.equal((await choose('oracle-ledger', 'ask-debt')).body.node.id, 'oracle-debt');
   assert.equal((await choose('oracle-debt', 'again')).body.node.id, 'oracle-root');
-  // C: self -> teeth -> end.
-  assert.equal((await choose('oracle-root', 'ask-self')).body.node.id, 'oracle-self');
+  // C: first steps -> back to the root.
+  assert.equal((await choose('oracle-root', 'ask-first-steps')).body.node.id, 'oracle-first-steps');
+  assert.equal((await choose('oracle-first-steps', 'again')).body.node.id, 'oracle-root');
+  // D: number -> doors -> self -> teeth -> end.
+  assert.equal((await choose('oracle-root', 'ask-number')).body.node.id, 'oracle-number');
+  assert.equal((await choose('oracle-number', 'go-doors')).body.node.id, 'oracle-doors');
+  assert.equal((await choose('oracle-doors', 'ask-self')).body.node.id, 'oracle-self');
   assert.equal((await choose('oracle-self', 'ask-teeth')).body.node.id, 'oracle-teeth');
   const closed = await choose('oracle-teeth', 'leave');
   assert.equal(closed.body.ended, true);
@@ -870,7 +875,7 @@ test('every branch and every end of the Oracle tree is reachable', { timeout: 12
         }
       ).flags_json,
     ) as string[];
-    assert.deepEqual(flags.sort(), ['asked-ledger', 'asked-number', 'asked-self']);
+    assert.deepEqual(flags.sort(), ['asked-first-steps', 'asked-ledger', 'asked-number', 'asked-self']);
   } finally {
     db.close();
   }

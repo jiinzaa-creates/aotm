@@ -116,6 +116,7 @@ import {
 } from './game/contentadmin.ts';
 import { raidViewsFor } from './game/raids.ts';
 import { chooseDialogue, startDialogue } from './game/dialogue.ts';
+import { dismissFirstSteps, dismissPanelHint, showFirstSteps } from './game/firstSteps.ts';
 import {
   activateCompanion,
   claimCompanion,
@@ -1220,6 +1221,43 @@ export const routes: RouteDef[] = [
       rateLimit(`notices:${char.id}`, 120, 60_000);
       const body = validateBody(noticesReadSchema, ctx.body ?? {});
       return markNoticesRead(char.id, body);
+    },
+  },
+  /* --------------------------------------------------------- first steps --- */
+  {
+    // Hide the card. Permanent for this character until the Oracle is asked
+    // again; no badge, no reminder, no count on the nav.
+    method: 'POST',
+    path: '/api/firststeps/dismiss',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`firststeps:${char.id}`, 30, 60_000);
+      const view = dismissFirstSteps(char);
+      return { state: buildState(char.id), message: 'First Steps hidden.', firstSteps: view };
+    },
+  },
+  {
+    // The Oracle uses the same door. Exposed so a client can bring the card
+    // back without pretending to complete a step.
+    method: 'POST',
+    path: '/api/firststeps/show',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`firststeps:${char.id}`, 30, 60_000);
+      showFirstSteps(char.id);
+      return { state: buildState(char.id), message: 'First Steps are back on the world view.' };
+    },
+  },
+  {
+    // One hint, gone for this character. An unknown id changes nothing.
+    method: 'POST',
+    path: '/api/firststeps/hint/dismiss',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`firststeps:${char.id}`, 30, 60_000);
+      const body = (ctx.body ?? {}) as { id?: string };
+      dismissPanelHint(char.id, str(body.id, 'Hint', 32));
+      return { state: buildState(char.id) };
     },
   },
   {

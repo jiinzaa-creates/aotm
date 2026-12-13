@@ -1,0 +1,124 @@
+/* The First Steps card and the one-line panel hints. Quiet by design: this is
+   guidance, not an alert, so it uses the panel surface and no badge colour. */
+
+.first-steps {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  padding: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+
+.first-steps-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.first-steps-head h2 {
+  margin: 2px 0 0;
+  font-family: var(--serif);
+  font-size: var(--fs-panel);
+  font-weight: 500;
+}
+
+.first-steps-count {
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.first-steps-list {
+  list-style: none;
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px var(--sp-4);
+}
+
+.first-steps-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+.first-steps-list li.done {
+  color: var(--ink);
+}
+
+.first-steps-list li.next {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.first-steps-list li small {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.first-steps-mark {
+  width: 14px;
+  text-align: center;
+  color: var(--good);
+}
+
+.first-steps-list li:not(.done) .first-steps-mark {
+  color: var(--ink-3);
+}
+
+.first-steps-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.first-steps-next p {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+.first-steps-hide {
+  margin-top: var(--sp-2);
+  color: var(--ink-3);
+}
+
+.panel-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--panel);
+  padding: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.panel-hint p {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .first-steps-list {
+    grid-template-columns: 1fr;
+  }
+}
