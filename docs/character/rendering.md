@@ -79,7 +79,12 @@ account ids. The wardrobe override still changes the look and never the stats.
   coordinates;
 - `canonical`: the canonical look composed through `composeAvatar`;
 - `gateSummary`, `occlusionGates` and `gateFailures`: the headline counts, the
-  four occlusion mask declarations, and the failure report with `x, y, w, h`.
+  four occlusion mask declarations, and the failure report with `x, y, w, h`;
+- `segments`: the Batch 49 split of the selected proof, with the layers, masks,
+  diff map, measurements, gates and failure coordinates;
+- `segmentSummary`: how many rigs have a proof and how many splits ran or passed;
+- `compatibilityVerdict`: the record joined with the gates and the split, one
+  PASS or FAIL with coordinate reasons and no approval override.
 
 `GET /api/admin/paperdoll/matrix` returns the equipment matrix by slot.
 

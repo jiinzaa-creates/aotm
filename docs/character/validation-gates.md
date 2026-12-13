@@ -124,7 +124,10 @@ pixel-level error has `x`, `y` and, where it has a size, `w` and `h`.
 
 Admin → Paperdoll → Gates shows the same measurements for the selected rig, the
 compatibility record, the canonical composite, the occlusion masks and a failure
-report with coordinates.
+report with coordinates. Admin → Paperdoll → Segmentation runs the Batch 49
+tool on the selected rig's proof and shows the layers, masks, diff map,
+measurements and pass/fail, plus the compatibility verdict with every reason's
+coordinates. There is no approval override on either screen.
 
 ## Seeded tests
 

@@ -86,7 +86,12 @@ export interface RigCompatibilityRecord {
   occlusionMasks: string[];
   /** No fitted item is verified for this rig; the honest state today. */
   verifiedItems: string[];
-  status: 'unverified';
+  /**
+   * `verified` needs a fitted file for this rig. No record may claim it while
+   * `verifiedItems` is empty, which is why the boot check holds every record at
+   * `unverified` today. The wider type lets a later batch lift that check.
+   */
+  status: 'verified' | 'unverified';
   /** Bumped when a record's drawing rules change. */
   version: number;
 }

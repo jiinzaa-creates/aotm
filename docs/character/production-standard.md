@@ -85,6 +85,8 @@ the mechanical gate.
 ## Current status
 
 **FAIL, not production ready.** See [validation-report.md](validation-report.md):
-111 rig bases missing, 111 skin masks missing, 11 masks blank, 2 masks with no
+111 rig bases missing, 111 skin masks missing, 11 masks blank, 11 masks with no
 alpha channel, 0 proofs, 0 of 45 non-human bases inside the anatomy limit, and 0
-occlusion mask files. The gate exits 1 with 439 defects.
+occlusion mask files. The gate exits 1 with 450 defects. The preview runs the
+split on the selected rig and reports `not-run` for all 168, because no proof is
+drawn: a split that cannot run is a failure, never an approval.

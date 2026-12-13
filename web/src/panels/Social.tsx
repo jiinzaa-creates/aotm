@@ -15,7 +15,15 @@ import {
   useUiPref,
 } from '../ui.tsx';
 import { http } from '../api.ts';
-import type { FriendsView, MailEntry, MailInbox, MentorshipView, Profile } from '../types.ts';
+import type {
+  FriendsView,
+  MailEntry,
+  MailInbox,
+  MentorshipView,
+  PlayerSearchView,
+  Profile,
+  ReportReason,
+} from '../types.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import './social-kit.css';
 
@@ -41,6 +49,15 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   } | null>(null);
   const [mailBusy, setMailBusy] = useState('');
   const [pending, setPending] = useState('');
+  // Batch 51: find a character by part of a name, then open the same doors the
+  // other rows use — profile, friend request, block and a report to the operator.
+  const [nameQuery, setNameQuery] = useState('');
+  const [found, setFound] = useState<PlayerSearchView | null>(null);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{ name: string } | null>(null);
+  const [reportReason, setReportReason] = useState<ReportReason>('harassment');
+  const [reportNote, setReportNote] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
   const [mentorship, setMentorship] = useState<MentorshipView | null>(null);
   const [mentorName, setMentorName] = useState('');
   const [mentorBusy, setMentorBusy] = useState('');
@@ -90,6 +107,35 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
       if (event.type === 'mentorship') void loadMentorship();
     });
   }, [loadFriends, loadMail, loadMentorship, onSocial]);
+
+  // A partial, case-insensitive search goes to the server after a short pause.
+  // Two letters are the floor there too; the note explains it.
+  useEffect(() => {
+    const needle = nameQuery.trim();
+    if (needle.length < 2) {
+      setFound(null);
+      setSearchBusy(false);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      setSearchBusy(true);
+      http<PlayerSearchView>(`/api/players/search?q=${encodeURIComponent(needle)}`)
+        .then((view) => {
+          if (alive) setFound(view);
+        })
+        .catch(() => {
+          if (alive) setFound(null);
+        })
+        .finally(() => {
+          if (alive) setSearchBusy(false);
+        });
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [nameQuery]);
 
   const matches = useMemo(() => makeMatcher(query), [query]);
 
@@ -157,6 +203,30 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
       if (result) await loadFriends();
     } finally {
       setPending('');
+    }
+  }
+
+  function askFriend(name: string) {
+    void game.act('/api/friends/request', { name });
+  }
+
+  async function sendReport(event: React.FormEvent) {
+    event.preventDefault();
+    if (!reportTarget || reportBusy) return;
+    setReportBusy(true);
+    try {
+      const result = await game.act('/api/players/report', {
+        name: reportTarget.name,
+        reason: reportReason,
+        note: reportNote.trim(),
+      });
+      if (result) {
+        setReportTarget(null);
+        setReportNote('');
+        setReportReason('harassment');
+      }
+    } finally {
+      setReportBusy(false);
     }
   }
 
@@ -311,6 +381,67 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
       >
         <SearchInput value={query} onChange={setQuery} placeholder="search people" label="Search people" />
       </Toolbar>
+
+      <Panel
+        title="Find a character"
+        kicker={searchBusy ? 'searching…' : found ? `${found.total} match${found.total === 1 ? '' : 'es'}` : 'by name'}
+      >
+        <label className="field">
+          <span>Part of a name</span>
+          <input
+            value={nameQuery}
+            onChange={(event) => setNameQuery(event.target.value)}
+            maxLength={32}
+            placeholder="at least two letters, any case"
+            aria-label="Search characters by name"
+          />
+        </label>
+        {found && (
+          <>
+            <p className="fineprint">{found.note}</p>
+            {found.results.length > 0 && (
+              <div className="player-list ps-search-results">
+                {found.results.map((person) => (
+                  <div key={person.name} className="player-row">
+                    <AvatarCard avatar={person.avatar} size="sm" name={person.name} />
+                    <div className="player-meta">
+                      <strong>{person.name}</strong>
+                      <small>
+                        {person.speciesName} · level {person.level} · power {person.power}
+                      </small>
+                      {person.guild ? (
+                        <Chip color="var(--gold)">
+                          [{person.guild.tag}] {person.guild.name}
+                        </Chip>
+                      ) : (
+                        <small>no guild</small>
+                      )}
+                    </div>
+                    <div className="ps-row-actions">
+                      <button className="btn tiny ghost" disabled={loading} onClick={() => openProfile(person.name)}>
+                        Profile
+                      </button>
+                      <button className="btn tiny ghost" onClick={() => askFriend(person.name)}>
+                        Add friend
+                      </button>
+                      <button className="btn tiny ghost" onClick={() => setBlockTarget({ name: person.name })}>
+                        Block
+                      </button>
+                      <button className="btn tiny danger" onClick={() => setReportTarget({ name: person.name })}>
+                        Report
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        <p className="fineprint">
+          Search is partial and ignores case. A card shows name, species, level, power and guild only — never gold,
+          account, world or location.
+        </p>
+      </Panel>
 
       <div className="social-columns">
         <div>
@@ -794,6 +925,9 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                   {profile.speciesName} · level {profile.level} · power {profile.power}
                 </p>
                 <p className="fineprint">
+                  {profile.guild ? `${profile.guild.name} [${profile.guild.tag}]` : 'no guild'}
+                </p>
+                <p className="fineprint">
                   {profile.factionName ?? 'unaffiliated'} · boss damage {profile.bossDamage.toLocaleString()}
                 </p>
                 {profile.mentorship && (
@@ -833,6 +967,33 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 }}
               >
                 Whisper
+              </button>
+              <button
+                className="btn small ghost"
+                onClick={() => {
+                  askFriend(profile.name);
+                  setProfile(null);
+                }}
+              >
+                Add friend
+              </button>
+              <button
+                className="btn small ghost"
+                onClick={() => {
+                  setBlockTarget({ name: profile.name });
+                  setProfile(null);
+                }}
+              >
+                Block
+              </button>
+              <button
+                className="btn small danger"
+                onClick={() => {
+                  setReportTarget({ name: profile.name });
+                  setProfile(null);
+                }}
+              >
+                Report
               </button>
             </div>
           </div>
@@ -1041,6 +1202,49 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
         They are removed from your friends. They cannot send you letters or friend requests, and their whispers are
         refused. They are not told.
       </ConfirmDialog>
+
+      <Modal
+        open={Boolean(reportTarget)}
+        onClose={() => setReportTarget(null)}
+        title={reportTarget ? `Report ${reportTarget.name}` : 'Report'}
+      >
+        {reportTarget && (
+          <form className="mail-compose" onSubmit={sendReport}>
+            <label className="field">
+              <span>Reason</span>
+              <select value={reportReason} onChange={(event) => setReportReason(event.target.value as ReportReason)}>
+                <option value="harassment">Harassment</option>
+                <option value="spam">Spam</option>
+                <option value="scam">Scam or trade fraud</option>
+                <option value="cheating">Cheating or exploit</option>
+                <option value="name">Offensive name</option>
+                <option value="other">Something else</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>What happened (optional)</span>
+              <textarea
+                value={reportNote}
+                onChange={(event) => setReportNote(event.target.value)}
+                maxLength={400}
+                rows={4}
+                placeholder="Short and specific. Do not include passwords or private details."
+              />
+            </label>
+            <div className="button-row">
+              <button className="btn primary" type="submit" disabled={reportBusy}>
+                Send report
+              </button>
+              <button className="btn ghost" type="button" onClick={() => setReportTarget(null)}>
+                Cancel
+              </button>
+            </div>
+            <p className="fineprint">
+              An operator reads this. {reportTarget.name} is not told, and a report is not a block.
+            </p>
+          </form>
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(remove)}

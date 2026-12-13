@@ -177,6 +177,71 @@ interface OcclusionMaskGate {
   failures: GateFailure[];
 }
 
+interface SegmentLayerRow {
+  id: string;
+  rule: string;
+  depth: 'back' | 'front' | null;
+  layer: string;
+  mask: string;
+  pixels: number;
+  share: number;
+  bbox: { x: number; y: number; w: number; h: number } | null;
+}
+
+interface SegmentFailure {
+  code: string;
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  layer?: string;
+  detail: string;
+}
+
+interface SegmentImage {
+  id: string;
+  path: string;
+  src: string;
+}
+
+interface RigSegmentReport {
+  rigId: string;
+  proof: string;
+  template: string;
+  rules: string;
+  proofExists: boolean;
+  templateExists: boolean;
+  rulesExists: boolean;
+  status: 'pass' | 'fail' | 'not-run';
+  problems: string[];
+  failures: SegmentFailure[];
+  layers: SegmentLayerRow[];
+  anatomy: AnatomyResult | null;
+  fidelity: FidelityResult | null;
+  leaks: { layer: string; cuts: number }[];
+  holes: { layer: string; holes: number; pixels: number }[];
+  images: { layers: SegmentImage[]; masks: SegmentImage[]; diff: { path: string; src: string } | null };
+}
+
+interface SegmentSummary {
+  rigs: number;
+  proofs: number;
+  ran: number;
+  pass: number;
+  fail: number;
+  notRun: number;
+}
+
+interface CompatibilityVerdict {
+  rigId: string;
+  record: CompatibilityRecord | null;
+  status: 'PASS' | 'FAIL';
+  reasons: (GateFailure & { source: 'gate' | 'segment' })[];
+  segmentStatus: RigSegmentReport['status'];
+  verifiedItems: string[];
+  version: number;
+}
+
 interface PreviewData {
   rig: RigDetail;
   avatar: AvatarView;
@@ -190,7 +255,10 @@ interface PreviewData {
     missingBySpecies: Record<string, number>;
   };
   compatibility: CompatibilityRecord | null;
+  compatibilityVerdict: CompatibilityVerdict;
   gates: RigGateReport;
+  segments: RigSegmentReport;
+  segmentSummary: SegmentSummary;
   canonical: CanonicalComposite;
   gateSummary: GateSummary;
   occlusionGates: OcclusionMaskGate[];
@@ -204,7 +272,7 @@ interface PreviewData {
   layers: string[];
 }
 
-type Mode = 'card' | 'sheet' | 'matrix' | 'gates';
+type Mode = 'card' | 'sheet' | 'matrix' | 'gates' | 'segments';
 
 function pickFields(boot: Bootstrap, ids: string[]): { id: string; label: string; options: { id: string; label: string }[] }[] {
   return ids
@@ -297,7 +365,7 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
       <Panel title="Rig preview" kicker={data ? `${data.summary.bases}/${data.summary.rigs} bases drawn` : 'loading'}>
         {error && <p className="admin-error">{error}</p>}
         <div className="admin-kind-tabs">
-          {(['card', 'sheet', 'matrix', 'gates'] as Mode[]).map((option) => (
+          {(['card', 'sheet', 'matrix', 'gates', 'segments'] as Mode[]).map((option) => (
             <button
               key={option}
               className={`chip-button ${mode === option ? 'active' : ''}`}
@@ -309,7 +377,9 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
                   ? 'Contact sheet'
                   : option === 'matrix'
                     ? 'Equipment matrix'
-                    : 'Gates'}
+                    : option === 'gates'
+                      ? 'Gates'
+                      : 'Segmentation'}
             </button>
           ))}
         </div>
@@ -686,6 +756,212 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
                 </tbody>
               </table>
             </div>
+          </Panel>
+        </>
+      )}
+
+      {mode === 'segments' && data && (
+        <>
+          <Panel
+            title="Segmentation"
+            kicker={`${data.segments.status.toUpperCase()} · ${data.segmentSummary.ran} of ${data.segmentSummary.rigs} rigs run`}
+          >
+            <div className="paperdoll-report">
+              <div>
+                <strong>{data.segmentSummary.proofs}</strong>
+                <span>proofs drawn</span>
+              </div>
+              <div>
+                <strong>{data.segmentSummary.pass}</strong>
+                <span>splits pass</span>
+              </div>
+              <div>
+                <strong>{data.segmentSummary.fail}</strong>
+                <span>splits fail</span>
+              </div>
+              <div>
+                <strong>{data.segmentSummary.notRun}</strong>
+                <span>rigs with no proof</span>
+              </div>
+            </div>
+            <p className="fineprint">
+              {data.segments.rigId} · proof {data.segments.proof} {data.segments.proofExists ? 'drawn' : 'missing'} ·
+              template {data.segments.template} {data.segments.templateExists ? 'drawn' : 'missing'} · rules{' '}
+              {data.segments.rules} {data.segments.rulesExists ? 'read' : 'missing'} · status {data.segments.status}
+            </p>
+            {data.segments.problems.length > 0 && (
+              <p className="admin-error">The split did not run: {data.segments.problems.join('; ')}</p>
+            )}
+            {data.segments.layers.length > 0 && (
+              <div className="paperdoll-matrix-wrap">
+                <table className="paperdoll-matrix paperdoll-gate-table">
+                  <thead>
+                    <tr>
+                      <th>Layer</th>
+                      <th>Rule</th>
+                      <th>Depth</th>
+                      <th>Pixels</th>
+                      <th>Share</th>
+                      <th>Box</th>
+                      <th>File</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.segments.layers.map((layer) => (
+                      <tr key={layer.id}>
+                        <td>{layer.id}</td>
+                        <td>{layer.rule}</td>
+                        <td>{layer.depth ?? '—'}</td>
+                        <td>{layer.pixels}</td>
+                        <td>{(layer.share * 100).toFixed(1)}%</td>
+                        <td>{layer.bbox ? `${layer.bbox.x},${layer.bbox.y} ${layer.bbox.w}x${layer.bbox.h}` : 'empty'}</td>
+                        <td>{layer.layer}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {data.segments.layers.length === 0 && (
+              <p className="fineprint">No layer was cut. A proof is the input, so the base is never split in its place.</p>
+            )}
+            {data.segments.anatomy && (
+              <div className="paperdoll-matrix-wrap">
+                <table className="paperdoll-matrix paperdoll-gate-table">
+                  <thead>
+                    <tr>
+                      <th>Region</th>
+                      <th>Template px</th>
+                      <th>Proof px</th>
+                      <th>Drift</th>
+                      <th>At</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.segments.anatomy.bands.map((band) => (
+                      <tr key={band.region} className={Math.abs(band.drift) > 4 ? 'incompatible' : ''}>
+                        <td>{band.region}</td>
+                        <td>{band.template}</td>
+                        <td>{band.measured}</td>
+                        <td>
+                          {band.drift >= 0 ? '+' : ''}
+                          {band.drift}
+                        </td>
+                        <td>
+                          y {band.y} · x {band.x} · {band.w} px
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {data.segments.fidelity && (
+              <p className="fineprint">
+                Fidelity: {data.segments.fidelity.changed} changed px (limit {data.segments.fidelity.threshold}) · diff box{' '}
+                {data.segments.fidelity.bbox
+                  ? `${data.segments.fidelity.bbox.x},${data.segments.fidelity.bbox.y} ${data.segments.fidelity.bbox.w}x${data.segments.fidelity.bbox.h}`
+                  : 'none'}
+              </p>
+            )}
+            <p className="fineprint">
+              Leaks:{' '}
+              {data.segments.leaks.length > 0
+                ? data.segments.leaks.map((leak) => `${leak.layer} ${leak.cuts}`).join(', ')
+                : 'none'}{' '}
+              · holes:{' '}
+              {data.segments.holes.length > 0
+                ? data.segments.holes.map((hole) => `${hole.layer} ${hole.holes} (${hole.pixels} px)`).join(', ')
+                : 'none'}
+            </p>
+            {data.segments.failures.length > 0 && (
+              <ul className="paperdoll-layers">
+                {data.segments.failures.map((failure, index) => (
+                  <li key={`${failure.code}-${index}`}>
+                    <span>{failure.code}</span>
+                    <small className="fineprint">
+                      [
+                      {failure.x},{failure.y}
+                      {failure.w ? ` ${failure.w}x${failure.h ?? 1}` : ''}]
+                      {failure.layer ? ` ${failure.layer}:` : ''} {failure.detail}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {data.segments.failures.length === 0 && data.segments.status === 'pass' && (
+              <p className="fineprint">The split meets the Batch 48 gates. Nothing was repaired, scaled or warped.</p>
+            )}
+            {data.segments.images.layers.length > 0 && (
+              <>
+                <p className="fineprint">Layers (the proof's own pixels, on the proof's own canvas)</p>
+                <div className="paperdoll-segments">
+                  {data.segments.images.layers.map((image) => (
+                    <figure key={image.id}>
+                      <img src={image.src} alt={`${image.id} layer`} draggable={false} />
+                      <figcaption className="fineprint">{image.path}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+                <p className="fineprint">Masks</p>
+                <div className="paperdoll-segments">
+                  {data.segments.images.masks.map((image) => (
+                    <figure key={image.id}>
+                      <img src={image.src} alt={`${image.id} mask`} draggable={false} />
+                      <figcaption className="fineprint">{image.path}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+                {data.segments.images.diff && (
+                  <>
+                    <p className="fineprint">Diff map: red where the split changed a pixel</p>
+                    <div className="paperdoll-segments">
+                      <figure>
+                        <img src={data.segments.images.diff.src} alt="diff map" draggable={false} />
+                        <figcaption className="fineprint">{data.segments.images.diff.path}</figcaption>
+                      </figure>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </Panel>
+
+          <Panel
+            title="Compatibility record"
+            kicker={`${data.compatibilityVerdict.status} · ${data.compatibility?.speciesBuild ?? 'no record'}`}
+          >
+            <p className="fineprint">
+              {data.compatibilityVerdict.rigId} · record v{data.compatibilityVerdict.version} ·{' '}
+              {data.compatibility?.status ?? 'no record'} · verified items{' '}
+              {data.compatibilityVerdict.verifiedItems.length} · split {data.compatibilityVerdict.segmentStatus}
+            </p>
+            <p className="fineprint">
+              No approval override. A FAIL clears only when the drawing passes every gate; no control on this screen
+              and no route can mark it approved.
+            </p>
+            {data.compatibility?.canonicalLook && (
+              <p className="fineprint">
+                Canonical look:{' '}
+                {Object.entries(data.compatibility.canonicalLook)
+                  .map(([slot, id]) => `${slot} ${id}`)
+                  .join(' · ')}
+              </p>
+            )}
+            <ul className="paperdoll-layers">
+              {data.compatibilityVerdict.reasons.map((reason, index) => (
+                <li key={`${reason.code}-${index}`}>
+                  <span>{reason.code}</span>
+                  <small className="fineprint">
+                    [{reason.x},{reason.y}
+                    {reason.w ? ` ${reason.w}x${reason.h ?? 1}` : ''}] {reason.source}: {reason.detail}
+                  </small>
+                </li>
+              ))}
+            </ul>
+            {data.compatibilityVerdict.reasons.length === 0 && (
+              <p className="fineprint">No measured reason. The record still has no verified item.</p>
+            )}
           </Panel>
         </>
       )}
