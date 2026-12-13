@@ -1,7 +1,7 @@
 # Rendering implementation
 
 One card, one stack, one order. This page describes how a character is drawn and
-what changed in Batch 47.
+what changed in Batch 47, with the Batch 48 measurement in the preview.
 
 ## The stack
 
@@ -72,13 +72,39 @@ account ids. The wardrobe override still changes the look and never the stats.
 - `summary`: rigs, bases, missing, missing by species;
 - `equipment` and `catalog`: the selected fits and the whole wardrobe;
 - `gaps`: required stations the look leaves empty;
-- `missing` and `incompatible` lists.
+- `missing` and `incompatible` lists;
+- `compatibility`: the Batch 48 record for the rig (depth, body stations,
+  canonical look, occlusion masks);
+- `gates`: the anatomy, fidelity, leak and mask results for one rig, with
+  coordinates;
+- `canonical`: the canonical look composed through `composeAvatar`;
+- `gateSummary`, `occlusionGates` and `gateFailures`: the headline counts, the
+  four occlusion mask declarations, and the failure report with `x, y, w, h`.
 
 `GET /api/admin/paperdoll/matrix` returns the equipment matrix by slot.
 
 The Admin screen's Paperdoll tab draws the preview with the same `AvatarCard`,
 an SVG overlay of the regions and anchors, layer toggles, the contact sheet and
 the matrix. It is a read: it writes nothing.
+
+## Gates in the preview
+
+The Gates tab shows the Batch 48 measurement for the selected rig:
+
+- the protected-region table: reference width, proof width, drift, and the row
+  and x where the widest run was measured;
+- the anatomy status, the fidelity changed-pixel count, the rectangular cuts and
+  the blank-mask flag;
+- the compatibility record: back and front depth components, the body stations,
+  the canonical look;
+- the canonical composite: order, base layer, occlusion and gaps;
+- the four occlusion mask declarations and whether each file is drawn;
+- the failure report: every failure across the 168 rigs, capped, with `x, y`
+  and the detail.
+
+The same values come from `runPreflight`, so the screen and the command cannot
+disagree. A measurement is read from the file on disk, cached by path and
+modification time: a redrawn file is measured again on the next request.
 
 ## Fallback
 
@@ -93,6 +119,10 @@ the matrix. It is a read: it writes nothing.
 Batch 45's mesh warp still runs for a file drawn on another body. It is not the
 fix for a missing rig and it is not used to resize a body. A fitted file drawn
 for the rig draws plain; a generic file warps from its source body.
+
+The Batch 48 gates never warp. A proof is measured against the reference body as
+it is drawn; a drift is reported, not compensated. Warping a proof to fit the
+template would hide exactly the defect the gate exists to find.
 
 ## Performance
 

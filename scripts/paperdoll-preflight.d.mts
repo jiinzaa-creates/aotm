@@ -3,46 +3,39 @@ export interface PreflightDefect {
   code: string;
   path: string;
   detail: string;
+  /** The exact pixel a gate failure was found on, when it has one. */
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
 }
 
 export interface PreflightReport {
   ready: boolean;
+  thresholds: {
+    anatomyDriftMax: number;
+    fidelityMaxChanged: number;
+    leakRunMin: number;
+    holeMinPixels: number;
+  };
   counts: {
     rigs: number;
     bases: number;
     missing: number;
     skinMasks: number;
+    maskHoles: number;
+    maskBlank: number;
+    proofs: number;
+    anatomyPass: number;
+    fidelityPass: number;
+    leaks: number;
+    occlusionMasks: number;
     equipment: number;
     files: number;
   };
   errors: PreflightDefect[];
   missingRigs: string[];
 }
-
-export interface PngHeader {
-  width: number;
-  height: number;
-  bitDepth: number;
-  colorType: number;
-  compression: number;
-  filter: number;
-  interlace: number;
-}
-
-export function readPng(buffer: Buffer): {
-  header?: PngHeader | null;
-  hasTrns?: boolean;
-  hasIdat?: boolean;
-  ended?: boolean;
-  idat?: Buffer[];
-  error?: string;
-};
-
-export function alphaBounds(png: {
-  header?: PngHeader | null;
-  hasTrns?: boolean;
-  idat?: Buffer[];
-}): { minX: number; minY: number; maxX: number; maxY: number; empty: false } | { empty: true } | null;
 
 export function listArt(artRoot: string): { path: string; bytes: number }[];
 
@@ -52,6 +45,6 @@ export function inspectPng(
   root: string,
   file: { path: string; bytes: number },
   rig: unknown,
-  fail: (code: string, path: string, detail: string) => void,
+  fail: (code: string, path: string, detail: string, at?: { x?: number; y?: number; w?: number; h?: number }) => void,
   options?: { envelope?: boolean },
-): string | null;
+): { image: unknown; bounds: unknown } | null;

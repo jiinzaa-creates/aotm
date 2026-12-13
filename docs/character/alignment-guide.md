@@ -16,14 +16,19 @@ that hid it, so a helm that covers hair is visible as a decision, not a mystery.
 
 ## 2. Place the base first
 
-Draw the body against the regions, not against the previous file. The stations
-are fixed; only the widths change with build and presentation. Check:
+Draw the body against the reference, not against the previous file. The reference
+is `bases/human-<build>-<presentation>.png`; the human set is complete, so every
+rig has one. The Batch 48 gate measures head, shoulders, waist and hips against
+it, and allows 4 px of drift. Check:
 
-- the crown touches the top of the `hair` box;
+- the crown touches the top of the `hair` box, within 4 px of the reference;
 - the chin sits on the bottom of the `head` box;
-- the shoulder line sits inside `shoulders`;
+- the shoulder line sits inside `shoulders`, within 4 px;
 - the knees sit inside `knees`;
-- the soles stand on y = 512.
+- the soles stand on y = 512, within 4 px.
+
+A drawing that is 6 px wider than the reference fails. That is a measurement, not
+a style opinion; redraw it or prove the reference is wrong.
 
 ## 3. Check the bounds the gate uses
 
@@ -73,4 +78,9 @@ to hide a drawing that is simply misplaced; redraw the file.
 ## 8. Approve with the gate
 
 Run `node scripts/paperdoll-preflight.mjs`. A defect names the file, the code and
-the measured pixels. Fix the file, not the gate.
+the exact `x, y, w, h` it measured. Fix the file, not the gate.
+
+A base also needs `proofs/<rig-id>.png`, the drawing it was extracted from. The
+fidelity gate counts the changed pixels; more than 1024 fails. A rectangular cut
+(two straight edges of 48 px meeting at a corner) fails. Warping, stretching or
+filling the proof to meet the gate is not a fix: it is the defect hidden.

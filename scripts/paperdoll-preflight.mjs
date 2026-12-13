@@ -2,13 +2,12 @@
 /**
  * Character art preflight: the production gate for a paperdoll batch.
  *
- * The Batch 47 audit found art shipping faster than it was checked: rigs were
- * missing, a file could be a whole 512 square with no transparency, an item
- * named a layer it could not draw, and no report ever said so. This script reads
- * the files themselves and reports every defect with a stable code, so a failed
- * gate names the file and the reason.
+ * Batch 47 counted files. Batch 48 measures them, because the gold test showed
+ * why counting was not enough: a reconstruction changed 2133 pixels, the head
+ * drew 47 px against a 35 px template, the shoulders 146 against 133, the waist
+ * 179 against 159, a rectangular cut leaked and a colour mask carried holes.
  *
- * It never edits or generates art. It checks:
+ * The gate reads the pixels and checks:
  *
  *   format        a real PNG, 8-bit, no interlacing, not truncated
  *   canvas        exactly 512 × 512
@@ -24,147 +23,52 @@
  *   empty         no zero-byte, data-less or fully transparent file
  *   bounds        the drawn pixels sit inside the rig template envelope
  *
- * A missing file is a gate failure but not a crash: the report says how many of
- * the 168 are drawn, so a half-finished slice can be measured, not guessed at.
+ * and, new in Batch 48:
+ *
+ *   anatomy       head, shoulders, waist and hips widths and the bounding box,
+ *                 proof against template, rejected past 4 px of drift
+ *   fidelity      the extracted base against its proof, changed pixel count and
+ *                 diff box, rejected past the threshold
+ *   proof-missing a drawn base with no proof: an unmeasured extraction
+ *   leak          a perfectly straight silhouette edge, the mark of a cut
+ *   mask-hole     a transparent island inside a skin mask
+ *   depth         every rig has a back and a front depth component
+ *   occlusion     every mask-metadata piece states what it cuts
+ *   canonical     every one of the 168 rigs composites the canonical look
+ *   rig-record    every rig has a compatibility record
+ *
+ * Every pixel-level defect carries its coordinates, so the report names where.
+ *
+ * It never edits or generates art, and it never warps or stretches a file to
+ * make a check pass.
  *
  * Run: node scripts/paperdoll-preflight.mjs [--json] [--report]
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { inflateSync } from 'node:zlib';
 import { RIGS, RIG_BY_ID, rigIds } from '../server/content/rigs.ts';
 import { EQUIPMENT_DOLL, EQUIPMENT_DOLL_BY_ID } from '../server/content/equipmentdoll.ts';
 import { ITEM_TEMPLATES, CHIP_SLOTS } from '../server/content/items.ts';
 import { AVATAR_ART_PATH } from '../server/content/avatarart.ts';
 import { PAPERDOLL_LAYERS } from '../shared/paperdoll.ts';
+import { alphaBounds, alphaMask } from '../shared/pngalpha.ts';
+import {
+  ANATOMY_DRIFT_MAX,
+  FIDELITY_MAX_CHANGED,
+  HOLE_MIN_PIXELS,
+  LEAK_RUN_MIN,
+  anatomyGate,
+  anatomyReferenceFor,
+  fidelityGate,
+  holeGate,
+  leakGate,
+  readPngFile,
+} from '../server/content/assetgates.ts';
+import { rigCompatibilityErrors } from '../server/content/rigcompat.ts';
+import { canonicalCompositeErrors } from '../server/game/paperdoll.ts';
 
 const ART_ROOT = 'web/public/art/avatar';
 const CANVAS = 512;
-
-/** Reads the chunks of a PNG without a dependency. */
-export function readPng(buffer) {
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  if (buffer.length < 8 || !buffer.subarray(0, 8).equals(signature)) return { error: 'not-a-png' };
-  let pos = 8;
-  let header = null;
-  let hasTrns = false;
-  let hasIdat = false;
-  let ended = false;
-  const idat = [];
-  while (pos + 8 <= buffer.length) {
-    const length = buffer.readUInt32BE(pos);
-    const type = buffer.toString('ascii', pos + 4, pos + 8);
-    const start = pos + 8;
-    const end = start + length;
-    if (end + 4 > buffer.length) return { error: 'truncated', header };
-    const data = buffer.subarray(start, end);
-    if (type === 'IHDR') {
-      header = {
-        width: data.readUInt32BE(0),
-        height: data.readUInt32BE(4),
-        bitDepth: data[8],
-        colorType: data[9],
-        compression: data[10],
-        filter: data[11],
-        interlace: data[12],
-      };
-    } else if (type === 'IDAT') {
-      hasIdat = true;
-      idat.push(data);
-    } else if (type === 'tRNS') {
-      hasTrns = true;
-    } else if (type === 'IEND') {
-      ended = true;
-      break;
-    }
-    pos = end + 4;
-  }
-  return { header, hasTrns, hasIdat, ended, idat };
-}
-
-/** Bytes per pixel for the layouts a base may use. */
-function channelsFor(colorType) {
-  if (colorType === 6) return 4; // RGBA
-  if (colorType === 4) return 2; // grey + alpha
-  if (colorType === 3) return 1; // indexed, alpha in tRNS
-  if (colorType === 2) return 3; // RGB
-  if (colorType === 0) return 1; // grey
-  return 0;
-}
-
-/**
- * The alpha bounding box of an 8-bit non-interlaced PNG.
- *
- * Returns null when the layout cannot be read here, so the caller reports an
- * unsupported format instead of pretending the file is fine.
- */
-export function alphaBounds(png) {
-  const { header, idat } = png;
-  if (!header || header.bitDepth !== 8 || header.interlace !== 0) return null;
-  const channels = channelsFor(header.colorType);
-  if (!channels) return null;
-  let raw;
-  try {
-    raw = inflateSync(Buffer.concat(idat));
-  } catch {
-    return null;
-  }
-  const stride = header.width * channels;
-  const bytesPerPixel = channels;
-  let previous = Buffer.alloc(stride);
-  let offset = 0;
-  let minX = header.width;
-  let minY = header.height;
-  let maxX = -1;
-  let maxY = -1;
-  for (let y = 0; y < header.height; y += 1) {
-    const filter = raw[offset];
-    offset += 1;
-    const row = Buffer.from(raw.subarray(offset, offset + stride));
-    offset += stride;
-    if (row.length < stride) return null;
-    for (let x = 0; x < stride; x += 1) {
-      const left = x >= bytesPerPixel ? row[x - bytesPerPixel] : 0;
-      const up = previous[x] ?? 0;
-      const upLeft = x >= bytesPerPixel ? (previous[x - bytesPerPixel] ?? 0) : 0;
-      let value = row[x];
-      if (filter === 1) value = (value + left) & 0xff;
-      else if (filter === 2) value = (value + up) & 0xff;
-      else if (filter === 3) value = (value + ((left + up) >> 1)) & 0xff;
-      else if (filter === 4) {
-        const p = left + up - upLeft;
-        const pa = Math.abs(p - left);
-        const pb = Math.abs(p - up);
-        const pc = Math.abs(p - upLeft);
-        value = (value + (pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft)) & 0xff;
-      } else if (filter !== 0) return null;
-      row[x] = value;
-    }
-    for (let x = 0; x < header.width; x += 1) {
-      const base = x * channels;
-      // Indexed art carries its transparency in tRNS; index 0 is the key.
-      const alpha =
-        header.colorType === 6
-          ? row[base + 3]
-          : header.colorType === 4
-            ? row[base + 1]
-            : header.colorType === 3
-              ? png.hasTrns && row[base] === 0
-                ? 0
-                : 255
-              : 255;
-      if (alpha > 8) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-    previous = row;
-  }
-  if (maxX < 0) return { empty: true };
-  return { minX, minY, maxX, maxY, empty: false };
-}
 
 /** Every PNG under the art root, relative to it, with its size in bytes. */
 export function listArt(artRoot) {
@@ -189,7 +93,17 @@ export function listArt(artRoot) {
 export function runPreflight(root = process.cwd()) {
   const artRoot = resolve(root, ART_ROOT);
   const errors = [];
-  const fail = (code, path, detail) => errors.push({ code, path, detail });
+  const fail = (code, path, detail, at = null) => {
+    const error = { code, path, detail };
+    if (at) {
+      if (typeof at.x === 'number') error.x = at.x;
+      if (typeof at.y === 'number') error.y = at.y;
+      if (typeof at.w === 'number') error.w = at.w;
+      if (typeof at.h === 'number') error.h = at.h;
+    }
+    errors.push(error);
+  };
+  const fromGate = (code, path, failure) => fail(code, path, failure.detail, failure);
 
   if (RIGS.length !== 168) fail('rig-count', 'server/content/rigs.ts', `${RIGS.length} rigs, not 168`);
   const rigIdList = rigIds();
@@ -200,6 +114,10 @@ export function runPreflight(root = process.cwd()) {
   const seenRig = new Map();
 
   let drawn = 0;
+  let proofs = 0;
+  let anatomyPass = 0;
+  let fidelityPass = 0;
+  let leaks = 0;
   for (const rig of RIGS) {
     const base = byBase.get(rig.base);
     if (!base) {
@@ -207,20 +125,64 @@ export function runPreflight(root = process.cwd()) {
       continue;
     }
     drawn += 1;
-    if (inspectPng(root, base, rig, fail, { envelope: true }) !== 'ok') continue;
+    const checked = inspectPng(root, base, rig, fail, { envelope: true });
+    if (!checked) continue;
+
+    // The protected-region anatomy: proof against the reference body for the
+    // same build and presentation, with coordinates.
+    const referencePath = anatomyReferenceFor(rig);
+    const reference = byBase.get(referencePath);
+    if (!reference) {
+      fail('anatomy-template', referencePath, `rig ${rig.id} has no reference body`);
+    } else {
+      const referenceFile = inspectPng(root, reference, null, fail, { envelope: false });
+      if (referenceFile) {
+        const anatomy = anatomyGate(checked.image, referenceFile.image);
+        if (anatomy.ok) anatomyPass += 1;
+        for (const failure of anatomy.failures) fromGate(failure.code, rig.base, failure);
+      }
+    }
+
+    // Two straight edges meeting at a corner are a cut, not a drawing.
+    const leak = leakGate(checked.image);
+    leaks += leak.cuts.length;
+    for (const failure of leak.failures) fromGate(failure.code, rig.base, failure);
+
+    // The extraction must match the proof it was cut from, pixel by pixel.
+    const proof = byBase.get(rig.proof);
+    if (!proof) {
+      fail('proof-missing', rig.proof, `rig ${rig.id} has a base but no proof`, { x: 0, y: 0 });
+    } else {
+      proofs += 1;
+      const proofImage = inspectPng(root, proof, null, fail, { envelope: false });
+      if (proofImage) {
+        const fidelity = fidelityGate(proofImage.image, checked.image);
+        if (fidelity.ok) fidelityPass += 1;
+        for (const failure of fidelity.failures) fromGate(failure.code, rig.proof, failure);
+      }
+    }
+
     const previous = seenRig.get(rig.id);
     if (previous) fail('unique-id', rig.base, `rig ${rig.id} is already claimed by ${previous}`);
     else seenRig.set(rig.id, rig.base);
   }
 
   let skinMasks = 0;
+  let maskHoles = 0;
+  let maskBlank = 0;
   for (const rig of RIGS) {
     const mask = byBase.get(rig.skinMask);
     if (!mask) {
       fail('missing-skinmask', rig.skinMask, `rig ${rig.id} has no skin mask`);
       continue;
     }
-    if (inspectPng(root, mask, rig, fail, { envelope: false }) === 'ok') skinMasks += 1;
+    const raw = readPngFile(resolve(root, ART_ROOT, mask.path));
+    if (raw.image && alphaBounds(alphaMask(raw.image), raw.image.width, raw.image.height).empty) maskBlank += 1;
+    const checked = inspectPng(root, mask, null, fail, { envelope: false });
+    if (!checked) continue;
+    skinMasks += 1;
+    // A skin mask is not judged for holes: it legitimately leaves clothing, eyes
+    // and mouths out. Holes are a defect in an occlusion or colour mask, below.
   }
 
   // Two files with one name in two directories are a drift, not a variant, so
@@ -245,7 +207,8 @@ export function runPreflight(root = process.cwd()) {
     fail('rig-refs', file.path, `no rig is named ${stem}`);
   }
 
-  // Equipment: art, entry, station, anchors and the live file.
+  // Equipment: art, entry, station, anchors, occlusion mask metadata and the file.
+  let occlusionMasks = 0;
   for (const item of ITEM_TEMPLATES) {
     const worn = item.slot !== 'none' && !CHIP_SLOTS.includes(item.slot);
     if (!worn) continue;
@@ -262,6 +225,21 @@ export function runPreflight(root = process.cwd()) {
     if (!AVATAR_ART_PATH.test(item.appearance?.art ?? '')) fail('path', item.id, 'item art escapes the avatar tree');
     const count = EQUIPMENT_DOLL.filter((entry) => entry.itemId === item.id).length;
     if (count !== 1) fail('duplicate', item.id, `${count} paperdoll entries for one item`);
+
+    // Occlusion mask metadata is required for a piece that hides a layer; the
+    // file may still be missing, and the report says which is drawn.
+    if (doll.occlusionMask) {
+      const maskFile = byBase.get(doll.occlusionMask.path);
+      if (maskFile) {
+        occlusionMasks += 1;
+        const checkedMask = inspectPng(root, maskFile, null, fail, { envelope: false });
+        if (checkedMask) {
+          const holes = holeGate(checkedMask.image);
+          maskHoles += holes.holes.length;
+          for (const failure of holes.failures) fromGate(failure.code, doll.occlusionMask.path, failure);
+        }
+      }
+    }
   }
   for (const doll of EQUIPMENT_DOLL) {
     if (!ITEM_TEMPLATES.some((item) => item.id === doll.itemId)) {
@@ -269,14 +247,34 @@ export function runPreflight(root = process.cwd()) {
     }
   }
 
+  // The per-rig compatibility records and the canonical composite: structure,
+  // not art. Every one of the 168 rigs must answer both.
+  for (const problem of rigCompatibilityErrors()) fail('rig-record', 'server/content/rigcompat.ts', problem);
+  for (const composite of canonicalCompositeErrors()) {
+    fail('canonical', 'server/game/paperdoll.ts', `rig ${composite.rigId}: ${composite.failures.join('; ')}`);
+  }
+
   const ready = errors.length === 0;
   return {
     ready,
+    thresholds: {
+      anatomyDriftMax: ANATOMY_DRIFT_MAX,
+      fidelityMaxChanged: FIDELITY_MAX_CHANGED,
+      leakRunMin: LEAK_RUN_MIN,
+      holeMinPixels: HOLE_MIN_PIXELS,
+    },
     counts: {
       rigs: RIGS.length,
       bases: drawn,
       missing: RIGS.length - drawn,
       skinMasks,
+      maskHoles,
+      maskBlank,
+      proofs,
+      anatomyPass,
+      fidelityPass,
+      leaks,
+      occlusionMasks,
       equipment: EQUIPMENT_DOLL.length,
       files: files.length,
     },
@@ -289,32 +287,34 @@ export function runPreflight(root = process.cwd()) {
 
 /**
  * Checks one PNG file. `rig` supplies the template envelope; null means the file
- * is equipment, which only has to be a real transparent drawing on the canvas.
+ * is equipment or a mask, which only has to be a real transparent drawing on the
+ * canvas. Returns the decoded image so the gate can measure the same pixels.
  */
 export function inspectPng(root, file, rig, fail, options = {}) {
   if (file.bytes === 0) {
     fail('empty', file.path, 'the file is zero bytes');
     return null;
   }
-  const buffer = readFileSync(resolve(root, ART_ROOT, file.path));
-  const png = readPng(buffer);
-  if (png.error) {
-    fail('format', file.path, png.error);
+  const decoded = readPngFile(resolve(root, ART_ROOT, file.path));
+  switch (decoded.error) {
+    case null:
+      break;
+    case 'missing':
+      fail('missing', file.path, 'the file is not there');
+      return null;
+    case 'no-idat':
+      fail('empty', file.path, 'no image data');
+      return null;
+    default:
+      fail('format', file.path, decoded.error);
+      return null;
+  }
+  const { image } = decoded;
+  const { width, height, bitDepth, interlace, compression, filter, colorType } = decoded.header ?? {};
+  if (!image || width === undefined || height === undefined) {
+    fail('format', file.path, decoded.error ?? 'the pixel layout cannot be read');
     return null;
   }
-  if (!png.header) {
-    fail('format', file.path, 'no IHDR');
-    return null;
-  }
-  if (!png.hasIdat) {
-    fail('empty', file.path, 'no image data');
-    return null;
-  }
-  if (!png.ended) {
-    fail('format', file.path, 'no IEND chunk');
-    return null;
-  }
-  const { width, height, bitDepth, colorType, interlace, compression, filter } = png.header;
   if (width !== CANVAS || height !== CANVAS) {
     fail('canvas', file.path, `${width}x${height}, not ${CANVAS}x${CANVAS}`);
     return null;
@@ -323,27 +323,21 @@ export function inspectPng(root, file, rig, fail, options = {}) {
     fail('format', file.path, `bit depth ${bitDepth}, interlace ${interlace}`);
     return null;
   }
-  const hasAlpha = colorType === 6 || colorType === 4 || (colorType === 3 && png.hasTrns);
+  const hasAlpha = decoded.hasAlpha;
   if (!hasAlpha) {
     fail('transparency', file.path, `colour type ${colorType} has no alpha`);
     return null;
   }
-  const bounds = alphaBounds(png);
-  if (!bounds) {
-    fail('format', file.path, 'the pixel layout cannot be read');
-    return null;
-  }
+  const bounds = alphaBounds(alphaMask(image), width, height);
   if (bounds.empty) {
     fail('empty', file.path, 'every pixel is transparent');
     return null;
   }
-  const widthPx = bounds.maxX - bounds.minX + 1;
-  const heightPx = bounds.maxY - bounds.minY + 1;
-  if (widthPx >= CANVAS && heightPx >= CANVAS) {
+  if (bounds.width >= CANVAS && bounds.height >= CANVAS) {
     fail('bounds', file.path, 'the drawing fills the whole square, so it cannot composite');
     return null;
   }
-  if (!rig || !options.envelope) return 'ok';
+  if (!rig || !options.envelope) return { image, bounds };
 
   // The template: a standing figure, centred on the seam. The shipped bases draw
   // from the crown margin to the ground line, so the vertical check is that the
@@ -366,7 +360,7 @@ export function inspectPng(root, file, rig, fail, options = {}) {
     fail('bounds', file.path, `the drawing stops at y ${bounds.maxY}, above the knees ${knees.y}`);
     return null;
   }
-  return 'ok';
+  return { image, bounds };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -374,11 +368,20 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify(report, null, 2));
   } else {
+    const c = report.counts;
     console.log(
-      `rigs ${report.counts.rigs} · bases ${report.counts.bases} · missing ${report.counts.missing} · ` +
-        `skin masks ${report.counts.skinMasks} · equipment ${report.counts.equipment} · files ${report.counts.files}`,
+      `rigs ${c.rigs} · bases ${c.bases} · missing ${c.missing} · skin masks ${c.skinMasks} · ` +
+        `proofs ${c.proofs} · equipment ${c.equipment} · files ${c.files}`,
     );
-    for (const error of report.errors.slice(0, 40)) console.log(`  ${error.code.padEnd(17)} ${error.path} — ${error.detail}`);
+    console.log(
+      `gates: anatomy pass ${c.anatomyPass}/${c.bases} · fidelity pass ${c.fidelityPass}/${c.proofs} · ` +
+        `leaks ${c.leaks} · mask holes ${c.maskHoles} · mask blank ${c.maskBlank} · ` +
+        `occlusion masks ${c.occlusionMasks}`,
+    );
+    for (const error of report.errors.slice(0, 40)) {
+      const at = error.x !== undefined ? ` [${error.x},${error.y}${error.w ? ` ${error.w}x${error.h}` : ''}]` : '';
+      console.log(`  ${error.code.padEnd(17)} ${error.path}${at} — ${error.detail}`);
+    }
     if (report.errors.length > 40) console.log(`  … ${report.errors.length - 40} more`);
     console.log(report.ready ? 'PRODUCTION READY' : `NOT PRODUCTION READY: ${report.errors.length} defect(s)`);
   }

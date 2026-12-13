@@ -12,7 +12,7 @@
  * power or equipment, and it never invents art: a missing file is reported as
  * missing, so the card falls back to the sigil exactly as it does in play.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { avatarCandidates } from '../content/avatarart.ts';
 import { customizationView } from '../content/customization.ts';
@@ -22,7 +22,30 @@ import { SPECIES_BY_ID } from '../content/species.ts';
 import { RIGS, RIG_BY_ID, rigFor, type RigDef } from '../content/rigs.ts';
 import { anchorBody, SLOT_ANCHORS } from '../content/bodyanchors.ts';
 import {
+  anatomyGate,
+  anatomyReferenceFor,
+  fidelityGate,
+  holeGate,
+  leakGate,
+  readPngFile,
+  type AnatomyResult,
+  type FidelityResult,
+  type FileImage,
+  type GateFailure,
+  type HoleResult,
+  type LeakResult,
+} from '../content/assetgates.ts';
+import {
+  CANONICAL_LOOK,
+  CANONICAL_REQUIRED,
+  RIG_DEPTH,
+  compatibilityFor,
+  type RigCompatibilityRecord,
+  type RigDepth,
+} from '../content/rigcompat.ts';
+import {
   PAPERDOLL_LAYERS,
+  PAPERDOLL_RANK,
   composePaperdoll,
   isPaperdollLayer,
   type DollLayer,
@@ -31,11 +54,46 @@ import {
 } from '../../shared/paperdoll.ts';
 import type { AvatarLayer, AvatarView } from './avatar.ts';
 
+/** The art roots: the source tree first, a built client second. */
+const ART_ROOTS = [resolve('web/public/art/avatar'), resolve('web/dist/art/avatar')];
+
+/** The absolute path of one art file, or null when no root has it. */
+function artPath(art: string): string | null {
+  for (const root of ART_ROOTS) {
+    const full = resolve(root, art);
+    if (existsSync(full)) return full;
+  }
+  return null;
+}
+
 /** The art root, in the source tree or in a built client. */
 function artExists(art: string): boolean {
-  return (
-    existsSync(resolve('web/public/art/avatar', art)) || existsSync(resolve('web/dist/art/avatar', art))
-  );
+  return artPath(art) !== null;
+}
+
+/**
+ * Decodes one art file, cached by path and modification time.
+ *
+ * The preview reads 168 rigs on every request. Decoding the same 512 square
+ * again per request would make an operator screen slow for no new truth; a
+ * changed file changes its mtime, so a fresh drawing is always re-read.
+ */
+const imageCache = new Map<string, { stamp: number; file: FileImage }>();
+
+function readArt(art: string): FileImage {
+  const path = artPath(art);
+  if (!path) return { path: art, bytes: 0, header: null, hasAlpha: false, image: null, error: 'missing' };
+  let stamp = 0;
+  try {
+    stamp = statSync(path).mtimeMs;
+  } catch {
+    return readPngFile(path);
+  }
+  const hit = imageCache.get(path);
+  if (hit && hit.stamp === stamp) return hit.file;
+  const file = readPngFile(path);
+  imageCache.set(path, { stamp, file });
+  return file;
 }
 
 /** The story a preview needs about one rig: the body, its base and its gaps. */
@@ -142,6 +200,10 @@ export interface EquipmentFit {
   rigs: EquipmentDoll['rigs'];
   art: string;
   artExists: boolean;
+  /** The mask that refines the cut, or null for a piece that hides nothing. */
+  occlusionMask: EquipmentDoll['occlusionMask'];
+  /** True when the occlusion mask file is drawn. Metadata ships before art. */
+  occlusionMaskExists: boolean;
   /** True only when the art was checked for this rig. */
   verifiedForRig: boolean;
   status: 'verified' | 'unverified' | 'incompatible';
@@ -163,6 +225,8 @@ export function equipmentFit(doll: EquipmentDoll, rigId = ''): EquipmentFit {
     rigs: doll.rigs,
     art: doll.art,
     artExists: artExists(doll.art),
+    occlusionMask: doll.occlusionMask ? { ...doll.occlusionMask, covers: [...doll.occlusionMask.covers] } : null,
+    occlusionMaskExists: doll.occlusionMask ? artExists(doll.occlusionMask.path) : false,
     verifiedForRig,
     status: incompatible ? 'incompatible' : verifiedForRig ? 'verified' : 'unverified',
   };
@@ -266,6 +330,277 @@ export function composeAvatar(avatar: AvatarView): DollLayer[] {
   return composePaperdoll(dollInputsForView(avatar));
 }
 
+/* -------------------------------------------------------- canonical composite -- */
+
+export const CANONICAL_LOOK_ITEMS: string[] = Object.values(CANONICAL_LOOK);
+
+/**
+ * One rig wearing the canonical look, built through the one composition service.
+ *
+ * Batch 48 requires this composite before an artist expands the slice: if a body
+ * cannot wear a chest, a head, legs, gloves and a weapon in the right order, it
+ * is not a rig yet. The composite is structural, so it builds while the art is
+ * still missing — the art gates report the drawing, this report the stack.
+ */
+export interface CanonicalComposite {
+  rigId: string;
+  look: Record<string, string>;
+  layers: DollLayer[];
+  depth: RigDepth;
+  covered: PaperdollLayer[];
+  gaps: PaperdollLayer[];
+  orderOk: boolean;
+  baseLayer: boolean;
+  occlusionApplied: boolean;
+  ok: boolean;
+  failures: string[];
+}
+
+export function canonicalComposite(rig: RigDef): CanonicalComposite {
+  const avatar = previewAvatar({
+    species: rig.species,
+    build: rig.build,
+    presentation: rig.presentation,
+    equipment: CANONICAL_LOOK_ITEMS,
+  });
+  const layers = composeAvatar(avatar);
+  const covered = new Set<PaperdollLayer>();
+  for (const itemId of CANONICAL_LOOK_ITEMS) {
+    const doll = equipmentDoll(itemId);
+    if (!doll) continue;
+    for (const layer of doll.coverage) covered.add(layer);
+  }
+  const gaps = CANONICAL_REQUIRED.filter((layer) => !covered.has(layer));
+
+  let rank = -1;
+  let orderOk = true;
+  for (const layer of layers) {
+    const next = PAPERDOLL_RANK[layer.layer];
+    if (next < rank) orderOk = false;
+    rank = next;
+  }
+  const baseLayer = layers.some((layer) => layer.kind === 'base' && layer.art === rig.base);
+  const occlusionApplied = layers.some((layer) => layer.hidden && layer.hiddenBy?.startsWith('slot-head-') === true);
+  const depth = RIG_DEPTH[rig.id]!;
+  const failures: string[] = [];
+  if (!baseLayer) failures.push('the composite names no base layer');
+  if (!orderOk) failures.push('the composite is not in paperdoll order');
+  if (gaps.length > 0) failures.push(`the canonical look leaves ${gaps.join(', ')} empty`);
+  if (!occlusionApplied) failures.push('the canonical cap hid no hair');
+  if (depth.back.length === 0 || depth.front.length === 0) failures.push('the rig has no back/front depth');
+  return {
+    rigId: rig.id,
+    look: { ...CANONICAL_LOOK },
+    layers,
+    depth,
+    covered: PAPERDOLL_LAYERS.filter((layer) => covered.has(layer)),
+    gaps,
+    orderOk,
+    baseLayer,
+    occlusionApplied,
+    ok: failures.length === 0,
+    failures,
+  };
+}
+
+/** Every rig that cannot composite the canonical look. Empty is the only pass. */
+export function canonicalCompositeErrors(): { rigId: string; failures: string[] }[] {
+  return RIGS.map(canonicalComposite)
+    .filter((composite) => !composite.ok)
+    .map((composite) => ({ rigId: composite.rigId, failures: composite.failures }));
+}
+
+/* --------------------------------------------------------------- art gates -- */
+
+export interface RigGateReport {
+  rigId: string;
+  base: string;
+  skinMask: string;
+  proof: string;
+  /** The reference body the protected regions are measured against. */
+  reference: string;
+  baseExists: boolean;
+  maskExists: boolean;
+  proofExists: boolean;
+  referenceExists: boolean;
+  anatomy: AnatomyResult | null;
+  fidelity: FidelityResult | null;
+  leaks: LeakResult | null;
+  maskBlank: boolean;
+  failures: GateFailure[];
+  /** `not-run` means no base file: the missing-base gate says so, not this one. */
+  status: 'pass' | 'fail' | 'not-run';
+}
+
+function unreadable(art: string, file: FileImage): GateFailure | null {
+  if (file.image || file.error === 'missing') return null;
+  return { code: 'file', x: 0, y: 0, detail: `${art} cannot be read: ${file.error}` };
+}
+
+function maskIsBlank(file: FileImage): boolean {
+  if (!file.image) return false;
+  const { pixels } = file.image;
+  for (let index = 3; index < pixels.length; index += 4) if (pixels[index]! > 8) return false;
+  return true;
+}
+
+/**
+ * Every Batch 48 gate for one rig, with the coordinates of each failure.
+ *
+ * The report reads the base, the proof and the skin mask. A base with no proof
+ * fails: the extraction check is required, not offered. A rig with no base is
+ * `not-run` here, because the missing file is a different report.
+ */
+export function rigGateReport(rig: RigDef): RigGateReport {
+  const reference = anatomyReferenceFor(rig);
+  const baseFile = readArt(rig.base);
+  const maskFile = readArt(rig.skinMask);
+  const proofFile = readArt(rig.proof);
+  const referenceFile = readArt(reference);
+  const baseExists = baseFile.image !== null;
+  const maskExists = maskFile.image !== null;
+  const proofExists = proofFile.image !== null;
+  const referenceExists = referenceFile.image !== null;
+  const failures: GateFailure[] = [];
+
+  for (const failure of [
+    unreadable(rig.base, baseFile),
+    unreadable(rig.skinMask, maskFile),
+    unreadable(rig.proof, proofFile),
+  ]) {
+    if (failure) failures.push(failure);
+  }
+  if (!referenceExists && baseExists) {
+    failures.push({ code: 'anatomy-template', x: 0, y: 0, detail: `no reference body at ${reference}` });
+  }
+
+  const anatomy = baseFile.image && referenceFile.image ? anatomyGate(baseFile.image, referenceFile.image) : null;
+  const leaks = baseFile.image ? leakGate(baseFile.image) : null;
+  const fidelity = baseFile.image && proofFile.image ? fidelityGate(proofFile.image, baseFile.image) : null;
+  const maskBlank = maskIsBlank(maskFile);
+
+  if (anatomy) failures.push(...anatomy.failures);
+  if (leaks) failures.push(...leaks.failures);
+  if (fidelity) failures.push(...fidelity.failures);
+  if (maskBlank) {
+    failures.push({ code: 'mask-blank', x: 0, y: 0, w: 512, h: 512, detail: 'every pixel of the skin mask is transparent' });
+  }
+  if (baseExists && !proofExists) {
+    failures.push({ code: 'proof-missing', x: 0, y: 0, detail: `no proof at ${rig.proof}` });
+  }
+
+  return {
+    rigId: rig.id,
+    base: rig.base,
+    skinMask: rig.skinMask,
+    proof: rig.proof,
+    reference,
+    baseExists,
+    maskExists,
+    proofExists,
+    referenceExists,
+    anatomy,
+    fidelity,
+    leaks,
+    maskBlank,
+    failures,
+    status: !baseExists ? 'not-run' : failures.length > 0 ? 'fail' : 'pass',
+  };
+}
+
+/** Every rig's gate report, in registry order. */
+export function rigGateReports(): RigGateReport[] {
+  return RIGS.map(rigGateReport);
+}
+
+export interface GateSummary {
+  rigs: number;
+  bases: number;
+  proofs: number;
+  masks: number;
+  pass: number;
+  fail: number;
+  notRun: number;
+  proofMissing: number;
+  anatomyDrift: number;
+  leaks: number;
+  maskHoles: number;
+  maskBlank: number;
+  fidelityChanged: number;
+  canonicalFailures: number;
+}
+
+/** The headline counts the preview and the report print. */
+export function gateSummary(reports: readonly RigGateReport[]): GateSummary {
+  const canonicalFailures = canonicalCompositeErrors().length;
+  return {
+    rigs: reports.length,
+    bases: reports.filter((report) => report.baseExists).length,
+    proofs: reports.filter((report) => report.proofExists).length,
+    masks: reports.filter((report) => report.maskExists).length,
+    pass: reports.filter((report) => report.status === 'pass').length,
+    fail: reports.filter((report) => report.status === 'fail').length,
+    notRun: reports.filter((report) => report.status === 'not-run').length,
+    proofMissing: reports.filter((report) => report.baseExists && !report.proofExists).length,
+    anatomyDrift: reports.reduce(
+      (total, report) => total + report.failures.filter((failure) => failure.code.startsWith('anatomy-')).length,
+      0,
+    ),
+    leaks: reports.reduce((total, report) => total + (report.leaks?.cuts.length ?? 0), 0),
+    maskHoles: occlusionMaskGates().reduce((total, gate) => total + (gate.holes?.holes.length ?? 0), 0),
+    maskBlank: reports.filter((report) => report.maskBlank).length,
+    fidelityChanged: reports.reduce((total, report) => total + (report.fidelity?.changed ?? 0), 0),
+    canonicalFailures,
+  };
+}
+
+/**
+ * One occlusion mask, checked: does the file exist, and is the covered area
+ * solid? The mask is metadata before it is art, so a missing file is reported as
+ * missing, not as a defect; a hole in a drawn mask is a defect with coordinates.
+ */
+export interface OcclusionMaskGate {
+  itemId: string;
+  name: string;
+  path: string;
+  covers: PaperdollLayer[];
+  exists: boolean;
+  holes: HoleResult | null;
+  failures: GateFailure[];
+}
+
+export function occlusionMaskGate(doll: EquipmentDoll): OcclusionMaskGate {
+  const meta = doll.occlusionMask;
+  const file = meta ? readArt(meta.path) : null;
+  const holes = file?.image ? holeGate(file.image) : null;
+  return {
+    itemId: doll.itemId,
+    name: doll.name,
+    path: meta?.path ?? '',
+    covers: meta ? [...meta.covers] : [],
+    exists: file?.image !== null && file?.image !== undefined,
+    holes,
+    failures: holes ? holes.failures : [],
+  };
+}
+
+/** Every piece that hides a layer, with the truth about its mask file. */
+export function occlusionMaskGates(): OcclusionMaskGate[] {
+  return EQUIPMENT_DOLL.filter((doll) => doll.occlusionMask !== null).map(occlusionMaskGate);
+}
+
+/** Every failure across the registry, capped for a screen-sized report. */
+export function gateFailures(reports: readonly RigGateReport[], limit = 200): (GateFailure & { rigId: string })[] {
+  const out: (GateFailure & { rigId: string })[] = [];
+  for (const report of reports) {
+    for (const failure of report.failures) {
+      if (out.length >= limit) return out;
+      out.push({ ...failure, rigId: report.rigId });
+    }
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------ preview -- */
 
 export interface PreviewPicks {
@@ -356,6 +691,17 @@ export interface PaperdollPreview {
   stack: DollLayer[];
   hidden: DollLayer[];
   summary: RigSummary;
+  /** The Batch 48 compatibility record for the selected rig. */
+  compatibility: RigCompatibilityRecord | null;
+  /** The Batch 48 gates for the selected rig, with coordinates. */
+  gates: RigGateReport;
+  /** The canonical look, composed for the selected rig. */
+  canonical: CanonicalComposite;
+  gateSummary: GateSummary;
+  /** The occlusion masks the pieces declare, and whether they are solid. */
+  occlusionGates: OcclusionMaskGate[];
+  /** Failures across every rig, capped; the table is not a log file. */
+  gateFailures: (GateFailure & { rigId: string })[];
   /** The whole contact sheet: 168 rigs, each with the truth about its base. */
   contactSheet: RigListEntry[];
   /** The fits for the selected equipment, in pick order. */
@@ -376,6 +722,7 @@ export interface PaperdollPreview {
 export function paperdollPreview(request: PreviewRequest): PaperdollPreview {
   const statuses = rigStatuses();
   const summary = rigSummary(statuses);
+  const reports = rigGateReports();
   const rig = RIG_BY_ID.get(`${request.species}-${request.build}-${request.presentation}`);
   const safe: PreviewRequest = {
     ...request,
@@ -395,12 +742,19 @@ export function paperdollPreview(request: PreviewRequest): PaperdollPreview {
   const required: PaperdollLayer[] = ['chest', 'legs', 'gloves', 'head'];
   const gaps = required.filter((layer) => !covered.has(layer));
 
+  const selected = rig ?? rigFor('human', 'athletic', 'masculine');
   return {
-    rig: rigStatus(rig ?? rigFor('human', 'athletic', 'masculine')),
+    rig: rigStatus(selected),
     avatar,
     stack: stack.filter((layer) => !hiddenIds.has(layer.id)),
     hidden: [...stack.filter((layer) => layer.hidden), ...stack.filter((layer) => hiddenIds.has(layer.id))],
     summary,
+    compatibility: compatibilityFor(selected.id),
+    gates: reports.find((report) => report.rigId === selected.id)!,
+    canonical: canonicalComposite(selected),
+    gateSummary: gateSummary(reports),
+    occlusionGates: occlusionMaskGates(),
+    gateFailures: gateFailures(reports),
     contactSheet: rigList(statuses),
     equipment: fits,
     catalog: EQUIPMENT_DOLL.map((doll) => equipmentFit(doll, avatar.warp.target)),

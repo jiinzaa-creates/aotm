@@ -77,6 +77,11 @@ export interface RigDef {
   base: string;
   /** The skin-only mask for that base. */
   skinMask: string;
+  /**
+   * The drawn proof this base is extracted from. The fidelity gate compares the
+   * two files pixel by pixel, so an extraction that moved something is caught.
+   */
+  proof: string;
   /** The pre-Batch-38 base, kept as the second candidate. */
   legacyBase: string;
 }
@@ -208,6 +213,7 @@ export const RIGS: RigDef[] = SPECIES.flatMap((species) =>
         regions: withOverrides(species.id, regionsFor(species.id, build, presentation)),
         base: `bases/${id}.png`,
         skinMask: `bases/${id}-skinmask.png`,
+        proof: `proofs/${id}.png`,
         legacyBase: `bases/${species.id}-${build}.png`,
       };
     }),
@@ -304,6 +310,7 @@ export function rigErrors(): string[] {
     if (rig.baseline !== RIG_BASELINE) errors.push(`Rig ${rig.id} must stand on ${RIG_BASELINE}.`);
     if (rig.base !== `bases/${rig.id}.png`) errors.push(`Rig ${rig.id} base path is ${rig.base}.`);
     if (rig.skinMask !== `bases/${rig.id}-skinmask.png`) errors.push(`Rig ${rig.id} skin mask path is ${rig.skinMask}.`);
+    if (rig.proof !== `proofs/${rig.id}.png`) errors.push(`Rig ${rig.id} proof path is ${rig.proof}.`);
 
     const keys = Object.keys(rig.regions);
     if (keys.length !== RIG_REGIONS.length) {

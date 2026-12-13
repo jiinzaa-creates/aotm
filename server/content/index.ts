@@ -15,6 +15,7 @@ import { avatarCandidateErrors, customizationContentErrors } from './customizati
 import { bodyAnchorErrors } from './bodyanchors.ts';
 import { rigErrors } from './rigs.ts';
 import { equipmentDollErrors } from './equipmentdoll.ts';
+import { rigCompatibilityErrors } from './rigcompat.ts';
 import { CROSS_BOSSES } from './crossboss.ts';
 import { CADENCE_DAYS, CADENCE_EPOCH_MS, WORLD_WINDOWS } from './cadence.ts';
 import {
@@ -625,6 +626,9 @@ export function validateContent(): string[] {
   // A missing base file is reported by the preflight script, not a boot error.
   errors.push(...rigErrors());
   errors.push(...equipmentDollErrors());
+  // Batch 48: one compatibility record per rig, with a back/front depth split,
+  // a canonical look and the mask items that can land on it.
+  errors.push(...rigCompatibilityErrors());
   // Every faction rank carries exactly one thing it does: a merchant discount
   // or one structured effect, with real worlds and exact titles.
   errors.push(...factionRankErrors());

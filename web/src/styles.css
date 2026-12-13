@@ -4833,6 +4833,24 @@ html.reduce-motion .orbit-ring {
   white-space: nowrap;
 }
 
+/* Gate tables carry a coordinate and a sentence: let them wrap instead of
+   pushing the detail off the panel. */
+.paperdoll-gate-table {
+  table-layout: fixed;
+}
+
+.paperdoll-gate-table th {
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+.paperdoll-gate-table td {
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  vertical-align: top;
+}
+
 @media (max-width: 1080px) {
   .paperdoll-stage {
     grid-template-columns: 1fr;

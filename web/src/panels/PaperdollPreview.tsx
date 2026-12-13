@@ -53,6 +53,8 @@ interface EquipmentFit {
   layer: string;
   anchors: string[];
   occlusion: { hidesHair: boolean; hidesFace: boolean };
+  occlusionMask: { path: string; covers: string[]; mode: string } | null;
+  occlusionMaskExists: boolean;
   coverage: string[];
   fullSuit: boolean;
   rigs: string | string[];
@@ -60,6 +62,119 @@ interface EquipmentFit {
   artExists: boolean;
   verifiedForRig: boolean;
   status: 'verified' | 'unverified' | 'incompatible';
+}
+
+interface GateFailure {
+  code: string;
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  detail: string;
+}
+
+interface AnatomyBand {
+  region: string;
+  template: number;
+  measured: number;
+  drift: number;
+  top: number;
+  bottom: number;
+  x: number;
+  y: number;
+  w: number;
+}
+
+interface AnatomyResult {
+  ok: boolean;
+  bands: AnatomyBand[];
+  bbox: {
+    template: { x: number; y: number; w: number; h: number };
+    proof: { x: number; y: number; w: number; h: number };
+    driftTop: number;
+    driftBottom: number;
+    driftCentre: number;
+  };
+  failures: GateFailure[];
+}
+
+interface FidelityResult {
+  ok: boolean;
+  changed: number;
+  threshold: number;
+  bbox: { x: number; y: number; w: number; h: number } | null;
+  samples: { x: number; y: number }[];
+  failures: GateFailure[];
+}
+
+interface RigGateReport {
+  rigId: string;
+  base: string;
+  skinMask: string;
+  proof: string;
+  reference: string;
+  baseExists: boolean;
+  maskExists: boolean;
+  proofExists: boolean;
+  referenceExists: boolean;
+  anatomy: AnatomyResult | null;
+  fidelity: FidelityResult | null;
+  leaks: { ok: boolean; cuts: { x: number; y: number; w: number; h: number }[]; threshold: number; failures: GateFailure[] } | null;
+  maskBlank: boolean;
+  failures: GateFailure[];
+  status: 'pass' | 'fail' | 'not-run';
+}
+
+interface CompatibilityRecord {
+  rigId: string;
+  speciesBuild: string;
+  depth: { back: string[]; front: string[] };
+  bodyLayers: string[];
+  canonicalLook: Record<string, string>;
+  canonicalRequired: string[];
+  occlusionMasks: string[];
+  verifiedItems: string[];
+  status: string;
+  version: number;
+}
+
+interface CanonicalComposite {
+  rigId: string;
+  layers: { id: string; layer: string; hidden: boolean; hiddenBy: string | null }[];
+  covered: string[];
+  gaps: string[];
+  orderOk: boolean;
+  baseLayer: boolean;
+  occlusionApplied: boolean;
+  ok: boolean;
+  failures: string[];
+}
+
+interface GateSummary {
+  rigs: number;
+  bases: number;
+  proofs: number;
+  masks: number;
+  pass: number;
+  fail: number;
+  notRun: number;
+  proofMissing: number;
+  anatomyDrift: number;
+  leaks: number;
+  maskHoles: number;
+  maskBlank: number;
+  fidelityChanged: number;
+  canonicalFailures: number;
+}
+
+interface OcclusionMaskGate {
+  itemId: string;
+  name: string;
+  path: string;
+  covers: string[];
+  exists: boolean;
+  holes: { holes: { pixels: number; x: number; y: number; w: number; h: number }[] } | null;
+  failures: GateFailure[];
 }
 
 interface PreviewData {
@@ -74,6 +189,12 @@ interface PreviewData {
     missingIds: string[];
     missingBySpecies: Record<string, number>;
   };
+  compatibility: CompatibilityRecord | null;
+  gates: RigGateReport;
+  canonical: CanonicalComposite;
+  gateSummary: GateSummary;
+  occlusionGates: OcclusionMaskGate[];
+  gateFailures: (GateFailure & { rigId: string })[];
   contactSheet: RigRow[];
   equipment: EquipmentFit[];
   catalog: EquipmentFit[];
@@ -83,7 +204,7 @@ interface PreviewData {
   layers: string[];
 }
 
-type Mode = 'card' | 'sheet' | 'matrix';
+type Mode = 'card' | 'sheet' | 'matrix' | 'gates';
 
 function pickFields(boot: Bootstrap, ids: string[]): { id: string; label: string; options: { id: string; label: string }[] }[] {
   return ids
@@ -176,13 +297,19 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
       <Panel title="Rig preview" kicker={data ? `${data.summary.bases}/${data.summary.rigs} bases drawn` : 'loading'}>
         {error && <p className="admin-error">{error}</p>}
         <div className="admin-kind-tabs">
-          {(['card', 'sheet', 'matrix'] as Mode[]).map((option) => (
+          {(['card', 'sheet', 'matrix', 'gates'] as Mode[]).map((option) => (
             <button
               key={option}
               className={`chip-button ${mode === option ? 'active' : ''}`}
               onClick={() => setMode(option)}
             >
-              {option === 'card' ? 'Card' : option === 'sheet' ? 'Contact sheet' : 'Equipment matrix'}
+              {option === 'card'
+                ? 'Card'
+                : option === 'sheet'
+                  ? 'Contact sheet'
+                  : option === 'matrix'
+                    ? 'Equipment matrix'
+                    : 'Gates'}
             </button>
           ))}
         </div>
@@ -351,6 +478,7 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
                   <th>Station</th>
                   <th>Coverage</th>
                   <th>Occlusion</th>
+                  <th>Mask</th>
                   <th>Rigs</th>
                   <th>Art</th>
                 </tr>
@@ -369,6 +497,11 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
                       {fit.occlusion.hidesHair ? 'hides hair' : 'hair clear'}
                       {fit.occlusion.hidesFace ? ' · hides face' : ''}
                     </td>
+                    <td>
+                      {fit.occlusionMask
+                        ? `${fit.occlusionMask.covers.join(', ')} · ${fit.occlusionMaskExists ? 'drawn' : 'metadata only'}`
+                        : '—'}
+                    </td>
                     <td>{Array.isArray(fit.rigs) ? `${fit.rigs.length} rigs` : fit.rigs}</td>
                     <td>{fit.artExists ? 'drawn' : 'missing'}</td>
                   </tr>
@@ -377,6 +510,184 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
             </table>
           </div>
         </Panel>
+      )}
+
+      {mode === 'gates' && data && (
+        <>
+          <Panel
+            title="Art gates"
+            kicker={`${data.gateSummary.pass} pass · ${data.gateSummary.fail} fail · ${data.gateSummary.notRun} not run`}
+          >
+            <div className="paperdoll-report">
+              <div>
+                <strong>{data.gateSummary.proofs}</strong>
+                <span>proofs drawn</span>
+              </div>
+              <div>
+                <strong>{data.gateSummary.proofMissing}</strong>
+                <span>bases with no proof</span>
+              </div>
+              <div>
+                <strong>{data.gateSummary.anatomyDrift}</strong>
+                <span>protected-region failures</span>
+              </div>
+              <div>
+                <strong>{data.gateSummary.leaks}</strong>
+                <span>rectangular cuts</span>
+              </div>
+              <div>
+                <strong>{data.gateSummary.maskHoles}</strong>
+                <span>mask holes</span>
+              </div>
+              <div>
+                <strong>{data.gateSummary.canonicalFailures}</strong>
+                <span>rigs with no canonical composite</span>
+              </div>
+            </div>
+            <p className="fineprint">
+              {data.gates.rigId} · proof {data.gates.proofExists ? 'drawn' : 'missing'} · reference{' '}
+              {data.gates.reference} · anatomy{' '}
+              {data.gates.anatomy ? (data.gates.anatomy.ok ? 'pass' : 'fail') : 'not run'} · fidelity{' '}
+              {data.gates.fidelity
+                ? data.gates.fidelity.ok
+                  ? 'pass'
+                  : `fail at ${data.gates.fidelity.changed} px`
+                : 'not run'}{' '}
+              · status {data.gates.status}
+            </p>
+            <div className="paperdoll-matrix-wrap">
+              <table className="paperdoll-matrix paperdoll-gate-table">
+                <thead>
+                  <tr>
+                    <th>Region</th>
+                    <th>Reference px</th>
+                    <th>Proof px</th>
+                    <th>Drift</th>
+                    <th>Measured at</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.gates.anatomy?.bands ?? []).map((band) => (
+                    <tr key={band.region} className={Math.abs(band.drift) > 4 ? 'incompatible' : ''}>
+                      <td>{band.region}</td>
+                      <td>{band.template}</td>
+                      <td>{band.measured}</td>
+                      <td>
+                        {band.drift >= 0 ? '+' : ''}
+                        {band.drift}
+                      </td>
+                      <td>
+                        y {band.y} · x {band.x} · {band.w} px
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="fineprint">
+              Limit 4 px of drift. {data.gates.failures.length} failure(s) on this rig.
+            </p>
+            <ul className="paperdoll-layers">
+              {data.gates.failures.slice(0, 12).map((failure, index) => (
+                <li key={`${failure.code}-${index}`}>
+                  <span>{failure.code}</span>
+                  <small className="fineprint">
+                    [{failure.x},{failure.y}
+                    {failure.w ? ` ${failure.w}x${failure.h ?? 1}` : ''}] {failure.detail}
+                  </small>
+                </li>
+              ))}
+            </ul>
+            {data.gates.failures.length === 0 && (
+              <p className="fineprint">The selected rig has no gate failure.</p>
+            )}
+          </Panel>
+
+          <Panel title="Compatibility and depth" kicker={data.compatibility?.speciesBuild ?? 'no record'}>
+            {data.compatibility ? (
+              <>
+                <p className="fineprint">Depth back: {data.compatibility.depth.back.join(', ')}</p>
+                <p className="fineprint">Depth front: {data.compatibility.depth.front.join(', ')}</p>
+                <p className="fineprint">
+                  Body stations: {data.compatibility.bodyLayers.join(', ')} · record v
+                  {data.compatibility.version} · {data.compatibility.status}
+                </p>
+                <p className="fineprint">
+                  Canonical look:{' '}
+                  {Object.entries(data.compatibility.canonicalLook)
+                    .map(([slot, id]) => `${slot} ${id}`)
+                    .join(' · ')}
+                </p>
+              </>
+            ) : (
+              <p className="fineprint">No compatibility record for this rig.</p>
+            )}
+            <p className="fineprint">
+              Canonical composite: {data.canonical.orderOk ? 'ordered' : 'out of order'} · base{' '}
+              {data.canonical.baseLayer ? 'present' : 'missing'} · occlusion{' '}
+              {data.canonical.occlusionApplied ? 'applied' : 'not applied'} · gaps{' '}
+              {data.canonical.gaps.length > 0 ? data.canonical.gaps.join(', ') : 'none'} ·{' '}
+              {data.canonical.layers.length} layers
+            </p>
+            {!data.canonical.ok && <p className="admin-error">{data.canonical.failures.join('; ')}</p>}
+          </Panel>
+
+          <Panel
+            title="Occlusion masks"
+            kicker={`${data.occlusionGates.filter((gate) => gate.exists).length} of ${data.occlusionGates.length} drawn`}
+          >
+            <div className="paperdoll-matrix-wrap">
+              <table className="paperdoll-matrix">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Covers</th>
+                    <th>File</th>
+                    <th>Holes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.occlusionGates.map((gate) => (
+                    <tr key={gate.itemId}>
+                      <td>{gate.name}</td>
+                      <td>{gate.covers.join(', ')}</td>
+                      <td>{gate.exists ? 'drawn' : 'metadata only'}</td>
+                      <td>{gate.holes ? gate.holes.holes.length : 'not run'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+
+          <Panel title="Failure report" kicker={`${data.gateFailures.length} shown`}>
+            <div className="paperdoll-matrix-wrap">
+              <table className="paperdoll-matrix paperdoll-gate-table">
+                <thead>
+                  <tr>
+                    <th>Rig</th>
+                    <th>Code</th>
+                    <th>At</th>
+                    <th>Detail</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.gateFailures.slice(0, 60).map((failure, index) => (
+                    <tr key={`${failure.rigId}-${failure.code}-${index}`}>
+                      <td>{failure.rigId}</td>
+                      <td>{failure.code}</td>
+                      <td>
+                        {failure.x},{failure.y}
+                        {failure.w ? ` ${failure.w}x${failure.h ?? 1}` : ''}
+                      </td>
+                      <td>{failure.detail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </>
       )}
 
       {!data && !error && <Empty>Reading the rig registry…</Empty>}

@@ -328,9 +328,15 @@ test('the preflight catches a seeded defect by code', () => {
   const art = join(dir, 'web', 'public', 'art', 'avatar');
   mkdirSync(join(art, 'bases'), { recursive: true });
   mkdirSync(join(art, 'custom'), { recursive: true });
+  mkdirSync(join(art, 'proofs'), { recursive: true });
   try {
     // One real, good base proves the gate can pass a file, not only fail one.
+    // Its proof is the same file, so the Batch 48 fidelity gate has a clean pair.
     copyFileSync('web/public/art/avatar/bases/human-athletic-masculine.png', join(art, 'bases/human-athletic-masculine.png'));
+    copyFileSync(
+      'web/public/art/avatar/bases/human-athletic-masculine.png',
+      join(art, 'proofs/human-athletic-masculine.png'),
+    );
     // Wrong canvas.
     writeFileSync(join(art, 'bases/human-slim-masculine.png'), makePng(256, 256, 4));
     // No alpha channel.

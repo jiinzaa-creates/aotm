@@ -1,6 +1,6 @@
 # Character asset manifest
 
-Measured from the repository on 2026-12-13, Batch 47. Every number below is a
+Measured from the repository on 2026-12-13, Batch 48. Every number below is a
 count of files or entries, not a plan.
 
 ## Totals
@@ -10,15 +10,40 @@ count of files or entries, not a plan.
 | Rig ids in the registry | 168 |
 | Rig bases drawn | **57** |
 | Rig bases missing | **111** |
+| Proof files (`proofs/*.png`) | **0** |
 | Skin mask files | 57 |
-| Skin masks with pixels | 46 |
+| Skin masks with pixels | 45 |
 | Skin masks blank | 11 |
+| Skin masks with no alpha channel | 1 |
+| Occlusion mask files (`equipment/masks/*.png`) | **0** |
+| Occlusion mask metadata records | 4 |
+| Rig compatibility records | 168 (56 species-build pairs × 3) |
+| Canonical composites that build | 168 |
 | Custom face part files | 24 |
 | Species feature files | 2 |
 | Equipment art files (worn + chip) | 59 |
 | Worn items with a paperdoll entry | 44 |
 | Paperdoll stations | 22 |
 | Rig regions | 18 |
+
+## Batch 48 gate counts
+
+| Gate | Result |
+| --- | --- |
+| Anatomy pass | **12 of 57** — the 12 human bases, which are their own reference |
+| Non-human bases inside 4 px | **0 of 45** |
+| Anatomy bbox failures | 5 |
+| Anatomy width failures | 141 |
+| Extraction fidelity | not run: 0 proofs |
+| Bases with no proof | 57 |
+| Rectangular cuts | 0 |
+| Mask holes | 0: no occlusion mask file |
+| Masks with no alpha channel | 1 (celestial athletic masculine) |
+| Compatibility records failing | 0 |
+| Canonical composites failing | 0 |
+
+The full report, with coordinates, is [validation-report.md](validation-report.md).
+The rules are [validation-gates.md](validation-gates.md).
 
 ## Rig bases by species
 
