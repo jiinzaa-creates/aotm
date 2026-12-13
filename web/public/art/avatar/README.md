@@ -393,3 +393,4 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Bodysuit base: sylvan-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 - Bodysuit base: beastkin-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 - Bodysuit base: synthetic-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
+- Bodysuit base: revenant-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
