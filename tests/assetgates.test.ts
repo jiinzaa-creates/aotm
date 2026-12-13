@@ -344,13 +344,14 @@ test('the preflight reads the real tree and reports the Batch 48 gates', () => {
   assert.equal(report.counts.bases, 168);
   assert.equal(report.counts.missing, 0);
   assert.equal(report.counts.proofs, 0, 'no proof ships yet, so no extraction is measured');
-  assert.equal(report.counts.maskBlank, 2, 'the two blank masks are counted');
+  assert.equal(report.counts.maskBlank, 0, 'no blank skinmask remains after the umbral dark-skin repair');
   assert.equal(report.counts.occlusionMasks, 0, 'the mask metadata ships before the art');
   assert.equal(report.ready, false);
   const codes = new Set(report.errors.map((error) => error.code));
   assert.ok(!codes.has('missing'), 'no base is missing at 168 of 168');
   assert.equal(report.counts.skinMasks, 43, 'skinmask coverage is still partial');
-  for (const code of ['proof-missing', 'anatomy-drift', 'empty']) {
+  assert.ok(!codes.has('empty'), 'no blank skinmask is reported empty');
+  for (const code of ['proof-missing', 'anatomy-drift']) {
     assert.ok(codes.has(code), `the gate reports ${code}`);
   }
   const proofMissing = report.errors.filter((error) => error.code === 'proof-missing');
