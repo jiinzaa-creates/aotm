@@ -3,7 +3,8 @@
 Run: `node scripts/paperdoll-preflight.mjs --json`
 Date: 2026-12-13. Batch 50. Source tree at Batch 47 (`282656e`), Muse's celestial
 repairs (`732bcda` and `86adddf`), the sylvan and human stocky repairs (`177cb3b`,
-`a6e8b9f`, `e07efb1` and `aff9e5e`) and this batch.
+`a6e8b9f`, `e07efb1`, `aff9e5e`, `a47bf3d`, `1a528aa`, `7a6d7ea`, `ba7a586`
+and `1972a0d`) and this batch.
 No art was generated, stretched, warped or repaired to make a check pass.
 Batch 49 added the segmentation tool and Batch 50 puts it in the preview. Neither
 changes art; the counts below were measured again after Muse's latest two art
@@ -11,7 +12,7 @@ commits.
 
 ## Verdict
 
-**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 441 defects.
+**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 450 defects.
 
 The Batch 47 report counted files. This report measures them. The gold test from
 Muse is the reason: a reconstruction changed 2133 pixels, the head drew 47 px
@@ -33,7 +34,7 @@ those is a gate now, and every failure carries its coordinates.
 | Extraction fidelity | not run: no proof file ships |
 | Rectangular cuts | 0 |
 | Skin mask files | 57 |
-| Skin masks with pixels | 40 |
+| Skin masks with pixels | 35 |
 | Skin masks blank | 11 |
 | Occlusion mask metadata | 4 pieces declared |
 | Occlusion mask files | **0** |
@@ -47,35 +48,39 @@ those is a gate now, and every failure carries its coordinates.
 | `missing` | 111 | a rig has no base |
 | `missing-skinmask` | 111 | that rig has no skin mask |
 | `proof-missing` | 57 | a drawn base has no proof; the extraction is unmeasured |
-| `anatomy-drift` | 140 | a protected region is wider or narrower than the reference |
-| `anatomy-bbox` | 5 | the crown, the soles or the seam moved more than 4 px |
+| `anatomy-drift` | 143 | a protected region is wider or narrower than the reference |
+| `anatomy-bbox` | 6 | the crown, the soles or the seam moved more than 4 px |
 | `empty` | 11 | a skin mask is fully transparent |
-| `transparency` | 6 | a mask has no alpha channel at all |
+| `transparency` | 11 | a mask has no alpha channel at all |
 | `leak` | 0 | no rectangular cut in the drawn bases |
 | `mask-hole` | 0 | no occlusion mask file exists yet |
 | `rig-record` | 0 | every rig answers the record check |
 | `canonical` | 0 | every rig composites the canonical look |
 
-The six `transparency` defects are skin masks with colour type 0, so they have
-no alpha channel and cannot cut anything:
+The eleven `transparency` defects are skin masks with colour type 0, so they
+have no alpha channel and cannot cut anything:
 
 ```
-bases/human-stocky-masculine-skinmask.png      Muse's a6e8b9f
-bases/human-stocky-feminine-skinmask.png       Muse's e07efb1
-bases/human-stocky-androgynous-skinmask.png    Muse's aff9e5e
-bases/sylvan-athletic-feminine-skinmask.png    Muse's 177cb3b
-bases/celestial-athletic-masculine-skinmask.png
-bases/celestial-athletic-feminine-skinmask.png
+bases/human-stocky-masculine-skinmask.png         Muse's a6e8b9f
+bases/human-stocky-feminine-skinmask.png          Muse's e07efb1
+bases/human-stocky-androgynous-skinmask.png       Muse's aff9e5e
+bases/sylvan-athletic-feminine-skinmask.png       Muse's 177cb3b
+bases/celestial-slim-masculine-skinmask.png       Muse's a47bf3d
+bases/celestial-slim-feminine-skinmask.png        Muse's 7a6d7ea
+bases/celestial-slim-androgynous-skinmask.png     Muse's 1a528aa
+bases/celestial-broad-masculine-skinmask.png      Muse's ba7a586
+bases/celestial-broad-feminine-skinmask.png       Muse's 1972a0d
+bases/celestial-athletic-masculine-skinmask.png   Muse's 732bcda
+bases/celestial-athletic-feminine-skinmask.png    Muse's 86adddf
 ```
 
-The two celestial files came from `732bcda` and `86adddf`; the human stocky and
-sylvan masks arrived with the latest repairs. Each is a defect in the art, not
-in the check, and this batch does not repair them.
+Each is a defect in the art, not in the check, and this batch does not repair
+them. The celestial set now carries one on seven of its nine drawn rigs.
 
 The celestial feminine base still draws wider than its reference: head 110 px
 against 54, shoulders 186 against 122, waist 224 against 140, hips 193 against
-138. Muse's human stocky repair removed two width failures, so the drift count is
-140, two fewer than the 142 measured at Batch 49.
+138. Muse's repairs since Batch 49 moved the count both ways; measured today it
+is 143 width failures and 6 bounding-box failures.
 
 ## The protected-region anatomy
 

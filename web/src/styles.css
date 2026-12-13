@@ -3049,6 +3049,36 @@ textarea {
   color: var(--ink-3);
   font-size: 10.5px;
 }
+/* A search card carries four actions, so a narrow panel wraps them under the
+   name instead of squeezing the name into a column. */
+.ps-search-results .player-row {
+  flex-wrap: wrap;
+  align-items: center;
+}
+/* The row names the character beside the portrait, so the portrait card drops
+   its own label instead of printing the name twice. */
+.ps-search-results .avatar-card {
+  flex: none;
+}
+.ps-search-results .avatar-card .avatar-body {
+  display: none;
+}
+.ps-search-results .player-meta {
+  flex: 1 1 160px;
+}
+.ps-search-results .player-meta strong {
+  font-size: 13px;
+}
+.ps-search-results .player-meta small {
+  display: block;
+}
+.ps-search-results .player-meta .chip {
+  margin-top: 2px;
+}
+.ps-search-results .ps-row-actions {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
 .party-create {
   display: flex;
   align-items: flex-end;

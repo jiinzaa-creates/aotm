@@ -31,9 +31,9 @@ broad, and celestial misses stocky. Human is the only complete species.
 
 ## 2. Skin masks
 
-57 mask files exist. 40 contain pixels. 11 are a fully transparent 512 square,
-and 6 have no alpha channel at all: the two celestial athletic masks, all three
-human stocky masks and the sylvan athletic feminine mask. The blank masks are:
+57 mask files exist. 35 contain pixels. 11 are a fully transparent 512 square,
+and 11 have no alpha channel at all: seven celestial masks, all three human
+stocky masks and the sylvan athletic feminine mask. The blank masks are:
 
 - vaelin-athletic-masculine
 - veyra-athletic-androgynous

@@ -1484,6 +1484,43 @@ export interface Leaderboards {
   bossDamage: { rank: number; name: string; damage: number; avatar: AvatarView }[];
 }
 
+export interface GuildBadge {
+  name: string;
+  tag: string;
+}
+
+/** The reasons a player report accepts. Fixed on the server too. */
+export type ReportReason = 'harassment' | 'spam' | 'scam' | 'cheating' | 'name' | 'other';
+
+/** One row of the name search: public facts only. */
+export interface PlayerSearchResult {
+  name: string;
+  species: string;
+  speciesName: string;
+  level: number;
+  power: number;
+  prestige: number;
+  guild: GuildBadge | null;
+  avatar: AvatarView;
+}
+
+export interface PlayerSearchView {
+  query: string;
+  minChars: number;
+  limit: number;
+  total: number;
+  results: PlayerSearchResult[];
+  note: string;
+}
+
+export interface PlayerReportView {
+  at: number;
+  reporter: string | null;
+  target: string;
+  reason: string;
+  note: string;
+}
+
 export interface Profile {
   name: string;
   level: number;
@@ -1492,6 +1529,7 @@ export interface Profile {
   speciesName: string;
   titles: string[];
   factionName: string | null;
+  guild: GuildBadge | null;
   world: string;
   location: string;
   equipped: { slot: string; name: string; rarity: string; upgrade: number }[];

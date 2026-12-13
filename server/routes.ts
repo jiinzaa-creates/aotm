@@ -163,6 +163,14 @@ import {
 } from './game/inventory.ts';
 import { applyLoadout, deleteLoadout, renameLoadout, saveLoadout } from './game/loadouts.ts';
 import { joinFaction, leaderboards, profileByName } from './game/social.ts';
+import { searchPlayers, SEARCH_LIMIT_DEFAULT } from './game/playersearch.ts';
+import {
+  REPORT_NOTE_MAX,
+  REPORT_REASONS,
+  recentPlayerReports,
+  reportPlayer,
+  type ReportReason,
+} from './game/reports.ts';
 import { buyFactionItem, factionWarState, supplyWar } from './game/factionwar.ts';
 import {
   createParty,
@@ -294,6 +302,14 @@ const partySettingsSchema = schema.object({
 
 const friendRequestSchema = schema.object({
   name: schema.string({ min: 1, max: 32 }),
+});
+
+// A report is a name, a fixed reason and an optional note. Nothing else is
+// accepted, so a client cannot stuff state into the operator's list.
+const playerReportSchema = schema.object({
+  name: schema.string({ min: 1, max: 32 }),
+  reason: schema.enum(REPORT_REASONS),
+  note: schema.string({ max: REPORT_NOTE_MAX }).optional(),
 });
 
 /* Mail bodies are validated here for shape and length; ownership and item
@@ -1359,6 +1375,17 @@ export const routes: RouteDef[] = [
     },
   },
   {
+    // The other end of the report door. Admin only; the reporter is named here
+    // and nowhere the reported player can read.
+    method: 'GET',
+    path: '/api/admin/reports',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const raw = Number(ctx.query.get('limit') ?? 50);
+      return { reports: recentPlayerReports(Number.isFinite(raw) ? raw : 50) };
+    },
+  },
+  {
     method: 'POST',
     path: '/api/admin/players/:id/role',
     handler: (ctx) => {
@@ -2418,6 +2445,29 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/profile/:name',
     handler: (ctx) => profileByName(ctx.params.name!),
+  },
+  {
+    // A name fragment, never a wildcard: the service escapes LIKE itself.
+    method: 'GET',
+    path: '/api/players/search',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`players:search:${char.id}`, 30, 60_000);
+      const raw = Number(ctx.query.get('limit') ?? SEARCH_LIMIT_DEFAULT);
+      return searchPlayers(ctx.query.get('q') ?? '', Number.isFinite(raw) ? raw : SEARCH_LIMIT_DEFAULT);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/players/report',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      // Five reports in ten minutes is plenty for one player and cheap for the
+      // operator list. A report is not a punishment; it is a request to look.
+      rateLimit(`players:report:${char.id}`, 5, 600_000);
+      const body = validateBody(playerReportSchema, ctx.body);
+      return reportPlayer(char, body.name, body.reason as ReportReason, body.note ?? '');
+    },
   },
   {
     method: 'POST',

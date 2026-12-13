@@ -18,6 +18,7 @@ import type {
   Codex,
   LiveEventKind,
   LiveEventView,
+  PlayerReportView,
 } from '../types.ts';
 import type { GameApi } from '../useGame.ts';
 import { Chip, Empty, Panel } from '../ui.tsx';
@@ -369,6 +370,8 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
   const [items, setItems] = useState<{ id: string; name: string; kind: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Player reports land here: the other end of the report door in People.
+  const [reports, setReports] = useState<PlayerReportView[]>([]);
 
   const [charId, setCharId] = useState('');
   const [mode, setMode] = useState<'grants' | 'customize'>('grants');
@@ -417,6 +420,9 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
 
   useEffect(() => {
     void loadList();
+    void http<{ reports: PlayerReportView[] }>('/api/admin/reports?limit=25')
+      .then((data) => setReports(data.reports))
+      .catch(() => setReports([]));
     // Item templates come from the public codex so a grant cannot name an item
     // the game does not have.
     void http<Codex>('/api/codex')
@@ -461,6 +467,43 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
   return (
     <>
       {error && <p className="admin-error">{error}</p>}
+      <Panel
+        title="Player reports"
+        kicker={reports.length === 0 ? 'none yet' : `${reports.length} newest`}
+      >
+        {reports.length === 0 ? (
+          <Empty>No player has reported anyone.</Empty>
+        ) : (
+          <div className="paperdoll-matrix-wrap">
+            <table className="paperdoll-matrix">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Reported by</th>
+                  <th>Target</th>
+                  <th>Reason</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reports.map((report, index) => (
+                  <tr key={`${report.at}-${index}`}>
+                    <td>{new Date(report.at).toLocaleString()}</td>
+                    <td>{report.reporter ?? 'deleted account'}</td>
+                    <td>{report.target}</td>
+                    <td>{report.reason}</td>
+                    <td>{report.note || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="fineprint">
+              A report is a request to look, not a verdict. The reported player is never told, and only this screen
+              names the reporter.
+            </p>
+          </div>
+        )}
+      </Panel>
       <Panel title="Accounts" kicker={overview ? `${overview.players.length} shown` : 'loading'}>
         <form className="admin-toolbar" onSubmit={submitSearch}>
           <input

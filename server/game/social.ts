@@ -9,6 +9,7 @@ import { inventoryView, type ItemView } from './inventory.ts';
 import { avatarFor, avatarsFor, type AvatarView } from './avatar.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { mentorshipChip, type MentorshipChipView } from './mentorship.ts';
+import type { GuildBadge } from './playersearch.ts';
 
 export interface LeaderboardEntry {
   rank: number;
@@ -95,6 +96,8 @@ export interface ProfileView {
   titles: string[];
   faction: string | null;
   factionName: string | null;
+  /** Name and tag only: a guild is public on the card, its treasury is not. */
+  guild: GuildBadge | null;
   world: string;
   location: string;
   equipped: { slot: string; name: string; rarity: string; upgrade: number }[];
@@ -117,6 +120,13 @@ export function profileByName(name: string): ProfileView {
     char.id,
   );
   const created = one<{ created_at: number }>('SELECT created_at FROM characters WHERE id = ?', char.id);
+  const guild = one<{ name: string; tag: string }>(
+    `SELECT g.name, g.tag
+       FROM guild_members m
+       JOIN guilds g ON g.id = m.guild_id
+      WHERE m.char_id = ?`,
+    char.id,
+  );
   return {
     name: char.name,
     level: char.level,
@@ -126,6 +136,7 @@ export function profileByName(name: string): ProfileView {
     titles: char.titles,
     faction: char.faction,
     factionName: char.faction ? (FACTION_BY_ID.get(char.faction)?.name ?? null) : null,
+    guild: guild ? { name: guild.name, tag: guild.tag } : null,
     world: char.worldId,
     location: char.locationId,
     equipped: (Object.entries(equipped) as [string, ItemView | null][])

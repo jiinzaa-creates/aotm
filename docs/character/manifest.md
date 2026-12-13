@@ -3,7 +3,8 @@
 Measured from the repository on 2026-12-13, Batch 50. Every number below is a
 count of files or entries, not a plan. Batch 50 puts the Batch 49 segmentation
 tool in the preview and changes no art; the numbers were measured again after
-Muse's `177cb3b`, `a6e8b9f`, `e07efb1` and `aff9e5e` art commits.
+Muse's `177cb3b`, `a6e8b9f`, `e07efb1`, `aff9e5e`, `a47bf3d`, `1a528aa`, `7a6d7ea`,
+`ba7a586` and `1972a0d` art commits.
 
 ## Totals
 
@@ -14,9 +15,9 @@ Muse's `177cb3b`, `a6e8b9f`, `e07efb1` and `aff9e5e` art commits.
 | Rig bases missing | **111** |
 | Proof files (`proofs/*.png`) | **0** |
 | Skin mask files | 57 |
-| Skin masks with pixels | 40 |
+| Skin masks with pixels | 35 |
 | Skin masks blank | 11 |
-| Skin masks with no alpha channel | 6 |
+| Skin masks with no alpha channel | 11 |
 | Occlusion mask files (`equipment/masks/*.png`) | **0** |
 | Occlusion mask metadata records | 4 |
 | Rig compatibility records | 168 (56 species-build pairs × 3) |
@@ -34,13 +35,13 @@ Muse's `177cb3b`, `a6e8b9f`, `e07efb1` and `aff9e5e` art commits.
 | --- | --- |
 | Anatomy pass | **12 of 57** — the 12 human bases, which are their own reference |
 | Non-human bases inside 4 px | **0 of 45** |
-| Anatomy bbox failures | 5 |
-| Anatomy width failures | 140 |
+| Anatomy bbox failures | 6 |
+| Anatomy width failures | 143 |
 | Extraction fidelity | not run: 0 proofs |
 | Bases with no proof | 57 |
 | Rectangular cuts | 0 |
 | Mask holes | 0: no occlusion mask file |
-| Masks with no alpha channel | 6 (celestial athletic pair, all three human stocky, sylvan athletic feminine) |
+| Masks with no alpha channel | 11 (seven celestial, all three human stocky, sylvan athletic feminine) |
 | Compatibility records failing | 0 |
 | Canonical composites failing | 0 |
 

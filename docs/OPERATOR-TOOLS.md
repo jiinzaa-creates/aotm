@@ -42,6 +42,18 @@ The Players tab shows the same data and a form for each action. It confirms dest
 (ban, sign-out) in the browser, but the server enforces every rule above regardless of what the
 client sends.
 
+### Player reports
+
+Above the account list, the Players tab shows the newest player reports:
+`GET /api/admin/reports?limit=` returns when, who reported, the target, the
+reason and the note, newest first. The rows come from `audit_log` with event
+`player.report`, written by `POST /api/players/report`; see
+[PLAYER-SEARCH.md](PLAYER-SEARCH.md).
+
+A report is a request to look, not a verdict. The reported player is never told,
+the reporter is named only here, and no route edits or deletes a report. Five
+reports per character per ten minutes is the player-side limit.
+
 ### Character customisation
 
 Each character in the Players tab has two views: **Grants & bag** (the value actions above) and

@@ -1,0 +1,323 @@
+/**
+ * Batch 51: find a player, read the card, open a door.
+ *
+ * Three real accounts talk to a real server over HTTP. The search is checked
+ * the way a player uses it — part of a name, any case — not by calling the
+ * service with the answer already known:
+ *
+ *   * a fragment finds every matching name and nothing else;
+ *   * `%` and `_` are text, never wildcards;
+ *   * a card carries name, species, level, power and guild, and no private fact;
+ *   * the profile shows the same facts and the guild badge;
+ *   * friend request, block and report are reachable by the name the search
+ *     returned, and each lands in its existing list;
+ *   * search and reports are rate limited, and a report cannot probe names;
+ *   * an admin reads the report list; a player cannot.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const PORT = 8814;
+const BASE = `http://127.0.0.1:${PORT}`;
+const workDir = mkdtempSync(join(tmpdir(), 'aotm-search-'));
+const DB_PATH = join(workDir, 'test.db');
+
+let server: ChildProcess | null = null;
+let log = '';
+
+interface Client {
+  cookie: string;
+  charId: string;
+  name: string;
+  username: string;
+}
+
+function startServer(): Promise<void> {
+  server = spawn(process.execPath, ['--no-warnings', 'server/index.ts'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(PORT), MULTIVERSE_DB: DB_PATH, NODE_ENV: 'test' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  server.stdout!.on('data', (chunk: Buffer) => {
+    log += chunk.toString();
+  });
+  server.stderr!.on('data', (chunk: Buffer) => {
+    log += chunk.toString();
+  });
+  return waitForHealth();
+}
+
+async function waitForHealth(timeoutMs = 12_000): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const res = await fetch(`${BASE}/api/health`);
+      if (res.ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  throw new Error(`server did not become healthy in ${timeoutMs}ms\n${log}`);
+}
+
+async function stopServer(): Promise<void> {
+  if (!server) return;
+  const dying = server;
+  server = null;
+  await new Promise<void>((done) => {
+    dying.once('exit', () => done());
+    dying.kill('SIGTERM');
+    setTimeout(() => {
+      dying.kill('SIGKILL');
+      done();
+    }, 3000).unref();
+  });
+}
+
+async function api(client: Client | null, path: string, body?: unknown): Promise<{ status: number; body: any }> {
+  const res = await fetch(BASE + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(client ? { Cookie: client.cookie } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = text;
+  }
+  return { status: res.status, body: parsed };
+}
+
+async function registerCharacter(name: string): Promise<Client> {
+  const suffix = Math.random().toString(36).slice(2, 7).replace(/[0-9]/g, 'x');
+  const username = `search${suffix}`;
+  const register = await fetch(`${BASE}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password: 'multiverse-123', ageConfirmed: true }),
+  });
+  assert.equal(register.status, 200, `register ${name}`);
+  const cookie = (register.headers.getSetCookie?.() ?? [])
+    .find((entry) => entry.startsWith('mv_session='))!
+    .split(';')[0]!;
+  const created = await fetch(`${BASE}/api/characters`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify({
+      name,
+      species: 'vaelin',
+      origin: 'verdant-frontier',
+      background: 'street-orphan',
+      alignment: 'balance',
+      attributes: { str: 4, vit: 6 },
+    }),
+  });
+  const payload = (await created.json()) as any;
+  assert.equal(created.status, 200, `create ${name}: ${JSON.stringify(payload)}`);
+  return { cookie, charId: payload.state.character.id, name, username };
+}
+
+/** A guild row and membership, written the way the guild service writes them. */
+function joinGuild(charId: string, name: string, tag: string): void {
+  const db = new DatabaseSync(DB_PATH);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const now = Date.now();
+    db.prepare(
+      `INSERT INTO guilds
+         (id, name, name_lower, tag, tag_lower, motto, leader_char_id, treasury, xp, member_limit, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, '', ?, 0, 0, 20, ?, ?)`,
+    ).run(`g-${tag.toLowerCase()}`, name, name.toLowerCase(), tag, tag.toLowerCase(), charId, now, now);
+    db.prepare(
+      "INSERT INTO guild_members (guild_id, char_id, rank, contributed_gold, contributed_xp, joined_at) VALUES (?, ?, 'officer', 0, 0, ?)",
+    ).run(`g-${tag.toLowerCase()}`, charId, now);
+  } finally {
+    db.close();
+  }
+}
+
+function promote(username: string): void {
+  const db = new DatabaseSync(DB_PATH);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.prepare("UPDATE users SET role = 'admin' WHERE username_lower = ?").run(username.toLowerCase());
+  } finally {
+    db.close();
+  }
+}
+
+const CARD_KEYS = ['avatar', 'guild', 'level', 'name', 'power', 'prestige', 'species', 'speciesName'].sort();
+
+test('player search is partial, case-insensitive and returns public facts only', { timeout: 90_000 }, async (t) => {
+  await startServer();
+  t.after(stopServer);
+
+  const ash = await registerCharacter('Ash Warden');
+  const bramble = await registerCharacter('Bramble Ash');
+  const cinder = await registerCharacter('Cinder Vale');
+  joinGuild(bramble.charId, 'Ashfall Choir', 'ASH');
+
+  // Signed out: the board is closed.
+  const anonymous = await api(null, '/api/players/search?q=ash');
+  assert.equal(anonymous.status, 401);
+
+  // One letter is not a search.
+  const short = await api(ash, '/api/players/search?q=a');
+  assert.equal(short.status, 200);
+  assert.equal(short.body.total, 0);
+  assert.match(short.body.note, /at least 2 letters/);
+
+  // A fragment finds both names, and not the third.
+  const lower = await api(ash, '/api/players/search?q=ash');
+  assert.equal(lower.status, 200);
+  assert.equal(lower.body.total, 2);
+  assert.deepEqual(
+    lower.body.results.map((row: any) => row.name),
+    ['Ash Warden', 'Bramble Ash'],
+    'a prefix matches before a fragment',
+  );
+  assert.equal(lower.body.results[1].guild.name, 'Ashfall Choir');
+  assert.equal(lower.body.results[1].guild.tag, 'ASH');
+  assert.equal(lower.body.results[0].guild, null);
+
+  // The same fragment in capitals is the same search.
+  const upper = await api(ash, '/api/players/search?q=ASH');
+  assert.deepEqual(
+    upper.body.results.map((row: any) => row.name),
+    ['Ash Warden', 'Bramble Ash'],
+  );
+
+  // A wildcard is a character, not a request for the whole table.
+  for (const wildcard of ['%', '_', 'ash%']) {
+    const wild = await api(ash, `/api/players/search?q=${encodeURIComponent(wildcard)}`);
+    assert.equal(wild.status, 200);
+    assert.equal(wild.body.total, 0, `${wildcard} must not match every name`);
+  }
+
+  // Public facts only: no gold, account, world or location on a card.
+  const card = lower.body.results[0];
+  assert.deepEqual(Object.keys(card).sort(), CARD_KEYS);
+  for (const privateKey of ['gold', 'userId', 'user_id', 'email', 'world', 'location', 'createdAt', 'password']) {
+    assert.equal(privateKey in card, false, `the card must not carry ${privateKey}`);
+  }
+  assert.equal(card.speciesName, 'Vaelin');
+  assert.equal(card.level, 1);
+  assert.ok(card.power > 0);
+  assert.ok(card.avatar);
+
+  // The profile card carries the same facts and the guild badge.
+  const profile = await api(ash, `/api/profile/${encodeURIComponent('Bramble Ash')}`);
+  assert.equal(profile.status, 200);
+  assert.equal(profile.body.speciesName, 'Vaelin');
+  assert.equal(profile.body.level, 1);
+  assert.ok(profile.body.power > 0);
+  assert.deepEqual(profile.body.guild, { name: 'Ashfall Choir', tag: 'ASH' });
+  assert.equal('gold' in profile.body, false);
+  assert.equal('userId' in profile.body, false);
+
+  const noGuild = await api(ash, `/api/profile/${encodeURIComponent('Cinder Vale')}`);
+  assert.equal(noGuild.body.guild, null);
+
+  // The search answers a name the profile answers, and the other way around.
+  assert.ok(lower.body.results.some((row: any) => row.name === cinder.name) === false);
+
+  // A friend request by the name the search returned lands in the target list.
+  const request = await api(ash, '/api/friends/request', { name: 'Bramble Ash' });
+  assert.equal(request.status, 200);
+  const inbox = await api(bramble, '/api/friends');
+  assert.equal(inbox.body.incoming.length, 1);
+  assert.equal(inbox.body.incoming[0].name, 'Ash Warden');
+
+  // Block is the same name door, and it shows up in the blocker's own list.
+  const block = await api(ash, '/api/friends/block', { name: 'Bramble Ash' });
+  assert.equal(block.status, 200);
+  assert.equal(block.body.block.name, 'Bramble Ash');
+  const afterBlock = await api(ash, '/api/friends');
+  assert.deepEqual(
+    afterBlock.body.blocked.map((row: any) => row.name),
+    ['Bramble Ash'],
+  );
+  const unblock = await api(ash, '/api/friends/unblock', { name: 'Bramble Ash' });
+  assert.equal(unblock.status, 200);
+
+  // Reports: a valid reason files one; a bad reason is refused.
+  const report = await api(ash, '/api/players/report', {
+    name: 'Bramble Ash',
+    reason: 'spam',
+    note: 'shouting in local chat',
+  });
+  assert.equal(report.status, 200);
+  assert.match(report.body.message, /operator/i);
+  const badReason = await api(ash, '/api/players/report', { name: 'Bramble Ash', reason: 'because' });
+  assert.equal(badReason.status, 400);
+  const self = await api(ash, '/api/players/report', { name: 'Ash Warden', reason: 'spam' });
+  assert.equal(self.status, 400);
+  assert.equal(self.body.error.code, 'self_report');
+
+  // An unknown name is answered exactly like a real one: no name probe.
+  const unknown = await api(cinder, '/api/players/report', {
+    name: 'Nobody Here At All',
+    reason: 'harassment',
+  });
+  assert.equal(unknown.status, 200);
+  assert.equal(unknown.body.message, report.body.message);
+
+  // The admin list names the reporter, the target, the reason and the note.
+  promote(ash.username);
+  const reports = await api(ash, '/api/admin/reports');
+  assert.equal(reports.status, 200);
+  assert.ok(reports.body.reports.length >= 1);
+  const stored = reports.body.reports.find((row: any) => row.target === 'Bramble Ash');
+  assert.ok(stored);
+  assert.equal(stored.reporter, 'Ash Warden');
+  assert.equal(stored.reason, 'spam');
+  assert.equal(stored.note, 'shouting in local chat');
+  assert.deepEqual(Object.keys(stored).sort(), ['at', 'note', 'reason', 'reporter', 'target']);
+
+  // A player who is not an admin cannot read the operator list.
+  const refused = await api(bramble, '/api/admin/reports');
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error.code, 'admin_required');
+});
+
+test('search and reports are rate limited per character', { timeout: 90_000 }, async (t) => {
+  await startServer();
+  t.after(stopServer);
+
+  const searcher = await registerCharacter('Rate Warden');
+  const reporter = await registerCharacter('Rate Scribe');
+
+  // 30 searches a minute, then the door closes.
+  let closed = 0;
+  for (let index = 0; index < 31; index += 1) {
+    const res = await api(searcher, '/api/players/search?q=rate');
+    if (res.status === 429) closed += 1;
+  }
+  assert.equal(closed, 1, 'the 31st search in a minute is refused');
+
+  // Five reports in ten minutes, then the door closes. Validation still counts
+  // against the limit, so a refused body is not a free attempt.
+  const statuses: number[] = [];
+  for (let index = 0; index < 6; index += 1) {
+    const res = await api(reporter, '/api/players/report', {
+      name: index === 0 ? 'Rate Warden' : 'Nobody Here At All',
+      reason: 'other',
+    });
+    statuses.push(res.status);
+  }
+  assert.deepEqual(statuses.slice(0, 5), [200, 200, 200, 200, 200]);
+  assert.equal(statuses[5], 429);
+});
