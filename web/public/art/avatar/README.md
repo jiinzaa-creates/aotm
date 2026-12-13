@@ -551,3 +551,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - deepstone-athletic-feminine.png + skinmask: bodysuit Dec 13 generated.
 
 - deepstone-athletic-androgynous.png + skinmask: bodysuit Dec 13 generated.
+
+- deepstone-broad-masculine.png + skinmask: bodysuit Dec 13 generated.
