@@ -466,3 +466,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - seraphim-stocky-feminine.png + skinmask: bodysuit Dec 13 generated.
 
 - seraphim-stocky-androgynous.png + skinmask: bodysuit Dec 13 generated. Seraphim 12/12.
+
+- nightblood-slim-masculine.png + skinmask: bodysuit Dec 13 generated.
