@@ -75,6 +75,22 @@ export interface AvatarWarp {
 }
 
 /** Presentation, face, build, skin and aura, resolved server-side. */
+/**
+ * Where the generic face sits on a rig's drawn head, in art pixels. `source`
+ * says whether the numbers were measured on the drawing or are the canonical
+ * human head.
+ */
+export interface FaceAnchor {
+  cx: number;
+  eyeY: number;
+  mouthY: number;
+  headW: number;
+  hairW: number;
+  hairY: number;
+  rigId: string;
+  source: 'measured' | 'canonical';
+}
+
 export interface AvatarCustomization {
   presentation: AvatarPick;
   hairStyle: AvatarPick;
@@ -92,6 +108,8 @@ export interface AvatarCustomization {
   /** Skin-only mask; a missing mask draws no tint. */
   skinMask: string | null;
   hairAnchor: HairAnchor;
+  /** Measured face placement for this rig; see `shared/faceanchor.ts`. */
+  faceAnchor: FaceAnchor;
   /** True when the species owns its ears and a pick is refused. */
   earsLocked: boolean;
 }
@@ -808,6 +826,7 @@ export interface CustomizationCatalog {
   baseVariants: Record<string, Record<string, Record<string, BaseVariant>>>;
   /** Species id -> presentation -> server hair placement. */
   hairAnchors: Record<string, Record<string, HairAnchor>>;
+  faceAnchors?: Record<string, Record<string, FaceAnchor>>;
   earsLocked: string[];
   /** The full body anchor table, so the Mirror preview warps like the sheet. */
   bodyAnchors?: { slots: Record<string, string[]>; bodies: Record<string, AvatarWarpBody> };

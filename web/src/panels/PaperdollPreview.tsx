@@ -36,6 +36,36 @@ interface RigDetail extends RigRow {
   anchors: Record<string, [number, number]>;
 }
 
+interface FaceAnchorView {
+  cx: number;
+  eyeY: number;
+  mouthY: number;
+  headW: number;
+  hairW: number;
+  hairY: number;
+  rigId: string;
+  source: 'measured' | 'canonical';
+}
+
+interface FaceProofView {
+  kind: 'eyes' | 'smile' | 'hair';
+  anchorY: number;
+  measuredY: number | null;
+  drift: number | null;
+  ok: boolean;
+  note: string;
+}
+
+interface FaceReportView {
+  rigId: string;
+  anchor: FaceAnchorView;
+  head: { top: number; chin: number; headW: number; cx: number } | null;
+  refusal: string | null;
+  canonical: { eyeY: number; mouthY: number; hairY: number };
+  proofs: FaceProofView[];
+  ok: boolean;
+}
+
 interface StackLayer {
   id: string;
   layer: string;
@@ -256,6 +286,7 @@ interface PreviewData {
   };
   compatibility: CompatibilityRecord | null;
   compatibilityVerdict: CompatibilityVerdict;
+  face: FaceReportView;
   gates: RigGateReport;
   segments: RigSegmentReport;
   segmentSummary: SegmentSummary;
@@ -272,7 +303,7 @@ interface PreviewData {
   layers: string[];
 }
 
-type Mode = 'card' | 'sheet' | 'matrix' | 'gates' | 'segments';
+type Mode = 'card' | 'sheet' | 'matrix' | 'face' | 'gates' | 'segments';
 
 function pickFields(boot: Bootstrap, ids: string[]): { id: string; label: string; options: { id: string; label: string }[] }[] {
   return ids
@@ -365,7 +396,7 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
       <Panel title="Rig preview" kicker={data ? `${data.summary.bases}/${data.summary.rigs} bases drawn` : 'loading'}>
         {error && <p className="admin-error">{error}</p>}
         <div className="admin-kind-tabs">
-          {(['card', 'sheet', 'matrix', 'gates', 'segments'] as Mode[]).map((option) => (
+          {(['card', 'sheet', 'matrix', 'face', 'gates', 'segments'] as Mode[]).map((option) => (
             <button
               key={option}
               className={`chip-button ${mode === option ? 'active' : ''}`}
@@ -377,9 +408,11 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
                   ? 'Contact sheet'
                   : option === 'matrix'
                     ? 'Equipment matrix'
-                    : option === 'gates'
-                      ? 'Gates'
-                      : 'Segmentation'}
+                    : option === 'face'
+                      ? 'Face anchors'
+                      : option === 'gates'
+                        ? 'Gates'
+                        : 'Segmentation'}
             </button>
           ))}
         </div>
@@ -580,6 +613,87 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
             </table>
           </div>
         </Panel>
+      )}
+
+      {mode === 'face' && data && (
+        <>
+          <Panel
+            title="Face anchors"
+            kicker={`${data.face.anchor.source} · ${data.face.ok ? 'PASS' : 'FAIL'}`}
+          >
+            <div className="paperdoll-report">
+              <div>
+                <strong>
+                  {data.face.anchor.eyeY} / {data.face.anchor.mouthY}
+                </strong>
+                <span>eyes / mouth row</span>
+              </div>
+              <div>
+                <strong>{data.face.anchor.headW}</strong>
+                <span>head width</span>
+              </div>
+              <div>
+                <strong>{data.face.anchor.cx}</strong>
+                <span>head seam</span>
+              </div>
+              <div>
+                <strong>{data.face.anchor.hairY}</strong>
+                <span>hair top</span>
+              </div>
+            </div>
+            <p className="fineprint">
+              {data.face.rigId} · source {data.face.anchor.source} · canonical eyes {data.face.canonical.eyeY}{' '}
+              mouth {data.face.canonical.mouthY} hair {data.face.canonical.hairY} ·{' '}
+              {data.face.head
+                ? `drawn head: top ${data.face.head.top}, chin ${data.face.head.chin}, width ${data.face.head.headW}, seam ${data.face.head.cx}`
+                : `drawn head: unmeasured (${data.face.refusal ?? 'missing'})`}
+            </p>
+            <p className="fineprint">
+              Every layer moves by one translate and one uniform scale, about its own anchor. No non-uniform stretch
+              and no body warp: a face follows a head, it is not stretched onto it.
+            </p>
+            <div className="paperdoll-matrix-wrap">
+              <table className="paperdoll-matrix paperdoll-gate-table">
+                <thead>
+                  <tr>
+                    <th>Layer</th>
+                    <th>Anchor row</th>
+                    <th>Measured row</th>
+                    <th>Drift</th>
+                    <th>Proof</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.face.proofs.map((proof) => (
+                    <tr key={proof.kind} className={proof.ok ? '' : 'incompatible'}>
+                      <td>{proof.kind}</td>
+                      <td>{proof.anchorY}</td>
+                      <td>{proof.measuredY ?? '—'}</td>
+                      <td>
+                        {proof.drift === null ? '—' : `${proof.drift >= 0 ? '+' : ''}${proof.drift} px`}
+                      </td>
+                      <td>
+                        {proof.ok ? 'PASS' : 'FAIL'} · {proof.note}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="fineprint">
+              Limit 4 px of drift between the anchor and the drawing. A rig with no measured row is drawn on the
+              canonical head and reports FAIL until Muse measures it.
+            </p>
+          </Panel>
+
+          <Panel title="Anchor guides" kicker={data.rig.id}>
+            <FaceOverlay rig={data.rig} face={data.face} />
+            <p className="fineprint">
+              Green: the measured head box, crown to collar. Blue: the eye row. Red: the mouth row. Magenta: the
+              hair line. Yellow: the head seam.
+            </p>
+          </Panel>
+        </>
       )}
 
       {mode === 'gates' && data && (
@@ -969,6 +1083,46 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
       {!data && !error && <Empty>Reading the rig registry…</Empty>}
       {busy && data && <p className="fineprint">Refreshing…</p>}
     </>
+  );
+}
+
+/** The 512 square with the head box and the three face rows on top. */
+function FaceOverlay({ rig, face }: { rig: RigDetail; face: FaceReportView }) {
+  const head = face.head;
+  const a = face.anchor;
+  return (
+    <svg className="paperdoll-overlay" viewBox="0 0 512 512" role="img" aria-label={`${rig.id} face anchors`}>
+      <rect x={0} y={0} width={512} height={512} fill="#0b0c12" />
+      {rig.baseExists && <image href={`/art/avatar/${rig.base}`} x={0} y={0} width={512} height={512} opacity={0.75} />}
+      {head && (
+        <rect
+          x={a.cx - Math.round(a.headW / 2)}
+          y={head.top}
+          width={a.headW}
+          height={head.chin - head.top}
+          fill="none"
+          stroke="#5fd18b"
+          strokeWidth={1}
+        />
+      )}
+      <line x1={200} y1={a.eyeY} x2={312} y2={a.eyeY} stroke="#4aa8ff" strokeWidth={1.5} />
+      <line x1={200} y1={a.mouthY} x2={312} y2={a.mouthY} stroke="#ff6060" strokeWidth={1.5} />
+      <line x1={200} y1={a.hairY} x2={312} y2={a.hairY} stroke="#ff5fe0" strokeWidth={1.5} />
+      <line x1={a.cx} y1={0} x2={a.cx} y2={160} stroke="#f6c453" strokeWidth={1} strokeDasharray="4 4" />
+      {head && (
+        <>
+          <text x={a.cx + 4} y={a.eyeY - 3} fill="#9fd0ff" fontSize={10}>
+            eyes {a.eyeY}
+          </text>
+          <text x={a.cx + 4} y={a.mouthY - 3} fill="#ff9f9f" fontSize={10}>
+            mouth {a.mouthY}
+          </text>
+          <text x={a.cx + 4} y={Math.max(9, a.hairY - 3)} fill="#ffb8f0" fontSize={10}>
+            hair {a.hairY}
+          </text>
+        </>
+      )}
+    </svg>
   );
 }
 

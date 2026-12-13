@@ -21,6 +21,8 @@ import { ITEM_BY_ID } from '../content/items.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
 import { RIGS, RIG_BY_ID, rigFor, type RigDef } from '../content/rigs.ts';
 import { anchorBody, SLOT_ANCHORS } from '../content/bodyanchors.ts';
+import { faceAnchorFor, type ResolvedFaceAnchor } from '../content/faceanchors.ts';
+import { CANONICAL_FACE, anchorFromHead, measureFace } from '../content/facemeasure.ts';
 import {
   anatomyGate,
   anatomyReferenceFor,
@@ -662,6 +664,86 @@ export function compatibilityVerdict(
   };
 }
 
+/* -------------------------------------------------------------------- face -- */
+
+/** How far an anchor row may sit from the measured drawing, in pixels. */
+export const FACE_DRIFT_MAX = 4;
+
+/** One face layer's proof: where the anchor puts it, where the head is. */
+export interface FaceProof {
+  kind: 'eyes' | 'smile' | 'hair';
+  /** The row the resolved anchor places the file on. */
+  anchorY: number;
+  /** The same row read from the drawing, or null when the drawing is unmeasured. */
+  measuredY: number | null;
+  /** `anchorY - measuredY`, or null. */
+  drift: number | null;
+  ok: boolean;
+  note: string;
+}
+
+/** The whole face story for one rig: anchor, measurement and proof. */
+export interface FaceReport {
+  rigId: string;
+  /** The anchor the card draws with, and where it came from. */
+  anchor: ResolvedFaceAnchor;
+  /** The drawn head, as `measureFace` read it. */
+  head: { top: number; chin: number; headW: number; cx: number } | null;
+  /** Why the drawing could not be measured, for the report. */
+  refusal: string | null;
+  /** What the canonical anchor would place, so the drift is visible. */
+  canonical: { eyeY: number; mouthY: number; hairY: number };
+  proofs: FaceProof[];
+  ok: boolean;
+}
+
+/**
+ * Reads the drawn head and proves the resolved anchor against it.
+ *
+ * The card always draws with `anchor`. The proof says whether that anchor came
+ * from this drawing and still matches it: an unmeasured rig on the canonical
+ * anchor fails the eyes and the smile as soon as its head is not the human head.
+ */
+export function faceReport(rig: RigDef): FaceReport {
+  const anchor = faceAnchorFor(rig.species, rig.build, rig.presentation);
+  const file = readArt(rig.base);
+  const measured = measureFace(file);
+  const head = measured.head;
+  const expected = head ? anchorFromHead(head) : null;
+  const proofs: FaceProof[] = (['eyes', 'smile', 'hair'] as const).map((kind) => {
+    const anchorY = kind === 'eyes' ? anchor.eyeY : kind === 'smile' ? anchor.mouthY : anchor.hairY;
+    const measuredY = !expected ? null : kind === 'eyes' ? expected.eyeY : kind === 'smile' ? expected.mouthY : expected.hairY;
+    if (measuredY === null) {
+      return { kind, anchorY, measuredY, drift: null, ok: false, note: `the drawing could not be measured (${measured.refusal ?? 'missing'})` };
+    }
+    const drift = anchorY - measuredY;
+    const ok = Math.abs(drift) <= FACE_DRIFT_MAX;
+    return {
+      kind,
+      anchorY,
+      measuredY,
+      drift,
+      ok,
+      note: ok
+        ? anchor.source === 'measured'
+          ? `measured on the drawing, ${drift >= 0 ? '+' : ''}${drift} px`
+          : `canonical head, ${drift >= 0 ? '+' : ''}${drift} px from this drawing`
+        : anchor.source === 'measured'
+          ? `the table row is ${Math.abs(drift)} px from the drawing`
+          : `unmeasured rig on the canonical anchor, ${drift >= 0 ? '+' : ''}${drift} px`,
+    };
+  });
+  return {
+    rigId: rig.id,
+    anchor,
+    head,
+    refusal: measured.refusal,
+    canonical: { eyeY: CANONICAL_FACE.eyeY, mouthY: CANONICAL_FACE.mouthY, hairY: CANONICAL_FACE.hairY },
+    proofs,
+    ok: proofs.every((proof) => proof.ok),
+  };
+}
+
 /* ------------------------------------------------------------------ preview -- */
 
 export interface PreviewPicks {
@@ -756,6 +838,8 @@ export interface PaperdollPreview {
   compatibility: RigCompatibilityRecord | null;
   /** The record joined with the measured gates and the split. */
   compatibilityVerdict: CompatibilityVerdict;
+  /** The Batch 52 face anchor, the measured head and the eyes/smile/hair proof. */
+  face: FaceReport;
   /** The Batch 48 gates for the selected rig, with coordinates. */
   gates: RigGateReport;
   /** The Batch 50 split of the proof, with layers, masks, diff and gates. */
@@ -814,6 +898,7 @@ export function paperdollPreview(request: PreviewRequest): PaperdollPreview {
   const segments = segmentForRig(selected);
   return {
     rig: rigStatus(selected),
+    face: faceReport(selected),
     avatar,
     stack: stack.filter((layer) => !hiddenIds.has(layer.id)),
     hidden: [...stack.filter((layer) => layer.hidden), ...stack.filter((layer) => hiddenIds.has(layer.id))],

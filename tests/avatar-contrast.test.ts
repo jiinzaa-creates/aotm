@@ -66,7 +66,9 @@ test('the tint layers carry a real mask, so a missing file hides them', () => {
   // The old card set an inline `maskImage` style. React drops that property, so
   // the hair and skin tints painted solid rectangles: a blonde character showed
   // as a flat gold square with the drawing faintly behind it.
-  const tint = /\.avatar-layer\.avatar-skin,\s*\.avatar-layer\.avatar-hair\s*\{([^}]*)\}/.exec(CSS)?.[1];
+  // Batch 52 added the placed hair art to the same masking rule, so the two
+  // selectors are no longer adjacent; the contract is shared masking either way.
+  const tint = /\.avatar-layer\.avatar-skin,[\s\S]*?\.avatar-layer\.avatar-hair[\s\S]*?\{([^}]*)\}/.exec(CSS)?.[1];
   assert.ok(tint, 'the skin and hair tints share one masking rule');
   assert.match(tint, /-webkit-mask-image:\s*var\(--avatar-art/, 'the prefixed mask must be set from the card');
   assert.match(tint, /(?:^|[^-])mask-image:\s*var\(--avatar-art/m, 'the standard mask must be set too');

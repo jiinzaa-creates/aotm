@@ -7,7 +7,9 @@ import type {
   AvatarView,
   AvatarWarp,
   CharacterView,
+  FaceAnchor,
 } from '../types.ts';
+import { faceLayerCssFor } from '../../../shared/faceanchor.ts';
 import { Glyph } from '../glyphs.tsx';
 import { nextArtCandidate } from './avatarart.ts';
 import { renderWarped } from './avatarwarpcanvas.ts';
@@ -77,6 +79,18 @@ export function AvatarCard({
   // Batch 45: the body anchor table travels with the view. A card with no table
   // (an older payload, a preview without a catalog) draws the files as they are.
   const warp = avatar?.warp ?? null;
+  // Batch 52: the face is placed, not warped. The server sends the measured
+  // anchor for this rig; a payload without one keeps the canonical head.
+  const faceAnchor: FaceAnchor = customization?.faceAnchor ?? {
+    cx: 256,
+    eyeY: 36,
+    mouthY: 54,
+    headW: 49,
+    hairW: 55,
+    hairY: 0,
+    rigId: 'canonical',
+    source: 'canonical',
+  };
   const worn = avatar?.layers ?? [];
   // A chip row would crowd a 38px row, so ring, amulet and relic stay at md/lg.
   const chips = size === 'sm' ? [] : (avatar?.chips ?? []);
@@ -186,16 +200,21 @@ export function AvatarCard({
       case 'ears':
       case 'eyes':
       case 'smile':
-        return <PickLayer key={layer.id} pick={pickFor(layer)} kind={layer.kind} />;
+        return (
+          <PickLayer
+            key={layer.id}
+            pick={pickFor(layer)}
+            kind={layer.kind}
+            anchor={legacyFace ? null : faceAnchor}
+          />
+        );
       case 'hair':
         return (
           <HairLayer
             key={layer.id}
             pick={pickFor(layer)}
             tint={customization?.hairColor.tint ?? null}
-            anchor={legacyFace ? null : (customization?.hairAnchor ?? null)}
-            warp={warp}
-            size={size}
+            anchor={legacyFace ? null : faceAnchor}
           />
         );
       case 'equipment':
@@ -375,6 +394,7 @@ function LayerImage({
   warp,
   slot,
   size,
+  inner = false,
 }: {
   art: string;
   /** Ordered files; omitted or empty means the single `art` file. */
@@ -386,7 +406,10 @@ function LayerImage({
   warp?: AvatarWarp | null;
   slot?: string;
   size?: AvatarSize;
+  /** A face layer inside its placement wrapper, so the crop applies once. */
+  inner?: boolean;
 }) {
+  const faceClass = inner ? 'avatar-face-art' : 'avatar-layer';
   const list = candidates && candidates.length > 0 ? candidates : [art];
   const [src, setSrc] = useState(list[0]!);
   const [gone, setGone] = useState(false);
@@ -399,7 +422,7 @@ function LayerImage({
   if (warped.state === 'warped') {
     return (
       <img
-        className={`avatar-layer avatar-${kind}`}
+        className={`${faceClass} avatar-${kind}`}
         src={warped.url}
         alt=""
         aria-hidden="true"
@@ -415,7 +438,7 @@ function LayerImage({
   if (warped.state === 'plain' && warped.file) {
     return (
       <img
-        className={`avatar-layer avatar-${kind}`}
+        className={`${faceClass} avatar-${kind}`}
         src={artUrl(warped.file)}
         alt=""
         aria-hidden="true"
@@ -429,7 +452,7 @@ function LayerImage({
   }
   return (
     <img
-      className={`avatar-layer avatar-${kind}`}
+      className={`${faceClass} avatar-${kind}`}
       src={artUrl(src)}
       alt=""
       aria-hidden="true"
@@ -458,18 +481,39 @@ function FeatureImage({ feature }: { feature: AvatarFeature }) {
 
 /**
  * An ears, eyes or smile pick. Eyes and expression can carry a fitted file for
- * the presentation; ears are one face shape for everybody.
+ * the presentation; ears are one face shape for everybody. Each pick is placed
+ * on the measured head by one translate and one uniform scale, on an inner
+ * element, so the small card's crop still applies to the whole portrait.
  */
-function PickLayer({ pick, kind }: { pick: AvatarPick | undefined; kind: 'ears' | 'eyes' | 'smile' }) {
+function PickLayer({
+  pick,
+  kind,
+  anchor,
+}: {
+  pick: AvatarPick | undefined;
+  kind: 'ears' | 'eyes' | 'smile';
+  anchor: FaceAnchor | null;
+}) {
   if (!pick?.art) return null;
+  const css = anchor ? faceLayerCssFor(anchor, kind) : null;
   return (
-    <LayerImage
-      key={`${pick.id}-${pick.candidates.join('|')}`}
-      art={pick.art}
-      candidates={pick.candidates}
-      kind={kind}
-      label={pick.label}
-    />
+    <span
+      className="avatar-layer avatar-face"
+      style={
+        css
+          ? ({ '--face-transform': css.transform, '--face-origin': css.transformOrigin } as React.CSSProperties)
+          : undefined
+      }
+    >
+      <LayerImage
+        key={`${pick.id}-${pick.candidates.join('|')}`}
+        art={pick.art}
+        candidates={pick.candidates}
+        kind={kind}
+        label={pick.label}
+        inner
+      />
+    </span>
   );
 }
 
@@ -479,68 +523,48 @@ function PickLayer({ pick, kind }: { pick: AvatarPick | undefined; kind: 'ears' 
  * player, and a missing mask leaves the face clear. The mask is a CSS variable
  * so it always reaches the element: a dropped inline mask would fill the whole
  * portrait with the hair colour.
+ *
+ * Batch 52 places the mask on the measured head, the same way the eyes are
+ * placed. It is not warped: a face follows a head, it is never stretched.
  */
 function HairLayer({
   pick,
   tint,
   anchor,
-  warp,
-  size,
 }: {
   pick: AvatarPick | undefined;
   tint: string | null;
-  anchor: { dx: number; dy: number; scale: number } | null;
-  warp?: AvatarWarp | null;
-  size?: AvatarSize;
+  anchor: FaceAnchor | null;
 }) {
   // Hair is a CSS mask, so the file is chosen by preloading the candidates in
   // order: a fitted style for this presentation wins, the plain style is the
   // fallback, and no file means no hair rather than a coloured rectangle.
   const candidates = pick?.candidates?.length ? pick.candidates : pick?.art ? [pick.art] : [];
   const art = useFirstLoadedArt(candidates);
-  // On md and lg the same mask is warped onto the body and coloured in the
-  // canvas: a bun drawn for the athletic head sits on a broad head only if the
-  // crown, ears and chin move. sm keeps the cheap CSS mask.
-  const warped = useWarpedLayer(warp ?? null, 'head', candidates, size ?? 'md', tint);
   if (!pick?.art) return null;
-  if (warped.state === 'none') return null;
-  if (warped.state === 'warped') {
-    return (
-      <img
-        className="avatar-layer avatar-hair"
-        src={warped.url}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        title={tint ? `${pick.label} hair` : pick.label}
-        decoding="async"
-        width={512}
-        height={512}
-      />
-    );
-  }
-  if (warped.state === 'loading') return null;
-  // A hair file drawn for this very body needs no canvas: the CSS mask draws it.
-  const mask = (warped.state === 'plain' && warped.file) || art;
-  if (!mask) return null;
+  if (!art) return null;
+  const css = anchor ? faceLayerCssFor(anchor, 'hair') : null;
   return (
     <span
-      className="avatar-layer avatar-hair"
-      aria-hidden="true"
-      title={tint ? `${pick.label} hair` : pick.label}
+      className="avatar-layer avatar-face"
       style={
-        {
-          '--avatar-art': `url(${artUrl(mask)})`,
-          background: tint ?? 'currentColor',
-          // Server data, not hardcoded CSS: Muse tunes it per presentation and
-          // species against the art.
-          transform: anchor
-            ? `translate(${anchor.dx}%, ${anchor.dy}%) scale(${anchor.scale})`
-            : undefined,
-          transformOrigin: '50% 18%',
-        } as React.CSSProperties
+        css
+          ? ({ '--face-transform': css.transform, '--face-origin': css.transformOrigin } as React.CSSProperties)
+          : undefined
       }
-    />
+    >
+      <span
+        className="avatar-face-art avatar-hair"
+        aria-hidden="true"
+        title={tint ? `${pick.label} hair` : pick.label}
+        style={
+          {
+            '--avatar-art': `url(${artUrl(art)})`,
+            background: tint ?? 'currentColor',
+          } as React.CSSProperties
+        }
+      />
+    </span>
   );
 }
 
