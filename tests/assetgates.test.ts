@@ -344,7 +344,7 @@ test('the preflight reads the real tree and reports the Batch 48 gates', () => {
   assert.equal(report.counts.bases, 142);
   assert.equal(report.counts.missing, 26);
   assert.equal(report.counts.proofs, 0, 'no proof ships yet, so no extraction is measured');
-  assert.equal(report.counts.maskBlank, 11, 'the eleven blank masks are counted');
+  assert.equal(report.counts.maskBlank, 9, 'the nine blank masks are counted');
   assert.equal(report.counts.occlusionMasks, 0, 'the mask metadata ships before the art');
   assert.equal(report.ready, false);
   const codes = new Set(report.errors.map((error) => error.code));
