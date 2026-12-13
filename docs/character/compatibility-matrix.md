@@ -3,7 +3,7 @@
 Three matrices: rig bases, equipment stations, and the rigs an item is verified
 for. All counts are measured from the repository, not planned.
 
-## 1. Rig bases: 85 of 168
+## 1. Rig bases: 87 of 168
 
 `●` drawn, `·` missing. Columns: slim, athletic, broad, stocky, each with
 masculine / feminine / androgynous.
@@ -16,7 +16,7 @@ masculine / feminine / androgynous.
 | veyra | · · · | ● ● ● | · · · | · · · | 3/12 |
 | demonborn | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
 | seraphim | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
-| nightblood | ● ● ● | ● ● ● | ● ● ● | ● · · | 10/12 |
+| nightblood | ● ● ● | ● ● ● | ● ● ● | ● ● ● | 12/12 |
 | moonhowl | · · · | · · · | ● ● ● | · · · | 3/12 |
 | sylvan | · · · | ● ● ● | · · · | · · · | 3/12 |
 | deepstone | · · · | · · · | · · · | ● ● ● | 3/12 |
@@ -25,18 +25,16 @@ masculine / feminine / androgynous.
 | revenant | · · · | ● ● ● | · · · | · · · | 3/12 |
 | umbral | · · · | ● ● ● | · · · | · · · | 3/12 |
 
-Missing: **83 rig bases**. Nine species miss all nine of their undrawn builds
+Missing: **81 rig bases**. Nine species miss all nine of their undrawn builds
 (vaelin, veyra, moonhowl, sylvan, deepstone, beastkin, synthetic, revenant and
-umbral), nightblood misses two (stocky feminine and androgynous). Human,
-celestial, demonborn and seraphim are complete.
+umbral). Human, celestial, demonborn, seraphim and nightblood are complete.
 
 ## 2. Skin masks
 
-85 mask files exist. 34 contain pixels. 11 are a fully transparent 512 square,
-and 40 have no alpha channel at all: nine demonborn masks, eleven celestial
-masks, all three human stocky masks, nine seraphim masks, seven nightblood masks
+87 mask files exist. 34 contain pixels. 11 are a fully transparent 512 square,
+and 42 have no alpha channel at all: nine demonborn masks, eleven celestial
+masks, all three human stocky masks, nine seraphim masks, nine nightblood masks
 and the sylvan athletic feminine mask.
-- vaelin-athletic-masculine
 - veyra-athletic-androgynous
 - demonborn-athletic-masculine
 - seraphim-athletic-masculine

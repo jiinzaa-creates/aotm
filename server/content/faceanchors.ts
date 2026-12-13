@@ -76,6 +76,8 @@ export const MEASURED_FACE_ANCHORS: Record<string, FaceAnchor> = {
   'nightblood-broad-feminine': { cx: 252, eyeY: 35, mouthY: 53, headW: 50, hairW: 56, hairY: 0 }, // top 1 chin 65
   'nightblood-broad-androgynous': { cx: 252, eyeY: 35, mouthY: 52, headW: 51, hairW: 57, hairY: 0 }, // top 1 chin 64
   'nightblood-stocky-masculine': { cx: 252, eyeY: 35, mouthY: 52, headW: 53, hairW: 59, hairY: 0 }, // top 1 chin 64
+  'nightblood-stocky-feminine': { cx: 254, eyeY: 70, mouthY: 87, headW: 59, hairW: 66, hairY: 34 }, // top 35 chin 100
+  'nightblood-stocky-androgynous': { cx: 256, eyeY: 73, mouthY: 91, headW: 60, hairW: 67, hairY: 35 }, // top 36 chin 104
   'moonhowl-broad-masculine': { cx: 256, eyeY: 57, mouthY: 74, headW: 69, hairW: 77, hairY: 22 }, // top 23 chin 86
   'deepstone-stocky-masculine': { cx: 252, eyeY: 45, mouthY: 66, headW: 97, hairW: 109, hairY: 0 }, // top 1 chin 82
   'deepstone-stocky-feminine': { cx: 256, eyeY: 40, mouthY: 59, headW: 52, hairW: 58, hairY: 0 }, // top 1 chin 73
