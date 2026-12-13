@@ -18,6 +18,7 @@ import { broadcastToWorld, sendToChar } from '../hub.ts';
 import { clearSharedFight, detachFighter } from './partycombat.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { activeCompanionsFor, type CompanionChipView } from './companions.ts';
+import { clearNotice, notify, resolveNotice } from '../notices.ts';
 
 export const LOOT_RULES = ['need_greed', 'round_robin', 'leader'] as const;
 export type LootRule = (typeof LOOT_RULES)[number];
@@ -527,13 +528,22 @@ export function inviteToParty(char: Character, name: string): { message: string 
   if (members >= party.max_size) throw new HttpError(409, 'Your party is full.', 'party_full');
 
   const now = Date.now();
+  // The invitation id is made here so the notice and the row it names share one.
+  const inviteId = randomUUID();
+  // A refreshed invitation replaces the old row, so it replaces its notice too:
+  // one invitation waiting means one row on the board.
+  const replaced = one<{ id: string }>(
+    'SELECT id FROM party_invites WHERE party_id = ? AND invitee_char_id = ?',
+    party.id,
+    target.id,
+  );
   tx(() => {
     // Re-inviting refreshes the pending row instead of stacking invitations.
     run('DELETE FROM party_invites WHERE party_id = ? AND invitee_char_id = ?', party.id, target.id);
     run(
       `INSERT INTO party_invites (id, party_id, inviter_char_id, invitee_char_id, created_at, expires_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      randomUUID(),
+      inviteId,
       party.id,
       char.id,
       target.id,
@@ -549,6 +559,14 @@ export function inviteToParty(char: Character, name: string): { message: string 
     actorName: char.name,
     at: now,
   });
+  // The board says the same thing for someone who is offline.
+  if (replaced) clearNotice(target.id, `party-invite:${replaced.id}`);
+  notify(
+    target.id,
+    'party_invite',
+    { inviter: char.name, members: members + 1, maxSize: party.max_size },
+    { dedupeKey: `party-invite:${inviteId}`, actorId: char.id },
+  );
   return { message: INVITE_ACK };
 }
 
@@ -567,6 +585,8 @@ export function respondToPartyInvite(char: Character, inviteId: string, accept: 
   );
   const party = invite ? one<PartyRow>('SELECT * FROM parties WHERE id = ?', invite.party_id) : undefined;
   if (!invite || !party) throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
+  // Answering the invitation, either way, ends its notice being unread.
+  resolveNotice(char.id, `party-invite:${invite.id}`);
 
   if (!accept) {
     run('DELETE FROM party_invites WHERE id = ?', invite.id);

@@ -1,23 +1,23 @@
 # Character asset manifest
 
-Measured from the repository on 2026-12-13, Batch 52. Every number below is a
-count of files or entries, not a plan. Batch 50 puts the Batch 49 segmentation
-tool in the preview and changes no art; the numbers were measured again after
-Muse's `177cb3b`, `a6e8b9f`, `e07efb1`, `aff9e5e`, `a47bf3d`, `1a528aa`, `7a6d7ea`,
-`ba7a586` and `1972a0d` art commits.
+Measured from the repository on 2026-12-13, Batch 54. Every number below is a
+count of files or entries, not a plan. Batch 54 adds the notice board and changes
+no art; the numbers were measured again after Muse's later art commits, which
+drew six more Vaelin bases and their masks.
 
 ## Totals
 
 | Kind | Count |
 | --- | --- |
 | Rig ids in the registry | 168 |
-| Rig bases drawn | **87** |
-| Rig bases missing | **81** |
+| Rig bases drawn | **111** |
+| Rig bases missing | **57** |
 | Proof files (`proofs/*.png`) | **0** |
-| Skin mask files | 87 |
-| Skin masks with pixels | 34 |
+| Skin mask files | 111 |
+| Skin masks with pixels | 37 |
 | Skin masks blank | 11 |
-| Skin masks with no alpha channel | 42 |
+| Skin masks with no alpha channel | 61 |
+| Skin masks failing the envelope | 2 |
 | Occlusion mask files (`equipment/masks/*.png`) | **0** |
 | Occlusion mask metadata records | 4 |
 | Rig compatibility records | 168 (56 species-build pairs × 3) |
@@ -33,15 +33,15 @@ Muse's `177cb3b`, `a6e8b9f`, `e07efb1`, `aff9e5e`, `a47bf3d`, `1a528aa`, `7a6d7e
 
 | Gate | Result |
 | --- | --- |
-| Anatomy pass | **12 of 57** — the 12 human bases, which are their own reference |
-| Non-human bases inside 4 px | **0 of 45** |
-| Anatomy bbox failures | 6 |
-| Anatomy width failures | 257 |
+| Anatomy pass | **12 of 111** — the 12 human bases, which are their own reference |
+| Non-human bases inside 4 px | **0 of 99** |
+| Anatomy bbox failures | 23 |
+| Anatomy width failures | 345 |
 | Extraction fidelity | not run: 0 proofs |
-| Bases with no proof | 87 |
+| Bases with no proof | 111 |
 | Rectangular cuts | 0 |
 | Mask holes | 0: no occlusion mask file |
-| Masks with no alpha channel | 42 (nine demonborn, eleven celestial, three human stocky, nine seraphim, nine nightblood, sylvan athletic feminine) |
+| Masks with no alpha channel | 61 (eleven celestial, nine demonborn, nine seraphim, nine nightblood, nine sylvan, seven beastkin, four vaelin, three human stocky) |
 | Compatibility records failing | 0 |
 | Canonical composites failing | 0 |
 

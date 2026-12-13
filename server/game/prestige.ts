@@ -12,6 +12,7 @@
  * unequipped into the bag, never deleted, and named before the choice is made.
  */
 import { all, audit, one, run, tx } from '../db.ts';
+import { notify } from '../notices.ts';
 import { ATTR_KEYS, type Attributes, type Character, type InventoryRow, type ItemInstance } from '../core.ts';
 import { ATTR_LABELS } from '../core.ts';
 import { HttpError } from '../http.ts';
@@ -573,6 +574,8 @@ export function prestige(charId: string, input: PrestigeInput): PrestigeResult {
       props: { prestige: char.prestige, constraint: choice.constraint ?? 'none' },
     });
     sendToChar(charId, { type: 'prestige', reason: 'started', count: char.prestige, at: Date.now() });
+    // Every journey has its own number, so no journey can be said twice.
+    notify(char.id, 'prestige', { journey: char.prestige }, { dedupeKey: `prestige:${char.prestige}` });
 
     const unequipped = plan.unequip.map((row) => parseItem(row.item_json).name);
     const parts = [`Journey ${char.prestige} begins. You are level 1 again, and everything else is yours still.`];

@@ -237,9 +237,63 @@ export function readOne<T = Record<string, unknown>>(sql: string, ...params: Par
   return readAll<T>(sql, ...params)[0];
 }
 
+/* ---------------------------------------------------------- commit hooks --- */
+
+/**
+ * Work that must happen only if the change around it commits.
+ *
+ * A notice is the first user: it narrates gameplay and must never be able to
+ * undo it. A hook is queued while a transaction is open and runs after the
+ * commit, so a rolled-back fight says nothing and a notice that cannot be
+ * written costs the player nothing. Each hook is isolated: one failure is a log
+ * line, not an error for the caller.
+ */
+let txDepth = 0;
+const commitHooks: Array<() => void> = [];
+
+function runHook(hook: () => void): void {
+  try {
+    hook();
+  } catch (err) {
+    logger.warn('after_commit_failed', { message: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+/** Runs now outside a transaction, or after the current one commits. */
+export function afterCommit(hook: () => void): void {
+  if (txDepth === 0) {
+    runHook(hook);
+    return;
+  }
+  commitHooks.push(hook);
+}
+
 /** Runs fn inside a primary transaction; nested calls join the outer transaction. */
 export function tx<T>(fn: () => T): T {
-  return repository.tx(fn);
+  if (txDepth > 0) {
+    txDepth += 1;
+    try {
+      return fn();
+    } finally {
+      txDepth -= 1;
+    }
+  }
+  txDepth = 1;
+  let outcome: { ok: true; value: T } | { ok: false; error: unknown };
+  try {
+    outcome = { ok: true, value: repository.tx(fn) };
+  } catch (error) {
+    outcome = { ok: false, error };
+  }
+  txDepth = 0;
+  if (!outcome.ok) {
+    // Nothing that did not happen is announced, and a stale hook cannot outlive
+    // the transaction that queued it.
+    commitHooks.length = 0;
+    throw outcome.error;
+  }
+  for (const hook of commitHooks.splice(0)) runHook(hook);
+  return outcome.value;
 }
 
 export function audit(actorCharId: string | null, event: string, detail: unknown): void {

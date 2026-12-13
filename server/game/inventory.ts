@@ -15,6 +15,7 @@ import {
   rollCraftRarity,
 } from './professions.ts';
 import { isPassOnlyItem } from '../content/pass.ts';
+import { notify } from '../notices.ts';
 import type { Character, InventoryRow, ItemInstance, Slot } from '../core.ts';
 import { chance, uid } from '../core.ts';
 import { HttpError } from '../http.ts';
@@ -476,7 +477,7 @@ export function listOnMarket(charId: string, inventoryId: string, price: number)
 }
 
 export function buyFromMarket(charId: string, listingId: string): { character: Character; message: string } {
-  return tx(() => {
+  const outcome = tx(() => {
     const buyer = loadCharacterOrThrow(charId);
     const listing = one<{
       id: string;
@@ -530,8 +531,28 @@ export function buyFromMarket(charId: string, listingId: string): { character: C
       payout,
     });
     saveCharacter(buyer);
-    return { character: buyer, message: `Bought ${item.name} from ${listing.seller_name} for ${listing.price} gold.` };
+    return {
+      result: {
+        character: buyer,
+        message: `Bought ${item.name} from ${listing.seller_name} for ${listing.price} gold.`,
+      },
+      // What the seller is told, once the sale has committed. A second buyer
+      // that loses the race changes no row and so writes no notice.
+      sale: {
+        listingId: listing.id,
+        sellerId: listing.seller_char_id,
+        item: item.name,
+        buyer: buyer.name,
+        price: listing.price,
+        payout,
+      },
+    };
   });
+  notify(outcome.sale.sellerId, 'market_sold', outcome.sale, {
+    dedupeKey: `market-sold:${outcome.sale.listingId}`,
+    actorId: charId,
+  });
+  return outcome.result;
 }
 
 export function cancelListing(charId: string, listingId: string): { message: string } {

@@ -1,18 +1,14 @@
 # Character art validation report
 
 Run: `node scripts/paperdoll-preflight.mjs --json`
-Date: 2026-12-13. Batch 52. Source tree at Batch 47 (`282656e`), Muse's celestial
-repairs (`732bcda` and `86adddf`), the sylvan and human stocky repairs (`177cb3b`,
-`a6e8b9f`, `e07efb1`, `aff9e5e`, `a47bf3d`, `1a528aa`, `7a6d7ea`, `ba7a586`
-`1972a0d` and Muse's later celestial, seraphim and demonborn commits) and this batch.
-No art was generated, stretched, warped or repaired to make a check pass.
-Batch 49 added the segmentation tool and Batch 50 puts it in the preview. Batch
-52 adds facial anchors; none of them changes art, and the counts below were
-measured again on the tree as it stands.
+Date: 2026-12-13. Batch 54. Source tree after Muse's sylvan, beastkin and Vaelin
+art commits (the bodysuit set), and this batch. No art was generated, stretched,
+warped or repaired to make a check pass. Batch 54 adds the notice board and
+changes no art; the counts below were measured again on the tree as it stands.
 
 ## Verdict
 
-**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 572 defects.
+**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 668 defects.
 
 The Batch 47 report counted files. This report measures them. The gold test from
 Muse is the reason: a reconstruction changed 2133 pixels, the head drew 47 px
@@ -25,17 +21,18 @@ those is a gate now, and every failure carries its coordinates.
 | Rig count | 168 of 168 records |
 | Compatibility records | 168 of 168, 56 species-build pairs × 3 presentations |
 | Canonical composite | 168 of 168 rigs build it in paperdoll order |
-| Rig bases drawn | 87 |
-| Rig bases missing | 81 |
+| Rig bases drawn | 111 |
+| Rig bases missing | 57 |
 | Proofs drawn | **0** |
-| Bases with no proof | **57** |
+| Bases with no proof | **111** |
 | Protected-region anatomy | **12 pass — all 12 are the human bases, which are their own reference** |
-| Non-human bases against the human reference | **0 of 45 pass** |
+| Non-human bases against the human reference | **0 of 99 pass** |
 | Extraction fidelity | not run: no proof file ships |
-| Rectangular cuts | 0 |
-| Skin mask files | 87 |
-| Skin masks with pixels | 34 |
+| Rectangular cuts | 1 |
+| Skin mask files | 111 |
+| Skin masks with pixels | 37 |
 | Skin masks blank | 11 |
+| Skin masks failing the envelope | 2 |
 | Occlusion mask metadata | 4 pieces declared |
 | Occlusion mask files | **0** |
 | Mask holes | 0 (no mask file to read) |
@@ -45,23 +42,23 @@ those is a gate now, and every failure carries its coordinates.
 
 | Code | Count | Meaning |
 | --- | --- | --- |
-| `missing` | 81 | a rig has no base |
-| `missing-skinmask` | 81 | that rig has no skin mask |
-| `proof-missing` | 87 | a drawn base has no proof; the extraction is unmeasured |
-| `anatomy-drift` | 257 | a protected region is wider or narrower than the reference |
-| `anatomy-bbox` | 12 | the crown, the soles or the seam moved more than 4 px |
+| `missing` | 57 | a rig has no base |
+| `missing-skinmask` | 57 | that rig has no skin mask |
+| `proof-missing` | 111 | a drawn base has no proof; the extraction is unmeasured |
+| `anatomy-drift` | 345 | a protected region is wider or narrower than the reference |
+| `anatomy-bbox` | 23 | the crown, the soles or the seam moved more than 4 px |
 | `empty` | 11 | a skin mask is fully transparent |
-| `transparency` | 42 | a mask has no alpha channel at all |
+| `transparency` | 61 | a mask has no alpha channel at all |
 | `leak` | 1 | one drawn base was cut by a rectangle |
 | `mask-hole` | 0 | no occlusion mask file exists yet |
 | `rig-record` | 0 | every rig answers the record check |
 | `canonical` | 0 | every rig composites the canonical look |
 
-The 42 `transparency` defects are skin masks with colour type 0, so they have
-no alpha channel and cannot cut anything: nine demonborn masks, eleven celestial
-masks, three human stocky masks, nine seraphim masks, nine nightblood masks and
-the sylvan athletic feminine mask. Each is a defect in the art, not in the check,
-and this batch does not repair them.
+The 61 `transparency` defects are skin masks with colour type 0, so they have
+no alpha channel and cannot cut anything: eleven celestial masks, nine demonborn,
+nine seraphim, nine nightblood, nine sylvan, seven beastkin, four Vaelin and the
+three human stocky masks. Each is a defect in the art, not in the check, and this
+batch does not repair them.
 
 Muse's nightblood broad masculine base also carries one `leak`: the figure has a
 rectangular cut, which the gate rejects by code. It is one more art defect for the
@@ -70,7 +67,7 @@ art pass, not a change to the check.
 The celestial feminine base still draws wider than its reference: head 110 px
 against 54, shoulders 186 against 122, waist 224 against 140, hips 193 against
 138. Muse's repairs since Batch 49 moved the count both ways; measured today it
-is 257 width failures and 12 bounding-box failures.
+is 345 width failures and 23 bounding-box failures.
 
 ## The protected-region anatomy
 
@@ -83,7 +80,7 @@ crown, the soles and the seam. More than 4 px of drift fails.
 The twelve human bases pass because each is its own reference: 0 px drift by
 construction. That is a correct pass, not evidence that the body set is right.
 
-The 45 non-human bases do not pass. Measured examples:
+The 99 non-human bases do not pass. Measured examples:
 
 ```
 bases/vaelin-athletic-masculine.png   head       100 px vs reference  94 (+6)
@@ -160,7 +157,7 @@ The gold reconstruction of 2133 changed px fails with room to spare.
 
 ## What passed
 
-- All 87 drawn bases are real PNGs, 512 × 512, 8-bit, non-interlaced, with alpha.
+- All 111 drawn bases are real PNGs, 512 × 512, 8-bit, non-interlaced, with alpha.
 - No base fills the whole square, leaves the body band or stops above the knees.
 - No drawn base has a rectangular cut: no two straight edges of 48 px or more
   meet at a corner.

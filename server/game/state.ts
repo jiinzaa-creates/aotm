@@ -47,6 +47,7 @@ import { mailUnread } from './mail.ts';
 import { bountyBoard } from './bounties.ts';
 import { loadoutsFor, type LoadoutsView } from './loadouts.ts';
 import { syncFactionRankTitle, tollWaivedFor } from './factionranks.ts';
+import { noticesUnread } from '../notices.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -207,6 +208,8 @@ export interface GameState {
   onlineCount: number;
   /** Server count of unread letters; the SOCIAL badge never invents one. */
   mailUnread: number;
+  /** Server count of unread notices whose subject is still open, for the same badge. */
+  noticesUnread: number;
   /** Server count of finished hunts waiting for a claim, for the PLAY badge. */
   bountyClaimable: number;
   /** Operator and rotation events currently running in this character's world. */
@@ -499,6 +502,7 @@ export function buildState(charId: string): GameState {
     chat: chatRows.map((r) => ({ id: r.id, channel: r.channel, author: r.author_name, text: r.text, at: r.at })),
     onlineCount: nearby.length,
     mailUnread: mailUnread(charId),
+    noticesUnread: noticesUnread(charId),
     bountyClaimable: bountyBoard(char).claimable,
     events: activeEventViews(char.worldId),
     cosmetics: { equipped: equippedCosmetics(charId) },

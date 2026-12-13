@@ -215,7 +215,10 @@ export default function GameShell({
   if (state.bountyClaimable > 0) badges.bounties = state.bountyClaimable;
   // Letters wait for a player who is offline; the SOCIAL group carries the
   // server's unread count, so the People tab shows it without being open.
-  if (state.mailUnread > 0) badges.social = state.mailUnread;
+  // One badge for the People tab: unread letters plus unread notices, both
+  // counted by the server.
+  const socialWaiting = state.mailUnread + (state.noticesUnread ?? 0);
+  if (socialWaiting > 0) badges.social = socialWaiting;
 
   const navGroups = NAV_GROUPS.map((group) => ({
     ...group,

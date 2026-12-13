@@ -11,6 +11,7 @@ import { sweepSecurityAlerts } from './game/alerts.ts';
 import { pruneTelemetry } from './game/telemetry.ts';
 import { metricsAuthorized, prometheusText, renderStatusPage, statusReport } from './monitoring.ts';
 import { ensureFactionWars, sweepFactionWars } from './game/factionwar.ts';
+import { sweepNotices } from './notices.ts';
 import { WORLD_BOSSES } from './content/enemies.ts';
 import { assertContentValid, CONTENT_VERSION } from './content/index.ts';
 import { applyContentTuning } from './game/contentadmin.ts';
@@ -186,6 +187,19 @@ const warSweeper = setInterval(() => {
   }
 }, 30_000);
 warSweeper.unref?.();
+
+// The notice board expires and prunes on the clock, and a world that opened in
+// the last day is said once. The sweep is idempotent, so a slow tick costs a
+// delete that matches nothing.
+const noticeSweeper = setInterval(() => {
+  try {
+    const result = sweepNotices();
+    if (result.expired > 0) logger.info('notices_expired', { rows: result.expired });
+  } catch (err) {
+    logger.error('notice_sweep_failed', { message: err instanceof Error ? err.message : String(err) });
+  }
+}, 60_000);
+noticeSweeper.unref?.();
 
 // A burst in the audit trail is worth one log line per rule per 15 minutes; the
 // Admin alerts endpoint reads the same rules on demand.

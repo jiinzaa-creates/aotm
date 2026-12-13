@@ -50,8 +50,8 @@ A drawing that fails these bounds is not measured. Its rig is drawn on the
 canonical anchor and reports `canonical`, so an unmeasured head is visible in the
 preview instead of being quietly guessed.
 
-Coverage today: of the 87 drawn bases, 12 are human (canonical), 53 have a
-measured row and 22 are unmeasured. The unmeasured ones have no readable skin
+Coverage today: of the 111 drawn bases, 12 are human (canonical), 53 have a
+measured row and 46 are unmeasured. The unmeasured ones have no readable skin
 tone at the seam — a full mask, a metal face, a fur head — and they fall back.
 
 ## How a layer is placed

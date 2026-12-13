@@ -200,14 +200,7 @@ export interface ItemView {
 }
 
 export type LoadoutSlotStatus =
-  | 'present'
-  | 'missing'
-  | 'listed'
-  | 'level'
-  | 'not_equippable'
-  | 'slot'
-  | 'vow'
-  | 'empty';
+  'present' | 'missing' | 'listed' | 'level' | 'not_equippable' | 'slot' | 'vow' | 'empty';
 
 /** One equipment slot in a saved arrangement, resolved against the bag. */
 export interface LoadoutSlotView {
@@ -646,6 +639,43 @@ export interface RaidView {
   party: { id: string; size: number; maxSize: number; ready: number; leader: string; atLocation: number } | null;
 }
 
+/** The closed set of things the board may say. Mirrors the server's list. */
+export type NoticeKind =
+  | 'party_invite'
+  | 'guild_invite'
+  | 'friend_request'
+  | 'market_sold'
+  | 'achievement'
+  | 'ambition_settled'
+  | 'profession_tier'
+  | 'profession_recipe'
+  | 'prestige'
+  | 'faction_war_closed'
+  | 'world_rotation'
+  | 'arena_timeout'
+  | 'arena_result';
+
+/** Where a notice may send the reader: an intent, not a URL. */
+export type NoticeAction = 'open-social' | 'market' | 'bounties' | 'guild' | 'party' | 'arena' | 'character';
+
+export interface NoticeView {
+  id: string;
+  kind: NoticeKind;
+  label: string;
+  title: string;
+  body: string;
+  action: NoticeAction | null;
+  read: boolean;
+  createdAt: number;
+}
+
+export interface NoticeList {
+  notices: NoticeView[];
+  unread: number;
+  total: number;
+  cap: number;
+}
+
 export interface GameState {
   character: CharacterView;
   /** Whether today's daily reward is still waiting, for the rail badge. */
@@ -664,6 +694,8 @@ export interface GameState {
   goalCue: string | null;
   /** Server count of unread letters. The badge shows this number, never a guess. */
   mailUnread: number;
+  /** Server count of unread notices whose subject is still open. */
+  noticesUnread: number;
   /** Server count of finished hunts waiting for a claim, for the PLAY badge. */
   bountyClaimable: number;
   location: LocationView;

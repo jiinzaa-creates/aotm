@@ -256,7 +256,7 @@ test('coverage gaps are reported, not painted over', () => {
   assert.deepEqual(suited.gaps, [], 'a full look leaves no required station empty');
 });
 
-test('the preflight gate reads the real tree and states 87 of 168, 81 missing', () => {
+test('the preflight gate reads the real tree and states 111 of 168, 57 missing', () => {
   const report = runPreflight(process.cwd()) as {
     ready: boolean;
     counts: { rigs: number; bases: number; missing: number };
@@ -265,9 +265,9 @@ test('the preflight gate reads the real tree and states 87 of 168, 81 missing', 
   };
   assert.equal(report.counts.rigs, 168);
   // Muse's later art commits moved the drawn count; these read the tree.
-  assert.equal(report.counts.bases, 87, 'the audit measured 87 drawn bases');
-  assert.equal(report.counts.missing, 81, 'and 83 still missing');
-  assert.equal(report.missingRigs.length, 81);
+  assert.equal(report.counts.bases, 111, 'the audit measured 111 drawn bases');
+  assert.equal(report.counts.missing, 57, 'and 57 still missing');
+  assert.equal(report.missingRigs.length, 57);
   assert.equal(report.ready, false, 'the slice is not production ready yet');
   // The gate names real defects, never a date or a vibe.
   for (const error of report.errors) {
@@ -376,13 +376,13 @@ test('the preview builds one rig, its stack and the honest missing list', () => 
     equipment: ['frontier-vest', 'scrap-sword'],
   });
   assert.equal(preview.rig.id, 'vaelin-broad-feminine');
-  assert.equal(preview.rig.baseExists, false, 'this rig has no base yet');
+  assert.equal(preview.rig.baseExists, true, 'this rig has its base');
   assert.equal(preview.rig.base, 'bases/vaelin-broad-feminine.png');
   assert.equal(preview.summary.rigs, 168);
   // Muse's art moved these two numbers; the truth is the count on disk.
-  assert.equal(preview.summary.missing, 81);
+  assert.equal(preview.summary.missing, 57);
   assert.equal(preview.contactSheet.length, 168, 'the contact sheet names every rig');
-  assert.equal(preview.contactSheet.filter((rig) => rig.baseExists).length, 87);
+  assert.equal(preview.contactSheet.filter((rig) => rig.baseExists).length, 111);
   assert.deepEqual(preview.incompatible, [], 'no item is drawn for a rig list yet');
   assert.equal(preview.equipment.length, 2);
   assert.ok(preview.equipment.every((fit) => fit.status === 'unverified'));
@@ -404,7 +404,7 @@ test('a missing base is a report and a sigil, never an invented drawing', () => 
     'the base station still exists, so the card falls back to the sigil',
   );
   const synced = rigStatuses();
-  assert.equal(rigSummary(synced).missingBySpecies.vaelin, 9, 'Vaelin has three drawn of twelve');
+  assert.equal(rigSummary(synced).missingBySpecies.vaelin, 3, 'Vaelin has nine drawn of twelve');
 });
 
 test('one composition service: every surface draws the same card', () => {

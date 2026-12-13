@@ -13,6 +13,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { all, one, readAll, run, tx } from '../db.ts';
+import { notify } from '../notices.ts';
 import { HttpError } from '../http.ts';
 import { clamp, type AbilityDef, type Character, type StatusInstance } from '../core.ts';
 import { ABILITY_BY_ID } from '../content/abilities.ts';
@@ -1057,6 +1058,10 @@ function settleMatch(
         now,
         matchId,
       );
+      // Nobody won: the bout lapsed, and both fighters are told the same thing.
+      for (const charId of [match.attacker_char_id, match.defender_char_id]) {
+        notify(charId, 'arena_timeout', {}, { dedupeKey: `arena-timeout:${matchId}` });
+      }
       return { winner: '', state, attackerDelta: 0, defenderDelta: 0, rated: false };
     }
 
@@ -1176,6 +1181,20 @@ function settleMatch(
       now,
       matchId,
     );
+    // One result, one line each: both fighters read the same bout differently.
+    for (const fighter of [attacker, defender]) {
+      const won = winnerCharId === fighter.id;
+      notify(
+        fighter.id,
+        'arena_result',
+        {
+          result: won ? 'win' : 'loss',
+          opponent: fighter.id === attacker.id ? defender.name : attacker.name,
+          delta: fighter.id === attacker.id ? attackerDelta : defenderDelta,
+        },
+        { dedupeKey: `arena-result:${matchId}` },
+      );
+    }
     return { winner: winnerCharId, state, attackerDelta, defenderDelta, rated };
   });
 }
@@ -1466,6 +1485,7 @@ export function sweepArenas(now = Date.now()): void {
     if (now - entry.since > ARENA_MATCHMAKING.queueTimeoutMs) {
       queue.delete(charId);
       sendToChar(charId, { type: 'arena', reason: 'queue_timeout' });
+      notify(charId, 'arena_timeout', {}, { dedupeKey: `arena-queue:${charId}:${entry.since}` });
     }
   }
   const active = all<MatchRow>("SELECT * FROM pvp_matches WHERE status = 'active'");
