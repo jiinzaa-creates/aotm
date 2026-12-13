@@ -574,3 +574,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - moonhowl-stocky-feminine.png + skinmask: bodysuit Dec 13 generated.
 
 - moonhowl-stocky-androgynous.png + skinmask: bodysuit Dec 13 generated. Moonhowl 12/12.
+
+- veyra-slim-masculine.png + skinmask: bodysuit Dec 13 generated.
