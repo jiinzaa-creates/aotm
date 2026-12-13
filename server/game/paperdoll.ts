@@ -52,6 +52,8 @@ import {
   type DollLayerInput,
   type PaperdollLayer,
 } from '../../shared/paperdoll.ts';
+import { segmentForRig, segmentSummary, type RigSegmentReport, type SegmentSummary } from './segments.ts';
+import type { SegmentFailure } from '../../tools/segment-layers/segment.ts';
 import type { AvatarLayer, AvatarView } from './avatar.ts';
 
 /** The art roots: the source tree first, a built client second. */
@@ -601,6 +603,65 @@ export function gateFailures(reports: readonly RigGateReport[], limit = 200): (G
   return out;
 }
 
+/* -------------------------------------------------- compatibility verdict -- */
+
+/**
+ * The compatibility record, joined with what was actually measured.
+ *
+ * Batch 48 shipped the record; a record alone cannot say FAIL, because it holds
+ * no pixel. This verdict joins it with the gate report and the Batch 50 split,
+ * so a rig is PASS only when the record is verified, every art gate passes and
+ * the split passes. Every reason keeps its own `x`, `y`, `w` and `h`: the report
+ * points at the drawing, not at the table.
+ *
+ * There is no approval override. No field here can be set to turn a FAIL into a
+ * PASS, and no route accepts one; the only way to pass is a drawing that passes.
+ */
+export interface CompatibilityVerdict {
+  rigId: string;
+  record: RigCompatibilityRecord | null;
+  status: 'PASS' | 'FAIL';
+  reasons: (SegmentFailure & { source: 'gate' | 'segment' })[];
+  segmentStatus: RigSegmentReport['status'];
+  /** No fitted file is verified for this rig; the record states it. */
+  verifiedItems: string[];
+  version: number;
+}
+
+export function compatibilityVerdict(
+  rig: RigDef,
+  gates: RigGateReport,
+  segment: RigSegmentReport,
+): CompatibilityVerdict {
+  const record = compatibilityFor(rig.id);
+  const reasons: CompatibilityVerdict['reasons'] = [];
+  const seen = new Set<string>();
+  const add = (failure: SegmentFailure, source: 'gate' | 'segment'): void => {
+    const key = `${failure.code}:${failure.x}:${failure.y}:${failure.w ?? 0}:${failure.h ?? 0}:${failure.detail}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    reasons.push({ ...failure, source });
+  };
+  for (const failure of gates.failures) add(failure, 'gate');
+  // The split measures the same proof against the same template, so its anatomy
+  // and fidelity failures repeat the gate's; the dedupe keeps one of each.
+  for (const failure of segment.failures) add(failure, 'segment');
+  const ok =
+    record?.status === 'verified' &&
+    gates.status === 'pass' &&
+    segment.status === 'pass' &&
+    reasons.length === 0;
+  return {
+    rigId: rig.id,
+    record,
+    status: ok ? 'PASS' : 'FAIL',
+    reasons,
+    segmentStatus: segment.status,
+    verifiedItems: record ? [...record.verifiedItems] : [],
+    version: record?.version ?? 0,
+  };
+}
+
 /* ------------------------------------------------------------------ preview -- */
 
 export interface PreviewPicks {
@@ -693,8 +754,14 @@ export interface PaperdollPreview {
   summary: RigSummary;
   /** The Batch 48 compatibility record for the selected rig. */
   compatibility: RigCompatibilityRecord | null;
+  /** The record joined with the measured gates and the split. */
+  compatibilityVerdict: CompatibilityVerdict;
   /** The Batch 48 gates for the selected rig, with coordinates. */
   gates: RigGateReport;
+  /** The Batch 50 split of the proof, with layers, masks, diff and gates. */
+  segments: RigSegmentReport;
+  /** How many of the 168 rigs have a proof the split can run on. */
+  segmentSummary: SegmentSummary;
   /** The canonical look, composed for the selected rig. */
   canonical: CanonicalComposite;
   gateSummary: GateSummary;
@@ -743,6 +810,8 @@ export function paperdollPreview(request: PreviewRequest): PaperdollPreview {
   const gaps = required.filter((layer) => !covered.has(layer));
 
   const selected = rig ?? rigFor('human', 'athletic', 'masculine');
+  const gates = reports.find((report) => report.rigId === selected.id)!;
+  const segments = segmentForRig(selected);
   return {
     rig: rigStatus(selected),
     avatar,
@@ -750,7 +819,10 @@ export function paperdollPreview(request: PreviewRequest): PaperdollPreview {
     hidden: [...stack.filter((layer) => layer.hidden), ...stack.filter((layer) => hiddenIds.has(layer.id))],
     summary,
     compatibility: compatibilityFor(selected.id),
-    gates: reports.find((report) => report.rigId === selected.id)!,
+    compatibilityVerdict: compatibilityVerdict(selected, gates, segments),
+    gates,
+    segments,
+    segmentSummary: segmentSummary(),
     canonical: canonicalComposite(selected),
     gateSummary: gateSummary(reports),
     occlusionGates: occlusionMaskGates(),

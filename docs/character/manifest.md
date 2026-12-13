@@ -1,8 +1,9 @@
 # Character asset manifest
 
-Measured from the repository on 2026-12-13, Batch 49. Every number below is a
-count of files or entries, not a plan. Batch 49 adds the segmentation tool and
-changes no art.
+Measured from the repository on 2026-12-13, Batch 50. Every number below is a
+count of files or entries, not a plan. Batch 50 puts the Batch 49 segmentation
+tool in the preview and changes no art; the numbers were measured again after
+Muse's `177cb3b`, `a6e8b9f`, `e07efb1` and `aff9e5e` art commits.
 
 ## Totals
 
@@ -13,9 +14,9 @@ changes no art.
 | Rig bases missing | **111** |
 | Proof files (`proofs/*.png`) | **0** |
 | Skin mask files | 57 |
-| Skin masks with pixels | 44 |
+| Skin masks with pixels | 40 |
 | Skin masks blank | 11 |
-| Skin masks with no alpha channel | 2 |
+| Skin masks with no alpha channel | 6 |
 | Occlusion mask files (`equipment/masks/*.png`) | **0** |
 | Occlusion mask metadata records | 4 |
 | Rig compatibility records | 168 (56 species-build pairs × 3) |
@@ -34,14 +35,26 @@ changes no art.
 | Anatomy pass | **12 of 57** — the 12 human bases, which are their own reference |
 | Non-human bases inside 4 px | **0 of 45** |
 | Anatomy bbox failures | 5 |
-| Anatomy width failures | 142 |
+| Anatomy width failures | 140 |
 | Extraction fidelity | not run: 0 proofs |
 | Bases with no proof | 57 |
 | Rectangular cuts | 0 |
 | Mask holes | 0: no occlusion mask file |
-| Masks with no alpha channel | 2 (celestial athletic masculine and feminine) |
+| Masks with no alpha channel | 6 (celestial athletic pair, all three human stocky, sylvan athletic feminine) |
 | Compatibility records failing | 0 |
 | Canonical composites failing | 0 |
+
+## Batch 50 split counts
+
+| Check | Result |
+| --- | --- |
+| Proofs drawn | **0** |
+| Splits run | **0** |
+| Splits pass | 0 |
+| Splits fail | 0 |
+| Rigs not run (no proof) | **168** |
+| Gold rig `human-athletic-masculine` | FAIL: `proof-missing` at 0,0 |
+| Approval overrides | none: no field and no route |
 
 The full report, with coordinates, is [validation-report.md](validation-report.md).
 The rules are [validation-gates.md](validation-gates.md).

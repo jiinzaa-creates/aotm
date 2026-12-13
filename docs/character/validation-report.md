@@ -1,15 +1,17 @@
 # Character art validation report
 
 Run: `node scripts/paperdoll-preflight.mjs --json`
-Date: 2026-12-13. Batch 48. Source tree at Batch 47 (`282656e`), Muse's celestial repairs (`732bcda` and
-`86adddf`) and this batch.
+Date: 2026-12-13. Batch 50. Source tree at Batch 47 (`282656e`), Muse's celestial
+repairs (`732bcda` and `86adddf`), the sylvan and human stocky repairs (`177cb3b`,
+`a6e8b9f`, `e07efb1` and `aff9e5e`) and this batch.
 No art was generated, stretched, warped or repaired to make a check pass.
-Batch 49 adds the segmentation tool (`tools/segment-layers`) and changes no art,
-so the counts below stand.
+Batch 49 added the segmentation tool and Batch 50 puts it in the preview. Neither
+changes art; the counts below were measured again after Muse's latest two art
+commits.
 
 ## Verdict
 
-**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 439 defects.
+**FAIL — NOT PRODUCTION READY.** The gate exits 1 with 441 defects.
 
 The Batch 47 report counted files. This report measures them. The gold test from
 Muse is the reason: a reconstruction changed 2133 pixels, the head drew 47 px
@@ -31,7 +33,7 @@ those is a gate now, and every failure carries its coordinates.
 | Extraction fidelity | not run: no proof file ships |
 | Rectangular cuts | 0 |
 | Skin mask files | 57 |
-| Skin masks with pixels | 44 |
+| Skin masks with pixels | 40 |
 | Skin masks blank | 11 |
 | Occlusion mask metadata | 4 pieces declared |
 | Occlusion mask files | **0** |
@@ -45,24 +47,35 @@ those is a gate now, and every failure carries its coordinates.
 | `missing` | 111 | a rig has no base |
 | `missing-skinmask` | 111 | that rig has no skin mask |
 | `proof-missing` | 57 | a drawn base has no proof; the extraction is unmeasured |
-| `anatomy-drift` | 142 | a protected region is wider or narrower than the reference |
+| `anatomy-drift` | 140 | a protected region is wider or narrower than the reference |
 | `anatomy-bbox` | 5 | the crown, the soles or the seam moved more than 4 px |
 | `empty` | 11 | a skin mask is fully transparent |
-| `transparency` | 2 | a mask has no alpha channel at all |
+| `transparency` | 6 | a mask has no alpha channel at all |
 | `leak` | 0 | no rectangular cut in the drawn bases |
 | `mask-hole` | 0 | no occlusion mask file exists yet |
 | `rig-record` | 0 | every rig answers the record check |
 | `canonical` | 0 | every rig composites the canonical look |
 
-The two `transparency` defects are the celestial athletic skin masks: the
-masculine one from Muse's `732bcda` and the feminine one from `86adddf`. Both
-regenerated files are colour type 0, so they have no alpha channel and cannot
-cut anything. The gate caught each on the first run after the rebase. They are
-defects in the art, not in the check, and this batch does not repair them.
+The six `transparency` defects are skin masks with colour type 0, so they have
+no alpha channel and cannot cut anything:
 
-The feminine repair also moved that base: head 110 px against 54, shoulders 186
-against 122, waist 224 against 140, hips 193 against 138. That is why the drift
-count is 142, one more than Batch 48.
+```
+bases/human-stocky-masculine-skinmask.png      Muse's a6e8b9f
+bases/human-stocky-feminine-skinmask.png       Muse's e07efb1
+bases/human-stocky-androgynous-skinmask.png    Muse's aff9e5e
+bases/sylvan-athletic-feminine-skinmask.png    Muse's 177cb3b
+bases/celestial-athletic-masculine-skinmask.png
+bases/celestial-athletic-feminine-skinmask.png
+```
+
+The two celestial files came from `732bcda` and `86adddf`; the human stocky and
+sylvan masks arrived with the latest repairs. Each is a defect in the art, not
+in the check, and this batch does not repair them.
+
+The celestial feminine base still draws wider than its reference: head 110 px
+against 54, shoulders 186 against 122, waist 224 against 140, hips 193 against
+138. Muse's human stocky repair removed two width failures, so the drift count is
+140, two fewer than the 142 measured at Batch 49.
 
 ## The protected-region anatomy
 
@@ -114,6 +127,28 @@ reference. The gate will not average the difference away.
 
 The gold slice would fail this gate on every measured line. That is the truthful
 result, and it is why the batch stays FAIL.
+
+## The Batch 50 split in the preview
+
+Admin → Paperdoll → Segmentation runs the Batch 49 tool on the selected rig's
+proof and reference template, with the shipped rules file. Measured today: **0
+rigs have a proof**, so 0 splits run, 0 pass, 0 fail and 168 are `not-run`. The
+summary is in every preview payload as `segmentSummary`.
+
+`human-athletic-masculine` is **FAIL** with one reason:
+
+| Code | At | Detail |
+| --- | --- | --- |
+| `proof-missing` | 0,0 | no proof at `proofs/human-athletic-masculine.png` |
+
+Its base passes the anatomy gate because it is the human athletic masculine
+reference itself: 0 px drift, the same 12 of 12 human bases that pass above. Its
+compatibility record is `unverified` with no verified item, so the verdict is
+FAIL even before the missing proof.
+
+There is no approval override: no field on the report and no route can mark a
+split approved. A `not-run` split shows no layer, mask or diff image; the base is
+never split in place of its proof.
 
 ## The extraction fidelity gate
 
@@ -171,7 +206,9 @@ node scripts/paperdoll-preflight.mjs --json  # the full defect list, with x,y
 node scripts/paperdoll-preflight.mjs --report  # prints, exits 0
 ```
 
-The admin preview shows the same measurements: Admin → Paperdoll → Gates.
+The admin preview shows the same measurements: Admin → Paperdoll → Gates, and
+the split with its layers, masks, diff map and verdict: Admin → Paperdoll →
+Segmentation.
 
 ## What fails a batch
 

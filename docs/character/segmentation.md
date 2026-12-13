@@ -114,6 +114,37 @@ coordinates. `--json` prints the measurements file instead. `--out` defaults to
 `out/segments/<proof name>`; `out/` is ignored by git, and the tool refuses to
 write anywhere under `web/public/art/`.
 
+## In the preview
+
+Admin → Paperdoll → Segmentation runs the same tool for the selected rig, on
+its proof and its reference template, with the shipped rules file. It does not
+write a file: the layers, the masks and the diff map travel to the browser as
+data URLs built from the proof's own PNG bytes, so no split can land in the art
+tree and no rig can load one by accident.
+
+`GET /api/admin/paperdoll` now carries three more fields:
+
+- `segments`: the selected rig's split — status `pass`, `fail` or `not-run`, the
+  layer table with pixel counts, share and box, the anatomy bands, the fidelity
+  count and diff box, the leaks and holes by layer, every failure with `x`, `y`,
+  `w` and `h`, and the layer, mask and diff images;
+- `segmentSummary`: how many of the 168 rigs have a proof, how many splits ran,
+  and how many passed, failed or did not run;
+- `compatibilityVerdict`: the rig's Batch 48 record joined with the gates and the
+  split, with one PASS or FAIL and a reason list that keeps each coordinate.
+
+A rig whose proof is not drawn is `not-run`, with a `proof-missing` reason at
+`0,0` and the exact path an artist must draw. The extracted base is never used
+as its own proof: the split would then measure the output of the step it is
+meant to check.
+
+### No approval override
+
+There is no control and no route that marks a split approved. The verdict is
+PASS only when the record is verified, every art gate passes and the split
+passes. A failing split cannot be accepted on this screen: the only way to clear
+it is a proof that passes.
+
 ## Tests
 
 `tests/segmentation.test.ts` draws its own proofs and holds both answers:
@@ -127,5 +158,17 @@ write anywhere under `web/public/art/`.
 - bad rules and a size mismatch are refused before a file is written;
 - the command exits 0 on a clean split, 1 on a leak and 2 on bad rules;
 - the tool refuses the art tree as an output.
+
+`tests/segments.test.ts` holds the Batch 50 wiring:
+
+- a drawn proof splits through the preview service, passes the gates and returns
+  five layers with layer, mask and diff data URLs;
+- a 20% wider proof fails anatomy with pixels and still shows every layer;
+- a missing proof is `not-run`, with a `proof-missing` reason at `0,0` and the
+  exact path, and no layer or image is invented;
+- `human-athletic-masculine` is FAIL, every reason carries an integer `x` and
+  `y`, and the verdict has no approval field;
+- no POST or DELETE route names the paperdoll, so no override can be sent;
+- the preview payload carries the split, the verdict and the summary.
 
 No test asks the tool to repair a pixel, and no test writes into the repository.
