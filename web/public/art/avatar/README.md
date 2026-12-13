@@ -396,3 +396,4 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - Bodysuit base: revenant-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 - Bodysuit base: umbral-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated).
 - Bodysuit base: veyra-athletic-{masculine,feminine,androgynous} blank mannequin + masks (generated). ALL 14 species default-build bodysuit bases complete.
+- Bodysuit base: human-slim-{masculine,feminine,androgynous} blank mannequin + masks (generated).
