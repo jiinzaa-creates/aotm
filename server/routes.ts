@@ -174,6 +174,8 @@ import {
 } from './game/playermanagement.ts';
 import { acceptQuest, claimQuest } from './game/quests.ts';
 import {
+  buyBack,
+  buybackShelf,
   buyFromMarket,
   cancelListing,
   craft,
@@ -2419,6 +2421,29 @@ export const routes: RouteDef[] = [
       const body = (ctx.body ?? {}) as { itemId?: string };
       const result = salvage(char.id, str(body.itemId, 'Item', 64));
       return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/inventory/buyback',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { buybackId?: string; buyback_id?: string; id?: string; itemId?: string; item_id?: string; buyback?: string };
+      const id = str(
+        body.buybackId ?? body.buyback_id ?? body.id ?? body.itemId ?? body.item_id ?? body.buyback,
+        'Buyback',
+        64,
+      );
+      const result = buyBack(char.id, id);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/inventory/buyback',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return { buyback: buybackShelf(char.id) };
     },
   },
   {

@@ -31,7 +31,7 @@ import { activeEventViews, type EventView } from './events.ts';
 import { activeQuestViews, availableQuests, questCounts } from './quests.ts';
 import { discoveriesFor, npcsHere, trainerOffers } from './world.ts';
 import { combatView, encounterForChar, inventoryConsumables } from './combat.ts';
-import { inventoryView, marketListings, myListings, type ItemView, type MarketListing } from './inventory.ts';
+import { buybackShelf, inventoryView, marketListings, myListings, type BuybackView, type ItemView, type MarketListing } from './inventory.ts';
 import { factionViews, type FactionView } from './social.ts';
 import { factionWarState, type FactionWarView } from './factionwar.ts';
 import { partyForChar } from './party.ts';
@@ -193,6 +193,9 @@ export interface GameState {
     locations: { id: string; name: string; kind: string; danger: number; reached: boolean }[];
   };
   inventory: { items: ItemView[]; equipped: Record<string, ItemView | null>; capacity: number };
+  buyback?: BuybackView[];
+  buybacks?: BuybackView[];
+  buybackShelf?: BuybackView[];
   /** Four free arrangements of the equipment already in the bag. */
   loadouts: LoadoutsView;
   abilities: { known: AbilityView[]; trainers: ReturnType<typeof trainerOffers> };
@@ -495,6 +498,9 @@ export function buildState(charId: string): GameState {
       })),
     },
     inventory: { items, equipped, capacity: 60 },
+    buyback: buybackShelf(charId),
+    buybacks: buybackShelf(charId),
+    buybackShelf: buybackShelf(charId),
     loadouts: loadoutsFor(charId),
     abilities: { known: abilities, trainers: trainerOffers(char) },
     quests: { active: activeQuestViews(charId), available: availableQuests(char), counts: questCounts(charId) },

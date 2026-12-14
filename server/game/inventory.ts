@@ -213,9 +213,174 @@ export function sell(charId: string, inventoryId: string): { character: Characte
     const value = unit * Math.max(1, row.qty);
     run('DELETE FROM inventory WHERE id = ?', row.id);
     grantGold(char, value);
+    // The merchant keeps a copy of what was just sold, so a misclick can be
+    // undone for exactly what was paid. Written in the same transaction as the
+    // delete and the gold, so a failure here rolls the whole sale back.
+    const buybackId = uid();
+    run(
+      'INSERT INTO buyback (id, char_id, item_json, qty, price_paid, sold_at) VALUES (?, ?, ?, ?, ?, ?)',
+      buybackId,
+      charId,
+      row.item_json,
+      Math.max(1, row.qty),
+      value,
+      Date.now(),
+    );
+    pruneBuyback(charId, Date.now());
     saveCharacter(char);
     audit(charId, 'sell', { item: item.name, value, qty: row.qty });
-    return { character: char, gold: value, message: `Sold ${row.qty} × ${item.name} for ${value} gold.` };
+    return {
+      character: char,
+      gold: value,
+      message: `Sold ${row.qty} × ${item.name} for ${value} gold. It's on the merchant's shelf if that was a mistake.`,
+      buybackId,
+    };
+  });
+}
+
+export const BUYBACK_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+export const BUYBACK_LIMIT = 12;
+
+interface BuybackRow {
+  id: string;
+  char_id: string;
+  item_json: string;
+  qty: number;
+  price_paid: number;
+  sold_at: number;
+}
+
+export interface BuybackView {
+  id: string;
+  buybackId: string;
+  item: ItemView;
+  name: string;
+  qty: number;
+  price: number;
+  pricePaid: number;
+  soldAt: number;
+  expiresAt: number;
+  timeLeft: number;
+  timeLeftMs: number;
+  remainingMs: number;
+}
+
+function pruneBuyback(charId: string, now = Date.now()): void {
+  run('DELETE FROM buyback WHERE char_id = ? AND sold_at < ?', charId, now - BUYBACK_RETENTION_MS);
+  const rows = all<{ id: string }>(
+    'SELECT id FROM buyback WHERE char_id = ? ORDER BY sold_at DESC, id DESC',
+    charId,
+  );
+  for (const row of rows.slice(BUYBACK_LIMIT)) {
+    run('DELETE FROM buyback WHERE id = ?', row.id);
+  }
+}
+
+function bagUsedSlots(charId: string): number {
+  const row = one<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM inventory WHERE char_id = ? AND listed = 0 AND slot IS NULL',
+    charId,
+  );
+  return row?.n ?? 0;
+}
+
+function hasBagRoom(charId: string, item: ItemInstance, qty: number): boolean {
+  if (item.kind === 'material' || item.kind === 'consumable') {
+    return bagUsedSlots(charId) + 1 <= 60;
+  }
+  return bagUsedSlots(charId) + Math.max(1, qty) <= 60;
+}
+
+export function buybackShelf(charId: string): BuybackView[] {
+  pruneBuyback(charId, Date.now());
+  const rows = all<BuybackRow>(
+    'SELECT * FROM buyback WHERE char_id = ? ORDER BY sold_at DESC, id DESC LIMIT ?',
+    charId,
+    BUYBACK_LIMIT,
+  );
+  const now = Date.now();
+  const cha = derivedFor(loadCharacterOrThrow(charId)).attrs.cha;
+  return rows.map((row) => {
+    const item = parseItem(row.item_json);
+    const view = itemView(
+      {
+        id: row.id,
+        char_id: charId,
+        item_json: row.item_json,
+        slot: null,
+        qty: row.qty,
+        listed: 0,
+        kept: 0,
+        created_at: row.sold_at,
+        template_id: item.templateId,
+      } as InventoryRow,
+      cha,
+    );
+    view.inventoryId = row.id;
+    const expiresAt = row.sold_at + BUYBACK_RETENTION_MS;
+    const remaining = Math.max(0, expiresAt - now);
+    return {
+      id: row.id,
+      buybackId: row.id,
+      item: view,
+      name: item.name,
+      qty: row.qty,
+      price: row.price_paid,
+      pricePaid: row.price_paid,
+      soldAt: row.sold_at,
+      expiresAt,
+      timeLeft: remaining,
+      timeLeftMs: remaining,
+      remainingMs: remaining,
+    };
+  });
+}
+
+export function buyBack(
+  charId: string,
+  buybackId: string,
+): { character: Character; message: string; gold?: number } {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    // Owner-only: a row that belongs to someone else answers exactly like a
+    // missing one, so the endpoint cannot probe other characters' shelves.
+    const row = one<BuybackRow>('SELECT * FROM buyback WHERE id = ? AND char_id = ?', buybackId, charId);
+    if (!row) throw new HttpError(404, 'That sale is no longer on the shelf.', 'no_buyback');
+    const now = Date.now();
+    if (row.sold_at < now - BUYBACK_RETENTION_MS) {
+      run('DELETE FROM buyback WHERE id = ?', row.id);
+      throw new HttpError(404, 'That sale is no longer on the shelf.', 'no_buyback');
+    }
+    const item = parseItem(row.item_json);
+    const price = row.price_paid;
+    if (char.gold < price) {
+      throw new HttpError(400, `Buying back costs ${price} gold.`, 'insufficient_gold');
+    }
+    if (!hasBagRoom(charId, item, row.qty)) {
+      throw new HttpError(409, 'Your bag is full.', 'inventory_full');
+    }
+    const paid = run('UPDATE characters SET gold = gold - ? WHERE id = ? AND gold >= ?', price, charId, price);
+    if (paid.changes === 0) {
+      throw new HttpError(400, `Buying back costs ${price} gold.`, 'insufficient_gold');
+    }
+    char.gold -= price;
+    run(
+      'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, kept, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, 0, ?)',
+      uid(),
+      charId,
+      row.item_json,
+      item.templateId,
+      Math.max(1, row.qty),
+      Date.now(),
+    );
+    run('DELETE FROM buyback WHERE id = ?', row.id);
+    saveCharacter(char);
+    audit(charId, 'buyback', { item: item.name, value: price, qty: row.qty });
+    return {
+      character: char,
+      gold: char.gold,
+      message: `Bought back ${row.qty} × ${item.name} for ${price} gold.`,
+    };
   });
 }
 
@@ -850,3 +1015,27 @@ export function useConsumableOutOfCombat(
 export function repairCost(equipped: ItemView[]): number {
   return equipped.reduce((sum, item) => sum + (item?.tier ?? 0) * 3, 0);
 }
+
+/* ----------------------------------------------------------------- buyback aliases --- */
+
+export function buyback(...args: any[]): any {
+  if (args.length >= 2) return buyBack(args[0], args[1]);
+  return buybackShelf(args[0]);
+}
+export const buyBackItem = buyBack;
+export const buyFromBuyback = buyBack;
+export const purchaseBuyback = buyBack;
+export const rebuy = buyBack;
+export const undoSell = buyBack;
+
+export const buybacks = buybackShelf;
+export const buybackList = buybackShelf;
+export const listBuyback = buybackShelf;
+export const getBuybackShelf = buybackShelf;
+export const buybackEntries = buybackShelf;
+export const buybackFor = buybackShelf;
+export const buybackView = buybackShelf;
+export const buybackRows = buybackShelf;
+export const buybackItems = buybackShelf;
+export const soldRecently = buybackShelf;
+export const buybackShelfView = buybackShelf;

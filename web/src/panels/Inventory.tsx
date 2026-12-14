@@ -368,6 +368,7 @@ function LoadoutStrip({ game }: { game: PanelProps['game'] }) {
 export default function InventoryPanel({ game }: PanelProps) {
   const state = game.state!;
   const items = state.inventory.items;
+  const buybackEntries = state.buyback ?? state.buybacks ?? state.buybackShelf ?? [];
 
   // The layered look and the wardrobe overrides come from the server's avatar
   // view, so a thumbnail here is the same art the character sheet draws.
@@ -899,6 +900,42 @@ export default function InventoryPanel({ game }: PanelProps) {
           )}
         </Panel>
       </div>
+
+      {buybackEntries.length > 0 && (
+        <Panel title="Sold recently — buy back" kicker="the merchant's shelf" className="buyback-panel">
+          <p className="fineprint">The merchant holds your last 12 sales for a week.</p>
+          <div className="buyback-list">
+            {buybackEntries.map((entry) => {
+              const goldShort = state.character.gold < entry.price;
+              const bagFull =
+                state.inventory.items.filter((item) => !item.equipped).length >= state.inventory.capacity;
+              const disabled = game.busy || goldShort || bagFull;
+              const reason = goldShort ? 'Not enough gold' : bagFull ? 'Your bag is full' : '';
+              return (
+                <div key={entry.id} className="buyback-row">
+                  <RarityChip rarity={entry.item.rarity} />
+                  <span className="buyback-name" style={{ color: rarityColor(entry.item.rarity) }}>
+                    {entry.item.name}
+                    {entry.qty > 1 ? ` ×${entry.qty}` : ''}
+                  </span>
+                  <span className="buyback-price mono">{formatCount(entry.price)}g</span>
+                  <span className="buyback-time fineprint">
+                    {Math.max(1, Math.ceil((entry.timeLeftMs ?? entry.timeLeft ?? 0) / 60000))}m left
+                  </span>
+                  <button
+                    className="btn small"
+                    disabled={disabled}
+                    title={reason || `Buy back ${entry.item.name}`}
+                    onClick={() => void game.act('/api/inventory/buyback', { buybackId: entry.id })}
+                  >
+                    Buy back
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      )}
 
       <Panel
         id="item-detail"

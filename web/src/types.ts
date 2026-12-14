@@ -535,6 +535,21 @@ export interface MarketListing {
   createdAt: number;
 }
 
+export interface BuybackView {
+  id: string;
+  buybackId?: string;
+  item: ItemView;
+  name?: string;
+  qty: number;
+  price: number;
+  pricePaid?: number;
+  soldAt: number;
+  expiresAt?: number;
+  timeLeft?: number;
+  timeLeftMs?: number;
+  remainingMs?: number;
+}
+
 export interface BossState {
   id: string;
   name: string;
@@ -771,6 +786,9 @@ export interface GameState {
     locations: { id: string; name: string; kind: string; danger: number; reached: boolean }[];
   };
   inventory: { items: ItemView[]; equipped: Record<string, ItemView | null>; capacity: number };
+  buyback?: BuybackView[];
+  buybacks?: BuybackView[];
+  buybackShelf?: BuybackView[];
   /** Four free arrangements of owned equipment. */
   loadouts: LoadoutsView;
   abilities: { known: AbilityView[]; trainers: TrainerOffer[] };
