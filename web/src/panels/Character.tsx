@@ -1347,7 +1347,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
           <div className="journey-columns">
             <div>
               <h4>Reset</h4>
-              {journeyPreview.reset.slice(0, 4).map((row) => (
+              {journeyPreview.reset.map((row) => (
                 <p key={row.label}>
                   <span>{row.label}</span>
                   <b className="mono">{row.to}</b>
@@ -1356,7 +1356,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
             </div>
             <div>
               <h4>Kept</h4>
-              {journeyPreview.kept.slice(0, 4).map((row) => (
+              {journeyPreview.kept.map((row) => (
                 <p key={row.label}>
                   <span>{row.label}</span>
                   <small>{row.detail}</small>
@@ -1364,6 +1364,11 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
               ))}
             </div>
           </div>
+        )}
+        {journeyPreview && journeyPreview.unequipped.length > 0 && (
+          <p className="fineprint">
+            Moved to your bag, never deleted: {journeyPreview.unequipped.map((item) => item.name).join(', ')}.
+          </p>
         )}
         This is the only step that cannot be undone. The rest of your bag, arts, trades, titles, guild and home stay
         yours.

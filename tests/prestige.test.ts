@@ -590,3 +590,29 @@ test('the level board sorts journeys first and says so', () => {
   // sorting on prestige; both names are read so the check names what it compared.
   assert.ok(firstLifeName.length > 0);
 });
+
+test('the preview names every reset and kept row, with no silent slicing', () => {
+  const id = seed({ level: 50, gold: 123 });
+  const high = wear(id, item({ name: 'High Blade', minLevel: 12, rarity: 'uncommon', power: 22 }));
+  const preview = prestigePreview(id, { keepsake: 'skill' });
+  assert.equal(preview.reset.length, 6, 'all six reset rows are present');
+  const resetLabels = preview.reset.map((row) => row.label);
+  assert.ok(resetLabels.includes('Respec'), 'Respec is named');
+  assert.ok(resetLabels.includes('Equipment above level 1'), 'equipment is named');
+  assert.equal(preview.kept.length, 14, 'all kept rows are present');
+  assert.ok(preview.kept.some((row) => row.label === 'Guild and rank'), 'guild row is named');
+  assert.ok(preview.kept.some((row) => row.label === 'Home'), 'home row is named');
+  assert.equal(preview.unequipped.length, 1, 'the high piece is listed');
+  assert.equal(preview.unequipped[0]!.name, 'High Blade');
+
+  const id2 = seed({ level: 50 });
+  const preview2 = prestigePreview(id2, { keepsake: 'skill' });
+  const equipRow = preview2.reset.find((row) => row.label === 'Equipment above level 1');
+  assert.ok(equipRow, 'equipment row exists');
+  assert.equal(equipRow!.from, '0 worn', 'empty equipment reads as zero worn');
+  assert.equal(equipRow!.to, 'nothing to move', 'empty equipment reads as nothing to move');
+  const guildRow = preview2.kept.find((row) => row.label === 'Guild and rank');
+  assert.equal(guildRow!.detail, 'no guild', 'no guild reads honestly');
+  const homeRow = preview2.kept.find((row) => row.label === 'Home');
+  assert.equal(homeRow!.detail, 'no house', 'no house reads honestly');
+});

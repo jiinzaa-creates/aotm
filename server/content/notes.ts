@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-whole-sheet-before-the-step',
+    date: '2026-12-14',
+    title: 'The whole sheet before the step',
+    body: 'The confirmation before a Second Journey now shows every row that resets and every row that stays yours, not only the first four of each. Equipment that must leave its slot for the bag is named there too, with its count when nothing moves. Empty cases read honestly: no equipment above level one, no guild, no house. The journey itself, the keepsake, the vow and everything else work as before.',
+    tags: ['character'],
+  },
+  {
     id: '2026-12-mentorship-record-honestly',
     date: '2026-12-14',
     title: 'The road keeps every pair',
