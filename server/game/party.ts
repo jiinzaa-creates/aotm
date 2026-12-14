@@ -19,7 +19,7 @@ import { clearSharedFight, detachFighter } from './partycombat.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { activeCompanionsFor, type CompanionChipView } from './companions.ts';
 import { clearNotice, notify, resolveNotice } from '../notices.ts';
-import { pairBlocked } from './blocks.ts';
+import { blockedPeerIds, pairBlocked } from './blocks.ts';
 
 export const LOOT_RULES = ['need_greed', 'round_robin', 'leader'] as const;
 export type LootRule = (typeof LOOT_RULES)[number];
@@ -271,6 +271,10 @@ export function joinParty(char: Character, partyId: string): PartyView {
   }
   const target = one<PartyRow>('SELECT * FROM parties WHERE id = ?', partyId);
   if (!target || target.status === 'disbanded') throw new HttpError(404, 'No such party.', 'no_party');
+  const partyMembers = all<{ char_id: string }>('SELECT char_id FROM party_members WHERE party_id = ?', partyId);
+  if (partyMembers.some((member) => pairBlocked(char.id, member.char_id))) {
+    throw new HttpError(404, 'No such party.', 'no_party');
+  }
   if (target.status !== 'open') {
     throw new HttpError(409, 'That party is not accepting new members.', 'party_closed');
   }
@@ -477,7 +481,13 @@ function openPartyCursorOf(before: string | null | undefined): { createdAt: numb
   return { createdAt, id };
 }
 
-function openPartyRows(char: Character, cursor: { createdAt: number; id: string } | null): OpenPartyView[] {
+export function openPartyRows(char: Character, cursor: { createdAt: number; id: string } | null): OpenPartyView[] {
+  const blocked = blockedPeerIds(char.id);
+  const placeholders = [...blocked].map(() => '?').join(', ');
+  const blockedSql =
+    blocked.size === 0
+      ? ''
+      : ` AND NOT EXISTS (SELECT 1 FROM party_members m2 WHERE m2.party_id = p.id AND m2.char_id IN (${placeholders}))`;
   const rows = all<OpenPartyRow>(
     `SELECT p.id, p.leader_char_id, c.name AS leader_name, p.world_id, p.location_id,
             (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) AS members,
@@ -485,14 +495,15 @@ function openPartyRows(char: Character, cursor: { createdAt: number; id: string 
        FROM parties p
        JOIN characters c ON c.id = p.leader_char_id
       WHERE p.status = 'open' AND p.world_id = ?
-        AND (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) < p.max_size` +
+        AND (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) < p.max_size${blockedSql}` +
       (cursor ? ' AND (p.created_at < ? OR (p.created_at = ? AND p.id < ?))' : '') +
       `
       ORDER BY p.created_at DESC, p.id DESC
       LIMIT ?`,
-    ...(cursor
-      ? [char.worldId, cursor.createdAt, cursor.createdAt, cursor.id, OPEN_PARTY_PAGE_SIZE]
-      : [char.worldId, OPEN_PARTY_PAGE_SIZE]),
+    char.worldId,
+    ...[...blocked],
+    ...(cursor ? [cursor.createdAt, cursor.createdAt, cursor.id] : []),
+    OPEN_PARTY_PAGE_SIZE,
   );
   const leaderAvatars = avatarsFor(rows.map((row) => row.leader_char_id));
   return rows.map((row) => ({
@@ -509,13 +520,20 @@ function openPartyRows(char: Character, cursor: { createdAt: number; id: string 
 }
 
 /** Every party the listing could carry, so the panel can say how many are left. */
-function openPartyTotal(worldId: string): number {
+export function openPartyTotal(worldId: string, viewerCharId?: string | null): number {
+  const blocked = viewerCharId ? blockedPeerIds(viewerCharId) : new Set<string>();
+  const placeholders = [...blocked].map(() => '?').join(', ');
+  const blockedSql =
+    blocked.size === 0
+      ? ''
+      : ` AND NOT EXISTS (SELECT 1 FROM party_members m2 WHERE m2.party_id = p.id AND m2.char_id IN (${placeholders}))`;
   return (
     one<{ n: number }>(
       `SELECT COUNT(*) AS n FROM parties p
         WHERE p.status = 'open' AND p.world_id = ?
-          AND (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) < p.max_size`,
+          AND (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) < p.max_size${blockedSql}`,
       worldId,
+      ...[...blocked],
     )?.n ?? 0
   );
 }
@@ -533,7 +551,7 @@ export function openPartyPage(char: Character, before?: string | null): OpenPart
   if (membershipFor(char.id)) return { parties: [], total: 0, pageSize: OPEN_PARTY_PAGE_SIZE };
   return {
     parties: openPartyRows(char, openPartyCursorOf(before)),
-    total: openPartyTotal(char.worldId),
+    total: openPartyTotal(char.worldId, char.id),
     pageSize: OPEN_PARTY_PAGE_SIZE,
   };
 }

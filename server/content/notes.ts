@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-finder-keeps-its-distance',
+    date: '2026-12-14',
+    title: 'The finder keeps its distance',
+    body: 'A player you have blocked, or who has blocked you, no longer appears among the open parties you can join, and you can no longer join a party that holds someone in a blocked pair with you. Lifting the block brings those parties back and makes them joinable again. Forming, leading, readiness, kicking, invitations, loot rules, chat and everything else about parties work as before, and neither side is told that a block was the reason.',
+    tags: ['social', 'play'],
+  },
+  {
     id: '2026-12-no-map-to-the-refused',
     date: '2026-12-14',
     title: 'No map to the refused',
