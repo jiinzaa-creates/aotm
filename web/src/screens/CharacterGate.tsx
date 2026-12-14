@@ -20,6 +20,7 @@ export default function CharacterGate({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState<SessionCharacter | null>(null);
+  const [confirmName, setConfirmName] = useState('');
 
   function speciesOf(id: string) {
     return boot.species.find((s) => s.id === id);
@@ -45,13 +46,15 @@ export default function CharacterGate({
   async function remove(character: SessionCharacter) {
     setBusy(character.id);
     try {
-      await http(`/api/characters/${character.id}/delete`, {});
+      await http(`/api/characters/${character.id}/delete`, { confirmName });
       const next = await http<MeResponse>('/api/me');
       setCharacters(next.characters);
       setDeleting(null);
+      setConfirmName('');
       if (next.characters.length === 0) setCreating(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not delete that character.');
+      setConfirmName('');
     } finally {
       setBusy(null);
     }
@@ -123,7 +126,7 @@ export default function CharacterGate({
                 </button>
                 <button
                   className="btn ghost small"
-                  onClick={() => setDeleting(character)}
+                  onClick={() => { setConfirmName(''); setDeleting(character); }}
                   disabled={busy === character.id}
                 >
                   Delete
@@ -144,16 +147,29 @@ export default function CharacterGate({
 
       {characters.length === 0 && <Empty>No characters yet. The Crossroads is patient, but the hedges are not.</Empty>}
 
-      <Modal open={Boolean(deleting)} onClose={() => setDeleting(null)} title={`Delete ${deleting?.name ?? ''}?`}>
+      <Modal open={Boolean(deleting)} onClose={() => { setDeleting(null); setConfirmName(''); }} title={`Delete ${deleting?.name ?? ''}?`}>
         <p>
           This removes the character, their gear, quests, abilities and market listings. It cannot be undone — the
           server keeps only an audit trail of the transaction.
         </p>
+        <label className="fineprint" style={{ display: 'block', marginTop: 8 }}>
+          Type {deleting?.name ?? ''} to confirm
+          <input
+            value={confirmName}
+            onChange={(e) => setConfirmName(e.target.value)}
+            placeholder={deleting?.name ?? ''}
+            autoComplete="off"
+          />
+        </label>
         <div className="modal-actions">
-          <button className="btn ghost" onClick={() => setDeleting(null)}>
+          <button className="btn ghost" onClick={() => { setDeleting(null); setConfirmName(''); }}>
             Keep them
           </button>
-          <button className="btn danger" onClick={() => deleting && remove(deleting)} disabled={busy === deleting?.id}>
+          <button
+            className="btn danger"
+            onClick={() => deleting && remove(deleting)}
+            disabled={busy === deleting?.id || confirmName.trim().toLowerCase() !== (deleting?.name ?? '').trim().toLowerCase()}
+          >
             Delete permanently
           </button>
         </div>

@@ -66,7 +66,7 @@ import {
   saveCharacter,
 } from './game/character.ts';
 import { createCharacter } from './game/creation.ts';
-import { deleteAccount, exportAccount } from './game/account.ts';
+import { deleteAccount, deleteCharacter, exportAccount } from './game/account.ts';
 import { nameIsTombstoned } from './game/tombstones.ts';
 import { abandonConstraint, prestige, prestigePreview } from './game/prestige.ts';
 import { buildState } from './game/state.ts';
@@ -1958,12 +1958,24 @@ export const routes: RouteDef[] = [
     method: 'POST',
     path: '/api/characters/:id/delete',
     handler: (ctx) => {
-      const row = one<{ id: string; user_id: string }>(
-        'SELECT id, user_id FROM characters WHERE id = ?',
+      const row = one<{ id: string; user_id: string; name: string }>(
+        'SELECT id, user_id, name FROM characters WHERE id = ?',
         ctx.params.id!,
       );
       if (!row || row.user_id !== ctx.session!.userId) throw new HttpError(404, 'Character not found.', 'no_character');
-      run('DELETE FROM characters WHERE id = ?', row.id);
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      const typed =
+        body.confirmName ??
+        body.confirm_name ??
+        body.name ??
+        body.characterName ??
+        body.character_name ??
+        body.confirm ??
+        body.typedName ??
+        body.typed_name;
+      const user = one<UserRow>('SELECT * FROM users WHERE id = ?', ctx.session!.userId);
+      if (!user) throw new HttpError(401, 'Your session has ended. Sign in again.', 'no_session');
+      deleteCharacter(user, row.id, String(typed ?? ''));
       const remaining = charactersForUser(ctx.session!.userId);
       setActiveCharacter(ctx.session!.userId, remaining[0]?.id ?? null);
       forceDisconnect(row.id);

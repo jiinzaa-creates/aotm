@@ -258,8 +258,28 @@ export interface DeleteResult {
   counts: { characters: number; listings: number; chat: number };
 }
 
-function placeholders(count: number): string {
+export function placeholders(count: number): string {
   return new Array(count).fill('?').join(', ');
+}
+
+/**
+ * Removes every row that belongs to these characters, except the character rows
+ * themselves and the guild-leader check, which the caller handles. Shared by
+ * account deletion and single-character deletion so the cleanup never drifts.
+ */
+export function cleanupCharacters(charIds: string[]): { listings: number; chat: number } {
+  if (charIds.length === 0) return { listings: 0, chat: 0 };
+  const list = placeholders(charIds.length);
+  // A party led by a deleted character is dissolved quietly.
+  run(`DELETE FROM parties WHERE leader_char_id IN (${list})`, ...charIds);
+  const listings = run(`DELETE FROM market WHERE seller_char_id IN (${list})`, ...charIds).changes;
+  run(`UPDATE market SET buyer_char_id = NULL WHERE buyer_char_id IN (${list})`, ...charIds);
+  const chat = run(`DELETE FROM chat WHERE author_char_id IN (${list})`, ...charIds).changes;
+  run(`UPDATE audit_log SET actor_char_id = NULL WHERE actor_char_id IN (${list})`, ...charIds);
+  run(`UPDATE telemetry_event SET char_ref = NULL WHERE char_ref IN (${list})`, ...charIds);
+  run(`DELETE FROM boss_damage WHERE char_id IN (${list})`, ...charIds);
+  run(`DELETE FROM guild_expedition_daily WHERE char_id IN (${list})`, ...charIds);
+  return { listings, chat };
 }
 
 /**
@@ -315,34 +335,9 @@ export function deleteAccount(user: UserRow, input: DeleteInput, at = Date.now()
     let chat = 0;
 
     if (ids.length > 0) {
-      const list = placeholders(ids.length);
-
-      // A party led by a deleted character is dissolved quietly, with its
-      // members simply free again. Its own rows go; the members stay.
-      run(`DELETE FROM parties WHERE leader_char_id IN (${list})`, ...ids);
-
-      // A listing is the seller's own row, and `market.seller_char_id` has been
-      // NOT NULL since the first schema, so there is no null to write: the whole
-      // listing goes, open or sold, and no ghost id survives. A buyer's record of
-      // the trade is the ledger and the bag, which are theirs to keep; their
-      // name is taken off with the nullable `buyer_char_id` below.
-      listings = run(`DELETE FROM market WHERE seller_char_id IN (${list})`, ...ids).changes;
-      run(`UPDATE market SET buyer_char_id = NULL WHERE buyer_char_id IN (${list})`, ...ids);
-
-      chat = run(`DELETE FROM chat WHERE author_char_id IN (${list})`, ...ids).changes;
-
-      // A security log keeps the event and loses the actor.
-      run(`UPDATE audit_log SET actor_char_id = NULL WHERE actor_char_id IN (${list})`, ...ids);
-
-      // Beta telemetry keeps the counts; the opaque refs go.
-      run(`UPDATE telemetry_event SET char_ref = NULL WHERE char_ref IN (${list})`, ...ids);
-      // The ledger is append-only by trigger, so nothing here writes to it. Its
-      // counterparty column is `ON DELETE SET NULL`, and the cascade below is
-      // what detaches the other side's row.
-
-      // Boss damage and the expedition cap are the character's own counters.
-      run(`DELETE FROM boss_damage WHERE char_id IN (${list})`, ...ids);
-      run(`DELETE FROM guild_expedition_daily WHERE char_id IN (${list})`, ...ids);
+      const cleaned = cleanupCharacters(ids);
+      listings = cleaned.listings;
+      chat = cleaned.chat;
     }
     run('UPDATE telemetry_event SET user_ref = NULL WHERE user_ref = ?', user.id);
 
@@ -362,5 +357,44 @@ export function deleteAccount(user: UserRow, input: DeleteInput, at = Date.now()
       message: 'Account deleted. The doors close behind you.',
       counts: { characters: chars.length, listings, chat },
     };
+  });
+}
+
+export interface CharacterDeleteResult {
+  message: string;
+  counts: { listings: number; chat: number };
+}
+
+/**
+ * Deletes one character and the rows that belong to it, in one transaction.
+ * Refusals throw before the transaction opens, so a refused delete writes
+ * nothing at all.
+ */
+export function deleteCharacter(user: UserRow, charId: string, confirmName: string, at = Date.now()): CharacterDeleteResult {
+  const row = one<{ id: string; user_id: string; name: string }>(
+    'SELECT id, user_id, name FROM characters WHERE id = ?',
+    charId,
+  );
+  if (!row || row.user_id !== user.id) {
+    throw new HttpError(404, 'Character not found.', 'no_character');
+  }
+  if (confirmName.trim().toLowerCase() !== row.name.trim().toLowerCase()) {
+    throw new HttpError(400, 'Type the character name exactly to confirm.', 'name_mismatch');
+  }
+  const led = all<{ name: string }>('SELECT name FROM guilds WHERE leader_char_id = ?', charId);
+  if (led.length > 0) {
+    const names = led.map((r) => r.name).join(', ');
+    throw new HttpError(409, `You lead ${names}. Disband the guild first, then delete your character.`, 'leader_must_disband');
+  }
+
+  const formerNames = all<{ name: string }>('SELECT name FROM character_name_history WHERE char_id = ?', charId);
+
+  return tx(() => {
+    const { listings, chat } = cleanupCharacters([charId]);
+    tombstoneName('character', row.name, at);
+    for (const former of formerNames) tombstoneName('character', former.name, at);
+    run('DELETE FROM characters WHERE id = ?', charId);
+    audit(null, 'character.delete', { characters: 1, listings, chat });
+    return { message: 'Character deleted.', counts: { listings, chat } };
   });
 }
