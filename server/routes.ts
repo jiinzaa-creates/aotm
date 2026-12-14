@@ -105,6 +105,7 @@ import {
   visitHouse,
 } from './game/housing.ts';
 import { MAX_GUESTBOOK_NOTE, MAX_HOUSE_NAME, MAX_HOUSE_SLOTS } from './content/housing.ts';
+import { guestbookPage } from './game/guestbook.ts';
 import { PASS_TIERS } from './content/pass.ts';
 import {
   CONTENT_KINDS,
@@ -2825,6 +2826,13 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/house/visit/:name',
     handler: (ctx) => visitHouse(ctx.params.name!),
+  },
+  {
+    method: 'GET',
+    path: '/api/house/visit/:name/guestbook',
+    cacheControl: 'no-store',
+    handler: (ctx) =>
+      guestbookPage(ctx.params.name!, (ctx.query.get('before') ?? '').slice(0, 80)),
   },
   {
     method: 'POST',

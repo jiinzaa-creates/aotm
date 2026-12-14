@@ -70,6 +70,13 @@ interface GuestbookEntry {
   visitorName: string;
   note: string;
   at: number;
+  cursor: string;
+}
+
+interface GuestbookPage {
+  entries: GuestbookEntry[];
+  total: number;
+  pageSize: number;
 }
 
 interface HouseUpgrade {
@@ -132,6 +139,12 @@ export default function HousingPanel({ game }: PanelProps) {
   const [note, setNote] = useState('');
   const [signing, setSigning] = useState(false);
   const [pendingUpgrade, setPendingUpgrade] = useState('');
+  const [olderBook, setOlderBook] = useState<GuestbookEntry[]>([]);
+  const [olderVisit, setOlderVisit] = useState<GuestbookEntry[]>([]);
+  const [loadingBook, setLoadingBook] = useState(false);
+  const [bookError, setBookError] = useState('');
+  const [loadingVisitBook, setLoadingVisitBook] = useState(false);
+  const [visitBookError, setVisitBookError] = useState('');
   const nameRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useUiPref<HouseTab>('housing.tab', 'rooms');
@@ -147,6 +160,7 @@ export default function HousingPanel({ game }: PanelProps) {
   const load = useCallback(async () => {
     try {
       setView(await http<HouseView>('/api/house'));
+      setOlderBook([]);
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The door will not open.');
@@ -165,6 +179,8 @@ export default function HousingPanel({ game }: PanelProps) {
   async function doVisit() {
     const name = visitName.trim();
     if (!name) return;
+    setOlderVisit([]);
+    setVisitBookError('');
     try {
       setVisit(await http<VisitView>(`/api/house/visit/${encodeURIComponent(name)}`));
       setVisitError('');
@@ -199,24 +215,78 @@ export default function HousingPanel({ game }: PanelProps) {
     }
   }
 
-  function guestbookList(entries: GuestbookEntry[], total: number) {
-    if (entries.length === 0) return <p className="fineprint">No notes yet. Be the first to sign.</p>;
+  async function loadOlderBook(ownerName: string) {
+    if (!view) return;
+    const loaded = [...view.guestbook, ...olderBook];
+    const last = loaded[loaded.length - 1];
+    if (!last || loadingBook) return;
+    setLoadingBook(true);
+    setBookError('');
+    try {
+      const page = await http<GuestbookPage>(
+        `/api/house/visit/${encodeURIComponent(ownerName)}/guestbook?before=${encodeURIComponent(last.cursor)}`,
+      );
+      setOlderBook((prev) => {
+        const seen = new Set([...view.guestbook, ...prev].map((entry) => entry.cursor));
+        return [...prev, ...page.entries.filter((entry) => !seen.has(entry.cursor))];
+      });
+    } catch (err) {
+      setBookError(err instanceof Error ? err.message : 'Could not read older notes.');
+    } finally {
+      setLoadingBook(false);
+    }
+  }
+
+  async function loadOlderVisit(ownerName: string) {
+    if (!visit) return;
+    const loaded = [...visit.guestbook, ...olderVisit];
+    const last = loaded[loaded.length - 1];
+    if (!last || loadingVisitBook) return;
+    setLoadingVisitBook(true);
+    setVisitBookError('');
+    try {
+      const page = await http<GuestbookPage>(
+        `/api/house/visit/${encodeURIComponent(ownerName)}/guestbook?before=${encodeURIComponent(last.cursor)}`,
+      );
+      setOlderVisit((prev) => {
+        const seen = new Set([...visit.guestbook, ...prev].map((entry) => entry.cursor));
+        return [...prev, ...page.entries.filter((entry) => !seen.has(entry.cursor))];
+      });
+    } catch (err) {
+      setVisitBookError(err instanceof Error ? err.message : 'Could not read older notes.');
+    } finally {
+      setLoadingVisitBook(false);
+    }
+  }
+
+  function guestbookList(entries: GuestbookEntry[], total: number, own: boolean, loading: boolean, error: string, onMore: () => void) {
+    const remaining = Math.max(0, total - entries.length);
     return (
       <>
-        {entries.map((entry, index) => (
-          <div key={`${entry.visitorName}-${entry.at}-${index}`} className="shop-entry" style={{ display: 'block' }}>
-            <div className="row-between">
-              <strong>{entry.visitorName}</strong>
-              <span className="fineprint">{new Date(entry.at).toLocaleString()}</span>
-            </div>
-            <p style={{ margin: '4px 0 0' }}>{entry.note}</p>
-          </div>
-        ))}
-        {total > entries.length && (
+        {entries.length === 0 ? (
           <p className="fineprint">
-            Showing the newest {entries.length} of {total} notes. The server keeps the rest.
+            {own ? 'No notes yet. Visitors can leave one when they visit.' : 'No notes yet. Be the first to sign.'}
           </p>
+        ) : (
+          entries.map((entry) => (
+            <div key={entry.cursor} className="shop-entry" style={{ display: 'block' }}>
+              <div className="row-between">
+                <strong>{entry.visitorName}</strong>
+                <span className="fineprint">{new Date(entry.at).toLocaleString()}</span>
+              </div>
+              <p style={{ margin: '4px 0 0' }}>{entry.note}</p>
+            </div>
+          ))
         )}
+        {remaining > 0 && (
+          <button className="btn tiny" disabled={loading} onClick={onMore}>
+            {loading ? 'Turning pages…' : `Show older notes (${remaining} more)`}
+          </button>
+        )}
+        {remaining > 0 && entries.length > 0 && (
+          <p className="fineprint">Newest first. {entries.length} of {total} on screen.</p>
+        )}
+        {error && <p className="fineprint">{error}</p>}
       </>
     );
   }
@@ -661,7 +731,7 @@ export default function HousingPanel({ game }: PanelProps) {
       open={groups.isOpen('guestbook')}
       onToggle={() => groups.toggle('guestbook')}
     >
-      <div className="shop-grid">{guestbookList(view.guestbook, view.guestbookCount)}</div>
+      <div className="shop-grid">{guestbookList([...view.guestbook, ...olderBook], view.guestbookCount, true, loadingBook, bookError, () => void loadOlderBook(game.state?.character.name ?? ''))}</div>
     </Group>
   );
 
@@ -709,7 +779,7 @@ export default function HousingPanel({ game }: PanelProps) {
           <h3 className="panel-title" style={{ fontSize: 16, marginTop: 16 }}>
             Guestbook · {visit.guestbookCount} note{visit.guestbookCount === 1 ? '' : 's'}
           </h3>
-          <div className="shop-grid">{guestbookList(visit.guestbook, visit.guestbookCount)}</div>
+          <div className="shop-grid">{guestbookList([...visit.guestbook, ...olderVisit], visit.guestbookCount, false, loadingVisitBook, visitBookError, () => visit && void loadOlderVisit(visit.owner.name))}</div>
 
           {visit.owner.name !== game.state?.character.name ? (
             <div style={{ marginTop: 10 }}>

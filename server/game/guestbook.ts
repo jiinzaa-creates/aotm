@@ -1,0 +1,92 @@
+/**
+ * The guestbook on a house door.
+ *
+ * A house keeps every note a visitor leaves, but the house view used to carry
+ * only the newest 25 and tell the reader "the server keeps the rest" with no way
+ * to read them. This module reads the same book a page at a time, in one total
+ * order, so the oldest note is reachable.
+ */
+import { all, one } from '../db.ts';
+import { GUESTBOOK_VIEW_LIMIT } from '../content/housing.ts';
+import { HttpError } from '../http.ts';
+
+/** The notes the book shows at once; older notes are read by cursor. */
+export const GUESTBOOK_PAGE_SIZE = GUESTBOOK_VIEW_LIMIT;
+
+export interface GuestbookEntry {
+  visitorName: string;
+  note: string;
+  at: number;
+  /** An opaque place in the order; hand it back to read the next page. */
+  cursor: string;
+}
+
+export interface GuestbookPage {
+  entries: GuestbookEntry[];
+  total: number;
+  pageSize: number;
+}
+
+const BOOK_SELECT = 'SELECT id, visitor_name, note, visited_at FROM house_guestbook WHERE house_char_id = ?';
+const BOOK_NEWEST = ' ORDER BY visited_at DESC, id DESC LIMIT ?';
+const BOOK_OLDER = ' AND (visited_at < ? OR (visited_at = ? AND id < ?))';
+
+interface BookRow {
+  id: string;
+  visitor_name: string;
+  note: string;
+  visited_at: number;
+}
+
+function entry(row: BookRow): GuestbookEntry {
+  return {
+    visitorName: row.visitor_name,
+    note: row.note,
+    at: row.visited_at,
+    cursor: `${row.visited_at}:${row.id}`,
+  };
+}
+
+function cursorOf(before: string | null | undefined): { at: number; id: string } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const at = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isInteger(at) || at < 0 || id.length > 64) return null;
+  return { at, id };
+}
+
+export function guestbookTotal(houseCharId: string): number {
+  return one<{ n: number }>('SELECT COUNT(*) AS n FROM house_guestbook WHERE house_char_id = ?', houseCharId)?.n ?? 0;
+}
+
+export function guestbookTop(houseCharId: string): GuestbookEntry[] {
+  const rows = all<BookRow>(BOOK_SELECT + BOOK_NEWEST, houseCharId, GUESTBOOK_PAGE_SIZE);
+  return rows.map(entry);
+}
+
+/** One house's guestbook, a page at a time. The same book every visitor reads. */
+export function guestbookPage(ownerName: string, before?: string | null): GuestbookPage {
+  const owner = one<{ id: string }>(
+    'SELECT id FROM characters WHERE name_lower = ?',
+    ownerName.trim().toLowerCase(),
+  );
+  if (!owner) throw new HttpError(404, 'No such character.', 'no_character');
+  const house = one<{ char_id: string }>('SELECT char_id FROM houses WHERE char_id = ?', owner.id);
+  if (!house) throw new HttpError(404, 'That character has no house yet.', 'no_house');
+
+  const cursor = cursorOf(before);
+  const rows = all<BookRow>(
+    BOOK_SELECT + (cursor ? BOOK_OLDER : '') + BOOK_NEWEST,
+    ...(cursor
+      ? [owner.id, cursor.at, cursor.at, cursor.id, GUESTBOOK_PAGE_SIZE]
+      : [owner.id, GUESTBOOK_PAGE_SIZE]),
+  );
+
+  return {
+    entries: rows.map(entry),
+    total: guestbookTotal(owner.id),
+    pageSize: GUESTBOOK_PAGE_SIZE,
+  };
+}

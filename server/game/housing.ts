@@ -13,12 +13,12 @@ import { all, audit, one, run, tx } from '../db.ts';
 import {
   FURNITURE,
   FURNITURE_BY_ID,
-  GUESTBOOK_VIEW_LIMIT,
   HOUSE_BY_ID,
   HOUSE_TYPES,
   MAX_GUESTBOOK_NOTE,
   MAX_HOUSE_NAME,
 } from '../content/housing.ts';
+import { guestbookTop, guestbookTotal } from './guestbook.ts';
 import { uid, type Character, type InventoryRow } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { loadCharacterOrThrow, parseItem, saveCharacter, spendGold } from './character.ts';
@@ -54,6 +54,7 @@ export interface GuestbookEntryView {
   visitorName: string;
   note: string;
   at: number;
+  cursor: string;
 }
 
 export interface HouseUpgradeOption {
@@ -148,21 +149,8 @@ function storageRows(charId: string): { inventory_id: string; item_json: string;
   );
 }
 
-function guestbookRows(charId: string): { visitor_name: string; note: string; visited_at: number }[] {
-  return all<{ visitor_name: string; note: string; visited_at: number }>(
-    `SELECT visitor_name, note, visited_at FROM house_guestbook
-      WHERE house_char_id = ? ORDER BY visited_at DESC, id DESC LIMIT ?`,
-    charId,
-    GUESTBOOK_VIEW_LIMIT,
-  );
-}
-
 function guestbookCount(charId: string): number {
-  return one<{ n: number }>('SELECT COUNT(*) AS n FROM house_guestbook WHERE house_char_id = ?', charId)?.n ?? 0;
-}
-
-function guestbookView(rows: { visitor_name: string; note: string; visited_at: number }[]): GuestbookEntryView[] {
-  return rows.map((row) => ({ visitorName: row.visitor_name, note: row.note, at: row.visited_at }));
+  return guestbookTotal(charId);
 }
 
 /** One line, no control characters, 1–40 characters. */
@@ -222,7 +210,7 @@ export function houseFor(char: Character): HouseView {
   const typeIndex = type ? HOUSE_TYPES.findIndex((house) => house.id === type.id) : -1;
   const placed = row ? placedRows(char.id) : [];
   const stored = row ? storageRows(char.id) : [];
-  const book = row ? guestbookRows(char.id) : [];
+  const book = row ? guestbookTop(char.id) : [];
   const ownedRows = row
     ? all<{ furniture_id: string; qty: number }>(
         'SELECT furniture_id, qty FROM house_furniture_owned WHERE char_id = ? ORDER BY furniture_id',
@@ -285,7 +273,7 @@ export function houseFor(char: Character): HouseView {
     catalog: FURNITURE.map((item) => ({ ...item })),
     storage: storageView(stored),
     storageUsed: stored.length,
-    guestbook: guestbookView(book),
+    guestbook: book as GuestbookEntryView[],
     guestbookCount: row ? guestbookCount(char.id) : 0,
   };
 }
@@ -549,7 +537,7 @@ export function visitHouse(name: string): HouseVisitView {
     placed: placedView(placedRows(owner.id)),
     storageUsed: storageRows(owner.id).length,
     storageCapacity: type.storage,
-    guestbook: guestbookView(guestbookRows(owner.id)),
+    guestbook: guestbookTop(owner.id) as GuestbookEntryView[],
     guestbookCount: guestbookCount(owner.id),
   };
 }

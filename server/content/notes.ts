@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-every-note-on-the-door',
+    date: '2026-12-14',
+    title: 'Every note on the door',
+    body: 'A guestbook that fills past its first twenty-five notes no longer stops there. A Show older notes button brings the rest onto the door, a page at a time, and the notes stay in the order they were signed, with ties held in a fixed place. Signing still takes one note per visitor, a new note still replaces your last one, and the owner and any visitor read the same book as before. Notes stay public as before.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-the-blows-that-counted',
     date: '2026-12-14',
     title: 'The blows that counted',
