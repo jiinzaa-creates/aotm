@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-every-door-closes',
+    date: '2026-12-14',
+    title: 'Every door closes',
+    body: 'Blocking someone now closes every door at once: party and guild invitations no longer reach them, and any invitation already waiting between you is withdrawn and cannot be accepted afterwards. You also no longer see a blocked player in your nearby list, and the count of travellers in your world no longer includes them. Nobody is told they were blocked; the closed doors simply stop opening.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-the-other-side-of-asking',
     date: '2026-12-14',
     title: 'The other side of asking',

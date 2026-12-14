@@ -62,7 +62,12 @@ function sendToChar(charId: string, payload: unknown): void {
 }
 
 function sendToWorld(worldId: string, payload: unknown): void {
-  for (const client of clients.values()) if (client.worldId === worldId) send(client.ws, payload);
+  const recipientCharId = (payload as { recipientCharId?: string } | null)?.recipientCharId;
+  for (const client of clients.values()) {
+    if (client.worldId !== worldId) continue;
+    if (recipientCharId && client.charId !== recipientCharId) continue;
+    send(client.ws, payload);
+  }
 }
 
 async function postInternal<T>(path: string, body: unknown): Promise<T> {

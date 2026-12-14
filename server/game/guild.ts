@@ -21,6 +21,7 @@ import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { settleForDisband } from './expeditions.ts';
 import { awardFor } from './achievements.ts';
 import { clearNotice, notify, resolveNotice } from '../notices.ts';
+import { pairBlocked } from './blocks.ts';
 import { addItem, parseItem, removeItem, spendGold } from './character.ts';
 import {
   GUILD_ACTIVE_MISSIONS,
@@ -665,6 +666,7 @@ export function guildInvitesFor(charId: string): GuildInviteView[] {
     guild_id: string;
     guild_name: string;
     guild_tag: string;
+    inviter_char_id: string;
     inviter_name: string;
     members: number;
     member_limit: number;
@@ -672,7 +674,7 @@ export function guildInvitesFor(charId: string): GuildInviteView[] {
     expires_at: number;
   }>(
     `SELECT i.id, g.id AS guild_id, g.name AS guild_name, g.tag AS guild_tag,
-            c.name AS inviter_name, g.member_limit, i.created_at, i.expires_at,
+            i.inviter_char_id, c.name AS inviter_name, g.member_limit, i.created_at, i.expires_at,
             (SELECT COUNT(*) FROM guild_members m WHERE m.guild_id = g.id) AS members
        FROM guild_invites i
        JOIN guilds g ON g.id = i.guild_id
@@ -680,7 +682,7 @@ export function guildInvitesFor(charId: string): GuildInviteView[] {
       WHERE i.invitee_char_id = ?
       ORDER BY i.created_at DESC`,
     charId,
-  ).map((row) => ({
+  ).filter((row) => !pairBlocked(row.inviter_char_id, charId)).map((row) => ({
     id: row.id,
     guildId: row.guild_id,
     guildName: row.guild_name,
@@ -777,6 +779,7 @@ export function inviteToGuild(char: Character, name: string): { message: string 
   const target = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', name.trim().toLowerCase());
   if (!target || target.id === char.id) return { message: INVITE_ACK };
   if (rowForChar(target.id)) return { message: INVITE_ACK };
+  if (pairBlocked(char.id, target.id)) return { message: INVITE_ACK };
 
   const members = one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_members WHERE guild_id = ?', guild.id)!.n;
   if (members >= guild.member_limit) throw new HttpError(409, 'Your guild is full.', 'guild_full');
@@ -825,6 +828,10 @@ export function respondToGuildInvite(char: Character, inviteId: string, accept: 
     inviteId,
     char.id,
   );
+  if (invite && pairBlocked(char.id, invite.inviter_char_id)) {
+    run('DELETE FROM guild_invites WHERE id = ?', invite.id);
+    throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
+  }
   const guild = invite ? guildRow(invite.guild_id) : undefined;
   if (!invite || !guild) throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
   resolveNotice(char.id, `guild-invite:${invite.id}`);

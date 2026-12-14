@@ -22,7 +22,7 @@ import { loadCharacterByUser } from './game/character.ts';
 import { LOCATION_BY_ID } from './content/worlds.ts';
 import { logger, recordSocket } from './logger.ts';
 import { avatarsFor, type AvatarView } from './game/avatar.ts';
-import { pairBlocked } from './game/blocks.ts';
+import { pairBlocked, blockedPeerIds } from './game/blocks.ts';
 import { sendChatLine, sanitizeChat, type ChatDelivery } from './game/chat.ts';
 
 export interface PresenceSummary {
@@ -167,9 +167,23 @@ export function onlineCharacterIds(): Set<string> {
 function broadcastPresence(): void {
   const worlds = new Set([...presence.values()].map((p) => p.worldId));
   for (const worldId of worlds) {
-    const frame = { type: 'presence', players: presenceInWorld(worldId), online: presence.size };
-    if (hubRemote()) publishBus(busChannel.world(worldId), frame);
-    else broadcastToWorld(worldId, frame);
+    const players = presenceInWorld(worldId);
+    if (hubRemote()) {
+      // One frame per recipient so a blocked pair never sees the other, even
+      // through a shared world broadcast. The count is that recipient's filtered
+      // list, never the world total.
+      for (const recipient of [...presence.values()].filter((p) => p.worldId === worldId)) {
+        const blocked = blockedPeerIds(recipient.charId);
+        const visible = players.filter((p) => p.charId === recipient.charId || !blocked.has(p.charId));
+        publishBus(busChannel.world(worldId), { type: 'presence', players: visible, online: visible.length, recipientCharId: recipient.charId });
+      }
+    } else {
+      for (const recipient of [...presence.values()].filter((p) => p.worldId === worldId)) {
+        const blocked = blockedPeerIds(recipient.charId);
+        const visible = players.filter((p) => p.charId === recipient.charId || !blocked.has(p.charId));
+        sendToChar(recipient.charId, { type: 'presence', players: visible, online: visible.length });
+      }
+    }
   }
 }
 

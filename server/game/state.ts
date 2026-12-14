@@ -48,6 +48,7 @@ import { chatChannelsFor, chatHistoryFor, type ChatLineView } from './chat.ts';
 import { raidViewsFor, type RaidView } from './raids.ts';
 import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, type PresenceSummary } from '../hub.ts';
+import { blockedPeerIds } from './blocks.ts';
 import { equippedCosmetics } from './cosmetics.ts';
 import { dailySummary, type DailySummary } from './daily.ts';
 import { goalCue } from './goals.ts';
@@ -451,7 +452,8 @@ export function buildState(charId: string): GameState {
   // counters; the response carries only what the client renders.
   const discovered = discoveriesFor(charId);
   const location = buildLocationView(char, discovered);
-  const nearby = presenceInWorld(char.worldId);
+  const blockedPeers = blockedPeerIds(charId);
+  const nearby = presenceInWorld(char.worldId).filter((player) => player.charId === charId || !blockedPeers.has(player.charId));
 
   const abilities: AbilityView[] = [];
   for (const id of known) {

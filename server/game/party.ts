@@ -19,6 +19,7 @@ import { clearSharedFight, detachFighter } from './partycombat.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { activeCompanionsFor, type CompanionChipView } from './companions.ts';
 import { clearNotice, notify, resolveNotice } from '../notices.ts';
+import { pairBlocked } from './blocks.ts';
 
 export const LOOT_RULES = ['need_greed', 'round_robin', 'leader'] as const;
 export type LootRule = (typeof LOOT_RULES)[number];
@@ -577,7 +578,7 @@ export function invitesFor(charId: string): PartyInviteView[] {
       WHERE i.invitee_char_id = ?
       ORDER BY i.created_at DESC`,
     charId,
-  );
+  ).filter((row) => !pairBlocked(row.inviter_char_id, charId));
   const avatars = avatarsFor(rows.map((row) => row.inviter_char_id));
   return rows.map((row) => ({
     id: row.id,
@@ -607,6 +608,7 @@ export function inviteToParty(char: Character, name: string): { message: string 
   if (!target || target.id === char.id) return { message: INVITE_ACK };
   if (target.world_id !== party.world_id) return { message: INVITE_ACK };
   if (membershipFor(target.id)) return { message: INVITE_ACK };
+  if (pairBlocked(char.id, target.id)) return { message: INVITE_ACK };
 
   const members = one<{ n: number }>('SELECT COUNT(*) AS n FROM party_members WHERE party_id = ?', party.id)!.n;
   if (members >= party.max_size) throw new HttpError(409, 'Your party is full.', 'party_full');
@@ -667,6 +669,10 @@ export function respondToPartyInvite(char: Character, inviteId: string, accept: 
     inviteId,
     char.id,
   );
+  if (invite && pairBlocked(char.id, invite.inviter_char_id)) {
+    run('DELETE FROM party_invites WHERE id = ?', invite.id);
+    throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
+  }
   const party = invite ? one<PartyRow>('SELECT * FROM parties WHERE id = ?', invite.party_id) : undefined;
   if (!invite || !party) throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
   // Answering the invitation, either way, ends its notice being unread.

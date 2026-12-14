@@ -14,6 +14,7 @@
 import { all, one, run } from '../db.ts';
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../http.ts';
+import { resolveNotice } from '../notices.ts';
 
 type FriendshipRow = {
   id: string;
@@ -110,6 +111,50 @@ export function blockPlayer(
       Date.now(),
     );
   }
+
+  // A block ends any pending party or guild invitation between the pair, the
+  // same way it ends a live trade. The stale notices resolve quietly rather
+  // than announcing anything.
+  const partyInvites = all<{ id: string; invitee_char_id: string }>(
+    `SELECT id, invitee_char_id FROM party_invites
+      WHERE (inviter_char_id = ? AND invitee_char_id = ?)
+         OR (inviter_char_id = ? AND invitee_char_id = ?)`,
+    charId,
+    target.id,
+    target.id,
+    charId,
+  );
+  for (const row of partyInvites) resolveNotice(row.invitee_char_id, `party-invite:${row.id}`);
+  run(
+    `DELETE FROM party_invites
+      WHERE (inviter_char_id = ? AND invitee_char_id = ?)
+         OR (inviter_char_id = ? AND invitee_char_id = ?)`,
+    charId,
+    target.id,
+    target.id,
+    charId,
+  );
+
+  const guildInvites = all<{ id: string; invitee_char_id: string }>(
+    `SELECT id, invitee_char_id FROM guild_invites
+      WHERE (inviter_char_id = ? AND invitee_char_id = ?)
+         OR (inviter_char_id = ? AND invitee_char_id = ?)`,
+    charId,
+    target.id,
+    target.id,
+    charId,
+  );
+  for (const row of guildInvites) resolveNotice(row.invitee_char_id, `guild-invite:${row.id}`);
+  run(
+    `DELETE FROM guild_invites
+      WHERE (inviter_char_id = ? AND invitee_char_id = ?)
+         OR (inviter_char_id = ? AND invitee_char_id = ?)`,
+    charId,
+    target.id,
+    target.id,
+    charId,
+  );
+
   return { block: { charId: target.id, name: target.name }, message: `${target.name} is blocked. They are not told.` };
 }
 
