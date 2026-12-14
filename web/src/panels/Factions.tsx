@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { localText, relativeText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
@@ -59,6 +59,14 @@ export default function FactionsPanel({ game }: PanelProps) {
     () => (war?.worlds ?? []).slice().sort((a, b) => Number(b.open) - Number(a.open) || a.name.localeCompare(b.name)),
     [war],
   );
+  const [expandedStandings, setExpandedStandings] = useState<Set<string>>(new Set());
+  const toggleStandings = (worldId: string) =>
+    setExpandedStandings((prev) => {
+      const next = new Set(prev);
+      if (next.has(worldId)) next.delete(worldId);
+      else next.add(worldId);
+      return next;
+    });
 
   return (
     <div className="factions-panel">
@@ -135,9 +143,41 @@ export default function FactionsPanel({ game }: PanelProps) {
                       <span className="mono">{standing.points}</span>
                     </div>
                   ))}
+                  {expandedStandings.has(world.id) &&
+                    world.standings.slice(5).map((standing) => (
+                      <div key={standing.id} className="war-standing">
+                        <span style={{ color: standing.color }}>{standing.name}</span>
+                        <span className="mono">{standing.points}</span>
+                      </div>
+                    ))}
                   {world.standings.length > 5 && (
-                    <span className="fineprint">+{world.standings.length - 5} more factions</span>
+                    <button
+                      type="button"
+                      className="btn tiny ghost war-standings-more"
+                      aria-expanded={expandedStandings.has(world.id)}
+                      onClick={() => toggleStandings(world.id)}
+                    >
+                      {expandedStandings.has(world.id)
+                        ? 'Show fewer'
+                        : `+${world.standings.length - 5} more factions`}
+                    </button>
                   )}
+                  {(() => {
+                    const ownId = war.me?.id;
+                    if (!ownId) return null;
+                    const ownRank = world.standings.findIndex((standing) => standing.id === ownId) + 1;
+                    if (ownRank <= 0 || ownRank <= 5) return null;
+                    const ownStanding = world.standings[ownRank - 1];
+                    const shown = expandedStandings.has(world.id);
+                    if (shown) return null;
+                    return (
+                      <div className="war-standing war-standing-you" aria-label="Your faction's place">
+                        <span style={{ color: ownStanding.color }}>
+                          Your faction #{ownRank} of {world.standings.length} — {ownStanding.points} points
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <button
                   className="btn small"

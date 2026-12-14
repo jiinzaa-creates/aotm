@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-every-faction-counted',
+    date: '2026-12-14',
+    title: 'Every faction counted in the war',
+    body: 'A faction war card no longer stops at the first five factions. Your own faction now shows its rank and points on the card even when it stands below fifth, and the line that said how many more factions were fighting is now a button that reveals every one of them. A world with no contribution still reads honestly, and a character with no faction or none in that world sees no invented rank. The order stays points first, then name. Fighting, supplying, territory and the quartermaster work as before.',
+    tags: ['factions'],
+  },
+  {
     id: '2026-12-the-whole-sheet-before-the-step',
     date: '2026-12-14',
     title: 'The whole sheet before the step',
