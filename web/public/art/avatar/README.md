@@ -680,3 +680,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - hands-frontier-gloves-feminine.png: fitted feminine variant Dec 13 generated.
 
 - hands-spirit-weave-wraps-feminine.png: fitted feminine variant Dec 13 generated.
+
+- hands-void-gauntlets-feminine.png: fitted feminine variant Dec 13 generated.
