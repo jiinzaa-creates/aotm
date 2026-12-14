@@ -97,13 +97,6 @@ export const NOTES: readonly NoteEntry[] = [
     tags: ['items'],
   },
   {
-    id: '2026-12-spoils-record',
-    date: '2026-12-14',
-    title: 'The spoils record',
-    body: 'After a party fight, the loot roll now keeps a record. Every party member can see who rolled what and how the spoils were decided. The record stays with the party so a dispute has something to settle it. You can still roll, pass or vote as before.',
-    tags: ['play'],
-  },
-  {
     id: '2026-12-encounter-ledger',
     date: '2026-12-14',
     title: 'The encounter ledger',
