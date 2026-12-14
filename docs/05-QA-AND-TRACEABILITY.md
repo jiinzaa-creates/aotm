@@ -545,6 +545,13 @@ an account or a character; removal stays a deliberate database operation.
   always carries a `standing` row, so a rank below the newest page is still shown and still reachable
   by paging. Both reads are `no-store`; the ladder is public and the history is limited per character.
   No schema change was needed.
+- The contribution board of a shared boss is read a page at a time. The rift view and the side card
+  carry the newest ten places with the total beside them; `GET /api/boss/board?instance=&before=`
+  walks lower, ordered by damage and then by character id, so an equal damage total can neither hide a
+  fighter nor show one twice. The reader's own row travels as `standing`, so a place below the tenth
+  is visible without paging and reachable by paging. The board was already public to every player at a
+  door, so paging adds reach, not visibility; the read is `no-store` and limited per character. No
+  schema change was needed.
 - Faction wars count solo and shared PvE kills, world-boss kills and supplied gold; arena wins do
   not contribute because the arena has its own ladder and anti-farm rules. Group contribution is
   flat per participant by enemy level, not weighted by damage share. Supply can be sent from any

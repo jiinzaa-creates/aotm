@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { Bar, Chip, Empty, Group, Panel, useCollapse } from '../ui.tsx';
 import { http } from '../api.ts';
+import type { BossBoardEntry, BossBoardPage } from '../types.ts';
 import { localText, relativeText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
 import './gameplay.css';
@@ -39,7 +40,10 @@ interface CrossBoss {
   contributors: number;
   mine: number;
   worlds: WorldShare[];
-  top: { name: string; damage: number; worldId: string; worldName: string }[];
+  top: BossBoardEntry[];
+  topTotal: number;
+  topPageSize: number;
+  standing: BossBoardEntry | null;
   rendezvous: Rendezvous[];
 }
 
@@ -50,11 +54,20 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
   const [bosses, setBosses] = useState<CrossBoss[] | null>(null);
   const [error, setError] = useState('');
   const down = useCollapse('rifts.down', { down: false });
+  // Fighters below the newest ten places, read by cursor as the player asks.
+  const [olderTop, setOlderTop] = useState<Record<string, BossBoardEntry[]>>({});
+  const [loadingTop, setLoadingTop] = useState('');
+  const [topError, setTopError] = useState('');
+  const [topDone, setTopDone] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     try {
       const view = await http<{ bosses: CrossBoss[] }>('/api/crossboss');
       setBosses(view.bosses);
+      // A fresh view reloads the newest page and drops the older ones.
+      setOlderTop({});
+      setTopDone({});
+      setTopError('');
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The rift will not open.');
@@ -75,6 +88,44 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
   async function join() {
     const result = await game.act('/api/combat/worldboss', {});
     if (result) await load();
+  }
+
+  /** The newest page first, then any older page the player has asked for. */
+  function topRows(boss: CrossBoss): BossBoardEntry[] {
+    const seen = new Set<number>();
+    return [...boss.top, ...(olderTop[boss.id] ?? [])]
+      .filter((entry) => {
+        if (seen.has(entry.rank)) return false;
+        seen.add(entry.rank);
+        return true;
+      })
+      .sort((a, b) => a.rank - b.rank);
+  }
+
+  /** Read the places below the last fighter on screen. */
+  async function loadMore(boss: CrossBoss) {
+    const rows = topRows(boss);
+    const last = rows[rows.length - 1];
+    if (!last || loadingTop) return;
+    setLoadingTop(boss.id);
+    setTopError('');
+    try {
+      const page = await http<BossBoardPage>(
+        `/api/boss/board?instance=${encodeURIComponent(boss.id)}&before=${encodeURIComponent(last.cursor)}`,
+      );
+      if (page.entries.length === 0) setTopDone((done) => ({ ...done, [boss.id]: true }));
+      setOlderTop((all) => {
+        const seen = new Set([...boss.top, ...(all[boss.id] ?? [])].map((entry) => entry.rank));
+        return {
+          ...all,
+          [boss.id]: [...(all[boss.id] ?? []), ...page.entries.filter((entry) => !seen.has(entry.rank))],
+        };
+      });
+    } catch (err) {
+      setTopError(err instanceof Error ? err.message : 'Could not read lower fighters.');
+    } finally {
+      setLoadingTop('');
+    }
   }
 
   async function share(boss: CrossBoss, door: Rendezvous) {
@@ -275,21 +326,57 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
               </div>
             </div>
 
-            {boss.top.length > 0 && (
-              <div className="rift-card">
-                <p className="kicker">top fighters</p>
-                {boss.top.map((fighter, index) => (
-                  <div key={`${fighter.name}-${index}`} className="row-between">
-                    <span>
-                      {index + 1}. {fighter.name}
-                    </span>
-                    <span className="fineprint mono">
-                      {fighter.damage.toLocaleString()} · {fighter.worldName}
-                    </span>
+            {boss.top.length > 0 &&
+              (() => {
+                const rows = topRows(boss);
+                return (
+                  <div className="rift-card">
+                    <p className="kicker">
+                      top fighters · {rows.length} of {boss.topTotal}
+                    </p>
+                    {rows.map((fighter) => (
+                      <div key={fighter.rank} className="row-between">
+                        <span>
+                          {fighter.rank}. {fighter.name}
+                          {fighter.rank === boss.standing?.rank ? ' · you' : ''}
+                        </span>
+                        <span className="fineprint mono">
+                          {fighter.damage.toLocaleString()} · {fighter.worldName || 'unknown world'}
+                        </span>
+                      </div>
+                    ))}
+                    {boss.standing && !rows.some((fighter) => fighter.rank === boss.standing!.rank) && (
+                      <div className="row-between rift-you" aria-label="Your place on the board">
+                        <span>
+                          {boss.standing.rank}. {boss.standing.name} · you
+                        </span>
+                        <span className="fineprint mono">
+                          {boss.standing.damage.toLocaleString()} · {boss.standing.worldName || 'unknown world'}
+                        </span>
+                      </div>
+                    )}
+                    {!topDone[boss.id] && rows.length < boss.topTotal && (
+                      <div className="ladder-more">
+                        <button
+                          className="btn tiny ghost"
+                          disabled={loadingTop === boss.id}
+                          onClick={() => void loadMore(boss)}
+                        >
+                          {loadingTop === boss.id
+                            ? 'Loading lower fighters…'
+                            : `Show lower fighters (${boss.topTotal - rows.length} more)`}
+                        </button>
+                        {topError && <p className="fineprint ladder-error">{topError}</p>}
+                      </div>
+                    )}
+                    <p className="fineprint ladder-note">
+                      {rows.length < boss.topTotal
+                        ? `You are looking at the top ${rows.length} of ${boss.topTotal} fighters. Damage decides the order; equal damage keeps a fixed place, so nobody moves between reads.`
+                        : `That is every fighter who has struck this boss: ${boss.topTotal}. Damage decides the order; equal damage keeps a fixed place between reads.`}
+                    </p>
                   </div>
-                ))}
-              </div>
-            )}
+                );
+              })()}
 
             <p className="fineprint rift-call">{boss.callToArms}</p>
           </section>

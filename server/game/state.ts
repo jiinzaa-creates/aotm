@@ -516,7 +516,7 @@ export function buildState(charId: string): GameState {
     encounter: encounter ? combatView(encounter, stats, char) : null,
     worldBoss: (() => {
       const wb = worldBossAtLocation(char.locationId);
-      return wb ? bossStateFor(wb.row) : null;
+      return wb ? bossStateFor(wb.row, charId) : null;
     })(),
     nearby,
     factions: factionViews(char),

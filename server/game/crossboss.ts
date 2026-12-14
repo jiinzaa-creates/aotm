@@ -16,6 +16,7 @@ import { CROSS_BOSSES, crossBossAt, type CrossBossDef } from '../content/crossbo
 import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
 import type { Character } from '../core.ts';
 import type { WorldBossRow } from './worldboss.ts';
+import { bossBoardPage, type BossBoardEntry } from './bossboard.ts';
 
 export interface CrossWorldShare {
   worldId: string;
@@ -43,7 +44,10 @@ export interface CrossBossView {
   contributors: number;
   mine: number;
   worlds: CrossWorldShare[];
-  top: { name: string; damage: number; worldId: string; worldName: string }[];
+  top: BossBoardEntry[];
+  topTotal: number;
+  topPageSize: number;
+  standing: BossBoardEntry | null;
   rendezvous: {
     worldId: string;
     worldName: string;
@@ -108,7 +112,7 @@ export function crossBossAtLocation(
 
 function damageRows(instanceId: string): DamageRow[] {
   return all<DamageRow>(
-    'SELECT char_id, damage, world_id FROM boss_damage WHERE boss_instance = ? ORDER BY damage DESC',
+    'SELECT char_id, damage, world_id FROM boss_damage WHERE boss_instance = ? ORDER BY damage DESC, char_id ASC',
     instanceId,
   );
 }
@@ -150,13 +154,7 @@ export function crossBossView(char: Character, def: CrossBossDef, now = Date.now
   const rows = damageRows(def.id);
   const board = crossBossBoard(def.id);
   const totalDamage = board.totalDamage;
-  const names = new Map(
-    all<{ id: string; name: string }>(
-      `SELECT c.id, c.name FROM characters c
-        WHERE c.id IN (SELECT char_id FROM boss_damage WHERE boss_instance = ?)`,
-      def.id,
-    ).map((entry) => [entry.id, entry.name]),
-  );
+  const page = bossBoardPage(def.id, char.id);
   const mine = rows.find((entry) => entry.char_id === char.id)?.damage ?? 0;
 
   return {
@@ -176,12 +174,10 @@ export function crossBossView(char: Character, def: CrossBossDef, now = Date.now
     contributors: rows.length,
     mine,
     worlds: board.worlds,
-    top: rows.slice(0, 10).map((entry) => ({
-      name: names.get(entry.char_id) ?? 'Unknown',
-      damage: entry.damage,
-      worldId: entry.world_id,
-      worldName: WORLD_BY_ID.get(entry.world_id)?.name ?? entry.world_id,
-    })),
+    top: page.entries,
+    topTotal: page.total,
+    topPageSize: page.pageSize,
+    standing: page.standing,
     rendezvous: def.rendezvous.map((door) => ({
       worldId: door.worldId,
       worldName: WORLD_BY_ID.get(door.worldId)?.name ?? door.worldId,

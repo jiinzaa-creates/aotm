@@ -550,6 +550,22 @@ export interface BuybackView {
   remainingMs?: number;
 }
 
+export interface BossBoardEntry {
+  rank: number;
+  name: string;
+  damage: number;
+  worldId: string;
+  worldName: string;
+  cursor: string;
+}
+
+export interface BossBoardPage {
+  entries: BossBoardEntry[];
+  total: number;
+  pageSize: number;
+  standing: BossBoardEntry | null;
+}
+
 export interface BossState {
   id: string;
   name: string;
@@ -560,7 +576,10 @@ export interface BossState {
   contributors: number;
   kind: 'world' | 'cross';
   worlds: { worldId: string; worldName: string; damage: number; share: number; contributors: number }[];
-  top: { name: string; damage: number }[];
+  top: BossBoardEntry[];
+  topTotal: number;
+  topPageSize: number;
+  standing: BossBoardEntry | null;
 }
 
 export interface FactionRef {

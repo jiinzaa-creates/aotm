@@ -238,7 +238,7 @@ export function startWorldBossFight(charId: string): {
   const wb = worldBossAtLocation(char.locationId);
   if (!wb) throw new HttpError(400, 'No world boss is present here right now.', 'no_world_boss');
   const state = beginEncounter(char, wb.boss, 'worldboss', wb.row);
-  return { state, boss: bossStateFor(wb.row) };
+  return { state, boss: bossStateFor(wb.row, char.id) };
 }
 
 /* ----------------------------------------------------------------- damage -- */

@@ -259,6 +259,7 @@ import { claimMail, deleteMail, mailInbox, mailPage, pingMailbox, readMail, send
 import { bountyBoard, claimBounty } from './game/bounties.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
+import { bossBoardPage } from './game/bossboard.ts';
 import { crossBossAtLocation, crossBossViews, crossBossWorldNames } from './game/crossboss.ts';
 import { cadenceView, holdWorld, openWorldNow, resetWorldWindow } from './game/cadence.ts';
 import { announce, characterIdsInWorld, forceDisconnect, onlineCharacterIds, onlineCount, broadcastAll, sendToChar } from './hub.ts';
@@ -2842,6 +2843,20 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/crossboss',
     handler: (ctx) => crossBossViews(activeChar(ctx)),
+  },
+  {
+    method: 'GET',
+    path: '/api/boss/board',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`boss:board:${char.id}`, 120, 60_000);
+      return bossBoardPage(
+        (ctx.query.get('instance') ?? '').slice(0, 80),
+        char.id,
+        (ctx.query.get('before') ?? '').slice(0, 80),
+      );
+    },
   },
   /* ---------------------------------------------------------- world cadence --- */
   {

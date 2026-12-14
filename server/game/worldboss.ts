@@ -2,6 +2,7 @@
 import { all, one, run } from '../db.ts';
 import { BOSS_BY_ID, WORLD_BOSSES, WORLD_BOSS_BY_BOSS_ID, type WorldBossDef } from '../content/enemies.ts';
 import { CROSS_BOSS_BY_ID, type CrossBossDef } from '../content/crossboss.ts';
+import { bossBoardPage, type BossBoardEntry } from './bossboard.ts';
 import { crossBossAtLocation, crossBossBoard } from './crossboss.ts';
 import { addItem, loadCharacter, parseItem } from './character.ts';
 import { dropLuckBonus, eventModifiers } from './events.ts';
@@ -131,7 +132,7 @@ export function settleWorldBoss(row: WorldBossRow): {
   const boss = BOSS_BY_ID.get(row.boss_id);
   if (!def || !boss) return { payouts: [] };
   const contributors = all<{ char_id: string; damage: number }>(
-    'SELECT char_id, damage FROM boss_damage WHERE boss_instance = ? ORDER BY damage DESC',
+    'SELECT char_id, damage FROM boss_damage WHERE boss_instance = ? ORDER BY damage DESC, char_id ASC',
     row.id,
   );
   const payouts: { charId: string; name: string; payout: BossPayout }[] = [];
@@ -169,18 +170,7 @@ function tierLabel(minDamage: number): string {
   return 'Legend';
 }
 
-export function bossLeaderboard(worldBossId: string): { name: string; damage: number }[] {
-  const rows = all<{ char_id: string; damage: number }>(
-    'SELECT char_id, damage FROM boss_damage WHERE boss_instance = ? ORDER BY damage DESC LIMIT 10',
-    worldBossId,
-  );
-  return rows.map((r) => {
-    const char = loadCharacter(r.char_id);
-    return { name: char?.name ?? 'Unknown', damage: r.damage };
-  });
-}
-
-export function bossStateFor(row: WorldBossRow): {
+export function bossStateFor(row: WorldBossRow, viewerCharId?: string | null): {
   id: string;
   name: string;
   hp: number;
@@ -190,11 +180,14 @@ export function bossStateFor(row: WorldBossRow): {
   contributors: number;
   kind: 'world' | 'cross';
   worlds: ReturnType<typeof crossBossBoard>['worlds'];
-  top: { name: string; damage: number }[];
+  top: BossBoardEntry[];
+  topTotal: number;
+  topPageSize: number;
+  standing: BossBoardEntry | null;
 } {
   const boss = BOSS_BY_ID.get(row.boss_id);
-  const count = one<{ n: number }>('SELECT COUNT(*) AS n FROM boss_damage WHERE boss_instance = ?', row.id);
   const cross = CROSS_BOSS_BY_ID.get(row.id);
+  const board = bossBoardPage(row.id, viewerCharId ?? null);
   return {
     id: row.id,
     name: cross?.name ?? boss?.name ?? row.boss_id,
@@ -202,10 +195,13 @@ export function bossStateFor(row: WorldBossRow): {
     maxHp: row.max_hp,
     status: row.status,
     respawnAt: row.respawn_at,
-    contributors: count?.n ?? 0,
+    contributors: board.total,
     kind: cross ? 'cross' : 'world',
     worlds: cross ? crossBossBoard(row.id).worlds : [],
-    top: bossLeaderboard(row.id),
+    top: board.entries,
+    topTotal: board.total,
+    topPageSize: board.pageSize,
+    standing: board.standing,
   };
 }
 

@@ -75,6 +75,11 @@
 .ladder-error {
   color: var(--danger);
 }
+.rift-you {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+}
 .profile-modal {
   display: flex;
   flex-direction: column;

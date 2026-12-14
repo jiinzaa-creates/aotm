@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-blows-that-counted',
+    date: '2026-12-14',
+    title: 'The blows that counted',
+    body: 'The top fighters board on a rift now says how many fighters have struck the boss, not only the ten it lists first. A Show lower fighters button brings the rest onto the board, a page at a time, and your own row stays on show with your place even when you sit below the ten. Damage decides the order; equal damage keeps a fixed place, so nobody moves between reads. Striking the boss, the shared health bar, the world shares and the rewards work as before.',
+    tags: ['compete'],
+  },
+  {
     id: '2026-12-your-place-in-the-season',
     date: '2026-12-14',
     title: 'Your place in the season',
