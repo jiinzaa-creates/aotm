@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-beyond-the-first-twenty',
+    date: '2026-12-14',
+    title: 'Beyond the first twenty',
+    body: 'The Rankings ladders no longer stop at the first twenty names. A Show more button on each board brings back the rest, a page at a time, in a fixed order, so you can find the fighter just above you or anyone between you and the top. Your own place, the neighbours ahead and behind, boss-damage shares and totals, avatars and profiles work as before. The order stays power first by power and level, level first by journeys, and boss damage by damage; equal values keep a fixed place.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-older-words-in-chat',
     date: '2026-12-14',
     title: 'Older words in chat',

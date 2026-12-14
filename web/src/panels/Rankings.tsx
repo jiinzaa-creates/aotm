@@ -17,6 +17,9 @@ const TABS: { id: BoardTab; label: string }[] = [
 
 export default function RankingsPanel({ game }: PanelProps) {
   const [boards, setBoards] = useState<Leaderboards | null>(null);
+  const [extraRows, setExtraRows] = useState<Record<BoardTab, any[]>>({ power: [], level: [], bossDamage: [] });
+  const [exhausted, setExhausted] = useState<Record<BoardTab, boolean>>({ power: false, level: false, bossDamage: false });
+  const [loadingMore, setLoadingMore] = useState(false);
   const [tab, setTab] = useUiPref<BoardTab>('rankings.tab', 'power');
   const [species, setSpecies] = useUiPref<string>('rankings.species', 'all');
   const [query, setQuery] = useState('');
@@ -28,6 +31,8 @@ export default function RankingsPanel({ game }: PanelProps) {
   const load = useCallback(async () => {
     try {
       setBoards(await http<Leaderboards>('/api/leaderboards'));
+      setExtraRows({ power: [], level: [], bossDamage: [] });
+      setExhausted({ power: false, level: false, bossDamage: false });
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read the ladders.');
@@ -38,7 +43,8 @@ export default function RankingsPanel({ game }: PanelProps) {
     void load();
   }, [load]);
 
-  const rows = useMemo(() => boards?.[tab] ?? [], [boards, tab]);
+  const baseRows = useMemo(() => boards?.[tab] ?? [], [boards, tab]);
+  const rows = useMemo(() => [...baseRows, ...extraRows[tab]], [baseRows, extraRows, tab]);
 
   const speciesCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -75,6 +81,29 @@ export default function RankingsPanel({ game }: PanelProps) {
       setProfileError(err instanceof Error ? err.message : 'No such legend.');
     } finally {
       setLoadingProfile(false);
+    }
+  }
+
+  async function showMore() {
+    if (loadingMore || exhausted[tab]) return;
+    const cursor = rows.length > 0 ? rows[rows.length - 1]?.cursor : null;
+    if (!cursor) {
+      setExhausted((prev) => ({ ...prev, [tab]: true }));
+      return;
+    }
+    setLoadingMore(true);
+    try {
+      const page = await http<any>(`/api/leaderboards?tab=${encodeURIComponent(tab)}&before=${encodeURIComponent(cursor)}`);
+      const newRows = page?.entries ?? page?.rows ?? page?.[tab] ?? [];
+      if (!Array.isArray(newRows) || newRows.length === 0) {
+        setExhausted((prev) => ({ ...prev, [tab]: true }));
+      } else {
+        setExtraRows((prev) => ({ ...prev, [tab]: [...prev[tab], ...newRows] }));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not read more of the ladder.');
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -223,6 +252,16 @@ export default function RankingsPanel({ game }: PanelProps) {
                 );
               })}
             </div>
+            {!exhausted[tab] && rows.length >= 20 && (
+              <div className="ui-toolbar">
+                <button className="btn small" onClick={() => void showMore()} disabled={loadingMore}>
+                  {loadingMore ? 'Reading…' : 'Show more'}
+                </button>
+              </div>
+            )}
+            {exhausted[tab] && rows.length > 0 && (
+              <p className="fineprint ladder-note">You have reached the last ranked fighter.</p>
+            )}
             {standing && (
               <div className="standing-strip" aria-label="Your standing on this board">
                 <span>

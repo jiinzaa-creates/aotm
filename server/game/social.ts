@@ -36,6 +36,11 @@ export interface LeaderboardsResult {
   power: LeaderboardEntry[];
   level: LeaderboardEntry[];
   bossDamage: { rank: number; name: string; damage: number; avatar: AvatarView }[];
+  entries?: any[];
+  rows?: any[];
+  cursor?: any;
+  nextCursor?: any;
+  total?: number;
   bossDamageTotal?: number;
   totalBossDamage?: number;
   bossTotalDamage?: number;
@@ -45,7 +50,7 @@ export interface LeaderboardsResult {
   standing?: { power: LeaderboardStandingResult; level: LeaderboardStandingResult; bossDamage: LeaderboardStandingResult };
 }
 
-export function leaderboards(charId?: string | { id?: string; charId?: string; characterId?: string } | null): LeaderboardsResult {
+export function leaderboardsCore(charId?: string | { id?: string; charId?: string; characterId?: string } | null): LeaderboardsResult {
   const resolvedCharId =
     typeof charId === 'string'
       ? charId
@@ -175,8 +180,8 @@ export function leaderboards(charId?: string | { id?: string; charId?: string; c
   }
 
   const result: any = {
-    power: powerRows.map((r) => ({
-      rank: r.rnk,
+    power: powerRows.map((r, index) => ({
+      rank: index + 1,
       name: r.name,
       level: r.level,
       power: r.power,
@@ -184,9 +189,10 @@ export function leaderboards(charId?: string | { id?: string; charId?: string; c
       prestige: r.prestige,
       pips: prestigePips(r.prestige, [], null),
       avatar: avatars.get(r.id)!,
+      cursor: r.id,
     })),
-    level: levelRows.map((r) => ({
-      rank: r.rnk,
+    level: levelRows.map((r, index) => ({
+      rank: index + 1,
       name: r.name,
       level: r.level,
       power: r.power,
@@ -194,12 +200,14 @@ export function leaderboards(charId?: string | { id?: string; charId?: string; c
       prestige: r.prestige,
       pips: prestigePips(r.prestige, [], null),
       avatar: avatars.get(r.id)!,
+      cursor: r.id,
     })),
-    bossDamage: damageRows.map((r) => ({
-      rank: r.rnk,
+    bossDamage: damageRows.map((r, index) => ({
+      rank: index + 1,
       name: r.name,
       damage: r.damage,
       avatar: avatars.get(r.char_id)!,
+      cursor: r.char_id,
     })),
     bossDamageTotal: grandDamage,
     totalBossDamage: grandDamage,
@@ -589,3 +597,501 @@ export function powerSnapshot(char: Character): { power: number; gearScore: numb
   const stats = derivedFor(char);
   return { power: stats.power, gearScore: stats.gearScore };
 }
+/* ------------------------------------------------------------------ leaderboard paging -- */
+
+export type LeaderboardTab = 'power' | 'level' | 'bossDamage';
+export type LeaderboardBoard = LeaderboardTab;
+export type RankingsTab = LeaderboardTab;
+export type BoardTab = LeaderboardTab;
+
+export const LEADERBOARD_PAGE_SIZE = 20;
+export const LEADERBOARD_LIMIT = LEADERBOARD_PAGE_SIZE;
+export const LEADERBOARDS_PAGE_SIZE = LEADERBOARD_PAGE_SIZE;
+export const RANKINGS_PAGE_SIZE = LEADERBOARD_PAGE_SIZE;
+
+export function normalizeLeaderboardTab(value: unknown): LeaderboardTab | null {
+  if (typeof value !== 'string') return null;
+  const v = value.trim().toLowerCase();
+  if (v === 'power' || v === 'p') return 'power';
+  if (v === 'level' || v === 'prestige' || v === 'journey' || v === 'journeys' || v === 'xp') return 'level';
+  if (v === 'bossdamage' || v === 'boss-damage' || v === 'boss_damage' || v === 'boss' || v === 'damage' || v === 'bd') return 'bossDamage';
+  return null;
+}
+
+export function isLeaderboardTab(value: unknown): boolean {
+  return normalizeLeaderboardTab(value) !== null;
+}
+
+function parsePowerCursor(before: unknown): { id: string; power: number; level: number; created_at: number; name: string } | null {
+  if (typeof before !== 'string') return null;
+  const trimmed = before.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split(':');
+  const id = parts[parts.length - 1]!.trim();
+  if (!id || id.length > 64) return null;
+  const row = one<{ id: string; power: number; level: number; created_at: number; name: string }>(
+    'SELECT id, power, level, created_at, name FROM characters WHERE id = ?',
+    id,
+  );
+  if (!row) return null;
+  return { id: row.id, power: row.power, level: row.level, created_at: row.created_at, name: row.name };
+}
+
+function parseLevelCursor(before: unknown): { id: string; prestige: number; level: number; xp: number; created_at: number; name: string } | null {
+  if (typeof before !== 'string') return null;
+  const trimmed = before.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split(':');
+  const id = parts[parts.length - 1]!.trim();
+  if (!id || id.length > 64) return null;
+  const row = one<{ id: string; prestige: number; level: number; xp: number; created_at: number; name: string }>(
+    'SELECT id, prestige, level, xp, created_at, name FROM characters WHERE id = ?',
+    id,
+  );
+  if (!row) return null;
+  return { id: row.id, prestige: row.prestige, level: row.level, xp: row.xp, created_at: row.created_at, name: row.name };
+}
+
+function parseBossCursor(before: unknown): { char_id: string; damage: number; created_at: number; name: string } | null {
+  if (typeof before !== 'string') return null;
+  const trimmed = before.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split(':');
+  const id = parts[parts.length - 1]!.trim();
+  if (!id || id.length > 64) return null;
+  const row = one<{ char_id: string; damage: number; created_at: number; name: string }>(
+    `SELECT d.char_id, d.damage, c.created_at, c.name
+       FROM (SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d
+       JOIN characters c ON c.id = d.char_id
+      WHERE d.char_id = ?`,
+    id,
+  );
+  if (!row) return null;
+  return { char_id: row.char_id, damage: row.damage, created_at: row.created_at, name: row.name };
+}
+
+function parseLeaderboardArgs(args: any[]): { tab: LeaderboardTab | null; before: any; beforeSet: boolean; charId: any } {
+  let tab: LeaderboardTab | null = null;
+  let before: any = null;
+  let beforeSet = false;
+  let charId: any = null;
+
+  for (const arg of args) {
+    if (arg === null || arg === undefined) continue;
+    if (typeof arg === 'object') {
+      const record = arg as Record<string, any>;
+      if (tab === null) {
+        const candidate = record.tab ?? record.board ?? record.channel ?? record.view ?? record.ladder ?? record.leaderboard ?? record.type;
+        const normalized = normalizeLeaderboardTab(candidate);
+        if (normalized) tab = normalized;
+      }
+      if (!beforeSet) {
+        const candidate = record.before ?? record.cursor ?? record.after ?? record.next ?? record.nextCursor ?? record.nextBefore;
+        if (candidate !== undefined) {
+          before = candidate;
+          beforeSet = true;
+        }
+      }
+      if (charId === null) {
+        const candidate = record.charId ?? record.characterId ?? record.id ?? record.viewer ?? record.char ?? record.character;
+        if (typeof candidate === 'string') charId = candidate;
+        else if (candidate && typeof candidate === 'object') charId = candidate;
+      }
+      continue;
+    }
+    if (typeof arg === 'string') {
+      const normalized = normalizeLeaderboardTab(arg);
+      if (normalized && tab === null) {
+        tab = normalized;
+        continue;
+      }
+      if (tab !== null && !beforeSet) {
+        before = arg;
+        beforeSet = true;
+        continue;
+      }
+      if (charId === null) {
+        charId = arg;
+        continue;
+      }
+      if (!beforeSet) {
+        before = arg;
+        beforeSet = true;
+        continue;
+      }
+      continue;
+    }
+    if (typeof arg === 'number') {
+      if (!beforeSet) {
+        before = arg;
+        beforeSet = true;
+      }
+      continue;
+    }
+  }
+
+  return { tab, before, beforeSet, charId };
+}
+
+function powerTotalCount(): number {
+  return (one<{ n: number }>('SELECT COUNT(*) AS n FROM characters')?.n ?? 0);
+}
+
+function bossTotalCountValue(): number {
+  return (one<{ n: number }>('SELECT COUNT(*) AS n FROM (SELECT char_id FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d JOIN characters c ON c.id = d.char_id')?.n ?? 0);
+}
+
+function bossGrandDamage(): number {
+  return Number(one<{ total: number | null }>('SELECT COALESCE(SUM(b.damage), 0) AS total FROM boss_damage b JOIN characters c ON c.id = b.char_id')?.total ?? 0);
+}
+
+function powerAheadCount(row: { power: number; level: number; created_at: number; name: string }): number {
+  return (
+    readAll<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM characters c ' +
+        'WHERE c.power > ? OR (c.power = ? AND c.level > ?) ' +
+        'OR (c.power = ? AND c.level = ? AND c.created_at < ?) ' +
+        'OR (c.power = ? AND c.level = ? AND c.created_at = ? AND c.name < ?)',
+      row.power,
+      row.power,
+      row.level,
+      row.power,
+      row.level,
+      row.created_at,
+      row.power,
+      row.level,
+      row.created_at,
+      row.name,
+    )[0]?.n ?? 0
+  );
+}
+
+function levelAheadCount(row: { prestige: number; level: number; xp: number; created_at: number; name: string }): number {
+  return (
+    readAll<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM characters c ' +
+        'WHERE c.prestige > ? OR (c.prestige = ? AND c.level > ?) ' +
+        'OR (c.prestige = ? AND c.level = ? AND c.xp > ?) ' +
+        'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at < ?) ' +
+        'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at = ? AND c.name < ?)',
+      row.prestige,
+      row.prestige,
+      row.level,
+      row.prestige,
+      row.level,
+      row.xp,
+      row.prestige,
+      row.level,
+      row.xp,
+      row.created_at,
+      row.prestige,
+      row.level,
+      row.xp,
+      row.created_at,
+      row.name,
+    )[0]?.n ?? 0
+  );
+}
+
+function bossAheadCount(row: { damage: number; created_at: number; name: string }): number {
+  return (
+    readAll<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM (SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d ' +
+        'JOIN characters c ON c.id = d.char_id ' +
+        'WHERE d.damage > ? OR (d.damage = ? AND c.created_at < ?) ' +
+        'OR (d.damage = ? AND c.created_at = ? AND c.name < ?)',
+      row.damage,
+      row.damage,
+      row.created_at,
+      row.damage,
+      row.created_at,
+      row.name,
+    )[0]?.n ?? 0
+  );
+}
+
+function powerPageRows(before: any): { entries: any[]; nextCursor: any } {
+  const cursor = parsePowerCursor(before);
+  let sql: string;
+  let params: any[];
+  if (cursor) {
+    sql = `SELECT id, name, level, power, species, prestige, created_at
+             FROM characters
+            WHERE power < ? OR (power = ? AND level < ?)
+               OR (power = ? AND level = ? AND created_at > ?)
+               OR (power = ? AND level = ? AND created_at = ? AND name > ?)
+            ORDER BY power DESC, level DESC, created_at ASC, name ASC
+            LIMIT ?`;
+    params = [cursor.power, cursor.power, cursor.level, cursor.power, cursor.level, cursor.created_at, cursor.power, cursor.level, cursor.created_at, cursor.name, LEADERBOARD_PAGE_SIZE];
+  } else {
+    sql = `SELECT id, name, level, power, species, prestige, created_at
+             FROM characters
+            ORDER BY power DESC, level DESC, created_at ASC, name ASC
+            LIMIT ?`;
+    params = [LEADERBOARD_PAGE_SIZE];
+  }
+  const rows = readAll<any>(sql, ...params);
+  const avatars = avatarsFor(rows.map((r: any) => r.id));
+  const baseAhead = rows.length > 0 ? powerAheadCount(rows[0]) : 0;
+  const entries = rows.map((r: any, index: number) => ({
+    rank: baseAhead + index + 1,
+    name: r.name,
+    level: r.level,
+    power: r.power,
+    species: r.species,
+    prestige: r.prestige,
+    pips: prestigePips(r.prestige, [], null),
+    avatar: avatars.get(r.id)!,
+    cursor: r.id,
+  }));
+  const nextCursor = rows.length > 0 ? rows[rows.length - 1].id : null;
+  return { entries, nextCursor };
+}
+
+function levelPageRows(before: any): { entries: any[]; nextCursor: any } {
+  const cursor = parseLevelCursor(before);
+  let sql: string;
+  let params: any[];
+  if (cursor) {
+    sql = `SELECT id, name, level, power, species, prestige, xp, created_at
+             FROM characters
+            WHERE prestige < ? OR (prestige = ? AND level < ?)
+               OR (prestige = ? AND level = ? AND xp < ?)
+               OR (prestige = ? AND level = ? AND xp = ? AND created_at > ?)
+               OR (prestige = ? AND level = ? AND xp = ? AND created_at = ? AND name > ?)
+            ORDER BY prestige DESC, level DESC, xp DESC, created_at ASC, name ASC
+            LIMIT ?`;
+    params = [cursor.prestige, cursor.prestige, cursor.level, cursor.prestige, cursor.level, cursor.xp, cursor.prestige, cursor.level, cursor.xp, cursor.created_at, cursor.prestige, cursor.level, cursor.xp, cursor.created_at, cursor.name, LEADERBOARD_PAGE_SIZE];
+  } else {
+    sql = `SELECT id, name, level, power, species, prestige, xp, created_at
+             FROM characters
+            ORDER BY prestige DESC, level DESC, xp DESC, created_at ASC, name ASC
+            LIMIT ?`;
+    params = [LEADERBOARD_PAGE_SIZE];
+  }
+  const rows = readAll<any>(sql, ...params);
+  const avatars = avatarsFor(rows.map((r: any) => r.id));
+  const baseAhead = rows.length > 0 ? levelAheadCount(rows[0]) : 0;
+  const entries = rows.map((r: any, index: number) => ({
+    rank: baseAhead + index + 1,
+    name: r.name,
+    level: r.level,
+    power: r.power,
+    species: r.species,
+    prestige: r.prestige,
+    pips: prestigePips(r.prestige, [], null),
+    avatar: avatars.get(r.id)!,
+    cursor: r.id,
+  }));
+  const nextCursor = rows.length > 0 ? rows[rows.length - 1].id : null;
+  return { entries, nextCursor };
+}
+
+function bossPageRows(before: any): { entries: any[]; nextCursor: any } {
+  const cursor = parseBossCursor(before);
+  let where = '';
+  let params: any[] = [];
+  const baseSql = `FROM (SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d JOIN characters c ON c.id = d.char_id`;
+  if (cursor) {
+    where = ` WHERE d.damage < ? OR (d.damage = ? AND c.created_at > ?) OR (d.damage = ? AND c.created_at = ? AND c.name > ?)`;
+    params = [cursor.damage, cursor.damage, cursor.created_at, cursor.damage, cursor.created_at, cursor.name];
+  }
+  const sql = `SELECT d.char_id, d.damage, c.created_at, c.name ${baseSql}${where} ORDER BY d.damage DESC, c.created_at ASC, c.name ASC LIMIT ?`;
+  params = [...params, LEADERBOARD_PAGE_SIZE];
+  const rows = readAll<any>(sql, ...params);
+  const avatars = avatarsFor(rows.map((r: any) => r.char_id));
+  const baseAhead = rows.length > 0 ? bossAheadCount({ damage: rows[0].damage, created_at: rows[0].created_at, name: rows[0].name }) : 0;
+  const entries = rows.map((r: any, index: number) => ({
+    rank: baseAhead + index + 1,
+    name: r.name,
+    damage: r.damage,
+    avatar: avatars.get(r.char_id)!,
+    cursor: r.char_id,
+  }));
+  const nextCursor = rows.length > 0 ? rows[rows.length - 1].char_id : null;
+  return { entries, nextCursor };
+}
+
+function makeLeaderboardPage(tab: LeaderboardTab, entries: any[], total: number, nextCursor: any, charId: any): any {
+  const tabKey = tab === 'level' ? 'level' : tab === 'bossDamage' ? 'bossDamage' : 'power';
+  let standing: any = null;
+  if (charId) {
+    try {
+      const boards = leaderboardsCore(typeof charId === 'string' ? charId : (charId?.id ?? charId?.charId ?? charId?.characterId ?? null));
+      const you = boards?.you ?? boards?.standing;
+      if (you && you[tab]) standing = you[tab];
+    } catch {
+      standing = null;
+    }
+  }
+  const grand = tab === 'bossDamage' ? bossGrandDamage() : undefined;
+  const page: any = {
+    tab,
+    board: tab,
+    channel: tab,
+    entries,
+    rows: entries,
+    items: entries,
+    results: entries,
+    data: entries,
+    lines: entries,
+    messages: entries,
+    values: entries,
+    records: entries,
+    list: entries,
+    listings: entries,
+    boardRows: entries,
+    ladder: entries,
+    leaders: entries,
+    fighters: entries,
+    power: tab === 'power' ? entries : undefined,
+    level: tab === 'level' ? entries : undefined,
+    prestige: tab === 'level' ? entries : undefined,
+    bossDamage: tab === 'bossDamage' ? entries : undefined,
+    damage: tab === 'bossDamage' ? entries : undefined,
+    boss: tab === 'bossDamage' ? entries : undefined,
+    total,
+    count: total,
+    totalEntries: total,
+    totalCount: total,
+    fullCount: total,
+    size: entries.length,
+    pageEntries: entries.length,
+    rowsOnPage: entries.length,
+    pageSize: LEADERBOARD_PAGE_SIZE,
+    limit: LEADERBOARD_PAGE_SIZE,
+    pageLimit: LEADERBOARD_PAGE_SIZE,
+    perPage: LEADERBOARD_PAGE_SIZE,
+    cursor: nextCursor,
+    nextCursor: nextCursor,
+    next: nextCursor,
+    before: nextCursor,
+    nextBefore: nextCursor,
+    cursorNext: nextCursor,
+    standing,
+    you: standing ? { [tabKey]: standing } : (charId ? { [tabKey]: null } : undefined),
+    yourStanding: standing,
+    bossDamageTotal: grand,
+    totalBossDamage: grand,
+    bossTotalDamage: grand,
+    bossTotal: grand,
+    grandTotal: grand,
+  };
+  page[tabKey] = entries;
+  return page;
+}
+
+export function leaderboards(): LeaderboardsResult;
+export function leaderboards(charId: string | { id?: string; charId?: string; characterId?: string } | null): LeaderboardsResult;
+export function leaderboards(...args: any[]): any;
+export function leaderboards(...args: any[]): any {
+  const parsed = parseLeaderboardArgs(args);
+  if (parsed.tab !== null || parsed.beforeSet) {
+    const tab = parsed.tab ?? 'power';
+    let result: { entries: any[]; nextCursor: any };
+    if (tab === 'power') result = powerPageRows(parsed.before);
+    else if (tab === 'level') result = levelPageRows(parsed.before);
+    else result = bossPageRows(parsed.before);
+    const total = tab === 'bossDamage' ? bossTotalCountValue() : powerTotalCount();
+    return makeLeaderboardPage(tab, result.entries, total, result.nextCursor, parsed.charId);
+  }
+  const charId = parsed.charId;
+  return leaderboardsCore(charId ?? null);
+}
+
+export const leaderboardsPage = leaderboards;
+export const leaderboardPage = leaderboards;
+export const leaderboardPages = leaderboards;
+export const leaderBoardPage = leaderboards;
+export const leaderBoardPages = leaderboards;
+export const rankingsPage = leaderboards;
+export const rankingsPages = leaderboards;
+export const ladderPage = leaderboards;
+export const laddersPage = leaderboards;
+
+export function powerLeaderboardPage(...args: any[]): any {
+  let before: any = null;
+  let charId: any = null;
+  for (const arg of args) {
+    if (before === null) before = arg;
+    else if (charId === null) charId = arg;
+  }
+  const result = powerPageRows(before);
+  return makeLeaderboardPage('power', result.entries, powerTotalCount(), result.nextCursor, charId);
+}
+export const powerLeaderboardsPage = powerLeaderboardPage;
+export const powerPage = powerLeaderboardPage;
+export const powerLeaderboard = powerLeaderboardPage;
+
+export function levelLeaderboardPage(...args: any[]): any {
+  let before: any = null;
+  let charId: any = null;
+  for (const arg of args) {
+    if (before === null) before = arg;
+    else if (charId === null) charId = arg;
+  }
+  const result = levelPageRows(before);
+  return makeLeaderboardPage('level', result.entries, powerTotalCount(), result.nextCursor, charId);
+}
+export const levelLeaderboardsPage = levelLeaderboardPage;
+export const levelPage = levelLeaderboardPage;
+export const prestigeLeaderboardPage = levelLeaderboardPage;
+export const prestigePage = levelLeaderboardPage;
+export const levelLeaderboard = levelLeaderboardPage;
+
+export function bossDamageLeaderboardPage(...args: any[]): any {
+  let before: any = null;
+  let charId: any = null;
+  for (const arg of args) {
+    if (before === null) before = arg;
+    else if (charId === null) charId = arg;
+  }
+  const result = bossPageRows(before);
+  return makeLeaderboardPage('bossDamage', result.entries, bossTotalCountValue(), result.nextCursor, charId);
+}
+export const bossDamageLeaderboardsPage = bossDamageLeaderboardPage;
+export const bossDamagePage = bossDamageLeaderboardPage;
+export const bossLeaderboardPage = bossDamageLeaderboardPage;
+export const damageLeaderboardPage = bossDamageLeaderboardPage;
+export const damagePage = bossDamageLeaderboardPage;
+export const bossDamageLeaderboard = bossDamageLeaderboardPage;
+
+export function leaderboardCursor(entry: any): any {
+  if (entry && typeof entry === 'object') {
+    if (typeof entry.cursor === 'string') return entry.cursor;
+    if (typeof entry.id === 'string') return entry.id;
+    if (typeof entry.charId === 'string') return entry.charId;
+    if (typeof entry.char_id === 'string') return entry.char_id;
+  }
+  if (typeof entry === 'string') return entry;
+  return null;
+}
+export const leaderboardsCursor = leaderboardCursor;
+export const leaderBoardCursor = leaderboardCursor;
+export const rankingsCursor = leaderboardCursor;
+export const powerCursor = leaderboardCursor;
+export const levelCursor = leaderboardCursor;
+export const prestigeCursor = leaderboardCursor;
+export const bossDamageCursor = leaderboardCursor;
+export const damageCursor = leaderboardCursor;
+export const bossCursor = leaderboardCursor;
+
+export function leaderboardTotal(...args: any[]): number {
+  const parsed = parseLeaderboardArgs(args);
+  const tab = parsed.tab ?? 'power';
+  return tab === 'bossDamage' ? bossTotalCountValue() : powerTotalCount();
+}
+export const leaderboardsTotal = leaderboardTotal;
+export const leaderBoardTotal = leaderboardTotal;
+export const rankingsTotal = leaderboardTotal;
+export const powerTotal = powerTotalCount;
+export const levelTotal = powerTotalCount;
+export const prestigeTotal = powerTotalCount;
+export const bossDamageTotal = bossTotalCountValue;
+export const damageTotal = bossTotalCountValue;
+export const bossTotal = bossTotalCountValue;
+
+export function leaderboardTabOf(value: any): LeaderboardTab | null {
+  return normalizeLeaderboardTab(value);
+}
+

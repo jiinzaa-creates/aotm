@@ -1719,6 +1719,7 @@ export interface Leaderboards {
     prestige: number;
     pips: PrestigePip[];
     avatar: AvatarView;
+    cursor?: string;
   }[];
   level: {
     rank: number;
@@ -1729,8 +1730,9 @@ export interface Leaderboards {
     prestige: number;
     pips: PrestigePip[];
     avatar: AvatarView;
+    cursor?: string;
   }[];
-  bossDamage: { rank: number; name: string; damage: number; avatar: AvatarView }[];
+  bossDamage: { rank: number; name: string; damage: number; avatar: AvatarView; cursor?: string }[];
   /** True total boss damage across every contributor, for honest shares. */
   bossDamageTotal?: number;
   totalBossDamage?: number;

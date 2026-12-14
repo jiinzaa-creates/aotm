@@ -193,7 +193,7 @@ import {
   inventoryView,
 } from './game/inventory.ts';
 import { applyLoadout, deleteLoadout, renameLoadout, saveLoadout } from './game/loadouts.ts';
-import { joinFaction, leaderboards, profileByName } from './game/social.ts';
+import { joinFaction, leaderboards, normalizeLeaderboardTab, profileByName } from './game/social.ts';
 import { searchPlayers, SEARCH_LIMIT_DEFAULT } from './game/playersearch.ts';
 import {
   REPORT_NOTE_MAX,
@@ -2967,9 +2967,29 @@ export const routes: RouteDef[] = [
   {
     method: 'GET',
     path: '/api/leaderboards',
+    cacheControl: 'no-store',
     handler: (ctx) => {
       const char = ctx.session ? loadCharacterByUser(ctx.session.userId) : null;
+      const tabRaw = ctx.query.get('tab') ?? ctx.query.get('board') ?? ctx.query.get('channel') ?? ctx.query.get('view');
+      if (tabRaw !== null) {
+        const tab = normalizeLeaderboardTab(tabRaw);
+        if (!tab) throw new HttpError(400, 'Unknown leaderboard.', 'unknown_leaderboard');
+        const before = (ctx.query.get('before') ?? ctx.query.get('cursor') ?? '').slice(0, 80);
+        return leaderboards(tab, before, char?.id);
+      }
       return leaderboards(char?.id);
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/leaderboards/:tab',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = ctx.session ? loadCharacterByUser(ctx.session.userId) : null;
+      const tab = normalizeLeaderboardTab(ctx.params.tab);
+      if (!tab) throw new HttpError(400, 'Unknown leaderboard.', 'unknown_leaderboard');
+      const before = (ctx.query.get('before') ?? ctx.query.get('cursor') ?? '').slice(0, 80);
+      return leaderboards(tab, before, char?.id);
     },
   },
   {
