@@ -2861,6 +2861,7 @@ export const routes: RouteDef[] = [
   {
     method: 'GET',
     path: '/api/crossboss',
+    cacheControl: 'no-store',
     handler: (ctx) => crossBossViews(activeChar(ctx)),
   },
   {
