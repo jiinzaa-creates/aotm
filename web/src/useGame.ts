@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, ConnectionError, connectGameSocket, http } from './api.ts';
+import { playCue, toastCue } from './sound.ts';
 import {
   connectionBanner,
   createReconnectGate,
@@ -55,6 +56,8 @@ export function useGame(initial: GameState | null): GameApi {
     const id = toastSeq++;
     setToasts((prev) => [...prev.slice(-3), { id, text, kind }]);
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 5200);
+    const cue = toastCue(kind, text);
+    if (cue) playCue(cue);
   }, []);
 
   const dismissToast = useCallback((id: number) => {
@@ -159,6 +162,9 @@ export function useGame(initial: GameState | null): GameApi {
         const result = await http<Record<string, unknown>>(path, body);
         if (result && typeof result === 'object' && 'state' in result) {
           setState(result.state as GameState);
+        }
+        if (result && typeof result === 'object' && (result as { rewards?: { levelUps?: number } }).rewards?.levelUps) {
+          playCue('reward.levelup');
         }
         if (result && typeof result === 'object' && typeof result.message === 'string') {
           const kind: Toast['kind'] = /fail|reject|cannot|no /i.test(result.message)

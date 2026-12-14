@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from '../useGame.ts';
 import type { PanelProps, TabId } from '../game-types.ts';
 import type { AvatarView, Bootstrap, CombatRewards, GameState, MeResponse, UpcomingEventView } from '../types.ts';
@@ -8,6 +8,7 @@ import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import { clockNow, localText, relativeText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
 import { onlineCountText } from '../connection.ts';
+import { playCue, unlockAudio } from '../sound.ts';
 import { PrestigePips } from '../components/PrestigePips.tsx';
 import { Glyph } from '../glyphs.tsx';
 import ChatRoom from '../components/ChatRoom.tsx';
@@ -154,7 +155,29 @@ export default function GameShell({
   onSwitchCharacter: (next: MeResponse) => void;
 }) {
   const game = useGame(initial);
+
+  // Audio is unlocked only from a real gesture, never on load. The listeners
+  // stay for the whole session so a late first click still unlocks it.
+  useEffect(() => {
+    const unlock = () => {
+      unlockAudio();
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
   const [tab, setTab] = useState<TabId>(() => tabFromHash() ?? 'world');
+  const firstTabRef = useRef(true);
+  useEffect(() => {
+    if (firstTabRef.current) {
+      firstTabRef.current = false;
+      return;
+    }
+    playCue('ui.tap');
+  }, [tab]);
   const [finished, setFinished] = useState<{ outcome: string; rewards: CombatRewards | null } | null>(null);
   const [lastFight, setLastFight] = useState<CombatFightInfo | null>(null);
   const [pinnedQuestId] = useUiPref<string | null>('quests.pinned', null);
@@ -162,6 +185,14 @@ export default function GameShell({
   // main panel. The choice is remembered, and the summary stays the default.
   const [sideTab, setSideTab] = useUiPref<SideTab>('side.tab', 'you');
   const [chatSeen, setChatSeen] = useState(0);
+  const firstSideTabSoundRef = useRef(true);
+  useEffect(() => {
+    if (firstSideTabSoundRef.current) {
+      firstSideTabSoundRef.current = false;
+      return;
+    }
+    playCue('ui.tap');
+  }, [sideTab]);
   // The game state carries no avatar view, so the header and the rail read the
   // character's own profile once. The sigil stands in until the art arrives.
   const [ownAvatar, setOwnAvatar] = useState<AvatarView | null>(null);

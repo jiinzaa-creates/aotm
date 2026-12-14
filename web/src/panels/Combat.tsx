@@ -3,6 +3,7 @@ import type { GameApi } from '../useGame.ts';
 import type { AbilityView, CombatRewards, CombatView } from '../types.ts';
 import { Bar, Chip, Empty, Group, Segmented, Sigil, useCollapse, useUiPref } from '../ui.tsx';
 import { Glyph, ELEMENT_COLORS, TREE_COLORS } from '../glyphs.tsx';
+import { playCue } from '../sound.ts';
 import { actionForKey, isTypingTarget, keyAllowed } from '../keys.ts';
 import './gameplay.css';
 
@@ -109,7 +110,15 @@ export default function CombatStage({
           setFx((prev) => prev.filter((item) => !next.some((n) => n.id === item.id)));
         }, 1100);
       }
+      const playerHurt = damage.some((d) => d.target === 'player');
+      const enemyHit = damage.some((d) => d.target === 'enemy');
+      const crit = damage.some((d) => d.target === 'enemy' && String(d.kind ?? '').toLowerCase().includes('crit'));
+      if (playerHurt) playCue('combat.hurt');
+      if (crit) playCue('combat.crit');
+      else if (enemyHit) playCue('combat.hit');
       if (res.outcome && res.outcome !== 'ongoing') {
+        if (res.outcome === 'victory') playCue('combat.victory');
+        if (res.outcome === 'defeat') playCue('combat.defeat');
         setAuto(false);
         onFinished(String(res.outcome), (res.rewards as CombatRewards | null) ?? null, {
           kind: encounter.kind,

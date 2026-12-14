@@ -3,6 +3,7 @@ import { ApiError, http } from '../api.ts';
 import type { PanelProps } from '../game-types.ts';
 import type { RecoveryCodeSet, RecoveryCodeStatus } from '../types.ts';
 import { Chip, Panel, useUiPref } from '../ui.tsx';
+import { playCue, unlockAudio } from '../sound.ts';
 import { SHORTCUT_GROUPS } from '../keys.ts';
 import { Glyph } from '../glyphs.tsx';
 import { LegalLinks, LegalOverlay, type LegalDocId } from './Legal.tsx';
@@ -54,6 +55,12 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
   // WCAG 2.1.4: the single-character shortcuts can be silenced here, and the
   // same key is read by every listener in the game.
   const [singleKeys, setSingleKeys] = useUiPref<boolean>('settings.singleKeys', true);
+  const [sound, setSound] = useUiPref<boolean>('settings.sound', true);
+  const [soundVolume, setSoundVolume] = useUiPref<number>('settings.soundVolume', 50);
+  const [soundCombat, setSoundCombat] = useUiPref<boolean>('settings.soundCombat', true);
+  const [soundRewards, setSoundRewards] = useUiPref<boolean>('settings.soundRewards', true);
+  const [soundInterface, setSoundInterface] = useUiPref<boolean>('settings.soundInterface', true);
+  const [soundAlerts, setSoundAlerts] = useUiPref<boolean>('settings.soundAlerts', true);
   const [legal, setLegal] = useState<LegalDocId | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -471,6 +478,72 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
           <p className="fineprint mt">
             Each panel also keeps its own view: search, filters, sort order and open groups come back exactly as you
             left them.
+          </p>
+        </Panel>
+
+        <Panel title="Sound" kicker="effects in this browser">
+          <div className="toggle-list">
+            <Switch on={sound} onToggle={() => setSound((prev) => !prev)} title="Sound effects">
+              On plays short synthesized effects for combat, rewards and alerts. Off is total silence. Saved in this
+              browser only.
+            </Switch>
+            <label className="field" style={{ marginTop: 8 }}>
+              <span className="kicker">volume</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={soundVolume}
+                disabled={!sound}
+                onChange={(e) => setSoundVolume(Number(e.target.value))}
+                aria-label="Sound volume"
+              />
+              <span className="fineprint">{sound ? `${soundVolume}%` : 'silent'}</span>
+            </label>
+            <Switch
+              on={soundCombat}
+              onToggle={() => setSoundCombat((prev) => !prev)}
+              title="Combat sounds"
+            >
+              Hits, criticals, hurts and victory or defeat.
+            </Switch>
+            <Switch
+              on={soundRewards}
+              onToggle={() => setSoundRewards((prev) => !prev)}
+              title="Reward sounds"
+            >
+              Loot, level-ups and good news.
+            </Switch>
+            <Switch
+              on={soundInterface}
+              onToggle={() => setSoundInterface((prev) => !prev)}
+              title="Interface sounds"
+            >
+              Panel and tab taps.
+            </Switch>
+            <Switch
+              on={soundAlerts}
+              onToggle={() => setSoundAlerts((prev) => !prev)}
+              title="Alert sounds"
+            >
+              Invitations and refusals.
+            </Switch>
+          </div>
+          <div className="button-row mt">
+            <button
+              type="button"
+              className="btn small"
+              disabled={!sound}
+              onClick={() => {
+                unlockAudio();
+                playCue('ui.tap');
+              }}
+            >
+              {sound ? 'Play a test sound' : 'Sound is off'}
+            </button>
+          </div>
+          <p className="fineprint mt">
+            Nothing is stored on the server and no audio is downloaded; effects are made in this browser.
           </p>
         </Panel>
 
