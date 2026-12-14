@@ -37,6 +37,7 @@ interface RollRow {
   winner_char_id: string | null;
   created_at: number;
   resolved_at: number | null;
+  roll_values_json: string | null;
 }
 
 export interface LootRollView {
@@ -86,14 +87,15 @@ function notifyVoters(rollId: string, text: string | null, exceptCharId?: string
   }
 }
 
-function award(roll: RollRow, charId: string): ItemInstance {
+function award(roll: RollRow, charId: string, rollValuesJson: string | null = null): ItemInstance {
   const item = parseItem(roll.item_json);
   addItem(charId, item, 1);
   run(
-    'UPDATE loot_rolls SET status = ?, winner_char_id = ?, resolved_at = ? WHERE id = ?',
+    'UPDATE loot_rolls SET status = ?, winner_char_id = ?, resolved_at = ?, roll_values_json = ? WHERE id = ?',
     'awarded',
     charId,
     Date.now(),
+    rollValuesJson,
     roll.id,
   );
   return item;
@@ -104,8 +106,31 @@ function award(roll: RollRow, charId: string): ItemInstance {
  * silence beats nothing. The winner among several needs is rolled here, on the
  * server, so a client can never pick its own winner.
  */
+function distinctRollValues(contenderIds: string[]): Record<string, number> {
+  const values: Record<string, number> = {};
+  const used = new Set<number>();
+  for (const charId of contenderIds) {
+    let value = 0;
+    do {
+      value = 1 + Math.floor(Math.random() * 100);
+    } while (used.has(value));
+    used.add(value);
+    values[charId] = value;
+  }
+  return values;
+}
+
 function resolveRoll(roll: RollRow, exceptCharId?: string): { winnerName: string | null; itemName: string } {
   const item = parseItem(roll.item_json);
+  // Resolution is final: a roll that has already settled never rolls again, even
+  // if a reader or a duplicate request asks for it a second time.
+  if (roll.status !== 'open') {
+    const winnerName =
+      roll.winner_char_id === null
+        ? null
+        : (one<{ name: string }>('SELECT name FROM characters WHERE id = ?', roll.winner_char_id)?.name ?? 'Someone');
+    return { winnerName, itemName: item.name };
+  }
   const eligible = all<{ char_id: string; name: string }>(
     `SELECT e.char_id, c.name FROM loot_roll_eligible e
        JOIN characters c ON c.id = e.char_id
@@ -118,16 +143,24 @@ function resolveRoll(roll: RollRow, exceptCharId?: string): { winnerName: string
   );
   const needs = votes.filter((vote) => vote.choice === 'need');
   const greeds = votes.filter((vote) => vote.choice === 'greed');
-  const winner = needs.length > 0 ? pick(needs) : greeds.length > 0 ? pick(greeds) : null;
+  const contenders = needs.length > 0 ? needs : greeds;
 
-  if (!winner) {
-    run('UPDATE loot_rolls SET status = ?, resolved_at = ? WHERE id = ?', 'unclaimed', Date.now(), roll.id);
+  if (contenders.length === 0) {
+    run('UPDATE loot_rolls SET status = ?, resolved_at = ?, roll_values_json = NULL WHERE id = ?', 'unclaimed', Date.now(), roll.id);
     notifyVoters(roll.id, `${item.name} went unclaimed.`, exceptCharId);
     return { winnerName: null, itemName: item.name };
   }
 
-  award(roll, winner.char_id);
-  const winnerName = eligible.find((entry) => entry.char_id === winner.char_id)?.name ?? 'Someone';
+  // Every contender in the winning tier rolls 1-100 on the server. Ties are
+  // re-rolled until the final values are distinct, so the highest value is
+  // never shared.
+  const values = distinctRollValues(contenders.map((vote) => vote.char_id));
+  const winnerId = contenders.reduce((best, vote) =>
+    values[vote.char_id]! > values[best.char_id]! ? vote : best,
+  ).char_id;
+
+  award(roll, winnerId, JSON.stringify(values));
+  const winnerName = eligible.find((entry) => entry.char_id === winnerId)?.name ?? 'Someone';
   // The voter already gets this answer on their own request; everyone else is
   // told, so no one reads the result twice.
   notifyVoters(roll.id, `${winnerName} won ${item.name}.`, exceptCharId);
@@ -206,14 +239,20 @@ export function enqueueRolls(
         if (!awarded)
           run('UPDATE loot_rolls SET status = ?, resolved_at = ? WHERE id = ?', 'unclaimed', Date.now(), id);
       } else if (rule === 'round_robin') {
-        const awardedSoFar = one<{ n: number }>(
-          "SELECT COUNT(*) AS n FROM loot_rolls WHERE party_id = ? AND rule = 'round_robin' AND status = 'awarded'",
+        const cursorRow = one<{ loot_cursor_char_id: string | null }>(
+          'SELECT loot_cursor_char_id FROM parties WHERE id = ?',
           partyId,
-        )!.n;
-        const winner = roster.length > 0 ? roster[awardedSoFar % roster.length]! : null;
+        );
+        let startIndex = 0;
+        if (cursorRow?.loot_cursor_char_id) {
+          const cursorIndex = roster.findIndex((member) => member.char_id === cursorRow.loot_cursor_char_id);
+          if (cursorIndex >= 0) startIndex = (cursorIndex + 1) % roster.length;
+        }
+        const winner = roster.length > 0 ? roster[startIndex]! : null;
         if (winner) {
           const itemAwarded = award(roll, winner.char_id);
           const name = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', winner.char_id)?.name;
+          run('UPDATE parties SET loot_cursor_char_id = ?, updated_at = ? WHERE id = ?', winner.char_id, Date.now(), partyId);
           if (name) notifyVoters(id, `${name} takes ${itemAwarded.name} in turn.`);
         } else {
           run('UPDATE loot_rolls SET status = ?, resolved_at = ? WHERE id = ?', 'unclaimed', Date.now(), id);
@@ -237,6 +276,114 @@ export function lootFor(char: Character): LootRollView[] {
     party.party_id,
   );
   return rolls.map((roll) => rollView(roll, char.id));
+}
+
+export const SPOIL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+function pruneResolvedSpoils(now = Date.now()): void {
+  run(
+    "DELETE FROM loot_rolls WHERE status IN ('awarded', 'unclaimed') AND resolved_at IS NOT NULL AND resolved_at < ?",
+    now - SPOIL_RETENTION_MS,
+  );
+}
+
+export interface SpoilChoiceGroups {
+  need: string[];
+  greed: string[];
+  pass: string[];
+  noAnswer: string[];
+}
+
+export interface SpoilView {
+  id: string;
+  item: { name: string; rarity: string; slot: string; icon: string; power: number };
+  rule: LootRule;
+  resolvedAt: number;
+  status: 'awarded' | 'unclaimed';
+  winner: string | null;
+  winnerCharId: string | null;
+  winnerName: string | null;
+  unclaimed: boolean;
+  choices: SpoilChoiceGroups;
+  need: string[];
+  greed: string[];
+  pass: string[];
+  noAnswer: string[];
+  eligible: number;
+  callerChoice: LootChoice | null;
+  callerOutcome: string;
+  outcome: string;
+}
+
+/** Resolved spoils the caller was eligible for, newest first, regardless of party. */
+export function spoilsFor(char: Character): SpoilView[] {
+  pruneResolvedSpoils();
+  const rows = all<RollRow>(
+    `SELECT r.* FROM loot_rolls r
+       JOIN loot_roll_eligible e ON e.roll_id = r.id
+      WHERE e.char_id = ? AND r.status IN ('awarded', 'unclaimed') AND r.resolved_at IS NOT NULL
+      ORDER BY r.resolved_at DESC, r.id DESC
+      LIMIT 20`,
+    char.id,
+  );
+  return rows.map((row) => {
+    const item = parseItem(row.item_json);
+    const eligible = all<{ char_id: string; name: string }>(
+      `SELECT e.char_id, c.name FROM loot_roll_eligible e
+         JOIN characters c ON c.id = e.char_id
+        WHERE e.roll_id = ?`,
+      row.id,
+    );
+    const votes = all<{ char_id: string; choice: LootChoice }>(
+      'SELECT char_id, choice FROM loot_roll_votes WHERE roll_id = ?',
+      row.id,
+    );
+    const voteByChar = new Map(votes.map((vote) => [vote.char_id, vote.choice]));
+    const groups: SpoilChoiceGroups = { need: [], greed: [], pass: [], noAnswer: [] };
+    for (const entry of eligible) {
+      const choice = voteByChar.get(entry.char_id) ?? null;
+      if (choice === 'need') groups.need.push(entry.name);
+      else if (choice === 'greed') groups.greed.push(entry.name);
+      else if (choice === 'pass') groups.pass.push(entry.name);
+      else groups.noAnswer.push(entry.name);
+    }
+    const distinct = (values: string[]) => [...new Set(values)];
+    groups.need = distinct(groups.need);
+    groups.greed = distinct(groups.greed);
+    groups.pass = distinct(groups.pass);
+    groups.noAnswer = distinct(groups.noAnswer);
+
+    const winnerName =
+      row.winner_char_id === null
+        ? null
+        : (one<{ name: string }>('SELECT name FROM characters WHERE id = ?', row.winner_char_id)?.name ?? null);
+    const callerChoice = voteByChar.get(char.id) ?? null;
+    let callerOutcome = 'lost';
+    if (row.status === 'unclaimed') callerOutcome = 'unclaimed';
+    else if (row.winner_char_id === char.id) callerOutcome = 'won';
+    else if (callerChoice === 'pass') callerOutcome = 'passed';
+
+    return {
+      id: row.id,
+      item: { name: item.name, rarity: item.rarity, slot: item.slot, icon: item.icon, power: item.power },
+      rule: row.rule,
+      resolvedAt: row.resolved_at as number,
+      status: row.status as 'awarded' | 'unclaimed',
+      winner: winnerName,
+      winnerCharId: row.winner_char_id,
+      winnerName,
+      unclaimed: row.status === 'unclaimed',
+      choices: groups,
+      need: groups.need,
+      greed: groups.greed,
+      pass: groups.pass,
+      noAnswer: groups.noAnswer,
+      eligible: eligible.length,
+      callerChoice,
+      callerOutcome,
+      outcome: callerOutcome,
+    };
+  });
 }
 
 export interface LootVoteResult {

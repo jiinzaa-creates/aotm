@@ -215,7 +215,7 @@ import {
   transferLeadership,
   updateParty,
 } from './game/party.ts';
-import { LOOT_CHOICES, lootFor, voteOnRoll } from './game/lootroll.ts';
+import { LOOT_CHOICES, lootFor, spoilsFor, voteOnRoll } from './game/lootroll.ts';
 import {
   createGuild,
   disbandGuild,
@@ -2976,8 +2976,13 @@ export const routes: RouteDef[] = [
     path: '/api/party',
     handler: (ctx) => {
       const char = activeChar(ctx);
-      return { party: partyForChar(char.id), invites: invitesFor(char.id), loot: lootFor(char) };
+      return { party: partyForChar(char.id), invites: invitesFor(char.id), loot: lootFor(char), spoils: spoilsFor(char) };
     },
+  },
+  {
+    method: 'GET',
+    path: '/api/party/spoils',
+    handler: (ctx) => ({ spoils: spoilsFor(activeChar(ctx)) }),
   },
   {
     method: 'GET',

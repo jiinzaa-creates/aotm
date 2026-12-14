@@ -42,6 +42,7 @@ interface PartyRow {
   status: PartyStatus;
   created_at: number;
   updated_at: number;
+  loot_cursor_char_id: string | null;
 }
 
 export interface PartyMemberView {
@@ -69,6 +70,8 @@ export interface PartyView {
   createdAt: number;
   updatedAt: number;
   members: PartyMemberView[];
+  /** Who takes the next round-robin spoils, when that rule is in use. */
+  nextSpoilsName: string | null;
 }
 
 export interface PartyInviteView {
@@ -205,6 +208,18 @@ export function partyView(partyId: string): PartyView | null {
       avatar: avatars.get(member.char_id)!,
       companion: companions.get(member.char_id) ?? null,
     })),
+    nextSpoilsName:
+      row.loot_rule === 'round_robin' && members.length > 0
+        ? (() => {
+            const ordered = [...members].sort((a, b) => a.joined_at - b.joined_at || a.char_id.localeCompare(b.char_id));
+            let startIndex = 0;
+            if (row.loot_cursor_char_id) {
+              const cursorIndex = ordered.findIndex((member) => member.char_id === row.loot_cursor_char_id);
+              if (cursorIndex >= 0) startIndex = (cursorIndex + 1) % ordered.length;
+            }
+            return ordered[startIndex]?.name ?? null;
+          })()
+        : null,
   };
 }
 
@@ -312,6 +327,9 @@ export function leaveParty(char: Character): { party: PartyView | null; disbande
     announceOpenParties(row.world_id);
     return { party: null, disbanded: true };
   }
+  if (row.loot_cursor_char_id === char.id) {
+    run('UPDATE parties SET loot_cursor_char_id = NULL, updated_at = ? WHERE id = ?', Date.now(), row.id);
+  }
   run('DELETE FROM party_members WHERE party_id = ? AND char_id = ?', row.id, char.id);
   const view = partyView(row.id);
   notifyParty(
@@ -337,6 +355,9 @@ export function kickFromParty(char: Character, targetCharId: string): PartyView 
   );
   if (!member) throw new HttpError(404, 'That character is not in your party.', 'not_in_party');
   detachFighter(party.id, targetCharId);
+  if (party.loot_cursor_char_id === targetCharId) {
+    run('UPDATE parties SET loot_cursor_char_id = NULL, updated_at = ? WHERE id = ?', Date.now(), party.id);
+  }
   run('DELETE FROM party_members WHERE party_id = ? AND char_id = ?', party.id, targetCharId);
   const view = partyView(party.id)!;
   notifyParty(

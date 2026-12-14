@@ -1458,6 +1458,7 @@ export interface PartyView {
   createdAt: number;
   updatedAt: number;
   members: PartyMemberView[];
+  nextSpoilsName?: string | null;
 }
 
 export interface OpenPartyView {
