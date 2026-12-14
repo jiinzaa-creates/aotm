@@ -50,6 +50,7 @@ import { prestigePips } from '../content/prestige.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { awardFor } from './achievements.ts';
+import { pairBlocked } from './blocks.ts';
 
 /* ------------------------------------------------------------------ types -- */
 
@@ -926,7 +927,7 @@ export function setDefense(char: Character, input: { tactics?: string; refresh?:
   return arenaView(char);
 }
 
-function pickAsyncOpponent(char: Character, rating: number): { row: DefenseRow; char: Character } {
+export function pickAsyncOpponent(char: Character, rating: number): { row: DefenseRow; char: Character } {
   const candidates = all<{ char_id: string; power: number; rating: number }>(
     `SELECT d.char_id, d.power, r.rating
      FROM pvp_defense_teams d
@@ -937,11 +938,21 @@ function pickAsyncOpponent(char: Character, rating: number): { row: DefenseRow; 
          SELECT 1 FROM pvp_matches m
          WHERE m.status = 'active' AND (m.attacker_char_id = d.char_id OR m.defender_char_id = d.char_id)
        )
-     ORDER BY ABS(r.rating - ?) ASC, d.updated_at ASC
+       AND NOT EXISTS (
+         SELECT 1 FROM friendships f
+         WHERE f.status = 'blocked'
+           AND (
+             (f.requester_char_id = ? AND f.addressee_char_id = d.char_id)
+             OR (f.requester_char_id = d.char_id AND f.addressee_char_id = ?)
+           )
+       )
+     ORDER BY ABS(r.rating - ?) ASC, r.char_id ASC
      LIMIT 12`,
     seasonNow(),
     char.id,
     char.userId,
+    char.id,
+    char.id,
     rating,
   );
   const window =
@@ -1546,14 +1557,20 @@ export function leaveQueue(char: Character): ArenaView {
   return arenaView(char);
 }
 
-function tryPairQueue(): void {
-  const entries = [...queue.values()].sort((a, b) => a.rating - b.rating);
+export function tryPairQueue(): void {
+  const entries = [...queue.values()].sort(
+    (a, b) => a.rating - b.rating || a.charId.localeCompare(b.charId),
+  );
+  const paired = new Set<string>();
   for (let i = 0; i < entries.length; i++) {
     const a = entries[i]!;
-    if (!queue.has(a.charId)) continue;
+    if (paired.has(a.charId) || !queue.has(a.charId)) continue;
+    let chosen = -1;
     for (let j = i + 1; j < entries.length; j++) {
       const b = entries[j]!;
-      if (!queue.has(b.charId)) continue;
+      if (paired.has(b.charId) || !queue.has(b.charId)) continue;
+      // A block is symmetric: neither side is told why the pair is skipped.
+      if (pairBlocked(a.charId, b.charId)) continue;
       const elapsed = Math.min(Date.now() - a.since, Date.now() - b.since);
       const window = Math.min(
         ARENA_MATCHMAKING.liveMaxWindow,
@@ -1567,17 +1584,28 @@ function tryPairQueue(): void {
       if (activeMatchFor(charA.id) || activeMatchFor(charB.id)) {
         queue.delete(charA.id);
         queue.delete(charB.id);
-        continue;
+        paired.add(a.charId);
+        paired.add(b.charId);
+        chosen = -2;
+        break;
       }
-      queue.delete(charA.id);
-      queue.delete(charB.id);
-      try {
-        const match = createLiveMatch(charA, charB);
-        notifyMatch(match.id, 'matched');
-      } catch {
-        /* a match row was created by another path; both are already out of the queue */
-      }
+      chosen = j;
       break;
+    }
+    if (chosen === -1 || chosen === -2) continue;
+    const b = entries[chosen]!;
+    const charA = loadCharacter(a.charId);
+    const charB = loadCharacter(b.charId);
+    if (!charA || !charB) continue;
+    paired.add(a.charId);
+    paired.add(b.charId);
+    queue.delete(charA.id);
+    queue.delete(charB.id);
+    try {
+      const match = createLiveMatch(charA, charB);
+      notifyMatch(match.id, 'matched');
+    } catch {
+      /* a match row was created by another path; both are already out of the queue */
     }
   }
 }

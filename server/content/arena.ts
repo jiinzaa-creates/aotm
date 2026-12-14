@@ -95,7 +95,6 @@ export function previousSeasonId(season: string): string {
 
 export const ARENA_MATCHMAKING = {
   asyncWindow: 150,
-  asyncWidenAfterMs: 15_000,
   asyncWideWindow: 400,
   liveWindow: 100,
   liveStep: 50,

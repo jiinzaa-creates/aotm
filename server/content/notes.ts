@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-block-holds-in-the-arena',
+    date: '2026-12-14',
+    title: 'The block holds in the arena',
+    body: 'A blocked player can no longer be matched against you in the arena, in an async challenge or the live queue, in either direction. A challenge that finds no reachable opponent reports the same result as any other empty search. Ratings, windows, anti-farm rules, caps, settlement, payouts and rewards work as before for everyone else.',
+    tags: ['arena'],
+  },
+  {
     id: '2026-12-every-name-on-the-roster',
     date: '2026-12-14',
     title: 'Every name on the roster',
