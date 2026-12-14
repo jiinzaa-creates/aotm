@@ -182,6 +182,7 @@ import {
   enhance,
   equip,
   listOnMarket,
+  marketPage,
   salvage,
   sell,
   setKept,
@@ -2539,6 +2540,19 @@ export const routes: RouteDef[] = [
     },
   },
   /* --------------------------------------------------------------- market --- */
+  {
+    // The whole board in pages, newest first, each page read with the cursor the
+    // last row printed. Read-only: buying, listing and cancelling are unchanged,
+    // and an id from an older page is refused exactly as before if it has closed.
+    method: 'GET',
+    path: '/api/market',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`market:read:${char.id}`, 120, 60_000);
+      return marketPage((ctx.query.get('before') ?? '').slice(0, 80));
+    },
+  },
   {
     method: 'POST',
     path: '/api/market/list',

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-whole-market',
+    date: '2026-12-14',
+    title: 'The market shows all of it',
+    body: 'The Market window now says how many listings are open in all, not only the newest sixty it loads first. A Show older listings button brings the rest onto the board, a page at a time. The order is fixed: the newest listing first, and a listing posted in the same moment as another can no longer hide one or appear on two pages. The counts, the filters and the sort cover only the listings you have loaded, and the panel says so. Buying, listing and cancelling work as before.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-recent-spoils',
     date: '2026-12-14',
     title: 'The spoils record',

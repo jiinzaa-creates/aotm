@@ -812,7 +812,7 @@ export interface GameState {
   factions: FactionView[];
   factionWar: FactionWarView;
   raids: RaidView[];
-  market: { listings: MarketListing[]; mine: MarketListing[] };
+  market: { listings: MarketListing[]; mine: MarketListing[]; total: number };
   consumables: {
     id: string;
     name: string;

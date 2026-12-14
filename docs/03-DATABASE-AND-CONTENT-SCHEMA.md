@@ -66,6 +66,15 @@ market(id PK, seller_char_id, item_instance → inventory.id, price, created_at,
        status, buyer_char_id)
   -- status: open | sold | cancelled'; the item row is relisted atomically
 
+The board is read a page at a time, sixty open listings per page, newest first.
+A page cursor is `created_at` plus the listing id, because two listings can be
+posted in the same millisecond: `ORDER BY m.created_at DESC, m.id DESC` makes
+the order total, so no open listing is skipped and none appears on two pages. A
+character state carries the newest page and `market.total`, the count of every
+open listing, so the panel can say how much it has not read yet. The read is a
+plain `SELECT`; buying, listing and cancelling are unchanged, and a cursor that
+does not parse shows the newest page.
+
 chat(id PK AUTOINCREMENT, channel, world_id, author_char_id, author_name, text, at)
 INDEX chat(channel, at DESC)
 

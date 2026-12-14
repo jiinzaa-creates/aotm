@@ -31,7 +31,16 @@ import { activeEventViews, type EventView } from './events.ts';
 import { activeQuestViews, availableQuests, questCounts } from './quests.ts';
 import { discoveriesFor, npcsHere, trainerOffers } from './world.ts';
 import { combatView, encounterForChar, inventoryConsumables } from './combat.ts';
-import { buybackShelf, inventoryView, marketListings, myListings, type BuybackView, type ItemView, type MarketListing } from './inventory.ts';
+import {
+  buybackShelf,
+  inventoryView,
+  marketListings,
+  marketTotal,
+  myListings,
+  type BuybackView,
+  type ItemView,
+  type MarketListing,
+} from './inventory.ts';
 import { factionViews, type FactionView } from './social.ts';
 import { factionWarState, type FactionWarView } from './factionwar.ts';
 import { partyForChar } from './party.ts';
@@ -210,7 +219,7 @@ export interface GameState {
   factions: FactionView[];
   factionWar: FactionWarView;
   raids: RaidView[];
-  market: { listings: MarketListing[]; mine: MarketListing[] };
+  market: { listings: MarketListing[]; mine: MarketListing[]; total: number };
   consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
   /**
    * Global, this world's local, and the caller's guild and party, each capped
@@ -513,7 +522,7 @@ export function buildState(charId: string): GameState {
     factions: factionViews(char),
     factionWar: factionWarState(char),
     raids: raidViewsFor(char, partyForChar(charId)),
-    market: { listings: marketListings(), mine: myListings(charId) },
+    market: { listings: marketListings(), mine: myListings(charId), total: marketTotal() },
     // Every consumable effect is sent as data, so the client can label an
     // antidote or an insight tonic. Nothing is filtered out of the list.
     consumables: inventoryConsumables(charId).map((c) => ({

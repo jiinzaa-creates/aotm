@@ -394,7 +394,21 @@ function ListingInspect({
 
 export default function MarketPanel({ game }: PanelProps) {
   const state = game.state!;
-  const { listings, mine } = state.market;
+  const { mine, total } = state.market;
+  const newest = state.market.listings;
+  const [older, setOlder] = useState<MarketListing[]>([]);
+  const [olderError, setOlderError] = useState('');
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  // A buy, a cancel or a new listing rebuilds the board on the server. The pages
+  // read below the newest one are dropped then, so a row that has just sold is
+  // never shown with a Buy button the server would refuse.
+  const boardSig = `${newest[0]?.id ?? '-'}:${newest.length}:${total}`;
+  const [lastSig, setLastSig] = useState(boardSig);
+  if (lastSig !== boardSig) {
+    setLastSig(boardSig);
+    setOlder([]);
+    setOlderError('');
+  }
   const [search, setSearch] = useUiPref<string>('market.search', '');
   const [sort, setSort] = useUiPref<ListingSort>('market.sort', 'price');
   const [kind, setKind] = useUiPref<string>('market.kind', 'all');
@@ -416,6 +430,32 @@ export default function MarketPanel({ game }: PanelProps) {
   const mineIds = useMemo(() => new Set(mine.map((listing) => listing.id)), [mine]);
   const gold = state.character.gold;
   const level = state.character.level;
+
+  const listings = useMemo(
+    () => [...newest, ...older.filter((row) => !newest.some((first) => first.id === row.id))],
+    [newest, older],
+  );
+  const loaded = listings.length;
+  const hasMore = loaded < total;
+
+  async function loadOlder() {
+    const last = listings[listings.length - 1];
+    if (!last || loadingOlder) return;
+    setLoadingOlder(true);
+    setOlderError('');
+    try {
+      const page = await http<{ listings: MarketListing[]; total: number }>(
+        `/api/market?before=${encodeURIComponent(`${last.createdAt}:${last.id}`)}`,
+      );
+      setOlder((prev) => [...prev, ...page.listings]);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'The market did not answer. Try again.';
+      setOlderError(message);
+      game.toast(message, 'bad');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   const decorated: DecoratedListing[] = useMemo(
     () =>
@@ -473,21 +513,26 @@ export default function MarketPanel({ game }: PanelProps) {
       return true;
     });
     const compare = (a: DecoratedListing, b: DecoratedListing): number => {
+      // Two listings can be posted in the same millisecond, and the board is read
+      // a page at a time. The id breaks that tie the same way the server does, so
+      // an order never shuffles between reads and no row lands on two pages.
+      const tie = a.listing.id < b.listing.id ? 1 : a.listing.id > b.listing.id ? -1 : 0;
       switch (sort) {
         case 'perUnit':
-          return a.perUnit - b.perUnit;
+          return a.perUnit - b.perUnit || tie;
         case 'power':
           return (
             b.listing.item.power + b.listing.item.defense - (a.listing.item.power + a.listing.item.defense) ||
-            a.listing.price - b.listing.price
+            a.listing.price - b.listing.price ||
+            tie
           );
         case 'tier':
-          return b.listing.item.tier - a.listing.item.tier || a.listing.price - b.listing.price;
+          return b.listing.item.tier - a.listing.item.tier || a.listing.price - b.listing.price || tie;
         case 'newest':
-          return b.listing.createdAt - a.listing.createdAt;
+          return b.listing.createdAt - a.listing.createdAt || tie;
         case 'price':
         default:
-          return a.listing.price - b.listing.price;
+          return a.listing.price - b.listing.price || tie;
       }
     };
     return [...filtered].sort(compare);
@@ -518,7 +563,7 @@ export default function MarketPanel({ game }: PanelProps) {
         onChange={setMineTab}
         label="Market view"
         options={[
-          { id: 'listings', label: 'Listings', count: listings.length },
+          { id: 'listings', label: 'Listings', count: total },
           {
             id: 'merchants',
             label: 'Merchants',
@@ -532,7 +577,11 @@ export default function MarketPanel({ game }: PanelProps) {
           <div className="market-columns">
             <Panel
               title="Open listings"
-              kicker={`${rows.length} of ${listings.length} on the board`}
+              kicker={
+                hasMore
+                  ? `${rows.length} of ${loaded} shown · ${formatCount(total)} open in all`
+                  : `${rows.length} of ${formatCount(total)} on the board`
+              }
               actions={<SortSelect value={sort} onChange={setSort} options={LISTING_SORTS} label="Sort" />}
             >
               <Toolbar>
@@ -599,24 +648,33 @@ export default function MarketPanel({ game }: PanelProps) {
               {rows.length === 0 ? (
                 <Empty
                   action={
-                    <button
-                      className="btn small"
-                      onClick={() => {
-                        setSearch('');
-                        setKind('all');
-                        setSlot('all');
-                        setRarity('all');
-                        setAffordable(false);
-                        setUsable(false);
-                      }}
-                    >
-                      Clear filters
-                    </button>
+                    <>
+                      <button
+                        className="btn small"
+                        onClick={() => {
+                          setSearch('');
+                          setKind('all');
+                          setSlot('all');
+                          setRarity('all');
+                          setAffordable(false);
+                          setUsable(false);
+                        }}
+                      >
+                        Clear filters
+                      </button>
+                      {hasMore && (
+                        <button className="btn small ghost" disabled={loadingOlder} onClick={loadOlder}>
+                          {loadingOlder ? 'Loading older listings…' : `Show ${formatCount(total - loaded)} older`}
+                        </button>
+                      )}
+                    </>
                   }
                 >
-                  {listings.length === 0
+                  {total === 0
                     ? 'No listings yet. Be the first to name a price — that is how markets begin.'
-                    : 'No listing matches these filters. Clear them to see the whole board.'}
+                    : hasMore
+                      ? `Nothing in the newest ${loaded} listings matches these filters. ${formatCount(total - loaded)} older listings are not loaded yet — load them, or clear the filters.`
+                      : 'No listing matches these filters. Clear them to see the whole board.'}
                 </Empty>
               ) : (
                 <div className="listing-list">
@@ -656,6 +714,21 @@ export default function MarketPanel({ game }: PanelProps) {
                       </div>
                     </article>
                   ))}
+                </div>
+              )}
+              {hasMore && (
+                <div className="market-more">
+                  <button className="btn small ghost" disabled={loadingOlder} onClick={loadOlder}>
+                    {loadingOlder
+                      ? 'Loading older listings…'
+                      : `Show older listings (${formatCount(total - loaded)} more)`}
+                  </button>
+                  <p className="fineprint">
+                    You are looking at the newest {loaded} of {formatCount(total)} open listings. The counts, the
+                    filters and the sort cover only what is loaded, so load the older ones before you decide nothing
+                    matches.
+                  </p>
+                  {olderError && <p className="fineprint shop-error">{olderError}</p>}
                 </div>
               )}
             </Panel>

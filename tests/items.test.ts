@@ -390,6 +390,22 @@ test('items equip, consume, stack, craft and trade as their own instances', asyn
     'the listing is closed',
   );
 
+  // The whole board, a page at a time. Reading it is read-only, so every action
+  // above keeps its answer, and a cursor that does not parse shows the newest
+  // page instead of failing.
+  const board = await api(bob, '/api/market');
+  assert.equal(board.status, 200, JSON.stringify(board.body));
+  assert.equal(typeof board.body.total, 'number', 'the read says how many listings are open');
+  assert.ok(Array.isArray(board.body.listings), 'the read carries a page of listings');
+  assert.equal((await stateFor(bob)).market.total, board.body.total, 'the state carries the same count');
+  const oddCursor = await api(bob, '/api/market?before=not-a-cursor');
+  assert.equal(oddCursor.status, 200, JSON.stringify(oddCursor.body));
+  assert.deepEqual(
+    oddCursor.body.listings.map((row: any) => row.id),
+    board.body.listings.map((row: any) => row.id),
+    'a cursor that does not parse shows the newest page',
+  );
+
   // ------------------------------------------------- weapon elements ---
   await t.test("an equipped weapon's element decides what a strike is made of", async () => {
     const granted = await api(bob, `/api/admin/characters/${alice.charId}/items`, {

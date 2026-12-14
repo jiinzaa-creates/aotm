@@ -643,7 +643,38 @@ export interface MarketListing {
   createdAt: number;
 }
 
-export function marketListings(): MarketListing[] {
+/** How many listings one page of the board carries. */
+export const MARKET_PAGE_SIZE = 60;
+
+/** One page of the board, and how many listings are open in all. */
+export interface MarketPage {
+  listings: MarketListing[];
+  /** Every open listing, not only the ones this page carries. */
+  total: number;
+}
+
+/** The cursor that reads the listings older than `listing`. */
+export function marketCursor(listing: MarketListing): string {
+  return `${listing.createdAt}:${listing.id}`;
+}
+
+/**
+ * A cursor is a created time plus a listing id. Two listings can share a
+ * millisecond, so the id is the tiebreaker: `created_at` alone would skip one
+ * row and repeat another at a page boundary. A cursor that does not parse is
+ * ignored, so a hand-edited link still shows the newest page.
+ */
+function marketCursorOf(before: string | null | undefined): { createdAt: number; id: string } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const createdAt = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isInteger(createdAt) || createdAt <= 0 || id.length > 64) return null;
+  return { createdAt, id };
+}
+
+function marketRows(cursor: { createdAt: number; id: string } | null): MarketListing[] {
   const rows = all<{
     id: string;
     seller_name: string;
@@ -655,9 +686,15 @@ export function marketListings(): MarketListing[] {
     item_row_id: string;
     template_id: string;
   }>(
-    `SELECT m.id, m.seller_name, m.price, m.created_at, i.item_json, i.qty, i.slot, i.id AS item_row_id, i.template_id
-     FROM market m JOIN inventory i ON i.id = m.item_id
-     WHERE m.status = 'open' ORDER BY m.created_at DESC LIMIT 60`,
+    cursor
+      ? `SELECT m.id, m.seller_name, m.price, m.created_at, i.item_json, i.qty, i.slot, i.id AS item_row_id, i.template_id
+         FROM market m JOIN inventory i ON i.id = m.item_id
+         WHERE m.status = 'open' AND (m.created_at < ? OR (m.created_at = ? AND m.id < ?))
+         ORDER BY m.created_at DESC, m.id DESC LIMIT ${MARKET_PAGE_SIZE}`
+      : `SELECT m.id, m.seller_name, m.price, m.created_at, i.item_json, i.qty, i.slot, i.id AS item_row_id, i.template_id
+         FROM market m JOIN inventory i ON i.id = m.item_id
+         WHERE m.status = 'open' ORDER BY m.created_at DESC, m.id DESC LIMIT ${MARKET_PAGE_SIZE}`,
+    ...(cursor ? [cursor.createdAt, cursor.createdAt, cursor.id] : []),
   );
   return rows.map((r) => {
     const item = itemView({
@@ -680,6 +717,21 @@ export function marketListings(): MarketListing[] {
       item,
     };
   });
+}
+
+/** The newest page of the board, which is what a character state carries. */
+export function marketListings(): MarketListing[] {
+  return marketRows(null);
+}
+
+/** Every open listing, so the client can say how much it has not read yet. */
+export function marketTotal(): number {
+  return one<{ n: number }>("SELECT COUNT(*) AS n FROM market WHERE status = 'open'")?.n ?? 0;
+}
+
+/** One page of the board, newest first, plus the size of the whole board. */
+export function marketPage(before?: string | null): MarketPage {
+  return { listings: marketRows(marketCursorOf(before)), total: marketTotal() };
 }
 
 const MARKET_TAX = 0.05;
