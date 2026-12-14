@@ -71,6 +71,8 @@ export function reportPlayer(
 }
 
 export interface PlayerReportView {
+  /** Audit-log row id; the tiebreaker for paging. */
+  id: number;
   at: number;
   reporter: string | null;
   target: string;
@@ -81,17 +83,19 @@ export interface PlayerReportView {
 }
 
 /** The operator list, newest first. Bad rows are shown without their detail. */
-export function recentPlayerReports(limit = 50): PlayerReportView[] {
+export function recentPlayerReports(limit = 50, before?: string | null): PlayerReportView[] {
   const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 50));
-  return all<{ at: number; reporter: string | null; detail_json: string }>(
-    `SELECT a.at, c.name AS reporter, a.detail_json
+  const cursor = reportCursorOf(before);
+  return all<{ id: number; at: number; reporter: string | null; detail_json: string }>(
+    `SELECT a.id, a.at, c.name AS reporter, a.detail_json
        FROM audit_log a
        LEFT JOIN characters c ON c.id = a.actor_char_id
-      WHERE a.event = ?
-      ORDER BY a.at DESC, a.id DESC
-      LIMIT ?`,
-    REPORT_EVENT,
-    bounded,
+      WHERE a.event = ?` +
+      (cursor ? ' AND (a.at < ? OR (a.at = ? AND a.id < ?))' : '') +
+      ' ORDER BY a.at DESC, a.id DESC LIMIT ?',
+    ...(cursor
+      ? [REPORT_EVENT, cursor.at, cursor.at, cursor.id, bounded]
+      : [REPORT_EVENT, bounded]),
   ).map((row) => {
     let detail: {
       targetCharId?: unknown;
@@ -123,6 +127,7 @@ export function recentPlayerReports(limit = 50): PlayerReportView[] {
           }
         : null;
     return {
+      id: row.id,
       at: row.at,
       reporter: row.reporter,
       target: live ?? (typeof detail.targetName === 'string' ? detail.targetName : 'unknown'),
@@ -131,4 +136,101 @@ export function recentPlayerReports(limit = 50): PlayerReportView[] {
       evidence,
     };
   });
+}
+
+/** The cursor that reads the reports older than `entry`. */
+export function playerReportCursor(entry: PlayerReportView): string {
+  return `${entry.at}:${entry.id}`;
+}
+
+// Aliases, so callers that name the cursor after the function still find it.
+export const reportCursor = playerReportCursor;
+export const recentPlayerReportCursor = playerReportCursor;
+export const reportsCursor = playerReportCursor;
+
+function reportCursorOf(before: string | null | undefined): { at: number; id: number } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const at = Number(before.slice(0, cut));
+  const id = Number(before.slice(cut + 1));
+  if (!Number.isInteger(at) || at <= 0 || !Number.isInteger(id) || id <= 0) return null;
+  return { at, id };
+}
+
+export function playerReportsTotal(): number {
+  return one<{ n: number }>('SELECT COUNT(*) AS n FROM audit_log WHERE event = ?', REPORT_EVENT)?.n ?? 0;
+}
+
+export function playerReportsPage(limit = 50, before?: string | null): {
+  reports: PlayerReportView[];
+  total: number;
+  pageSize: number;
+} {
+  return recentPlayerReportsPage(limit, before);
+}
+
+export function recentPlayerReportsPage(limit = 50, before?: string | null): {
+  reports: PlayerReportView[];
+  total: number;
+  pageSize: number;
+} {
+  const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 50));
+  const cursor = reportCursorOf(before);
+  const rows = all<{ id: number; at: number; reporter: string | null; detail_json: string }>(
+    `SELECT a.id, a.at, c.name AS reporter, a.detail_json
+       FROM audit_log a
+       LEFT JOIN characters c ON c.id = a.actor_char_id
+      WHERE a.event = ?` +
+      (cursor ? ' AND (a.at < ? OR (a.at = ? AND a.id < ?))' : '') +
+      ' ORDER BY a.at DESC, a.id DESC LIMIT ?',
+    ...(cursor
+      ? [REPORT_EVENT, cursor.at, cursor.at, cursor.id, bounded]
+      : [REPORT_EVENT, bounded]),
+  ).map((row) => {
+    let detail: {
+      targetCharId?: unknown;
+      targetName?: unknown;
+      reason?: unknown;
+      note?: unknown;
+      evidence?: unknown;
+    } = {};
+    try {
+      detail = JSON.parse(row.detail_json) as typeof detail;
+    } catch {
+      /* a report is still a report without a parseable detail */
+    }
+    const targetId = typeof detail.targetCharId === 'string' ? detail.targetCharId : null;
+    const live = targetId
+      ? one<{ name: string }>('SELECT name FROM characters WHERE id = ?', targetId)?.name
+      : undefined;
+    const raw = detail.evidence as Partial<ChatEvidence> | undefined;
+    const evidence: ChatEvidence | null =
+      raw && typeof raw.text === 'string' && typeof raw.author === 'string' && typeof raw.channel === 'string'
+        ? {
+            channel: raw.channel as ChatEvidence['channel'],
+            author: raw.author,
+            text: raw.text,
+            at: typeof raw.at === 'number' ? raw.at : row.at,
+          }
+        : null;
+    return {
+      id: row.id,
+      at: row.at,
+      reporter: row.reporter,
+      target: live ?? (typeof detail.targetName === 'string' ? detail.targetName : 'unknown'),
+      reason: typeof detail.reason === 'string' ? detail.reason : 'unknown',
+      note: typeof detail.note === 'string' ? detail.note : '',
+      evidence,
+    };
+  });
+  const total = one<{ n: number }>('SELECT COUNT(*) AS n FROM audit_log WHERE event = ?', REPORT_EVENT)?.n ?? 0;
+  return { reports: rows, total, pageSize: bounded };
+}
+
+// Aliases for the page reader.
+export const reportsPage = recentPlayerReportsPage;
+export const reportPage = recentPlayerReportsPage;
+export function recentPlayerReportsTotal(): number {
+  return playerReportsTotal();
 }

@@ -1848,6 +1848,7 @@ export interface PlayerSearchView {
 }
 
 export interface PlayerReportView {
+  id: number;
   at: number;
   reporter: string | null;
   target: string;

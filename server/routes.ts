@@ -200,6 +200,8 @@ import {
   REPORT_NOTE_MAX,
   REPORT_REASONS,
   recentPlayerReports,
+  recentPlayerReportsPage,
+  recentPlayerReportsTotal,
   reportPlayer,
   type ReportReason,
 } from './game/reports.ts';
@@ -1750,10 +1752,13 @@ export const routes: RouteDef[] = [
     // and nowhere the reported player can read.
     method: 'GET',
     path: '/api/admin/reports',
+    cacheControl: 'no-store',
     handler: (ctx) => {
       adminChar(ctx);
       const raw = Number(ctx.query.get('limit') ?? 50);
-      return { reports: recentPlayerReports(Number.isFinite(raw) ? raw : 50) };
+      const limit = Number.isFinite(raw) ? raw : 50;
+      const before = (ctx.query.get('before') ?? '').slice(0, 80);
+      return recentPlayerReportsPage(limit, before || null);
     },
   },
   {

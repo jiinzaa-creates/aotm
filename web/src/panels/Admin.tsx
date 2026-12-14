@@ -372,6 +372,10 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
   const [error, setError] = useState('');
   // Player reports land here: the other end of the report door in People.
   const [reports, setReports] = useState<PlayerReportView[]>([]);
+  const [olderReports, setOlderReports] = useState<PlayerReportView[]>([]);
+  const [reportsTotal, setReportsTotal] = useState(0);
+  const [loadingReports, setLoadingReports] = useState(false);
+  const [reportsError, setReportsError] = useState('');
 
   const [charId, setCharId] = useState('');
   const [mode, setMode] = useState<'grants' | 'customize'>('grants');
@@ -418,11 +422,51 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
     [loadDetail, selectedId],
   );
 
+  const loadReports = useCallback(async () => {
+    setLoadingReports(true);
+    setReportsError('');
+    try {
+      const data = await http<{ reports: PlayerReportView[]; total: number; pageSize: number }>(
+        '/api/admin/reports?limit=25',
+      );
+      setReports(data.reports);
+      setOlderReports([]);
+      setReportsTotal(data.total);
+    } catch (err) {
+      setReports([]);
+      setOlderReports([]);
+      setReportsTotal(0);
+      setReportsError(errorMessage(err, 'Could not load reports.'));
+    } finally {
+      setLoadingReports(false);
+    }
+  }, []);
+
+  const loadOlderReports = useCallback(async () => {
+    const allReports = [...reports, ...olderReports];
+    const last = allReports[allReports.length - 1];
+    if (!last || loadingReports) return;
+    setLoadingReports(true);
+    setReportsError('');
+    try {
+      const data = await http<{ reports: PlayerReportView[]; total: number; pageSize: number }>(
+        `/api/admin/reports?limit=25&before=${encodeURIComponent(`${last.at}:${last.id}`)}`,
+      );
+      setOlderReports((rows) => {
+        const seen = new Set([...reports, ...rows].map((row) => row.id));
+        return [...rows, ...data.reports.filter((row) => !seen.has(row.id))];
+      });
+      setReportsTotal(data.total);
+    } catch (err) {
+      setReportsError(errorMessage(err, 'Could not load older reports.'));
+    } finally {
+      setLoadingReports(false);
+    }
+  }, [reports, olderReports, loadingReports]);
+
   useEffect(() => {
     void loadList();
-    void http<{ reports: PlayerReportView[] }>('/api/admin/reports?limit=25')
-      .then((data) => setReports(data.reports))
-      .catch(() => setReports([]));
+    void loadReports();
     // Item templates come from the public codex so a grant cannot name an item
     // the game does not have.
     void http<Codex>('/api/codex')
@@ -469,9 +513,13 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
       {error && <p className="admin-error">{error}</p>}
       <Panel
         title="Player reports"
-        kicker={reports.length === 0 ? 'none yet' : `${reports.length} newest`}
+        kicker={
+          reportsTotal === 0
+            ? 'none yet'
+            : `${Math.min(reports.length + olderReports.length, reportsTotal)} of ${reportsTotal} newest`
+        }
       >
-        {reports.length === 0 ? (
+        {reportsTotal === 0 && reports.length + olderReports.length === 0 ? (
           <Empty>No player has reported anyone.</Empty>
         ) : (
           <div className="paperdoll-matrix-wrap">
@@ -487,8 +535,8 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
                 </tr>
               </thead>
               <tbody>
-                {reports.map((report, index) => (
-                  <tr key={`${report.at}-${index}`}>
+                {[...reports, ...olderReports].map((report, index) => (
+                  <tr key={`${report.id}-${index}`}>
                     <td>{new Date(report.at).toLocaleString()}</td>
                     <td>{report.reporter ?? 'deleted account'}</td>
                     <td>{report.target}</td>
@@ -503,6 +551,20 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
                 ))}
               </tbody>
             </table>
+            {reports.length + olderReports.length < reportsTotal && (
+              <div className="ladder-more">
+                <button
+                  className="btn small ghost"
+                  disabled={loadingReports}
+                  onClick={() => void loadOlderReports()}
+                >
+                  {loadingReports
+                    ? 'Loading older reports…'
+                    : `Show older reports (${reportsTotal - (reports.length + olderReports.length)} more)`}
+                </button>
+                {reportsError && <p className="fineprint ladder-error">{reportsError}</p>}
+              </div>
+            )}
             <p className="fineprint">
               A report is a request to look, not a verdict. The reported player is never told, and only this screen
               names the reporter.
