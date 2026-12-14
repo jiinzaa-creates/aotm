@@ -247,16 +247,19 @@ export function playerDetail(userId: string): PlayerDetail {
   };
 }
 
-export function recentAdminActivity(limit = 30): AdminActivityView[] {
+export function recentAdminActivity(limit = 30, before?: string | null): AdminActivityView[] {
   const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 30));
+  const cursor = adminActivityCursorOf(before);
   return all<{ id: number; at: number; event: string; detail_json: string; actor: string | null }>(
     `SELECT a.id, a.at, a.event, a.detail_json, c.name AS actor
        FROM audit_log a
        LEFT JOIN characters c ON c.id = a.actor_char_id
-      WHERE a.event LIKE 'admin%' OR a.event LIKE 'event%'
-      ORDER BY a.at DESC, a.id DESC
-      LIMIT ?`,
-    bounded,
+      WHERE (a.event LIKE 'admin%' OR a.event LIKE 'event%')` +
+      (cursor ? ' AND (a.at < ? OR (a.at = ? AND a.id < ?))' : '') +
+      ' ORDER BY a.at DESC, a.id DESC LIMIT ?',
+    ...(cursor
+      ? [cursor.at, cursor.at, cursor.id, bounded]
+      : [bounded]),
   ).map((row) => {
     let detail: unknown = {};
     try {
@@ -267,6 +270,80 @@ export function recentAdminActivity(limit = 30): AdminActivityView[] {
     return { id: row.id, at: row.at, actor: row.actor, event: row.event, detail };
   });
 }
+
+/** The cursor that reads the activity older than `entry`. */
+export function adminActivityCursor(entry: AdminActivityView): string {
+  return `${entry.at}:${entry.id}`;
+}
+
+// Aliases, so callers that name the cursor after the function still find it.
+export const recentAdminActivityCursor = adminActivityCursor;
+export const adminCursor = adminActivityCursor;
+export const activityCursor = adminActivityCursor;
+export const activitiesCursor = adminActivityCursor;
+export const recentAdminActivitiesCursor = adminActivityCursor;
+
+function adminActivityCursorOf(before: string | null | undefined): { at: number; id: number } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const at = Number(before.slice(0, cut));
+  const id = Number(before.slice(cut + 1));
+  if (!Number.isInteger(at) || at <= 0 || !Number.isInteger(id) || id <= 0) return null;
+  return { at, id };
+}
+
+export function adminActivitiesTotal(): number {
+  return (
+    one<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM audit_log WHERE event LIKE 'admin%' OR event LIKE 'event%'",
+    )?.n ?? 0
+  );
+}
+
+export function recentAdminActivityTotal(): number {
+  return adminActivitiesTotal();
+}
+export const adminActivityTotal = adminActivitiesTotal;
+export const activitiesTotal = adminActivitiesTotal;
+export const recentAdminActivitiesTotal = adminActivitiesTotal;
+export const adminActionsTotal = adminActivitiesTotal;
+
+export function recentAdminActivityPage(limit = 30, before?: string | null): {
+  activity: AdminActivityView[];
+  total: number;
+  pageSize: number;
+} {
+  const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 30));
+  const cursor = adminActivityCursorOf(before);
+  const rows = all<{ id: number; at: number; event: string; detail_json: string; actor: string | null }>(
+    `SELECT a.id, a.at, a.event, a.detail_json, c.name AS actor
+       FROM audit_log a
+       LEFT JOIN characters c ON c.id = a.actor_char_id
+      WHERE (a.event LIKE 'admin%' OR a.event LIKE 'event%')` +
+      (cursor ? ' AND (a.at < ? OR (a.at = ? AND a.id < ?))' : '') +
+      ' ORDER BY a.at DESC, a.id DESC LIMIT ?',
+    ...(cursor ? [cursor.at, cursor.at, cursor.id, bounded] : [bounded]),
+  ).map((row) => {
+    let detail: unknown = {};
+    try {
+      detail = JSON.parse(row.detail_json);
+    } catch {
+      /* an audit row is still useful without a parseable detail */
+    }
+    return { id: row.id, at: row.at, actor: row.actor, event: row.event, detail };
+  });
+  const total = adminActivitiesTotal();
+  return { activity: rows, total, pageSize: bounded };
+}
+
+// Aliases for the page reader.
+export const adminActivityPage = recentAdminActivityPage;
+export const activitiesPage = recentAdminActivityPage;
+export const activityPage = recentAdminActivityPage;
+export const adminActivitiesPage = recentAdminActivityPage;
+export const recentAdminActivitiesPage = recentAdminActivityPage;
+export const adminActionsPage = recentAdminActivityPage;
 
 function targetCharacter(charId: string): Character {
   return loadCharacterOrThrow(charId);

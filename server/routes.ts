@@ -115,6 +115,7 @@ import {
   contentRevision,
   isContentKind,
   recentContentAudit,
+  recentContentAuditPage,
   resetContent,
   updateContent,
 } from './game/contentadmin.ts';
@@ -169,6 +170,7 @@ import {
   listPlayers,
   playerDetail,
   recentAdminActivity,
+  recentAdminActivityPage,
   setAbilityKnowledge,
   setPlayerRole,
   signOutPlayer,
@@ -1569,10 +1571,13 @@ export const routes: RouteDef[] = [
   {
     method: 'GET',
     path: '/api/admin/audit',
+    cacheControl: 'no-store',
     handler: (ctx) => {
       adminChar(ctx);
       const raw = Number(ctx.query.get('limit') ?? 25);
-      return { audit: recentContentAudit(Number.isFinite(raw) ? raw : 25) };
+      const limit = Number.isFinite(raw) ? raw : 25;
+      const before = (ctx.query.get('before') ?? '').slice(0, 80);
+      return recentContentAuditPage(limit, before || null);
     },
   },
   {
@@ -1733,10 +1738,48 @@ export const routes: RouteDef[] = [
       adminChar(ctx);
       const query = (ctx.query.get('query') ?? '').slice(0, 64);
       const rawLimit = Number(ctx.query.get('limit') ?? 25);
+      const before = (ctx.query.get('before') ?? ctx.query.get('activityBefore') ?? '').slice(0, 80);
+      if (before) {
+        const page = recentAdminActivityPage(Number.isFinite(rawLimit) ? rawLimit : 25, before || null);
+        return {
+          players: [],
+          activity: page.activity,
+          total: page.total,
+          pageSize: page.pageSize,
+          activityTotal: page.total,
+        };
+      }
+      const activityPage = recentAdminActivityPage(25);
       return {
         players: listPlayers(query, Number.isFinite(rawLimit) ? rawLimit : 25),
-        activity: recentAdminActivity(25),
+        activity: activityPage.activity,
+        activityTotal: activityPage.total,
+        activityPageSize: activityPage.pageSize,
       };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/activity',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const raw = Number(ctx.query.get('limit') ?? 25);
+      const limit = Number.isFinite(raw) ? raw : 25;
+      const before = (ctx.query.get('before') ?? '').slice(0, 80);
+      return recentAdminActivityPage(limit, before || null);
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/activities',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const raw = Number(ctx.query.get('limit') ?? 25);
+      const limit = Number.isFinite(raw) ? raw : 25;
+      const before = (ctx.query.get('before') ?? '').slice(0, 80);
+      return recentAdminActivityPage(limit, before || null);
     },
   },
   {

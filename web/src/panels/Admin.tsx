@@ -125,6 +125,11 @@ function ContentStudio({ game }: { game: GameApi }) {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [audit, setAudit] = useState<AdminAuditEntry[]>([]);
+  const [olderAudit, setOlderAudit] = useState<AdminAuditEntry[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [loadingAudit, setLoadingAudit] = useState(false);
+  const [auditError, setAuditError] = useState('');
 
   const choose = useCallback((entry: AdminContentEntry) => {
     selectedKeyRef.current = entryKey(entry);
@@ -152,9 +157,52 @@ function ContentStudio({ game }: { game: GameApi }) {
     }
   }, []);
 
+  const loadAudit = useCallback(async () => {
+    setLoadingAudit(true);
+    setAuditError('');
+    try {
+      const data = await http<{ audit: AdminAuditEntry[]; total: number; pageSize: number }>(
+        '/api/admin/audit?limit=25',
+      );
+      setAudit(data.audit);
+      setOlderAudit([]);
+      setAuditTotal(data.total);
+    } catch (err) {
+      setAudit([]);
+      setOlderAudit([]);
+      setAuditTotal(0);
+      setAuditError(errorMessage(err, 'Could not load the audit trail.'));
+    } finally {
+      setLoadingAudit(false);
+    }
+  }, []);
+
+  const loadOlderAudit = useCallback(async () => {
+    const allAudit = [...audit, ...olderAudit];
+    const last = allAudit[allAudit.length - 1];
+    if (!last || loadingAudit) return;
+    setLoadingAudit(true);
+    setAuditError('');
+    try {
+      const data = await http<{ audit: AdminAuditEntry[]; total: number; pageSize: number }>(
+        `/api/admin/audit?limit=25&before=${encodeURIComponent(`${last.at}:${last.id}`)}`,
+      );
+      setOlderAudit((rows) => {
+        const seen = new Set([...audit, ...rows].map((row) => row.id));
+        return [...rows, ...data.audit.filter((row) => !seen.has(row.id))];
+      });
+      setAuditTotal(data.total);
+    } catch (err) {
+      setAuditError(errorMessage(err, 'Could not load older audit events.'));
+    } finally {
+      setLoadingAudit(false);
+    }
+  }, [audit, olderAudit, loadingAudit]);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadAudit();
+  }, [load, loadAudit]);
 
   const selected = useMemo(
     () => overview?.entries.find((entry) => entryKey(entry) === selectedKey) ?? null,
@@ -335,23 +383,47 @@ function ContentStudio({ game }: { game: GameApi }) {
       )}
 
       {overview && (
-        <Panel title="Audit trail" kicker={`${overview.audit.length} most recent tuning events`}>
-          {overview.audit.length === 0 && <Empty>No content changes have been recorded yet.</Empty>}
-          <div className="admin-audit">
-            {overview.audit.map((entry) => (
-              <div key={entry.id} className="admin-audit-row">
-                <span className={`admin-audit-kind ${entry.event}`}>
-                  {entry.event === 'content_reset' ? 'reset' : 'tune'}
-                </span>
-                <div>
-                  <strong>{detailLine(entry)}</strong>
-                  <small>
-                    {entry.actor ?? 'system'} · {new Date(entry.at).toLocaleString()}
-                  </small>
+        <Panel
+          title="Audit trail"
+          kicker={
+            auditTotal === 0
+              ? 'none yet'
+              : `${Math.min(audit.length + olderAudit.length, auditTotal)} of ${auditTotal} most recent tuning events`
+          }
+        >
+          {auditTotal === 0 && audit.length + olderAudit.length === 0 ? (
+            <Empty>No content changes have been recorded yet.</Empty>
+          ) : (
+            <div className="admin-audit">
+              {[...audit, ...olderAudit].map((entry) => (
+                <div key={entry.id} className="admin-audit-row">
+                  <span className={`admin-audit-kind ${entry.event}`}>
+                    {entry.event === 'content_reset' ? 'reset' : 'tune'}
+                  </span>
+                  <div>
+                    <strong>{detailLine(entry)}</strong>
+                    <small>
+                      {entry.actor ?? 'system'} · {new Date(entry.at).toLocaleString()}
+                    </small>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+              {audit.length + olderAudit.length < auditTotal && (
+                <div className="ladder-more">
+                  <button
+                    className="btn small ghost"
+                    disabled={loadingAudit}
+                    onClick={() => void loadOlderAudit()}
+                  >
+                    {loadingAudit
+                      ? 'Loading older audit events…'
+                      : `Show older tuning events (${auditTotal - (audit.length + olderAudit.length)} more)`}
+                  </button>
+                  {auditError && <p className="fineprint ladder-error">{auditError}</p>}
+                </div>
+              )}
+            </div>
+          )}
         </Panel>
       )}
     </>
@@ -376,6 +448,11 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
   const [reportsTotal, setReportsTotal] = useState(0);
   const [loadingReports, setLoadingReports] = useState(false);
   const [reportsError, setReportsError] = useState('');
+  const [activity, setActivity] = useState<AdminActivityEntry[]>([]);
+  const [olderActivity, setOlderActivity] = useState<AdminActivityEntry[]>([]);
+  const [activityTotal, setActivityTotal] = useState(0);
+  const [loadingActivity, setLoadingActivity] = useState(false);
+  const [activityError, setActivityError] = useState('');
 
   const [charId, setCharId] = useState('');
   const [mode, setMode] = useState<'grants' | 'customize'>('grants');
@@ -464,9 +541,52 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
     }
   }, [reports, olderReports, loadingReports]);
 
+  const loadActivity = useCallback(async () => {
+    setLoadingActivity(true);
+    setActivityError('');
+    try {
+      const data = await http<{ activity: AdminActivityEntry[]; total: number; pageSize: number }>(
+        '/api/admin/activity?limit=25',
+      );
+      setActivity(data.activity);
+      setOlderActivity([]);
+      setActivityTotal(data.total);
+    } catch (err) {
+      setActivity([]);
+      setOlderActivity([]);
+      setActivityTotal(0);
+      setActivityError(errorMessage(err, 'Could not load operator activity.'));
+    } finally {
+      setLoadingActivity(false);
+    }
+  }, []);
+
+  const loadOlderActivity = useCallback(async () => {
+    const allActivity = [...activity, ...olderActivity];
+    const last = allActivity[allActivity.length - 1];
+    if (!last || loadingActivity) return;
+    setLoadingActivity(true);
+    setActivityError('');
+    try {
+      const data = await http<{ activity: AdminActivityEntry[]; total: number; pageSize: number }>(
+        `/api/admin/activity?limit=25&before=${encodeURIComponent(`${last.at}:${last.id}`)}`,
+      );
+      setOlderActivity((rows) => {
+        const seen = new Set([...activity, ...rows].map((row) => row.id));
+        return [...rows, ...data.activity.filter((row) => !seen.has(row.id))];
+      });
+      setActivityTotal(data.total);
+    } catch (err) {
+      setActivityError(errorMessage(err, 'Could not load older operator actions.'));
+    } finally {
+      setLoadingActivity(false);
+    }
+  }, [activity, olderActivity, loadingActivity]);
+
   useEffect(() => {
     void loadList();
     void loadReports();
+    void loadActivity();
     // Item templates come from the public codex so a grant cannot name an item
     // the game does not have.
     void http<Codex>('/api/codex')
@@ -946,7 +1066,50 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
         )}
       </Panel>
 
-      {overview && <ActivityFeed activity={overview.activity} kicker={`${overview.activity.length} recent actions`} />}
+      {overview && (
+        <Panel
+          title="Operator activity"
+          kicker={
+            activityTotal === 0
+              ? 'none yet'
+              : `${Math.min(activity.length + olderActivity.length, activityTotal)} of ${activityTotal} recent actions`
+          }
+        >
+          {activityTotal === 0 && activity.length + olderActivity.length === 0 ? (
+            <Empty>No operator actions have been recorded yet.</Empty>
+          ) : (
+            <div className="admin-audit">
+              {[...activity, ...olderActivity].map((entry) => (
+                <div key={entry.id} className="admin-audit-row">
+                  <span className={`admin-audit-kind ${entry.event}`}>
+                    {ACTIVITY_LABEL[entry.event] ?? 'audit'}
+                  </span>
+                  <div>
+                    <strong>{activityDetail(entry) || entry.event}</strong>
+                    <small>
+                      {entry.actor ?? 'system'} · {new Date(entry.at).toLocaleString()}
+                    </small>
+                  </div>
+                </div>
+              ))}
+              {activity.length + olderActivity.length < activityTotal && (
+                <div className="ladder-more">
+                  <button
+                    className="btn small ghost"
+                    disabled={loadingActivity}
+                    onClick={() => void loadOlderActivity()}
+                  >
+                    {loadingActivity
+                      ? 'Loading older actions…'
+                      : `Show older actions (${activityTotal - (activity.length + olderActivity.length)} more)`}
+                  </button>
+                  {activityError && <p className="fineprint ladder-error">{activityError}</p>}
+                </div>
+              )}
+            </div>
+          )}
+        </Panel>
+      )}
     </>
   );
 }
