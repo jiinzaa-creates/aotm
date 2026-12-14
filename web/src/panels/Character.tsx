@@ -1446,6 +1446,18 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
             style={{ display: 'block', width: '100%', marginTop: 4 }}
           />
         </label>
+        {(renameView?.formerNames?.length ?? 0) > 0 && (
+          <div className="fineprint" style={{ marginTop: 8 }}>
+            <p style={{ margin: 0 }}>Names you have carried:</p>
+            <ul style={{ margin: '4px 0 0 18px' }}>
+              {renameView!.formerNames.map((entry, index) => (
+                <li key={`${entry.nameLower}-${index}`}>
+                  {entry.name} — left on {new Date(entry.renamedAt).toISOString().slice(0, 10)} ({entry.source === 'player' ? 'your rename' : 'an operator\u2019s rename'})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {renameView?.formerName && (
           <label className="fineprint" style={{ display: 'block', marginTop: 8 }}>
             <input

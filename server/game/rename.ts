@@ -22,7 +22,7 @@
  * not consume or reset the player's cooldown. That is deliberate: support can
  * fix a name without spending the player's one change in a month.
  */
-import { all, audit, one, run, tx } from '../db.ts';
+import { all, audit, dbKind, one, run, tx } from '../db.ts';
 import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { loadCharacterOrThrow } from './character.ts';
@@ -56,6 +56,10 @@ export interface RenameView {
   free: true;
   /** The most recent vacated name, for the opt-in line. */
   formerName: string | null;
+  /** Every vacated name this character has left behind, newest first. */
+  formerNames: NameHistoryEntry[];
+  formerNameHistory: NameHistoryEntry[];
+  nameHistory: NameHistoryEntry[];
   /** The profile switch, stored server-side, off by default. */
   showFormerName: boolean;
 }
@@ -74,11 +78,15 @@ function renameStateFor(charId: string): RenameStateRow | undefined {
 
 /** Names this character has vacated, newest first. */
 export function formerNamesFor(charId: string): NameHistoryEntry[] {
+  const order =
+    dbKind === 'sqlite'
+      ? 'ORDER BY renamed_at DESC, rowid DESC'
+      : 'ORDER BY renamed_at DESC, name_lower ASC';
   return all<{ name: string; name_lower: string; renamed_at: number; source: RenameSource }>(
     `SELECT name, name_lower, renamed_at, source
        FROM character_name_history
       WHERE char_id = ?
-      ORDER BY renamed_at DESC, name_lower ASC`,
+      ${order}`,
     charId,
   ).map((row) => ({ name: row.name, nameLower: row.name_lower, renamedAt: row.renamed_at, source: row.source }));
 }
@@ -123,8 +131,12 @@ function stampPlayerRename(charId: string, at: number): void {
 export function publicFormerName(charId: string): string | null {
   const state = renameStateFor(charId);
   if (!state?.show_former_name) return null;
+  const order =
+    dbKind === 'sqlite'
+      ? 'ORDER BY renamed_at DESC, rowid DESC'
+      : 'ORDER BY renamed_at DESC, name_lower ASC';
   const row = one<{ name: string }>(
-    'SELECT name FROM character_name_history WHERE char_id = ? ORDER BY renamed_at DESC, name_lower ASC LIMIT 1',
+    `SELECT name FROM character_name_history WHERE char_id = ? ${order} LIMIT 1`,
     charId,
   );
   return row?.name ?? null;
@@ -134,7 +146,8 @@ function viewFor(char: Character, at: number): RenameView {
   const state = renameStateFor(char.id);
   const last = state?.last_renamed_at ?? null;
   const next = last === null ? null : last + RENAME_COOLDOWN_MS;
-  const former = formerNamesFor(char.id)[0]?.name ?? null;
+  const formerNames = formerNamesFor(char.id);
+  const former = formerNames[0]?.name ?? null;
   return {
     name: char.name,
     cooldownDays: RENAME_COOLDOWN_DAYS,
@@ -143,6 +156,9 @@ function viewFor(char: Character, at: number): RenameView {
     canRename: next === null || at >= next,
     free: true,
     formerName: former,
+    formerNames,
+    formerNameHistory: formerNames,
+    nameHistory: formerNames,
     showFormerName: Boolean(state?.show_former_name),
   };
 }

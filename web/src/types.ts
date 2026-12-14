@@ -1883,6 +1883,13 @@ export interface Profile {
 }
 
 /** The server's answer to "may I rename, and when next?". */
+export interface RenameHistoryEntry {
+  name: string;
+  nameLower: string;
+  renamedAt: number;
+  source: 'player' | 'admin';
+}
+
 export interface RenameView {
   name: string;
   cooldownDays: number;
@@ -1891,6 +1898,9 @@ export interface RenameView {
   canRename: boolean;
   free: true;
   formerName: string | null;
+  formerNames: RenameHistoryEntry[];
+  formerNameHistory: RenameHistoryEntry[];
+  nameHistory: RenameHistoryEntry[];
   showFormerName: boolean;
 }
 
