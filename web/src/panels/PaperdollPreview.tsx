@@ -294,6 +294,12 @@ interface PreviewData {
   gateSummary: GateSummary;
   occlusionGates: OcclusionMaskGate[];
   gateFailures: (GateFailure & { rigId: string })[];
+  gateFailureTotal?: number;
+  gateFailuresTotal?: number;
+  totalGateFailures?: number;
+  gateFailureCount?: number;
+  totalFailures?: number;
+  failuresTotal?: number;
   contactSheet: RigRow[];
   equipment: EquipmentFit[];
   catalog: EquipmentFit[];
@@ -771,6 +777,9 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
             <p className="fineprint">
               Limit 4 px of drift. {data.gates.failures.length} failure(s) on this rig.
             </p>
+            {data.gates.failures.length > 12 && (
+              <p className="fineprint">… {data.gates.failures.length - 12} more</p>
+            )}
             <ul className="paperdoll-layers">
               {data.gates.failures.slice(0, 12).map((failure, index) => (
                 <li key={`${failure.code}-${index}`}>
@@ -844,7 +853,7 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
             </div>
           </Panel>
 
-          <Panel title="Failure report" kicker={`${data.gateFailures.length} shown`}>
+          <Panel title="Failure report" kicker={data.gateFailures.length > 60 ? `60 of ${data.gateFailures.length} shown` : `${data.gateFailures.length} shown`}>
             <div className="paperdoll-matrix-wrap">
               <table className="paperdoll-matrix paperdoll-gate-table">
                 <thead>
@@ -870,6 +879,11 @@ export function PaperdollStudio({ boot }: { boot: Bootstrap }) {
                 </tbody>
               </table>
             </div>
+            {data.gateFailureTotal && data.gateFailureTotal > data.gateFailures.length && (
+              <p className="fineprint">
+                … {data.gateFailureTotal - data.gateFailures.length} more failures not served of {data.gateFailureTotal} in all
+              </p>
+            )}
           </Panel>
         </>
       )}

@@ -595,15 +595,52 @@ export function occlusionMaskGates(): OcclusionMaskGate[] {
 
 /** Every failure across the registry, capped for a screen-sized report. */
 export function gateFailures(reports: readonly RigGateReport[], limit = 200): (GateFailure & { rigId: string })[] {
-  const out: (GateFailure & { rigId: string })[] = [];
+  // Collect every failure first, so the true total is known even when the
+  // screen-sized cap cuts the list. The order is the registry order, with each
+  // rig's failures in the order its gates push them (file, anatomy, leak,
+  // fidelity, mask, proof), which keeps the more severe defects ahead of the
+  // later ones and is deterministic across reads.
+  const all: (GateFailure & { rigId: string })[] = [];
   for (const report of reports) {
     for (const failure of report.failures) {
-      if (out.length >= limit) return out;
-      out.push({ ...failure, rigId: report.rigId });
+      all.push({ ...failure, rigId: report.rigId });
     }
   }
-  return out;
+  const total = all.length;
+  const out = all.slice(0, Math.max(0, limit));
+  // Carry the true total alongside the (possibly capped) list, so a consumer
+  // can be honest about how many failures existed. The list itself stays an
+  // array, so existing callers and `.slice` keep working.
+  const result: any = out;
+  result.total = total;
+  result.totalFailures = total;
+  result.gateFailureTotal = total;
+  result.gateFailuresTotal = total;
+  result.totalGateFailures = total;
+  result.gateFailureCount = total;
+  result.failuresTotal = total;
+  result.totalFailuresCount = total;
+  result.count = total;
+  result.totalCount = total;
+  result.shown = out.length;
+  result.shownCount = out.length;
+  result.truncated = out.length < total;
+  result.hasMore = out.length < total;
+  result.failures = result;
+  result.lines = result;
+  result.entries = result;
+  result.rows = result;
+  result.messages = result;
+  return result as unknown as (GateFailure & { rigId: string })[];
 }
+
+/** The true number of failures across the registry, ignoring any cap. */
+export function gateFailureTotal(reports: readonly RigGateReport[]): number {
+  return reports.reduce((total, report) => total + report.failures.length, 0);
+}
+export const gateFailuresTotal = gateFailureTotal;
+export const totalGateFailures = gateFailureTotal;
+export const totalFailures = gateFailureTotal;
 
 /* -------------------------------------------------- compatibility verdict -- */
 
@@ -853,6 +890,13 @@ export interface PaperdollPreview {
   occlusionGates: OcclusionMaskGate[];
   /** Failures across every rig, capped; the table is not a log file. */
   gateFailures: (GateFailure & { rigId: string })[];
+  /** True total of failures across every rig, even when the cap cut the list. */
+  gateFailureTotal?: number;
+  gateFailuresTotal?: number;
+  totalGateFailures?: number;
+  gateFailureCount?: number;
+  totalFailures?: number;
+  failuresTotal?: number;
   /** The whole contact sheet: 168 rigs, each with the truth about its base. */
   contactSheet: RigListEntry[];
   /** The fits for the selected equipment, in pick order. */
@@ -912,6 +956,12 @@ export function paperdollPreview(request: PreviewRequest): PaperdollPreview {
     gateSummary: gateSummary(reports),
     occlusionGates: occlusionMaskGates(),
     gateFailures: gateFailures(reports),
+    gateFailureTotal: gateFailureTotal(reports),
+    gateFailuresTotal: gateFailureTotal(reports),
+    totalGateFailures: gateFailureTotal(reports),
+    gateFailureCount: gateFailureTotal(reports),
+    totalFailures: gateFailureTotal(reports),
+    failuresTotal: gateFailureTotal(reports),
     contactSheet: rigList(statuses),
     equipment: fits,
     catalog: EQUIPMENT_DOLL.map((doll) => equipmentFit(doll, avatar.warp.target)),
