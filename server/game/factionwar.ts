@@ -116,24 +116,12 @@ export interface FactionWarHistoryEntry {
   winner: FactionRef | null;
   /** Contribution points the winning faction earned, if any. */
   winnerPoints: number | null;
-  /** Every faction's contribution in that war, newest-relevant first. */
-  standings: WarStanding[];
   /** The viewer's own contribution in that war. */
   myPoints: number;
-  yourPoints: number;
-  points: number;
-  contribution: number;
   /** The viewer's current faction's contribution in that war. */
   myFactionPoints: number;
-  yourFactionPoints: number;
-  factionPoints: number;
   /** 1-based placement of the viewer's current faction, or null if it did not contest. */
   myRank: number | null;
-  yourRank: number | null;
-  placement: number | null;
-  rank: number | null;
-  factionRank: number | null;
-  factionPlacement: number | null;
   /** Opaque cursor for paging older settlements. */
   cursor: string;
 }
@@ -148,12 +136,7 @@ export interface FactionWarView {
   history: FactionWarHistoryEntry[];
   /** How many settled wars the server still holds, page size notwithstanding. */
   historyTotal: number;
-  /** Alias for readers that name the count differently. */
-  totalHistory: number;
-  settlementsTotal: number;
-  totalSettlements: number;
   historyPageSize: number;
-  historyLimit: number;
   vendor: FactionVendorView | null;
 }
 
@@ -724,20 +707,9 @@ function buildFactionWarHistoryEntry(row: WarRow, viewer: Character | null, stan
     settledAt: row.settled_at!,
     winner: factionRef(row.winner_faction_id),
     winnerPoints,
-    standings,
     myPoints,
-    yourPoints: myPoints,
-    points: myPoints,
-    contribution: myPoints,
     myFactionPoints,
-    yourFactionPoints: myFactionPoints,
-    factionPoints: myFactionPoints,
     myRank,
-    yourRank: myRank,
-    placement: myRank,
-    rank: myRank,
-    factionRank: myRank,
-    factionPlacement: myRank,
     cursor: `${row.settled_at!}:${row.id}`,
   };
   return entry;
@@ -780,9 +752,6 @@ export function factionWarHistoryPage(charOrId?: unknown, before?: unknown): Fac
     const entry = buildFactionWarHistoryEntry(row, viewer, standings);
     // Override myPoints with batched map for efficiency/consistency.
     entry.myPoints = myPointsMap.get(row.id) ?? 0;
-    entry.yourPoints = entry.myPoints;
-    entry.points = entry.myPoints;
-    entry.contribution = entry.myPoints;
     return entry;
   });
   const total = factionWarHistoryTotalCount();
@@ -909,11 +878,7 @@ export function factionWarState(char: Character, before?: unknown): FactionWarVi
     nextWindowAt: window.endsAt,
     history,
     historyTotal,
-    totalHistory: historyTotal,
-    settlementsTotal: historyTotal,
-    totalSettlements: historyTotal,
     historyPageSize: FACTION_WAR.historyLimit,
-    historyLimit: FACTION_WAR.historyLimit,
     vendor: vendorView(char),
   };
 }

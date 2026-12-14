@@ -368,7 +368,7 @@ function LoadoutStrip({ game }: { game: PanelProps['game'] }) {
 export default function InventoryPanel({ game }: PanelProps) {
   const state = game.state!;
   const items = state.inventory.items;
-  const buybackEntries = state.buyback ?? state.buybacks ?? state.buybackShelf ?? [];
+  const buybackEntries = state.buybackShelf ?? [];
 
   // The layered look and the wardrobe overrides come from the server's avatar
   // view, so a thumbnail here is the same art the character sheet draws.

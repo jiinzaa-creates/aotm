@@ -203,8 +203,6 @@ export interface GameState {
     locations: { id: string; name: string; kind: string; danger: number; reached: boolean }[];
   };
   inventory: { items: ItemView[]; equipped: Record<string, ItemView | null>; capacity: number };
-  buyback?: BuybackView[];
-  buybacks?: BuybackView[];
   buybackShelf?: BuybackView[];
   /** Four free arrangements of the equipment already in the bag. */
   loadouts: LoadoutsView;
@@ -231,12 +229,8 @@ export interface GameState {
   /** Channels this character may open now: membership decides the tabs. */
   chatChannels: ('guild' | 'party')[];
   onlineCount: number;
-  globalOnlineCount?: number;
   worldOnlineCount?: number;
-  worldCount?: number;
   hereCount?: number;
-  hereOnlineCount?: number;
-  nearbyCount?: number;
   /** Server count of unread letters; the SOCIAL badge never invents one. */
   mailUnread: number;
   /** Server count of unread notices whose subject is still open, for the same badge. */
@@ -539,8 +533,6 @@ export function buildState(charId: string): GameState {
       })),
     },
     inventory: { items, equipped, capacity: 60 },
-    buyback: buybackShelf(charId),
-    buybacks: buybackShelf(charId),
     buybackShelf: buybackShelf(charId),
     loadouts: loadoutsFor(charId),
     abilities: { known: abilities, trainers: trainerOffers(char) },
@@ -567,12 +559,8 @@ export function buildState(charId: string): GameState {
     chat: chatHistoryFor(charId, char.worldId),
     chatChannels: chatChannelsFor(charId),
     onlineCount: globalOnlineCount,
-    globalOnlineCount,
     worldOnlineCount,
-    worldCount: worldOnlineCount,
     hereCount,
-    hereOnlineCount: hereCount,
-    nearbyCount: nearby.length,
     mailUnread: mailUnread(charId),
     noticesUnread: noticesUnread(charId),
     notesUnread: notesUnread(char.userId),

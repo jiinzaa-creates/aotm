@@ -657,17 +657,9 @@ export interface FactionWarView {
     settledAt: number;
     winner: FactionRef | null;
     winnerPoints?: number | null;
-    standings?: { id: string; name: string; color: string; points: number }[];
     myPoints?: number;
-    yourPoints?: number;
-    points?: number;
     myFactionPoints?: number;
-    yourFactionPoints?: number;
-    factionPoints?: number;
     myRank?: number | null;
-    yourRank?: number | null;
-    placement?: number | null;
-    rank?: number | null;
     cursor?: string;
   }[];
   historyTotal?: number;
@@ -830,8 +822,6 @@ export interface GameState {
     locations: { id: string; name: string; kind: string; danger: number; reached: boolean }[];
   };
   inventory: { items: ItemView[]; equipped: Record<string, ItemView | null>; capacity: number };
-  buyback?: BuybackView[];
-  buybacks?: BuybackView[];
   buybackShelf?: BuybackView[];
   /** Four free arrangements of owned equipment. */
   loadouts: LoadoutsView;
@@ -868,12 +858,8 @@ export interface GameState {
   /** Guild and party tabs the server says this character may open now. */
   chatChannels: ('guild' | 'party')[];
   onlineCount: number;
-  globalOnlineCount?: number;
   worldOnlineCount?: number;
-  worldCount?: number;
   hereCount?: number;
-  hereOnlineCount?: number;
-  nearbyCount?: number;
   events: LiveEventView[];
 
   /** Appearance only: what this character wears, one cosmetic per slot. */
