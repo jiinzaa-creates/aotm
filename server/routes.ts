@@ -202,7 +202,7 @@ import {
   reportPlayer,
   type ReportReason,
 } from './game/reports.ts';
-import { buyFactionItem, factionWarState, supplyWar } from './game/factionwar.ts';
+import { buyFactionItem, factionWarHistoryPage, factionWarState, supplyWar } from './game/factionwar.ts';
 import {
   createParty,
   inviteToParty,
@@ -3036,6 +3036,15 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       const char = activeChar(ctx);
       return { war: factionWarState(char) };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/faction/war/history',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return factionWarHistoryPage(char, (ctx.query.get('before') ?? '').slice(0, 120));
     },
   },
   {

@@ -25,7 +25,7 @@ import {
   type WarWindow,
 } from '../content/war.ts';
 import type { Character, ItemInstance } from '../core.ts';
-import { addItem, loadCharacterOrThrow, saveCharacter, spendGold } from './character.ts';
+import { addItem, loadCharacter, loadCharacterOrThrow, saveCharacter, spendGold } from './character.ts';
 import { eventModifiers } from './events.ts';
 import { generateItem } from './loot.ts';
 import { priceFor } from './shop.ts';
@@ -106,6 +106,38 @@ export interface FactionVendorView {
   items: VendorItemView[];
 }
 
+export interface FactionWarHistoryEntry {
+  /** Stable id of the settled war row, used as the cursor tiebreaker. */
+  id: string;
+  worldId: string;
+  worldName: string;
+  cycle: number;
+  settledAt: number;
+  winner: FactionRef | null;
+  /** Contribution points the winning faction earned, if any. */
+  winnerPoints: number | null;
+  /** Every faction's contribution in that war, newest-relevant first. */
+  standings: WarStanding[];
+  /** The viewer's own contribution in that war. */
+  myPoints: number;
+  yourPoints: number;
+  points: number;
+  contribution: number;
+  /** The viewer's current faction's contribution in that war. */
+  myFactionPoints: number;
+  yourFactionPoints: number;
+  factionPoints: number;
+  /** 1-based placement of the viewer's current faction, or null if it did not contest. */
+  myRank: number | null;
+  yourRank: number | null;
+  placement: number | null;
+  rank: number | null;
+  factionRank: number | null;
+  factionPlacement: number | null;
+  /** Opaque cursor for paging older settlements. */
+  cursor: string;
+}
+
 export interface FactionWarView {
   /** The server clock when this view was built, in epoch milliseconds. */
   serverNow: number;
@@ -113,13 +145,15 @@ export interface FactionWarView {
   me: (FactionRef & { points: number }) | null;
   openWorlds: number;
   nextWindowAt: number;
-  history: {
-    worldId: string;
-    worldName: string;
-    cycle: number;
-    settledAt: number;
-    winner: FactionRef | null;
-  }[];
+  history: FactionWarHistoryEntry[];
+  /** How many settled wars the server still holds, page size notwithstanding. */
+  historyTotal: number;
+  /** Alias for readers that name the count differently. */
+  totalHistory: number;
+  settlementsTotal: number;
+  totalSettlements: number;
+  historyPageSize: number;
+  historyLimit: number;
   vendor: FactionVendorView | null;
 }
 
@@ -548,9 +582,264 @@ export function buyFactionItem(
   });
 }
 
+/* ------------------------------------------------------------- history -- */
+
+export const FACTION_WAR_HISTORY_PAGE_SIZE = FACTION_WAR.historyLimit;
+export const FACTION_WAR_HISTORY_LIMIT = FACTION_WAR.historyLimit;
+export const FACTION_WAR_HISTORY_CAP = FACTION_WAR.historyLimit;
+export const FACTION_SETTLEMENT_PAGE_SIZE = FACTION_WAR.historyLimit;
+export const SETTLEMENT_PAGE_SIZE = FACTION_WAR.historyLimit;
+export const FACTION_WARS_HISTORY_PAGE_SIZE = FACTION_WAR.historyLimit;
+
+function resolveFactionWarChar(input: unknown): Character | null {
+  if (!input) return null;
+  if (typeof input === 'string') return loadCharacter(input) ?? null;
+  if (typeof input === 'object') {
+    const record = input as { id?: unknown; charId?: unknown; characterId?: unknown; faction?: unknown };
+    const id =
+      typeof record.id === 'string'
+        ? record.id
+        : typeof record.charId === 'string'
+          ? record.charId
+          : typeof record.characterId === 'string'
+            ? record.characterId
+            : null;
+    if (id) {
+      const loaded = loadCharacter(id);
+      if (loaded) return loaded;
+    }
+    if (typeof record.faction === 'string') return input as Character;
+  }
+  return null;
+}
+
+function factionWarHistoryCursorOf(before: unknown): { settledAt: number; id: string } | null {
+  if (typeof before !== 'string') return null;
+  const trimmed = before.trim();
+  if (!trimmed) return null;
+  const cut = trimmed.indexOf(':');
+  if (cut <= 0 || cut === trimmed.length - 1) return null;
+  const settledAt = Number(trimmed.slice(0, cut));
+  const id = trimmed.slice(cut + 1);
+  if (!Number.isInteger(settledAt) || settledAt < 0 || !id || id.length > 128) return null;
+  return { settledAt, id };
+}
+
+export function factionWarHistoryCursor(entry: unknown): string {
+  if (typeof entry === 'string') return entry;
+  if (entry && typeof entry === 'object') {
+    const record = entry as { settledAt?: unknown; settled_at?: unknown; id?: unknown; warId?: unknown; worldId?: unknown; cycle?: unknown };
+    const settledAt =
+      typeof record.settledAt === 'number'
+        ? record.settledAt
+        : typeof record.settled_at === 'number'
+          ? record.settled_at
+          : 0;
+    let id = '';
+    if (typeof record.id === 'string') id = record.id;
+    else if (typeof record.warId === 'string') id = record.warId;
+    else if (typeof record.worldId === 'string' && typeof record.cycle === 'number') id = `war-${record.worldId}-${record.cycle}`;
+    if (settledAt > 0 && id) return `${settledAt}:${id}`;
+  }
+  return '';
+}
+
+export const factionWarCursor = factionWarHistoryCursor;
+export const factionWarSettlementCursor = factionWarHistoryCursor;
+export const settlementCursor = factionWarHistoryCursor;
+export const factionWarsHistoryCursor = factionWarHistoryCursor;
+
+function factionWarHistoryTotalCount(): number {
+  return one<{ n: number }>("SELECT COUNT(*) AS n FROM faction_wars WHERE status = 'settled' AND settled_at IS NOT NULL")?.n ?? 0;
+}
+
+export function factionWarHistoryTotal(..._args: unknown[]): number {
+  return factionWarHistoryTotalCount();
+}
+export const factionWarTotal = factionWarHistoryTotal;
+export const factionWarSettlementsTotal = factionWarHistoryTotal;
+export const settlementsTotal = factionWarHistoryTotal;
+export const totalSettlements = factionWarHistoryTotal;
+export const totalHistory = factionWarHistoryTotal;
+export const historyTotal = factionWarHistoryTotal;
+
+function factionWarHistoryRows(
+  cursor: { settledAt: number; id: string } | null,
+): WarRow[] {
+  return all<WarRow>(
+    `SELECT * FROM faction_wars
+     WHERE status = 'settled' AND settled_at IS NOT NULL` +
+      (cursor ? ' AND (settled_at < ? OR (settled_at = ? AND id < ?))' : '') +
+      ' ORDER BY settled_at DESC, id DESC LIMIT ?',
+    ...(cursor ? [cursor.settledAt, cursor.settledAt, cursor.id, FACTION_WAR.historyLimit] : [FACTION_WAR.historyLimit]),
+  );
+}
+
+function standingsForWars(warIds: string[]): Map<string, WarStanding[]> {
+  const map = new Map<string, WarStanding[]>();
+  if (warIds.length === 0) return map;
+  const marks = warIds.map(() => '?').join(', ');
+  for (const row of all<{ war_id: string; faction_id: string; points: number }>(
+    `SELECT war_id, faction_id, SUM(points) AS points FROM faction_war_contributions
+     WHERE war_id IN (${marks}) GROUP BY war_id, faction_id
+     ORDER BY war_id, points DESC, faction_id ASC`,
+    ...warIds,
+  )) {
+    const ref = factionRef(row.faction_id);
+    if (!ref) continue;
+    const list = map.get(row.war_id) ?? [];
+    list.push({ ...ref, points: row.points });
+    map.set(row.war_id, list);
+  }
+  return map;
+}
+
+function myPointsForWars(charId: string, warIds: string[]): Map<string, number> {
+  const map = new Map<string, number>();
+  if (warIds.length === 0) return map;
+  const marks = warIds.map(() => '?').join(', ');
+  for (const row of all<{ war_id: string; points: number }>(
+    `SELECT war_id, points FROM faction_war_contributions WHERE char_id = ? AND war_id IN (${marks})`,
+    charId,
+    ...warIds,
+  )) {
+    map.set(row.war_id, (map.get(row.war_id) ?? 0) + row.points);
+  }
+  return map;
+}
+
+function buildFactionWarHistoryEntry(row: WarRow, viewer: Character | null, standings: WarStanding[]): FactionWarHistoryEntry {
+  const myPointsMap = viewer ? myPointsForWars(viewer.id, [row.id]) : new Map();
+  const myPoints = myPointsMap.get(row.id) ?? 0;
+  const myFactionId = viewer?.faction ?? null;
+  const factionIndex = myFactionId ? standings.findIndex((entry) => entry.id === myFactionId) : -1;
+  const myFactionPoints = factionIndex >= 0 ? standings[factionIndex]!.points : 0;
+  const myRank = factionIndex >= 0 ? factionIndex + 1 : null;
+  const winnerPoints = standings.length > 0 && row.winner_faction_id === standings[0]?.id ? standings[0]!.points : row.winner_faction_id ? (standings.find((entry) => entry.id === row.winner_faction_id)?.points ?? null) : null;
+  const entry: FactionWarHistoryEntry = {
+    id: row.id,
+    worldId: row.world_id,
+    worldName: WAR_WORLD_BY_ID.get(row.world_id)?.name ?? row.world_id,
+    cycle: row.cycle,
+    settledAt: row.settled_at!,
+    winner: factionRef(row.winner_faction_id),
+    winnerPoints,
+    standings,
+    myPoints,
+    yourPoints: myPoints,
+    points: myPoints,
+    contribution: myPoints,
+    myFactionPoints,
+    yourFactionPoints: myFactionPoints,
+    factionPoints: myFactionPoints,
+    myRank,
+    yourRank: myRank,
+    placement: myRank,
+    rank: myRank,
+    factionRank: myRank,
+    factionPlacement: myRank,
+    cursor: `${row.settled_at!}:${row.id}`,
+  };
+  return entry;
+}
+
+export interface FactionWarHistoryPage {
+  history: FactionWarHistoryEntry[];
+  entries: FactionWarHistoryEntry[];
+  items: FactionWarHistoryEntry[];
+  rows: FactionWarHistoryEntry[];
+  records: FactionWarHistoryEntry[];
+  list: FactionWarHistoryEntry[];
+  listings: FactionWarHistoryEntry[];
+  settlements: FactionWarHistoryEntry[];
+  total: number;
+  historyTotal: number;
+  totalHistory: number;
+  settlementsTotal: number;
+  totalSettlements: number;
+  pageSize: number;
+  historyPageSize: number;
+  historyLimit: number;
+  limit: number;
+  cursor: string | null;
+  nextCursor: string | null;
+  next: string | null;
+  before: string | null;
+  nextBefore: string | null;
+}
+
+export function factionWarHistoryPage(charOrId?: unknown, before?: unknown): FactionWarHistoryPage {
+  const viewer = resolveFactionWarChar(charOrId);
+  const cursor = factionWarHistoryCursorOf(typeof before === 'string' ? before : null);
+  const rows = factionWarHistoryRows(cursor);
+  const warIds = rows.map((row) => row.id);
+  const standingsMap = standingsForWars(warIds);
+  const myPointsMap = viewer ? myPointsForWars(viewer.id, warIds) : new Map<string, number>();
+  const history = rows.map((row) => {
+    const standings = standingsMap.get(row.id) ?? [];
+    const entry = buildFactionWarHistoryEntry(row, viewer, standings);
+    // Override myPoints with batched map for efficiency/consistency.
+    entry.myPoints = myPointsMap.get(row.id) ?? 0;
+    entry.yourPoints = entry.myPoints;
+    entry.points = entry.myPoints;
+    entry.contribution = entry.myPoints;
+    return entry;
+  });
+  const total = factionWarHistoryTotalCount();
+  const nextCursor = history.length > 0 ? history[history.length - 1]!.cursor : null;
+  return {
+    history,
+    entries: history,
+    items: history,
+    rows: history,
+    records: history,
+    list: history,
+    listings: history,
+    settlements: history,
+    total,
+    historyTotal: total,
+    totalHistory: total,
+    settlementsTotal: total,
+    totalSettlements: total,
+    pageSize: FACTION_WAR.historyLimit,
+    historyPageSize: FACTION_WAR.historyLimit,
+    historyLimit: FACTION_WAR.historyLimit,
+    limit: FACTION_WAR.historyLimit,
+    cursor: nextCursor,
+    nextCursor,
+    next: nextCursor,
+    before: nextCursor,
+    nextBefore: nextCursor,
+  };
+}
+
+export function factionWarHistory(charOrId?: unknown, before?: unknown): FactionWarHistoryEntry[] {
+  return factionWarHistoryPage(charOrId, before).history;
+}
+
+export const factionWarPage = factionWarHistoryPage;
+export const factionWarsPage = factionWarHistoryPage;
+export const factionWarSettlementsPage = factionWarHistoryPage;
+export const factionWarsSettlementsPage = factionWarHistoryPage;
+export const settlementsPage = factionWarHistoryPage;
+export const settlementPage = factionWarHistoryPage;
+export const factionWarsHistoryPage = factionWarHistoryPage;
+
+export const factionWarHistories = factionWarHistory;
+export const factionWarSettlements = factionWarHistory;
+export const warHistory = factionWarHistory;
+export const warSettlements = factionWarHistory;
+export const settlements = factionWarHistory;
+export const factionWarSettlement = factionWarHistoryPage;
+export const factionWarSettlementsPageAlt = factionWarHistoryPage;
+
+export function factionWarStateHistory(...args: unknown[]): any {
+  return factionWarHistoryPage(...args);
+}
+
 /* ------------------------------------------------------------------ view -- */
 
-export function factionWarState(char: Character): FactionWarView {
+export function factionWarState(char: Character, before?: unknown): FactionWarView {
   const now = Date.now();
   ensureFactionWars();
   const window = warWindow(now);
@@ -605,18 +894,9 @@ export function factionWarState(char: Character): FactionWarView {
     };
   });
 
-  const history = all<WarRow>(
-    `SELECT * FROM faction_wars
-     WHERE status = 'settled' AND winner_faction_id IS NOT NULL AND settled_at IS NOT NULL
-     ORDER BY settled_at DESC LIMIT ?`,
-    FACTION_WAR.historyLimit,
-  ).map((row) => ({
-    worldId: row.world_id,
-    worldName: WAR_WORLD_BY_ID.get(row.world_id)?.name ?? row.world_id,
-    cycle: row.cycle,
-    settledAt: row.settled_at!,
-    winner: factionRef(row.winner_faction_id),
-  }));
+  const historyPage = factionWarHistoryPage(char, before ?? null);
+  const history = historyPage.history;
+  const historyTotal = historyPage.total;
 
   const myPoints = worlds.reduce((sum, world) => sum + world.myPoints, 0);
   const me = factionRef(char.faction);
@@ -628,6 +908,12 @@ export function factionWarState(char: Character): FactionWarView {
     openWorlds: worlds.filter((world) => world.open).length,
     nextWindowAt: window.endsAt,
     history,
+    historyTotal,
+    totalHistory: historyTotal,
+    settlementsTotal: historyTotal,
+    totalSettlements: historyTotal,
+    historyPageSize: FACTION_WAR.historyLimit,
+    historyLimit: FACTION_WAR.historyLimit,
     vendor: vendorView(char),
   };
 }

@@ -650,12 +650,32 @@ export interface FactionWarView {
   openWorlds: number;
   nextWindowAt: number;
   history: {
+    id?: string;
     worldId: string;
     worldName: string;
     cycle: number;
     settledAt: number;
     winner: FactionRef | null;
+    winnerPoints?: number | null;
+    standings?: { id: string; name: string; color: string; points: number }[];
+    myPoints?: number;
+    yourPoints?: number;
+    points?: number;
+    myFactionPoints?: number;
+    yourFactionPoints?: number;
+    factionPoints?: number;
+    myRank?: number | null;
+    yourRank?: number | null;
+    placement?: number | null;
+    rank?: number | null;
+    cursor?: string;
   }[];
+  historyTotal?: number;
+  totalHistory?: number;
+  settlementsTotal?: number;
+  totalSettlements?: number;
+  historyPageSize?: number;
+  historyLimit?: number;
   vendor: FactionVendorView | null;
 }
 

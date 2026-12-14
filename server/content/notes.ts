@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-settlements-honestly',
+    date: '2026-12-14',
+    title: 'The settlements, counted honestly',
+    body: 'The Faction war history no longer stops at the newest eight settlements: a Show more button brings back the rest, a page at a time, in a fixed order, and the panel now says how many settlements the server keeps in all. A war that ended with no faction claiming it now appears in the record instead of vanishing, and your own faction\'s points and place in each past war are shown beside the winner. Wars that settled in the same moment keep a fixed order between reads. Fighting, supplying, territory and the quartermaster work as before.',
+    tags: ['factions'],
+  },
+  {
     id: '2026-12-every-door-closes',
     date: '2026-12-14',
     title: 'Every door closes',

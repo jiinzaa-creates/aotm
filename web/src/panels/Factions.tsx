@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
+import { http } from '../api.ts';
 import { localText, relativeText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
 import {
@@ -60,6 +61,41 @@ export default function FactionsPanel({ game }: PanelProps) {
     [war],
   );
   const [expandedStandings, setExpandedStandings] = useState<Set<string>>(new Set());
+  const [extraHistory, setExtraHistory] = useState<any[]>([]);
+  const [historyExhausted, setHistoryExhausted] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const baseHistory = war?.history ?? [];
+  const historyRows = useMemo(() => [...baseHistory, ...extraHistory], [baseHistory, extraHistory]);
+  const historyTotal = war?.historyTotal ?? war?.totalHistory ?? war?.settlementsTotal ?? war?.totalSettlements ?? historyRows.length;
+
+  const loadMoreHistory = useCallback(async () => {
+    if (loadingHistory || historyExhausted) return;
+    const last = historyRows[historyRows.length - 1];
+    const cursor = last?.cursor ?? (last ? `${last.settledAt}:${last.worldId}-${last.cycle}` : null);
+    if (!cursor) {
+      setHistoryExhausted(true);
+      return;
+    }
+    setLoadingHistory(true);
+    try {
+      const page: any = await http(`/api/faction/war/history?before=${encodeURIComponent(cursor)}`);
+      const rows = page?.history ?? page?.entries ?? page?.items ?? page?.rows ?? [];
+      if (!Array.isArray(rows) || rows.length === 0) {
+        setHistoryExhausted(true);
+      } else {
+        setExtraHistory((prev) => [...prev, ...rows]);
+      }
+    } catch {
+      setHistoryExhausted(true);
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, [historyRows, loadingHistory, historyExhausted]);
+
+  // Reset paging when the war view refreshes.
+  // (kept simple: extra pages persist; total from server)
+
   const toggleStandings = (worldId: string) =>
     setExpandedStandings((prev) => {
       const next = new Set(prev);
@@ -190,15 +226,34 @@ export default function FactionsPanel({ game }: PanelProps) {
               </article>
             ))}
           </div>
-          {war.history.length > 0 && (
+          {historyRows.length > 0 && (
             <div className="war-history">
-              <p className="kicker">recent settlements</p>
-              {war.history.map((entry) => (
+              <p className="kicker">
+                settlements · showing {historyRows.length} of {historyTotal}
+              </p>
+              {historyRows.map((entry) => (
                 <p key={`${entry.worldId}-${entry.cycle}`} className="fineprint">
                   {entry.worldName}: {entry.winner ? `${entry.winner.name} took it` : 'no claimant'} ·{' '}
                   {new Date(entry.settledAt).toLocaleDateString()}
+                  {entry.myPoints ? ` · you ${entry.myPoints}` : ''}
                 </p>
               ))}
+              {!historyExhausted && historyRows.length < historyTotal && (
+                <div className="ui-toolbar">
+                  <button className="btn small" onClick={() => void loadMoreHistory()} disabled={loadingHistory}>
+                    {loadingHistory ? 'Reading…' : 'Show more'}
+                  </button>
+                </div>
+              )}
+              {historyExhausted && (
+                <p className="fineprint ladder-note">You have reached the last settlement.</p>
+              )}
+            </div>
+          )}
+          {historyRows.length === 0 && (
+            <div className="war-history">
+              <p className="kicker">settlements · 0 of {historyTotal}</p>
+              <p className="fineprint">No settlement recorded yet.</p>
             </div>
           )}
         </Panel>
