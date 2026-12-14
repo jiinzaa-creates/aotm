@@ -28,6 +28,7 @@ import {
   countMaterials,
   derivedFor,
   grantGold,
+  grantTitle,
   loadCharacterOrThrow,
   loadItemBonuses,
   masteryBonus,
@@ -62,6 +63,7 @@ import { recordGuildKill } from './guild.ts';
 import { recordCompanionKill } from './companions.ts';
 import { activeCompanionBonus } from './companionbonus.ts';
 import { recordBountyKill } from './bounties.ts';
+import { recordFaced, recordFelled } from './ledger.ts';
 import { recordExpeditionContribution } from './expeditions.ts';
 import { entryIssueFor } from './raids.ts';
 import {
@@ -606,6 +608,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         const escapeChance = escapeChanceFor(stats.attrs.agi, enemyStats.agility);
         if (chance(escapeChance)) {
           logs.push({ text: 'You break away, disappearing into the terrain.', kind: 'system' });
+          recordFaced(charId, state.enemy.contentId);
           run('DELETE FROM encounters WHERE char_id = ?', charId);
           if (state.partyEncounterId) leaveSharedFight(state.partyEncounterId, charId);
           saveCharacter(char);
@@ -833,6 +836,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         if (char.hp <= 0) {
           outcome = 'defeat';
           applyDefeat(char, stats, logs);
+          recordFaced(charId, state.enemy.contentId);
         }
       }
     }
@@ -1104,6 +1108,15 @@ function settleVictory(
     }
   }
 
+  const enemyId = def?.id ?? state.enemy.contentId;
+  const enemyName = def?.name ?? state.enemy.name;
+  recordFaced(char.id, enemyId);
+  const fell = recordFelled(char.id, enemyId);
+  if (fell.firstFelled) logs.push({ text: `First time felled: ${enemyName}.`, kind: 'system' });
+  for (const title of fell.milestones) {
+    if (grantTitle(char, title)) logs.push({ text: `Title earned: ${title}.`, kind: 'system' });
+  }
+
   logs.push({ text: `Victory. +${levelResult.xpGained} experience, +${baseGold} gold.`, kind: 'loot' });
   return {
     xp: levelResult.xpGained,
@@ -1154,6 +1167,21 @@ function settleWorldBossVictory(char: Character, state: EncounterState, logs: Lo
     if (contribution > 0) warLines.push(`${participant.name} +${contribution}`);
     // Every contributor was paid, so every contributor has the event.
     awardFor(participant.charId, ['world_boss']);
+    const encounterExists = one<{ ok: number }>('SELECT 1 AS ok FROM encounters WHERE char_id = ?', participant.charId);
+    if (encounterExists) recordFaced(participant.charId, state.enemy.contentId);
+    const fell = recordFelled(participant.charId, state.enemy.contentId);
+    if (fell.firstFelled && participant.charId === char.id) {
+      logs.push({ text: `First time felled: ${state.enemy.name}.`, kind: 'system' });
+    }
+    for (const title of fell.milestones) {
+      if (grantTitle(member, title)) {
+        if (participant.charId === char.id) logs.push({ text: `Title earned: ${title}.`, kind: 'system' });
+        if (member.id !== char.id) saveCharacter(member);
+      }
+    }
+    if (fell.milestones.length > 0 && member.id === char.id) {
+      // char is saved later in performAction
+    }
   }
   if (warLines.length > 0) {
     const worldName = WORLD_BY_ID.get(row.world_id)?.name ?? row.world_id;

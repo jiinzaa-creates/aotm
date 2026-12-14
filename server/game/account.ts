@@ -278,6 +278,7 @@ export function cleanupCharacters(charIds: string[]): { listings: number; chat: 
   run(`UPDATE audit_log SET actor_char_id = NULL WHERE actor_char_id IN (${list})`, ...charIds);
   run(`UPDATE telemetry_event SET char_ref = NULL WHERE char_ref IN (${list})`, ...charIds);
   run(`DELETE FROM boss_damage WHERE char_id IN (${list})`, ...charIds);
+  run(`DELETE FROM encounter_ledger WHERE char_id IN (${list})`, ...charIds);
   run(`DELETE FROM guild_expedition_daily WHERE char_id IN (${list})`, ...charIds);
   return { listings, chat };
 }

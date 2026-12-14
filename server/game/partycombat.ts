@@ -20,7 +20,7 @@ import { WORLD_BY_ID } from '../content/worlds.ts';
 import { BLOODLINES } from '../content/species.ts';
 import type { Character, CombatRewards, EncounterState, EnemyDef, ItemInstance, StatusInstance } from '../core.ts';
 import { sendToChar } from '../hub.ts';
-import { derivedFor, grantGold, loadCharacterOrThrow, saveCharacter } from './character.ts';
+import { derivedFor, grantGold, grantTitle, loadCharacterOrThrow, saveCharacter } from './character.ts';
 import { partyEnemyHp, partyShares } from './formulas.ts';
 import { generateItem, rollLootTable, rollRarity } from './loot.ts';
 import { enqueueRolls } from './lootroll.ts';
@@ -28,6 +28,7 @@ import { grantXp } from './progression.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { recordFactionKill } from './factionwar.ts';
 import { recordBountyKill } from './bounties.ts';
+import { recordFaced, recordFelled } from './ledger.ts';
 import { recordRaidClear } from './raids.ts';
 import { dropLuckBonus, eventModifiers } from './events.ts';
 import type { PartyView } from './party.ts';
@@ -472,6 +473,11 @@ export function settleSharedVictory(
 
   let actorRewards: CombatRewards = { xp: 0, gold: 0, items: [], levelUps: 0, titles: [] };
   const warLines: string[] = [];
+  const logs: string[] = [];
+  const initialEnemyName = def?.name ?? ENEMY_BY_ID.get(fight.enemy_id)?.name ?? 'the enemy';
+  logs.push(
+    `${initialEnemyName} falls. The party splits ${xp.total} experience and ${totalGold} gold, ${xp.each} and ${eachGold} each.`,
+  );
 
   for (const participant of participants) {
     // The actor is already loaded by the combat transaction; reusing their object
@@ -495,6 +501,20 @@ export function settleSharedVictory(
     // Every participant at the fight gets the bounty credit too, for the hunt
     // that names this enemy in this world.
     recordBountyKill(member, def?.id ?? fight.enemy_id, fight.world_id);
+
+    const enemyId = def?.id ?? fight.enemy_id;
+    const enemyName = def?.name ?? ENEMY_BY_ID.get(fight.enemy_id)?.name ?? 'the enemy';
+    const encounterExists = one<{ ok: number }>('SELECT 1 AS ok FROM encounters WHERE char_id = ?', participant.charId);
+    if (encounterExists) recordFaced(participant.charId, enemyId);
+    const fell = recordFelled(participant.charId, enemyId);
+    if (fell.firstFelled && participant.charId === actor.id) {
+      logs.push(`First time felled: ${enemyName}.`);
+    }
+    for (const title of fell.milestones) {
+      if (grantTitle(member, title)) {
+        if (participant.charId === actor.id) logs.push(`Title earned: ${title}.`);
+      }
+    }
     saveCharacter(member);
     if (member.id === actor.id) {
       actorRewards = {
@@ -521,9 +541,6 @@ export function settleSharedVictory(
 
   const participantsIds = participants.map((participant) => participant.charId);
   const enemyName = def?.name ?? ENEMY_BY_ID.get(fight.enemy_id)?.name ?? 'the enemy';
-  const logs = [
-    `${enemyName} falls. The party splits ${xp.total} experience and ${totalGold} gold, ${xp.each} and ${eachGold} each.`,
-  ];
   if (fight.raid_id) {
     const raid = RAID_BY_ID.get(fight.raid_id);
     if (raid) {

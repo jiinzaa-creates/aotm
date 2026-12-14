@@ -963,7 +963,17 @@ export interface Codex {
     isBoss: boolean;
     weak: string[];
     resist: string[];
+    faced?: number;
+    felled?: number;
+    firstFelledAt?: number | null;
   }[];
+  summary?: {
+    distinctFaced: number;
+    distinctFelled: number;
+    total: number;
+    bossesFelled: number;
+    bossesTotal: number;
+  };
   items: {
     id: string;
     name: string;

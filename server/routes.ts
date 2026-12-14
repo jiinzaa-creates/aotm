@@ -67,6 +67,7 @@ import {
 } from './game/character.ts';
 import { createCharacter } from './game/creation.ts';
 import { deleteAccount, deleteCharacter, exportAccount } from './game/account.ts';
+import { ledgerMap } from './game/ledger.ts';
 import { nameIsTombstoned } from './game/tombstones.ts';
 import { abandonConstraint, prestige, prestigePreview } from './game/prestige.ts';
 import { buildState } from './game/state.ts';
@@ -984,6 +985,7 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       const char = ctx.session ? loadCharacterByUser(ctx.session.userId) : null;
       const learned = char ? learnedRecipeIds(char.id) : new Set<string>();
+      const ledger = char ? ledgerMap(char.id) : null;
       return {
         worlds: WORLDS.map((w) => ({
           id: w.id,
@@ -1018,17 +1020,27 @@ export const routes: RouteDef[] = [
           questOnly: Boolean(a.questOnly),
           icon: a.icon,
         })),
-        bestiary: [...ENEMIES, ...BOSSES].map((e) => ({
-          id: e.id,
-          name: e.name,
-          level: e.level,
-          archetype: e.archetype,
-          lore: e.lore,
-          icon: e.icon,
-          isBoss: 'isBoss' in e,
-          weak: e.weak,
-          resist: e.resist,
-        })),
+        bestiary: [...ENEMIES, ...BOSSES].map((e) => {
+          const base = {
+            id: e.id,
+            name: e.name,
+            level: e.level,
+            archetype: e.archetype,
+            lore: e.lore,
+            icon: e.icon,
+            isBoss: 'isBoss' in e,
+            weak: e.weak,
+            resist: e.resist,
+          };
+          if (!char || !ledger) return base;
+          const row = ledger.get(e.id);
+          return {
+            ...base,
+            faced: row?.faced ?? 0,
+            felled: row?.felled ?? 0,
+            firstFelledAt: row?.firstFelledAt ?? null,
+          };
+        }),
         items: ITEM_TEMPLATES.map((i) => ({
           id: i.id,
           name: i.name,
@@ -1100,6 +1112,19 @@ export const routes: RouteDef[] = [
           learned: char ? recipeLearned(char, learned, recipe) : true,
           locked: char ? recipeLock(char, learned, recipe) : null,
         })),
+        summary: char
+          ? {
+              distinctFaced: [...ledger!.values()].filter(
+                (row) => (row.faced ?? 0) > 0 && [...ENEMIES, ...BOSSES].some((e) => e.id === row.enemyId),
+              ).length,
+              distinctFelled: [...ledger!.values()].filter(
+                (row) => (row.felled ?? 0) > 0 && [...ENEMIES, ...BOSSES].some((e) => e.id === row.enemyId),
+              ).length,
+              total: ENEMIES.length + BOSSES.length,
+              bossesFelled: BOSSES.filter((b) => (ledger!.get(b.id)?.felled ?? 0) > 0).length,
+              bossesTotal: BOSSES.length,
+            }
+          : undefined,
         professions: char ? professionViews(char) : [],
         crafting: {
           tierThresholds: TIER_THRESHOLDS,

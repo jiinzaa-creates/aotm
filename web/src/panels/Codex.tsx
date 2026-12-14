@@ -97,6 +97,7 @@ export default function CodexPanel({ boot, game }: PanelProps) {
   const [mentorship, setMentorship] = useState<MentorshipView | null>(null);
   const [tab, setTab] = useUiPref<TabId>('codex.tab', 'worlds');
   const [search, setSearch] = useUiPref<string>('codex.search', '');
+  const [markFilter, setMarkFilter] = useUiPref<string>('codex.bestiary.mark', 'all');
   const [sorts, setSorts] = useUiPref<Record<string, string>>('codex.sort', {});
   const [error, setError] = useState('');
   const { isOpen, toggle } = useCollapse('codex', { reference: false });
@@ -140,13 +141,22 @@ export default function CodexPanel({ boot, game }: PanelProps) {
   }, [codex, match, sort]);
 
   const bestiary = useMemo(() => {
-    const rows = (codex?.bestiary ?? []).filter((e) => match(e.name, e.archetype, e.lore));
+    const rows = (codex?.bestiary ?? []).filter((e) => {
+      if (!match(e.name, e.archetype, e.lore)) return false;
+      if (!codex?.summary) return true;
+      const faced = e.faced ?? 0;
+      const felled = e.felled ?? 0;
+      if (markFilter === 'felled') return felled > 0;
+      if (markFilter === 'faced') return faced > 0 && felled === 0;
+      if (markFilter === 'unmet') return faced === 0;
+      return true;
+    });
     return rows.sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name);
       if (sort === 'boss') return Number(b.isBoss) - Number(a.isBoss) || a.level - b.level;
       return a.level - b.level || a.name.localeCompare(b.name);
     });
-  }, [codex, match, sort]);
+  }, [codex, match, sort, markFilter]);
 
   const abilities = useMemo(() => {
     const rows = (codex?.abilities ?? []).filter((a) => match(a.name, a.tree, a.category, a.description));
@@ -344,6 +354,36 @@ export default function CodexPanel({ boot, game }: PanelProps) {
 
       {codex && tab === 'bestiary' && (
         <div className="codex-grid">
+          {codex.summary && (
+            <div className="codex-card" style={{ gridColumn: '1 / -1' }}>
+              <div>
+                <p className="kicker">your record</p>
+                <p className="lede">
+                  You have felled {codex.summary.distinctFelled} of {codex.summary.total} creatures, and{' '}
+                  {codex.summary.bossesFelled} of {codex.summary.bossesTotal} bosses.
+                </p>
+                <p className="fineprint">
+                  Your record begins when the ledger opens. Nothing you faced before this day is written here.
+                </p>
+                <div className="chips mt">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'felled', label: 'Felled' },
+                    { id: 'faced', label: 'Faced, not felled' },
+                    { id: 'unmet', label: 'Never met' },
+                  ].map((entry) => (
+                    <button
+                      key={entry.id}
+                      className={markFilter === entry.id ? 'btn small' : 'btn small ghost'}
+                      onClick={() => setMarkFilter(entry.id)}
+                    >
+                      {entry.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
           {bestiary.length === 0 && (
             <Empty
               action={
@@ -355,7 +395,11 @@ export default function CodexPanel({ boot, game }: PanelProps) {
               No creature matches “{search}”.
             </Empty>
           )}
-          {bestiary.map((enemy) => (
+          {bestiary.map((enemy) => {
+            const faced = enemy.faced ?? 0;
+            const felled = enemy.felled ?? 0;
+            const firstFelled = enemy.firstFelledAt ?? null;
+            return (
             <article key={enemy.id} className="codex-card">
               <Sigil icon={enemy.icon} size={40} color={enemy.isBoss ? 'var(--danger)' : 'var(--accent)'} />
               <div>
@@ -365,6 +409,17 @@ export default function CodexPanel({ boot, game }: PanelProps) {
                 <p className="fineprint">
                   level {enemy.level} · {enemy.archetype}
                 </p>
+                {codex.summary && (faced > 0 || felled > 0) && (
+                  <div className="chips mt">
+                    {faced > 0 && <Chip color="var(--accent)">Faced ×{faced}</Chip>}
+                    {felled > 0 && (
+                      <Chip color="var(--good)">
+                        Felled ×{felled}
+                        {firstFelled ? ` · ${new Date(firstFelled).toLocaleDateString()}` : ''}
+                      </Chip>
+                    )}
+                  </div>
+                )}
                 <p>{enemy.lore}</p>
                 <div className="chips">
                   {enemy.weak.map((element) => (
@@ -380,7 +435,8 @@ export default function CodexPanel({ boot, game }: PanelProps) {
                 </div>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
 
