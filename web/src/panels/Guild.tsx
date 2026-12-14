@@ -71,6 +71,7 @@ export default function GuildPanel({ game }: PanelProps) {
   const [tag, setTag] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [motto, setMotto] = useState('');
+  const [announcement, setAnnouncement] = useState('');
   const [gold, setGold] = useState(100);
   const [confirm, setConfirm] = useState<Confirm>(null);
 
@@ -117,6 +118,10 @@ export default function GuildPanel({ game }: PanelProps) {
   useEffect(() => {
     setMotto(guild?.motto ?? '');
   }, [guild?.motto]);
+
+  useEffect(() => {
+    setAnnouncement(guild?.announcement?.text ?? '');
+  }, [guild?.announcement?.text]);
 
   /** Every mutation goes through the server; the toast is the server's own answer. */
   async function run(key: string, path: string, body: unknown = {}): Promise<boolean> {
@@ -352,7 +357,7 @@ export default function GuildPanel({ game }: PanelProps) {
             <Panel title="How guilds work" kicker="before you swear in">
               <ul className="plain-list">
                 <li>Recruits may bank items and gold but cannot take anything out.</li>
-                <li>Members withdraw from the vault. Officers invite, kick and edit the motto.</li>
+                <li>Members withdraw from the vault. Officers invite, kick and edit the motto and announcement.</li>
                 <li>Only the leader hands over leadership, buys upgrades or disbands.</li>
                 <li>Shared missions pay the guild experience and gold; levels raise the vault and roster.</li>
               </ul>
@@ -384,6 +389,56 @@ export default function GuildPanel({ game }: PanelProps) {
             />
           ) : (
             <p className="fineprint">Level {guild.level} — the highest a guild reaches.</p>
+          )}
+
+          {guild.announcement && (
+            <Panel title="Announcement" kicker="pinned for the roster">
+              <p className="fineprint" style={{ whiteSpace: 'pre-wrap' }}>
+                {guild.announcement.text}
+              </p>
+              <p className="fineprint mt">
+                — {guild.announcement.byName ?? 'an officer'}, {timeAgo(guild.announcement.at)}
+              </p>
+            </Panel>
+          )}
+
+          {can('settings') && (
+            <Panel title="Post announcement" kicker="officers only">
+              <form
+                className="party-create"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await run('announcement', '/api/guild/announcement', { text: announcement });
+                }}
+              >
+                <label className="field">
+                  <span>Announcement</span>
+                  <textarea
+                    value={announcement}
+                    onChange={(e) => setAnnouncement(e.target.value)}
+                    maxLength={500}
+                    rows={4}
+                  />
+                </label>
+                <span className="fineprint">{announcement.length}/500</span>
+                <div className="button-row">
+                  <button className="btn primary" disabled={pending === 'announcement'}>
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    disabled={pending === 'announcement' || !guild.announcement}
+                    onClick={() => {
+                      setAnnouncement('');
+                      void run('announcement', '/api/guild/announcement', { text: '' });
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </form>
+            </Panel>
           )}
 
           <Toolbar

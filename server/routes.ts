@@ -230,6 +230,7 @@ import {
   leaveGuild,
   purchaseGuildUpgrade,
   respondToGuildInvite,
+  setGuildAnnouncement,
   setGuildMotto,
   setGuildRank,
   transferGuildLeadership,
@@ -587,6 +588,10 @@ const guildRankSchema = schema.object({
 
 const guildMottoSchema = schema.object({
   motto: schema.string({ max: 160 }),
+});
+
+const guildAnnouncementSchema = schema.object({
+  text: schema.string({ max: 500 }),
 });
 
 const guildItemSchema = schema.object({
@@ -3336,6 +3341,16 @@ export const routes: RouteDef[] = [
       const body = validateBody(guildMottoSchema, ctx.body);
       const guild = setGuildMotto(char, body.motto);
       return { guild, message: 'Motto updated.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/guild/announcement',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = validateBody(guildAnnouncementSchema, ctx.body);
+      const guild = setGuildAnnouncement(char, body.text);
+      return { guild, message: body.text.trim() === '' ? 'Announcement cleared.' : 'Announcement posted.' };
     },
   },
   {

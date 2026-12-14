@@ -49,6 +49,9 @@ export interface GuildRow {
   tag: string;
   tag_lower: string;
   motto: string;
+  announcement: string;
+  announcement_by: string | null;
+  announcement_at: number | null;
   leader_char_id: string;
   treasury: number;
   xp: number;
@@ -146,6 +149,7 @@ export interface GuildView {
   name: string;
   tag: string;
   motto: string;
+  announcement: { text: string; byName: string | null; at: number } | null;
   leaderCharId: string;
   leaderName: string;
   treasury: number;
@@ -174,6 +178,7 @@ export const GUILD_EVENT_REASONS = [
   'kicked',
   'promoted',
   'settings',
+  'announcement',
   'bank',
   'mission',
   'upgraded',
@@ -523,11 +528,35 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
       }))
     : [];
 
+  // The announcement belongs to the guild, not the author: a departed or
+  // deleted author degrades the byline but never drops the note.
+  let announcementByName: string | null = null;
+  if (guild.announcement_by) {
+    // The byline survives only while the author is still on this roster (or
+    // still its leader); a departed or deleted author degrades to null.
+    const stillMember =
+      guild.announcement_by === guild.leader_char_id ||
+      !!one<{ ok: number }>(
+        'SELECT 1 AS ok FROM guild_members WHERE guild_id = ? AND char_id = ?',
+        guild.id,
+        guild.announcement_by,
+      );
+    if (stillMember) {
+      const author = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', guild.announcement_by);
+      announcementByName = author?.name ?? null;
+    }
+  }
+  const announcement =
+    guild.announcement && guild.announcement.trim() !== '' && guild.announcement_at
+      ? { text: guild.announcement, byName: announcementByName, at: guild.announcement_at }
+      : null;
+
   return {
     id: guild.id,
     name: guild.name,
     tag: guild.tag,
     motto: guild.motto,
+    announcement,
     leaderCharId: guild.leader_char_id,
     leaderName: leader?.name ?? 'Unknown',
     treasury: guild.treasury,
@@ -784,6 +813,34 @@ export function setGuildMotto(char: Character, motto: string): GuildView {
   run('UPDATE guilds SET motto = ?, updated_at = ? WHERE id = ?', text, Date.now(), guild.id);
   const view = guildView(guild, char.id);
   notifyGuild(rosterIds(guild.id), 'settings', char);
+  return view;
+}
+
+export function setGuildAnnouncement(char: Character, text: string): GuildView {
+  const guild = requireGuild(char.id);
+  requirePermission(guild, char.id, 'settings', 'Only officers and the guild leader can post an announcement.');
+  const cleaned = (text ?? '').trim();
+  const now = Date.now();
+  if (cleaned.length > 500) throw new HttpError(400, 'An announcement is at most 500 characters.', 'bad_guild_announcement');
+  if (cleaned === '') {
+    run(
+      'UPDATE guilds SET announcement = ?, announcement_by = NULL, announcement_at = NULL, updated_at = ? WHERE id = ?',
+      '',
+      now,
+      guild.id,
+    );
+  } else {
+    run(
+      'UPDATE guilds SET announcement = ?, announcement_by = ?, announcement_at = ?, updated_at = ? WHERE id = ?',
+      cleaned,
+      char.id,
+      now,
+      now,
+      guild.id,
+    );
+  }
+  const view = guildView(guildRow(guild.id)!, char.id);
+  notifyGuild(rosterIds(guild.id), 'announcement', char);
   return view;
 }
 

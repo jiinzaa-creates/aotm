@@ -1885,6 +1885,7 @@ export interface GuildView {
   name: string;
   tag: string;
   motto: string;
+  announcement: { text: string; byName: string | null; at: number } | null;
   leaderCharId: string;
   leaderName: string;
   treasury: number;
