@@ -172,7 +172,7 @@ import {
   unbanPlayer,
   updateCharacterProfile,
 } from './game/playermanagement.ts';
-import { acceptQuest, claimQuest } from './game/quests.ts';
+import { abandonQuest, acceptQuest, claimQuest } from './game/quests.ts';
 import {
   buyBack,
   buybackShelf,
@@ -2201,6 +2201,21 @@ export const routes: RouteDef[] = [
         state: buildState(char.id),
         message: `Quest complete. +${result.xp} XP, +${result.gold} gold${result.ability ? `, learned ${result.ability}` : ''}.`,
         rewards: result,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/quests/abandon',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { questId?: string };
+      const result = abandonQuest(char, str(body.questId, 'Quest', 64));
+      return {
+        state: buildState(char.id),
+        message: result.wasComplete
+          ? `Set down ${result.name}. Its waiting rewards are forfeited.`
+          : `Set down ${result.name}. Progress on it is lost.`,
       };
     },
   },

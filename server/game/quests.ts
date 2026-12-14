@@ -248,6 +248,30 @@ export interface ClaimResult {
   factionRank?: number;
 }
 
+export function abandonQuest(char: Character, questId: string): { name: string; wasComplete: boolean } {
+  const def = QUEST_BY_ID.get(questId);
+  if (!def) throw new HttpError(404, 'Unknown quest.', 'no_quest');
+  const row = questRow(char.id, questId);
+  if (!row) throw new HttpError(400, 'You have not taken that quest.', 'no_quest');
+  if (row.status === 'claimed') throw new HttpError(409, 'That quest is already turned in.', 'already_claimed');
+  if (row.status !== 'active' && row.status !== 'complete') {
+    throw new HttpError(400, 'That quest cannot be set down.', 'not_abandonable');
+  }
+  const wasComplete = row.status === 'complete';
+  // A quest never claimed leaves no trace: deleting the row makes every reader
+  // (availableQuests, acceptQuest, progressQuestObjectives, questCounts) treat it
+  // as never taken. A quest claimed in an earlier journey keeps that claim's
+  // high-water mark, so prerequisites and re-run gating survive.
+  tx(() => {
+    if (row.claimed_journey === null) {
+      run('DELETE FROM quests WHERE id = ?', row.id);
+    } else {
+      run('UPDATE quests SET status = ?, progress_json = ? WHERE id = ?', 'claimed', '{}', row.id);
+    }
+  });
+  return { name: def.name, wasComplete };
+}
+
 export function claimQuest(char: Character, questId: string): ClaimResult {
   const def = QUEST_BY_ID.get(questId);
   if (!def) throw new HttpError(404, 'Unknown quest.', 'no_quest');

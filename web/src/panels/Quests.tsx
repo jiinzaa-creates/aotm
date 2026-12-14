@@ -300,6 +300,32 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
                         >
                           {pinned === quest.id ? 'Pinned' : 'Pin to tracker'}
                         </button>
+                        <button
+                          className="btn tiny ghost"
+                          disabled={game.busy}
+                          onClick={() => {
+                            const summary = [
+                              `${quest.rewards.xp} XP`,
+                              `${quest.rewards.gold} gold`,
+                              quest.rewards.item ? `item: ${resolve('item', quest.rewards.item)}` : null,
+                              quest.rewards.ability ? `technique: ${resolve('ability', quest.rewards.ability)}` : null,
+                              quest.rewards.title ? `title: ${quest.rewards.title}` : null,
+                              quest.rewards.reputation ? `+${quest.rewards.reputation} reputation` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(', ');
+                            const message =
+                              quest.status === 'complete'
+                                ? `Set this quest down? You will forfeit: ${summary}. Progress on this quest will be lost. You can take it again from ${quest.giverName}.`
+                                : `Set this quest down? Progress on this quest will be lost. You can take it again from ${quest.giverName}.`;
+                            if (!window.confirm(message)) return;
+                            void game.act('/api/quests/abandon', { questId: quest.id }).then((result) => {
+                              if (result && pinned === quest.id) setPinned(null);
+                            });
+                          }}
+                        >
+                          Set this quest down
+                        </button>
                         {quest.status === 'complete' && (
                           <button
                             className="btn primary small"
