@@ -33,7 +33,7 @@
 
 .legal-head h2 {
   margin: 2px 0 0;
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 
 .legal-section {
@@ -42,7 +42,7 @@
 
 .legal-section h3 {
   margin: 0 0 6px;
-  font-size: 14px;
+  font-size: 0.875rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--gold, #e8c15a);
@@ -84,7 +84,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.14));
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.45;
   cursor: pointer;
 }
@@ -100,7 +100,7 @@
 
 .auth-form label.auth-age span,
 .age-gate-card label.auth-age span {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink, #e6ecff);
 }
 
@@ -123,7 +123,7 @@
 
 .age-gate-card h1 {
   margin: 4px 0 10px;
-  font-size: 26px;
+  font-size: 1.625rem;
 }
 
 /* The legal links under the sign-in card and in Settings. */
@@ -145,6 +145,6 @@
   }
 
   .legal-head h2 {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
 }

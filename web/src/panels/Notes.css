@@ -10,7 +10,7 @@
   padding: 8px 10px;
   border-left: 2px solid var(--accent);
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .notes-list {
@@ -42,7 +42,7 @@
 
 .note-date {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -50,13 +50,13 @@
 
 .note-card h3 {
   margin: 4px 0 6px;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .note-body {
   margin: 0;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.55;
 }
 
@@ -72,7 +72,7 @@
   border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
   border-radius: 999px;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   color: var(--ink-3);
   text-transform: uppercase;
   letter-spacing: 0.05em;

@@ -182,7 +182,7 @@ test('every hero number holds one line, with its label, at every width', () => {
     /\.sheet-stats > div \{\s*flex-basis:\s*calc\(50% - var\(--sp-2\)\);\s*\}/,
     'two cells share one phone row',
   );
-  assert.match(phone, /\.sheet-stats strong \{\s*font-size:\s*18px;\s*\}/, 'the figure steps down on a phone');
+  assert.match(phone, /\.sheet-stats strong \{\s*font-size:\s*1\.125rem;\s*\}/, 'the figure steps down on a phone');
 });
 
 test('Batch 27: the four hero labels hold one line, so their values align', () => {

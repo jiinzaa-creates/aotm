@@ -55,7 +55,7 @@
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   outline: none;
 }
 .ui-search input::-webkit-search-cancel-button {
@@ -71,7 +71,7 @@
   background: none;
   color: var(--ink-3);
   cursor: pointer;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .ui-search-clear:hover {
   color: var(--ink);
@@ -88,7 +88,7 @@
 }
 .ui-seg-count {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
 }
 .segmented button.active .ui-seg-count {
@@ -112,7 +112,7 @@
   border-radius: 999px;
   background: #12121f;
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   cursor: pointer;
 }
 .ui-chip:hover {
@@ -126,7 +126,7 @@
 }
 .ui-chip-count {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ink-3);
 }
 .ui-chip.active .ui-chip-count {
@@ -148,7 +148,7 @@
   background: #12121f;
   color: var(--ink);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .ui-sort select:focus-visible {
   outline: 2px solid var(--accent);
@@ -200,7 +200,7 @@
 }
 .ui-group-label {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-2);
@@ -211,7 +211,7 @@
   border-radius: 999px;
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 .ui-group-right {
   display: flex;
@@ -246,7 +246,7 @@
   border: 1px dashed var(--line);
   border-radius: 12px;
   color: var(--ink-3);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   text-align: center;
 }
 .ui-empty p {
@@ -324,7 +324,7 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 16px;
+  font-size: 1rem;
   cursor: pointer;
 }
 

@@ -46,7 +46,7 @@
   border: 1px solid var(--line-soft);
   border-radius: 7px;
   color: var(--ink-2);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .loadout-slot.present {
   color: var(--good);
@@ -169,7 +169,7 @@
   justify-content: flex-end;
 }
 .bag-card-stats {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-2);
 }
 .bag-card.selected {
@@ -199,7 +199,7 @@
   flex: 1;
 }
 .bag-card-name {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -209,7 +209,7 @@
   gap: 4px;
 }
 .bag-card-foot {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .bag-lock {
   border-color: #7a3630;
@@ -225,7 +225,7 @@
   background: #10231a;
   color: var(--good);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 0.5625rem;
   letter-spacing: 0.08em;
 }
 
@@ -247,7 +247,7 @@
   min-width: 74px;
 }
 .compare-item .mono {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .craft-list {
@@ -354,7 +354,7 @@
   .bag-card-actions .btn.tiny {
     min-height: 36px;
     padding-inline: 16px;
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   .craft-row {
     flex-direction: column;

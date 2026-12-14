@@ -34,7 +34,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.35;
   color: var(--muted);
   min-width: 0;
@@ -67,6 +67,6 @@
   }
 
   .pass-bundle {
-    font-size: 11.5px;
+    font-size: 0.71875rem;
   }
 }

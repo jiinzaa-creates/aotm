@@ -21,7 +21,7 @@
 .appearance-group-title {
   margin: 0;
   color: var(--ink, #eef1fa);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -58,7 +58,7 @@
   border-radius: 999px;
   background: #0b0b16;
   color: var(--ink-2, #b9c0d4);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.3;
   cursor: pointer;
 }
@@ -115,7 +115,7 @@
 
 .appearance-mirror-error {
   color: var(--bad, #ff6b7a);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 @media (max-width: 720px) {

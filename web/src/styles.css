@@ -139,7 +139,7 @@ a {
 }
 .fineprint {
   color: var(--ink-3);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   margin: 0;
 }
 .mono {
@@ -182,7 +182,7 @@ a {
   border-radius: 10px;
   background: linear-gradient(180deg, #1a1a2c, #131321);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 550;
   cursor: pointer;
   transition:
@@ -194,7 +194,7 @@ a {
 .btn small {
   font-weight: 400;
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 .btn:hover:not(:disabled) {
   border-color: #3a3a5e;
@@ -228,12 +228,12 @@ a {
 .btn.small {
   padding: 6px 11px;
   min-height: 30px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .btn.tiny {
   padding: 3px 8px;
   min-height: 24px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   border-radius: 7px;
 }
 .btn.wide {
@@ -259,7 +259,7 @@ a {
   color: var(--ink-3);
   padding: 6px 12px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -273,7 +273,7 @@ a {
 }
 .segmented.small button {
   padding: 4px 9px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 input,
@@ -286,7 +286,7 @@ select {
   color: var(--ink);
   padding: 9px 11px;
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 input:focus,
 textarea:focus {
@@ -305,12 +305,12 @@ textarea {
   margin-top: 10px;
 }
 .field > span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-2);
 }
 .field small {
   color: var(--ink-3);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .form-error {
@@ -319,7 +319,7 @@ textarea {
   border: 1px solid #5a2420;
   border-radius: 9px;
   padding: 8px 11px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   margin-top: 10px;
 }
 .error-banner {
@@ -363,7 +363,7 @@ textarea {
 
 .empty {
   color: var(--ink-3);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   border: 1px dashed var(--line);
   border-radius: 10px;
   padding: 16px;
@@ -381,11 +381,11 @@ textarea {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ink-3);
 }
 .bar-labels span:last-child {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 .bar {
   height: 7px;
@@ -403,7 +403,7 @@ textarea {
   height: 5px;
 }
 .bar-wrap.thin .bar-labels {
-  font-size: 9.5px;
+  font-size: 0.59375rem;
 }
 
 .chips {
@@ -417,7 +417,7 @@ textarea {
   align-items: center;
   gap: 4px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 0.625rem;
   letter-spacing: 0.03em;
   padding: 2.5px 8px;
   border-radius: 99px;
@@ -473,14 +473,14 @@ textarea {
   min-width: 0;
 }
 .item-name {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 550;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .item-sub {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -489,7 +489,7 @@ textarea {
 .item-qty {
   margin-left: auto;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-2);
 }
 .item-card.compact {
@@ -504,7 +504,7 @@ textarea {
 .progress-label {
   display: flex;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-2);
 }
 
@@ -542,7 +542,7 @@ textarea {
 }
 .modal-head h3 {
   font-family: var(--serif);
-  font-size: 19px;
+  font-size: 1.1875rem;
   font-weight: 500;
 }
 .modal-body {
@@ -577,7 +577,7 @@ textarea {
   border: 1px solid var(--line);
   background: #14142aee;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   box-shadow: 0 18px 40px -20px #000;
   cursor: pointer;
   animation: toast-in 0.22s ease;
@@ -610,7 +610,7 @@ textarea {
   border-bottom: 1px solid var(--line-soft);
   background: #14142a;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .key-help {
   display: flex;
@@ -626,12 +626,12 @@ textarea {
 }
 .key-then {
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .key-help kbd,
 .key-list kbd {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   padding: 1px 6px;
   border-radius: 5px;
   border: 1px solid var(--line);
@@ -704,7 +704,7 @@ textarea {
 .auth-lede {
   color: var(--ink-2);
   max-width: 52ch;
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 .auth-features {
   list-style: none;
@@ -717,14 +717,14 @@ textarea {
   position: relative;
   padding-left: 18px;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .auth-features li::before {
   content: '✦';
   position: absolute;
   left: 0;
   color: var(--gold);
-  font-size: 10px;
+  font-size: 0.625rem;
   top: 3px;
 }
 
@@ -750,7 +750,7 @@ textarea {
   padding: 10px 6px;
   color: var(--ink-3);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .auth-tabs button.active {
   color: var(--ink);
@@ -767,7 +767,7 @@ textarea {
   gap: 6px;
 }
 .auth-form label span {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-2);
 }
 .auth-worlds {
@@ -781,7 +781,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ink-3);
 }
 .world-dot i {
@@ -839,12 +839,12 @@ textarea {
 }
 .gate-card-body h3 {
   font-family: var(--serif);
-  font-size: 21px;
+  font-size: 1.3125rem;
   font-weight: 500;
 }
 .gate-sub {
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .gate-card-actions {
   display: flex;
@@ -865,7 +865,7 @@ textarea {
   background: #0b0b1600;
 }
 .gate-card.add .plus {
-  font-size: 30px;
+  font-size: 1.875rem;
   color: var(--ink-3);
   line-height: 1;
 }
@@ -927,16 +927,16 @@ textarea {
   background: #131329;
 }
 .choice-title {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .choice-body {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-3);
 }
 .choice-perk {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--gold);
 }
 
@@ -966,21 +966,21 @@ textarea {
   margin-bottom: 6px;
 }
 .species-name {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 .species-desc {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
 }
 .species-trait {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ink-2);
 }
 
 /* Born strength: the percentage line the server prints for a species. */
 .species-percent {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--accent);
 }
 
@@ -1004,11 +1004,11 @@ textarea {
   flex-direction: column;
 }
 .attr-label strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 550;
 }
 .attr-label small {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ink-3);
 }
 .attr-controls {
@@ -1019,7 +1019,7 @@ textarea {
 .attr-value {
   min-width: 26px;
   text-align: center;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .creation-footer {
@@ -1041,7 +1041,7 @@ textarea {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--ink-2);
 }
 
@@ -1090,7 +1090,7 @@ textarea {
 }
 .brand-mini strong {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 550;
 }
 .crumb-sep {
@@ -1122,7 +1122,7 @@ textarea {
   padding: 3px 9px;
   border: 1px solid var(--line-soft);
   border-radius: 99px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-2);
   white-space: nowrap;
 }
@@ -1130,7 +1130,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--gold);
 }
 .socket-dot {
@@ -1179,7 +1179,7 @@ textarea {
   border-radius: 0 0 11px 11px;
   background: #1a1424f2;
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.35;
   text-align: center;
   box-shadow: 0 14px 30px -18px #000;
@@ -1206,7 +1206,7 @@ textarea {
   border-radius: 99px;
   padding: 3px 12px 3px 3px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .header-avatar:hover {
   border-color: #3a3a5e;
@@ -1262,7 +1262,7 @@ textarea {
   background: none;
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1316,7 +1316,7 @@ textarea {
 .topnav-btn .badge,
 .topnav-item .badge {
   font-style: normal;
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   font-weight: 700;
   line-height: 1.5;
   padding: 0 5px;
@@ -1330,7 +1330,7 @@ textarea {
   padding-left: var(--sp-3);
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1362,7 +1362,7 @@ textarea {
   border-radius: 9px;
   background: none;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-align: left;
   cursor: pointer;
 }
@@ -1442,7 +1442,7 @@ textarea {
   text-align: right;
 }
 .hero-stat strong {
-  font-size: 22px;
+  font-size: 1.375rem;
   display: block;
 }
 .hero-vitals {
@@ -1468,7 +1468,7 @@ textarea {
 }
 .wb-info h2 {
   font-family: var(--serif);
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 500;
   margin: 3px 0 8px;
 }
@@ -1509,7 +1509,7 @@ textarea {
   border: 1px solid var(--line);
   background: #0d0d1a;
   color: var(--ink-2);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   cursor: pointer;
 }
 .resource:hover:not(:disabled) {
@@ -1538,12 +1538,12 @@ textarea {
 }
 .enemy-meta strong {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 550;
 }
 .enemy-meta small {
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .npc-tabs {
@@ -1558,7 +1558,7 @@ textarea {
   color: var(--ink-3);
   padding: 4px 10px;
   border-radius: 99px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   cursor: pointer;
 }
 .npc-tabs button.active {
@@ -1572,12 +1572,12 @@ textarea {
 }
 .npc-card h3 {
   font-family: var(--serif);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 500;
 }
 .npc-greeting {
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-style: italic;
   margin: 6px 0 10px;
 }
@@ -1588,7 +1588,7 @@ textarea {
 }
 .dialogue-line {
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.55;
   margin: 6px 0 10px;
   overflow-wrap: anywhere;
@@ -1627,12 +1627,12 @@ textarea {
 }
 .route strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 550;
 }
 .route small {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 .route-go {
   color: var(--ink-3);
@@ -1669,12 +1669,12 @@ textarea {
   min-width: 0;
 }
 .nearby-row strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   display: block;
 }
 .nearby-row small {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 .presence {
   width: 7px;
@@ -1709,10 +1709,10 @@ textarea {
   flex-direction: column;
 }
 .quick-item strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .quick-item small {
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
 }
 
@@ -1756,7 +1756,7 @@ textarea {
   background: none;
   color: var(--ink-3);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   cursor: pointer;
@@ -1787,7 +1787,7 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ink-3);
 }
 .side-card {
@@ -1809,12 +1809,12 @@ textarea {
 }
 .side-char strong {
   display: block;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 .side-char small {
   display: block;
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 .side-bars {
   display: flex;
@@ -1840,7 +1840,7 @@ textarea {
   border: 0;
   border-radius: 7px;
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-2);
 }
 .presence-row:hover {
@@ -1893,7 +1893,7 @@ textarea {
   min-height: 0;
 }
 .chat-line {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.45;
   display: flex;
   gap: 5px;
@@ -1901,7 +1901,7 @@ textarea {
 .chat-channel {
   color: #6f7fb8;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   padding-top: 2px;
 }
 .chat-author {
@@ -1919,7 +1919,7 @@ textarea {
   background: none;
   color: #6f7fb8;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 0.5625rem;
   padding: 0 2px;
   cursor: pointer;
 }
@@ -1947,7 +1947,7 @@ textarea {
 .chat-form input,
 .chat-input input {
   padding: 7px 9px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .chat-form .btn,
 .chat-input .btn {
@@ -2045,7 +2045,7 @@ textarea {
   border: 1px solid #7a5a2a;
   background: #2a1f0e;
   color: var(--gold);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .wb-mini {
   display: flex;
@@ -2073,7 +2073,7 @@ textarea {
   top: -6px;
   transform: translateX(-50%);
   font-family: var(--mono);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 700;
   color: #ff9d8f;
   text-shadow: 0 2px 10px #000;
@@ -2153,11 +2153,11 @@ textarea {
   min-width: 0;
 }
 .ability-meta strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 550;
 }
 .ability-meta small {
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
 }
 .cooldown-badge {
@@ -2165,7 +2165,7 @@ textarea {
   top: 6px;
   right: 8px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
 }
 
@@ -2180,7 +2180,7 @@ textarea {
   flex-direction: column;
   gap: 3px;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .log-line {
   margin: 0;
@@ -2234,7 +2234,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 99px;
   padding: 1px 8px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .sheet-body {
   flex: 1;
@@ -2245,7 +2245,7 @@ textarea {
 }
 .titles {
   color: var(--gold);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   margin-bottom: 8px;
 }
 /* Batch 26 addendum: the four hero numbers hold one line each, at every width.
@@ -2277,14 +2277,14 @@ textarea {
    in the middle of the figure, and no running into the next label. */
 .sheet-stats strong {
   display: block;
-  font-size: 20px;
+  font-size: 1.25rem;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   overflow-wrap: normal;
   white-space: nowrap;
 }
 .big {
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 
 .character-grid {
@@ -2348,15 +2348,15 @@ textarea {
 .attr-abbr {
   grid-area: abbr;
   color: var(--ink-3);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .attr-tile strong {
   grid-area: value;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 .attr-name {
   grid-area: name;
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
 }
 
@@ -2371,7 +2371,7 @@ textarea {
   gap: 10px;
   padding: 5px 0;
   border-bottom: 1px solid var(--line-soft);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .stat-list > div:last-child {
   border-bottom: 0;
@@ -2395,11 +2395,11 @@ textarea {
 }
 .fate-card strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   margin: 2px 0;
 }
 .fate-card p {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-3);
 }
 
@@ -2456,7 +2456,7 @@ textarea {
   padding: 2px 0 2px 7px;
   text-align: left;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 0.6875rem;
   min-width: 0;
 }
 .equip-item span {
@@ -2467,7 +2467,7 @@ textarea {
 }
 .equip-empty {
   color: #4a4a63;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .bag-panel .segmented {
@@ -2494,19 +2494,19 @@ textarea {
 }
 .detail-head h3 {
   font-family: var(--serif);
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 500;
 }
 .item-desc {
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   margin-bottom: 8px;
 }
 .affix-list {
   margin: 6px 0 0;
   padding-left: 16px;
   color: var(--good);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .affix-list li {
   margin-bottom: 2px;
@@ -2528,7 +2528,7 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-3);
 }
 
@@ -2550,11 +2550,11 @@ textarea {
   flex-direction: column;
 }
 .recipe strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .recipe small {
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .recipe:last-child {
   border-bottom: 0;
@@ -2596,23 +2596,23 @@ textarea {
   min-width: 0;
 }
 .ability-card-head h3 {
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 600;
 }
 .ability-desc {
   color: var(--ink-3);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .ability-stats {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ink-3);
 }
 .ability-stats strong {
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .trainer-list {
@@ -2654,12 +2654,12 @@ textarea {
   gap: 14px;
 }
 .rules-grid h4 {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   margin-bottom: 4px;
   color: var(--ink);
 }
 .rules-grid p {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-3);
 }
 
@@ -2732,16 +2732,16 @@ textarea {
 }
 .quest-card h3 {
   font-family: var(--serif);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 500;
 }
 .quest-text {
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-style: italic;
 }
 .quest-completion {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--good);
   border-top: 1px dashed var(--line);
   padding-top: 7px;
@@ -2754,7 +2754,7 @@ textarea {
 .objective-preview {
   margin: 0;
   padding-left: 16px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-3);
 }
 .quest-card footer {
@@ -2777,7 +2777,7 @@ textarea {
 }
 .map-power strong {
   display: block;
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 .location-grid {
   display: grid;
@@ -2794,10 +2794,10 @@ textarea {
   gap: 2px;
 }
 .location-tile strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .location-tile small {
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
 }
 .location-tile.unknown {
@@ -2841,7 +2841,7 @@ textarea {
 }
 .world-card-body h3 {
   font-family: var(--serif);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 500;
 }
 
@@ -2916,10 +2916,10 @@ textarea {
   flex-direction: column;
 }
 .shop-meta strong {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .shop-meta small {
-  font-size: 10px;
+  font-size: 0.625rem;
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2953,12 +2953,12 @@ textarea {
 }
 .faction-card h3 {
   font-family: var(--serif);
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 500;
 }
 .faction-desc {
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .rank-list {
   list-style: none;
@@ -2974,7 +2974,7 @@ textarea {
   gap: 2px 10px;
   padding: 5px 8px;
   border-radius: 8px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-3);
 }
 .rank-list li.unlocked {
@@ -2988,11 +2988,11 @@ textarea {
   font-weight: 550;
 }
 .rank-rep {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 .rank-perk {
   grid-column: span 2;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   color: var(--ink-3);
 }
 .war-summary {
@@ -3005,7 +3005,7 @@ textarea {
 }
 .war-summary p {
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 0.75rem;
   max-width: 760px;
 }
 .war-grid {
@@ -3034,7 +3034,7 @@ textarea {
 }
 .war-card h4 {
   font-family: var(--serif);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 500;
 }
 .war-open {
@@ -3053,7 +3053,7 @@ textarea {
   padding: 3px 7px;
   border-radius: 6px;
   background: #10101f;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .war-card .btn {
   align-self: flex-start;
@@ -3100,7 +3100,7 @@ textarea {
 }
 .vendor-item h4 {
   font-family: var(--serif);
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 500;
 }
 .vendor-item .btn {
@@ -3133,11 +3133,11 @@ textarea {
 }
 .player-meta strong {
   display: block;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .player-meta small {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 /* A search card carries four actions, so a narrow panel wraps them under the
    name instead of squeezing the name into a column. */
@@ -3157,7 +3157,7 @@ textarea {
   flex: 1 1 160px;
 }
 .ps-search-results .player-meta strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .ps-search-results .player-meta small {
   display: block;
@@ -3206,7 +3206,7 @@ textarea {
 }
 .profile-head h3 {
   font-family: var(--serif);
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 500;
 }
 .equip-readout {
@@ -3216,11 +3216,11 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .equip-readout .mono {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   text-transform: uppercase;
 }
 
@@ -3249,7 +3249,7 @@ textarea {
 }
 .ladder-head {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 0.59375rem;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--ink-3);
@@ -3257,7 +3257,7 @@ textarea {
 }
 .ladder-row {
   border-bottom: 1px solid var(--line-soft);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .ladder-row.you {
   background: #131326;
@@ -3272,7 +3272,7 @@ textarea {
 }
 .ladder-name small {
   color: var(--ink-3);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .profile-strip {
   display: flex;
@@ -3299,14 +3299,14 @@ textarea {
   background: #0b0b16;
 }
 .codex-card h3 {
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 600;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 .codex-card p {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--ink-3);
   margin-top: 4px;
 }
@@ -3327,16 +3327,16 @@ textarea {
   padding-left: 9px;
 }
 .place-list strong {
-  font-size: 12px;
+  font-size: 0.75rem;
   display: block;
 }
 .place-list p {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
 }
 .place-list .mono {
   color: var(--stamina);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .codex-items {
   display: grid;
@@ -3350,7 +3350,7 @@ textarea {
   padding: 6px 8px;
   border-radius: 8px;
   border: 1px solid var(--line-soft);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .codex-item .item-name {
   flex: none;
@@ -3385,10 +3385,10 @@ textarea {
   flex-direction: column;
 }
 .toggle strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .toggle small {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--ink-3);
 }
 .toggle i {
@@ -3427,12 +3427,12 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-2);
 }
 kbd {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   border: 1px solid var(--line);
   border-bottom-width: 2px;
   border-radius: 5px;
@@ -3454,7 +3454,7 @@ kbd {
 }
 .reward-numbers strong {
   display: block;
-  font-size: 22px;
+  font-size: 1.375rem;
 }
 .reward-items {
   list-style: none;
@@ -3468,7 +3468,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   border: 1px solid var(--line-soft);
   border-radius: 9px;
   padding: 6px 10px;
@@ -3560,7 +3560,7 @@ html.reduce-motion .orbit-ring {
 
 @media (max-width: 720px) {
   body {
-    font-size: 14px;
+    font-size: 0.875rem;
   }
   .world-header {
     flex-wrap: wrap;
@@ -3577,7 +3577,7 @@ html.reduce-motion .orbit-ring {
   }
   .topnav-btn {
     padding: 0 9px;
-    font-size: 10px;
+    font-size: 0.625rem;
     letter-spacing: 0.08em;
   }
   .topnav-crumb {
@@ -3657,7 +3657,7 @@ html.reduce-motion .orbit-ring {
     flex-basis: calc(50% - var(--sp-2));
   }
   .sheet-stats strong {
-    font-size: 18px;
+    font-size: 1.125rem;
   }
   .equip-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3671,7 +3671,7 @@ html.reduce-motion .orbit-ring {
   .ladder-head,
   .ladder-row {
     grid-template-columns: 32px 1fr 64px 64px;
-    font-size: 11.5px;
+    font-size: 0.71875rem;
   }
   .toasts {
     left: 12px;
@@ -3929,16 +3929,16 @@ html.reduce-motion .orbit-ring {
 }
 .raid-mechanic > .mono {
   color: var(--gold);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .raid-mechanic strong {
   display: block;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .raid-mechanic small {
   display: block;
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.45;
 }
 .raid-issue {
@@ -3959,7 +3959,7 @@ html.reduce-motion .orbit-ring {
   border-radius: 9px;
   background: #2a1214;
   color: #ffb3a8;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .admin-toolbar {
   display: flex;
@@ -3979,7 +3979,7 @@ html.reduce-motion .orbit-ring {
   color: var(--ink-2);
   border-radius: 999px;
   padding: 5px 10px;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   cursor: pointer;
 }
 .chip-button:hover {
@@ -4040,14 +4040,14 @@ html.reduce-motion .orbit-ring {
   flex: 1;
 }
 .admin-list-copy strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .admin-list-copy small {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4066,7 +4066,7 @@ html.reduce-motion .orbit-ring {
 }
 .admin-editor-head h2 {
   margin: 2px 0;
-  font-size: 19px;
+  font-size: 1.1875rem;
 }
 .admin-field-grid {
   display: grid;
@@ -4091,12 +4091,12 @@ html.reduce-motion .orbit-ring {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink-2);
 }
 .admin-field > span small {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   text-align: right;
 }
 .admin-field input {
@@ -4104,7 +4104,7 @@ html.reduce-motion .orbit-ring {
 }
 .admin-range {
   color: var(--ink-3);
-  font-size: 10px;
+  font-size: 0.625rem;
 }
 .admin-note {
   margin-top: 10px;
@@ -4124,17 +4124,17 @@ html.reduce-motion .orbit-ring {
 }
 .admin-audit-row strong {
   display: block;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .admin-audit-row small {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
 }
 .admin-audit-kind {
   border-radius: 5px;
   padding: 3px 5px;
   text-align: center;
-  font-size: 10px;
+  font-size: 0.625rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   background: #26315a;
@@ -4179,7 +4179,7 @@ html.reduce-motion .orbit-ring {
   padding: 5px max(var(--sp-4), calc((100vw - var(--measure)) / 2 + var(--sp-4)));
   border-bottom: 1px solid var(--line-soft);
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .event-upcoming strong {
   color: var(--ink);
@@ -4193,10 +4193,10 @@ html.reduce-motion .orbit-ring {
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--panel-2);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .event-pill strong {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--ink);
 }
 .event-pill small {
@@ -4228,7 +4228,7 @@ html.reduce-motion .orbit-ring {
   flex-wrap: wrap;
 }
 .admin-revision strong {
-  font-size: 22px;
+  font-size: 1.375rem;
 }
 .admin-char-select select,
 .admin-grant select,
@@ -4239,7 +4239,7 @@ html.reduce-motion .orbit-ring {
   color: var(--ink);
   border-radius: 8px;
   padding: 7px 9px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .admin-subtabs {
   display: flex;
@@ -4271,7 +4271,7 @@ html.reduce-motion .orbit-ring {
   color: var(--ink);
   border-radius: 8px;
   padding: 7px 9px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   width: 100%;
 }
 .admin-customizer textarea {
@@ -4326,11 +4326,11 @@ html.reduce-motion .orbit-ring {
   flex-direction: column;
 }
 .admin-ability-row strong {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .admin-ability-row small {
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 .admin-ability-row input[type='number'] {
   width: 72px;
@@ -4370,7 +4370,7 @@ html.reduce-motion .orbit-ring {
   gap: 2px;
 }
 .admin-char-grid strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .admin-grant-grid {
   display: grid;
@@ -4412,7 +4412,7 @@ html.reduce-motion .orbit-ring {
   border-radius: 9px;
   background: #2a1214;
   color: #ffb3a8;
-  font-size: 12px;
+  font-size: 0.75rem;
   margin-bottom: 12px;
 }
 .admin-ban-form {
@@ -4444,7 +4444,7 @@ html.reduce-motion .orbit-ring {
   color: var(--ink);
   border-radius: 8px;
   padding: 7px 9px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 .admin-event-note {
   grid-column: 1 / -1;
@@ -4477,7 +4477,7 @@ html.reduce-motion .orbit-ring {
   flex: 0 0 auto;
   border-radius: 5px;
   padding: 3px 6px;
-  font-size: 10px;
+  font-size: 0.625rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   background: #26315a;
@@ -4503,11 +4503,11 @@ html.reduce-motion .orbit-ring {
   min-width: 0;
 }
 .admin-event-copy strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .admin-event-copy small {
   color: var(--ink-2);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .admin-event-actions {
   display: flex;
@@ -4536,7 +4536,7 @@ html.reduce-motion .orbit-ring {
   grid-template-columns: minmax(120px, 1.5fr) minmax(0, 3fr) 54px 54px;
   gap: 9px;
   align-items: center;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .beta-row-label {
   color: var(--ink-2);
@@ -4555,12 +4555,12 @@ html.reduce-motion .orbit-ring {
   background: linear-gradient(90deg, var(--gold), #d9663f);
 }
 .beta-row strong {
-  font-size: 12px;
+  font-size: 0.75rem;
   text-align: right;
 }
 .beta-row small {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   text-align: right;
 }
 .beta-figures {
@@ -4571,11 +4571,11 @@ html.reduce-motion .orbit-ring {
 }
 .beta-figures strong {
   display: block;
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .beta-figures span {
   color: var(--ink-3);
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -4589,7 +4589,7 @@ html.reduce-motion .orbit-ring {
   grid-template-columns: 88px minmax(0, 1fr) 40px;
   gap: 9px;
   align-items: center;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 .beta-day-bar {
   display: block;
@@ -4627,7 +4627,7 @@ html.reduce-motion .orbit-ring {
 
 .tracker-flag {
   color: var(--good);
-  font-size: 10px;
+  font-size: 0.625rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -5021,7 +5021,7 @@ html.reduce-motion .orbit-ring {
   padding: 2px 0;
   color: var(--accent, #7aa2ff);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
   text-decoration: underline;
 }
@@ -5029,4 +5029,51 @@ html.reduce-motion .orbit-ring {
 .auth-form .auth-reset-copy {
   margin: 0 0 4px;
   line-height: 1.5;
+}
+
+/* --------------------------------------------------- comfort & access -- */
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+:root.text-large {
+  --fs-panel: 18.7px;
+  --fs-body: 16.7px;
+  --fs-label: 12.1px;
+}
+
+:root.text-xl {
+  --fs-panel: 20.4px;
+  --fs-body: 18.9px;
+  --fs-label: 13.7px;
+}
+
+html.text-large {
+  font-size: 115%;
+}
+
+html.text-xl {
+  font-size: 130%;
+}
+
+:root.high-contrast {
+  --ink: #ffffff;
+  --ink-2: #dcd9ea;
+  --ink-3: #b0abc4;
+  --line: #4a4a6e;
+  --line-soft: #3a3a5a;
+}
+
+.high-contrast :focus-visible {
+  outline-width: 3px;
+  outline-offset: 3px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

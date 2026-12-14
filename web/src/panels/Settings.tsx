@@ -25,6 +25,37 @@ const LEGACY: { reduceMotion?: boolean; compact?: boolean } = (() => {
   }
 })();
 
+function osPrefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+function osPrefersHighContrast(): boolean {
+  try {
+    return window.matchMedia('(prefers-contrast: more)').matches;
+  } catch {
+    return false;
+  }
+}
+
+type TextSize = 'standard' | 'large' | 'xl';
+
+function normalizeTextSize(value: unknown): TextSize {
+  const key = String(value ?? '')
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+  if (key === 'large' || key === 'l') return 'large';
+  if (key === 'xl' || key === 'extralarge' || key === 'extra') return 'xl';
+  return 'standard';
+}
+
+function defaultTextSize(): TextSize {
+  return 'standard';
+}
+
 function Switch({
   on,
   onToggle,
@@ -50,8 +81,14 @@ function Switch({
 }
 
 export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharacter }: PanelProps) {
-  const [reduceMotion, setReduceMotion] = useUiPref('settings.reduceMotion', Boolean(LEGACY.reduceMotion));
+  const [reduceMotion, setReduceMotion] = useUiPref(
+    'settings.reduceMotion',
+    LEGACY.reduceMotion !== undefined ? Boolean(LEGACY.reduceMotion) : osPrefersReducedMotion(),
+  );
   const [compact, setCompact] = useUiPref('settings.compact', Boolean(LEGACY.compact));
+  const [textSizeRaw, setTextSizeRaw] = useUiPref<string>('settings.textSize', defaultTextSize());
+  const textSize = normalizeTextSize(textSizeRaw);
+  const [highContrast, setHighContrast] = useUiPref<boolean>('settings.highContrast', osPrefersHighContrast());
   // WCAG 2.1.4: the single-character shortcuts can be silenced here, and the
   // same key is read by every listener in the game.
   const [singleKeys, setSingleKeys] = useUiPref<boolean>('settings.singleKeys', true);
@@ -211,7 +248,10 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
     const root = document.documentElement;
     root.classList.toggle('reduce-motion', reduceMotion);
     root.classList.toggle('compact', compact);
-  }, [reduceMotion, compact]);
+    root.classList.toggle('text-large', textSize === 'large');
+    root.classList.toggle('text-xl', textSize === 'xl');
+    root.classList.toggle('high-contrast', highContrast);
+  }, [reduceMotion, compact, textSize, highContrast]);
 
   return (
     <div className="settings-panel">
@@ -473,6 +513,42 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
             </Switch>
             <Switch on={compact} onToggle={() => setCompact((prev) => !prev)} title="Compact density">
               On tightens panels and the stage. Off uses the roomy layout.
+            </Switch>
+            <div className="field" style={{ marginTop: 8 }}>
+              <span className="kicker">text size</span>
+              <div className="segmented" role="group" aria-label="Text size">
+                <button
+                  type="button"
+                  className={textSize === 'standard' ? 'active' : ''}
+                  aria-pressed={textSize === 'standard'}
+                  onClick={() => setTextSizeRaw('standard')}
+                >
+                  Standard
+                </button>
+                <button
+                  type="button"
+                  className={textSize === 'large' ? 'active' : ''}
+                  aria-pressed={textSize === 'large'}
+                  onClick={() => setTextSizeRaw('large')}
+                >
+                  Large
+                </button>
+                <button
+                  type="button"
+                  className={textSize === 'xl' ? 'active' : ''}
+                  aria-pressed={textSize === 'xl'}
+                  onClick={() => setTextSizeRaw('xl')}
+                >
+                  Extra large
+                </button>
+              </div>
+            </div>
+            <Switch
+              on={highContrast}
+              onToggle={() => setHighContrast((prev) => !prev)}
+              title="High contrast"
+            >
+              On strengthens text, borders and focus rings. Off uses the default contrast.
             </Switch>
           </div>
           <p className="fineprint mt">
