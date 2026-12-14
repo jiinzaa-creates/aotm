@@ -41,6 +41,126 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-exact-name-first',
+    date: '2026-12-14',
+    title: 'Exact names rise to the top',
+    body: 'When you search the People tab, a character whose name is exactly what you typed now appears first, ahead of names that merely contain it. Names with underscores and other symbols are handled the same way, so an exact match is never buried under a partial one.',
+    tags: ['social'],
+  },
+  {
+    id: '2026-12-facial-anchors',
+    date: '2026-12-14',
+    title: 'Faces sit right on every body',
+    body: 'Faces you equip now line up with the head of every species, build and presentation, not just the human one. Celestial, demonborn, seraphim and the rest each carry their own measured anchor, so eyes, smile and hair land where they should. A rig with no measurement falls back to the human anchor honestly, and the preview says so.',
+    tags: ['character'],
+  },
+  {
+    id: '2026-12-blocked-door',
+    date: '2026-12-14',
+    title: 'A blocked door stays closed',
+    body: 'A player you have blocked, or who has blocked you, no longer appears in People search results, and their profile cannot be opened. Your block list is in the Social panel. The search also keeps to public facts only, so a blocked name never leaks through a partial match.',
+    tags: ['social'],
+  },
+  {
+    id: '2026-12-comfort-and-access',
+    date: '2026-12-14',
+    title: 'Read it your way',
+    body: 'Settings now lets you reduce motion, tighten density, enlarge text to large or extra large, and switch to high contrast. Each choice saves in this browser and applies everywhere. Single-key shortcuts can be turned off for speech or switch devices; every action still works by click or touch. Your search, filters, sort and open groups come back as you left them.',
+    tags: ['settings'],
+  },
+  {
+    id: '2026-12-letting-a-quest-go',
+    date: '2026-12-14',
+    title: 'Letting a quest go',
+    body: 'You can abandon a quest you no longer want. Open the quest in the Quests panel and choose Set this quest down. Progress on it is lost, and a finished but unclaimed quest forfeits its rewards. You can take the same quest again from its giver. The game asks you to confirm first.',
+    tags: ['play'],
+  },
+  {
+    id: '2026-12-guild-announcement',
+    date: '2026-12-14',
+    title: 'The notice on the hall door',
+    body: 'A guild officer can pin one announcement of up to 500 characters to the guild hall. It shows to every member on the Guild panel, with who posted it and when. Officers can replace it or clear it. A pinned notice stays put until someone changes it.',
+    tags: ['guild'],
+  },
+  {
+    id: '2026-12-where-you-stand',
+    date: '2026-12-14',
+    title: 'Where you stand',
+    body: 'Rankings now shows your own position on every ladder, not just the top rows: your rank, your value, and how far you are from the fighter just ahead and just behind. You can filter a board by species or by name, and open any name’s profile from the ladder. Boss damage ranks by contribution across world boss fights.',
+    tags: ['compete'],
+  },
+  {
+    id: '2026-12-buyback',
+    date: '2026-12-14',
+    title: 'Buy back a sale',
+    body: 'Sold something by mistake? The merchant keeps your last twelve sales for a week. Open Inventory and use the Sold recently panel to buy an item back at the price you sold it for. You need the gold and a free bag slot. Kept items cannot be sold, so they never need buying back.',
+    tags: ['items'],
+  },
+  {
+    id: '2026-12-spoils-record',
+    date: '2026-12-14',
+    title: 'The spoils record',
+    body: 'After a party fight, the loot roll now keeps a record. Every party member can see who rolled what and how the spoils were decided. The record stays with the party so a dispute has something to settle it. You can still roll, pass or vote as before.',
+    tags: ['play'],
+  },
+  {
+    id: '2026-12-encounter-ledger',
+    date: '2026-12-14',
+    title: 'The encounter ledger',
+    body: 'The Codex now keeps a ledger of what you have faced: every creature, how many times, and how many you felled, with the date of your first victory. Open the Codex, Bestiary tab, to read it. Your record starts the day the ledger opens; nothing you faced before is written there.',
+    tags: ['play'],
+  },
+  {
+    id: '2026-12-character-deletion',
+    date: '2026-12-14',
+    title: 'Safer character deletion',
+    body: 'Deleting a character now needs you to type its name, and a guild leader must disband or hand over the guild first. The deletion runs in one step on the server: gear, quests, abilities and market listings go with the character. The server keeps an audit trail. Account deletion asks for your username the same way.',
+    tags: ['account'],
+  },
+  {
+    id: '2026-12-kept-on-purpose',
+    date: '2026-12-14',
+    title: 'Keep an item on purpose',
+    body: 'You can mark any item as Kept. A kept item cannot be sold, salvaged or listed on the market until you unmark it, so a favourite piece is safe from a misclick. The Inventory shows a Kept badge and a filter for kept items only. Marking costs nothing.',
+    tags: ['items'],
+  },
+  {
+    id: '2026-12-sound',
+    date: '2026-12-14',
+    title: 'The multiverse, heard',
+    body: 'The game now plays short sound effects for combat, rewards and alerts. Open Settings to turn sound on or off, set the volume, and choose which kinds play: combat, rewards, interface and alerts. Effects are made in your browser, nothing is downloaded, and nothing is stored on the server. A test button lets you try them.',
+    tags: ['play'],
+  },
+  {
+    id: '2026-12-connection-status',
+    date: '2026-12-14',
+    title: 'Say what happened to the connection',
+    body: 'When the connection drops, the game now tells you what happened instead of going quiet: a banner names the problem and what it is doing about it. It retries on its own and shows when it is back. Your last state is kept, so nothing you did is lost while it reconnects.',
+    tags: ['play'],
+  },
+  {
+    id: '2026-12-keys-that-tell-the-truth',
+    date: '2026-12-14',
+    title: 'Keys that tell the truth',
+    body: 'The key help now matches the game exactly: every shortcut listed does what its button does, and nothing a click could not. Press ? or use Settings to open it. Single-key shortcuts can be turned off for speech or switch devices. Esc and the arrow keys keep working either way, and every action still works by touch.',
+    tags: ['play'],
+  },
+  {
+    id: '2026-12-one-clock',
+    date: '2026-12-14',
+    title: 'One clock, your time',
+    body: 'Every timer, cooldown, renewal and world opening now uses one shared clock, so the game agrees with itself. The World Map shows which worlds are open, which open next and the day each opens. Times are shown in your own time zone, and a strip above the map names tomorrow so you can plan a trip.',
+    tags: ['world'],
+  },
+  {
+    id: '2026-12-whats-new',
+    date: '2026-12-14',
+    title: 'What changed while you were gone',
+    body: 'A What’s New panel now lists every change in player language, newest first, twenty per page. A badge on the System tab shows how many you have not read yet. Reading or marking a note grants nothing. Existing accounts see one new entry the first time; new accounts start with no backlog.',
+    tags: ['play'],
+  },
+
+  {
     id: '2026-12-guild-and-party-chat',
     date: '2026-12-14',
     title: 'Guild chat and party chat',
@@ -215,6 +335,8 @@ export const NOTE_BY_ID = new Map<string, NoteEntry>(NOTES.map((entry) => [entry
 export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
 /** The seed for accounts that existed before this screen: they see one badge. */
 export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
+/** UTC day of the newest player-visible change this batch ships; the freshness guard fails if the newest note is older. */
+export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-14';
 
 export function isNoteId(value: unknown): value is string {
   return typeof value === 'string' && NOTE_BY_ID.has(value);
