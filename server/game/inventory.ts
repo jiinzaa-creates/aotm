@@ -34,6 +34,7 @@ import {
 import { generateItem } from './loot.ts';
 import { charismaSellFactor, sellValue } from './formulas.ts';
 import { saleCeilingFor } from './shop.ts';
+import { blockedPeerIds, pairBlocked } from './blocks.ts';
 import { grantXp } from './progression.ts';
 import { violatesBareHands } from './prestige.ts';
 
@@ -744,7 +745,22 @@ function marketCursorOf(before: string | null | undefined): { createdAt: number;
   return { createdAt, id };
 }
 
-function marketRows(cursor: { createdAt: number; id: string } | null): MarketListing[] {
+function marketCursorStringIsCursor(value: string): boolean {
+  const cut = value.indexOf(':');
+  if (cut <= 0 || cut === value.length - 1) return false;
+  const createdAt = Number(value.slice(0, cut));
+  return Number.isInteger(createdAt) && createdAt > 0;
+}
+
+function blockedSellerClause(blocked: Set<string>): { sql: string; params: string[] } {
+  if (blocked.size === 0) return { sql: '', params: [] };
+  const placeholders = [...blocked].map(() => '?').join(', ');
+  return { sql: ` AND m.seller_char_id NOT IN (${placeholders})`, params: [...blocked] };
+}
+
+function marketRows(viewerCharId: string | null, cursor: { createdAt: number; id: string } | null): MarketListing[] {
+  const blocked = viewerCharId ? blockedPeerIds(viewerCharId) : new Set<string>();
+  const { sql: blockedSql, params: blockedParams } = blockedSellerClause(blocked);
   const rows = all<{
     id: string;
     seller_name: string;
@@ -759,11 +775,12 @@ function marketRows(cursor: { createdAt: number; id: string } | null): MarketLis
     cursor
       ? `SELECT m.id, m.seller_name, m.price, m.created_at, i.item_json, i.qty, i.slot, i.id AS item_row_id, i.template_id
          FROM market m JOIN inventory i ON i.id = m.item_id
-         WHERE m.status = 'open' AND (m.created_at < ? OR (m.created_at = ? AND m.id < ?))
+         WHERE m.status = 'open'${blockedSql} AND (m.created_at < ? OR (m.created_at = ? AND m.id < ?))
          ORDER BY m.created_at DESC, m.id DESC LIMIT ${MARKET_PAGE_SIZE}`
       : `SELECT m.id, m.seller_name, m.price, m.created_at, i.item_json, i.qty, i.slot, i.id AS item_row_id, i.template_id
          FROM market m JOIN inventory i ON i.id = m.item_id
-         WHERE m.status = 'open' ORDER BY m.created_at DESC, m.id DESC LIMIT ${MARKET_PAGE_SIZE}`,
+         WHERE m.status = 'open'${blockedSql} ORDER BY m.created_at DESC, m.id DESC LIMIT ${MARKET_PAGE_SIZE}`,
+    ...blockedParams,
     ...(cursor ? [cursor.createdAt, cursor.createdAt, cursor.id] : []),
   );
   return rows.map((r) => {
@@ -790,18 +807,36 @@ function marketRows(cursor: { createdAt: number; id: string } | null): MarketLis
 }
 
 /** The newest page of the board, which is what a character state carries. */
-export function marketListings(): MarketListing[] {
-  return marketRows(null);
+export function marketListings(viewerCharId?: string | null): MarketListing[] {
+  return marketRows(viewerCharId ?? null, null);
 }
 
 /** Every open listing, so the client can say how much it has not read yet. */
-export function marketTotal(): number {
-  return one<{ n: number }>("SELECT COUNT(*) AS n FROM market WHERE status = 'open'")?.n ?? 0;
+export function marketTotal(viewerCharId?: string | null): number {
+  const blocked = viewerCharId ? blockedPeerIds(viewerCharId) : new Set<string>();
+  const { sql, params } = blockedSellerClause(blocked);
+  return one<{ n: number }>(`SELECT COUNT(*) AS n FROM market m WHERE m.status = 'open'${sql}`, ...params)?.n ?? 0;
 }
 
 /** One page of the board, newest first, plus the size of the whole board. */
-export function marketPage(before?: string | null): MarketPage {
-  return { listings: marketRows(marketCursorOf(before)), total: marketTotal() };
+export function marketPage(a?: string | null, b?: string | null): MarketPage {
+  let beforeStr: string | null = null;
+  let viewer: string | null = null;
+  const classify = (value: string | null | undefined) => {
+    if (value == null) return;
+    if (marketCursorStringIsCursor(value)) {
+      if (beforeStr == null) beforeStr = value;
+    } else {
+      if (viewer == null) viewer = value;
+    }
+  };
+  if (a != null && b != null) {
+    classify(a);
+    classify(b);
+  } else if (a != null) {
+    classify(a);
+  }
+  return { listings: marketRows(viewer, marketCursorOf(beforeStr)), total: marketTotal(viewer) };
 }
 
 const MARKET_TAX = 0.05;
@@ -847,6 +882,7 @@ export function buyFromMarket(charId: string, listingId: string): { character: C
     if (!listing) throw new HttpError(404, 'Listing not found.', 'no_listing');
     if (listing.status !== 'open') throw new HttpError(409, 'That listing is no longer available.', 'sold');
     if (listing.seller_char_id === charId) throw new HttpError(400, 'You cannot buy your own listing.', 'self_trade');
+    if (pairBlocked(charId, listing.seller_char_id)) throw new HttpError(409, 'That listing is no longer available.', 'sold');
     if (buyer.gold < listing.price) throw new HttpError(400, 'Not enough gold.', 'insufficient_gold');
 
     const itemRow = one<InventoryRow>('SELECT * FROM inventory WHERE id = ? AND listed = 1', listing.item_id);

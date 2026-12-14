@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-trade-with-the-refused',
+    date: '2026-12-14',
+    title: 'No trade with the refused',
+    body: 'A blocked player can no longer buy your market listings, and you can no longer buy theirs; a listing from someone you have blocked, or who has blocked you, no longer shows on your board. Lifting the block brings those listings back and makes them buyable again. Listing, pricing, the market tax, self-buy refusal and buying from everyone else work as before, and neither side is told a block was the reason.',
+    tags: ['social', 'play'],
+  },
+  {
     id: '2026-12-the-door-keeps-its-own-counsel',
     date: '2026-12-14',
     title: 'A door that keeps its own counsel',

@@ -552,7 +552,7 @@ export function buildState(charId: string): GameState {
     factions: factionViews(char),
     factionWar: factionWarState(char, undefined, false),
     raids: raidViewsFor(char, partyForChar(charId)),
-    market: { listings: marketListings(), mine: myListings(charId), total: marketTotal() },
+    market: { listings: marketListings(charId), mine: myListings(charId), total: marketTotal(charId) },
     // Every consumable effect is sent as data, so the client can label an
     // antidote or an insight tonic. Nothing is filtered out of the list.
     consumables: inventoryConsumables(charId).map((c) => ({

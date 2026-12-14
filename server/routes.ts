@@ -2652,7 +2652,7 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       const char = activeChar(ctx);
       rateLimit(`market:read:${char.id}`, 120, 60_000);
-      return marketPage((ctx.query.get('before') ?? '').slice(0, 80));
+      return marketPage(char.id, (ctx.query.get('before') ?? '').slice(0, 80));
     },
   },
   {
