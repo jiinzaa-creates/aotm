@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-counted-where-they-stand',
+    date: '2026-12-14',
+    title: 'Counted where they stand',
+    body: 'The People and Explore screens now separate travellers online in the whole world, in your world and in your place, with truthful labels for each. Blocked and hidden players no longer leak through a count, you are no longer counted in your own nearby list, and players in your place are listed first in a fixed order. An empty plaza or nearby list now reads honestly instead of being masked by your own presence or a larger world count.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-settlements-honestly',
     date: '2026-12-14',
     title: 'The settlements, counted honestly',

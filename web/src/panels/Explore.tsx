@@ -81,7 +81,8 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
       .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
   }, [location.enemies, threat, character.level]);
 
-  const others = nearby.filter((player) => player.name !== character.name);
+  const others = nearby.filter((player) => player.charId !== state.character.id);
+  const hereOthers = others.filter((player) => player.locationId === location.id);
 
   const consumables = state.consumables;
   const healItems = consumables.filter((item) => item.effect?.heal && !item.effect.energy);
@@ -442,7 +443,7 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
 
         <Panel
           title="Nearby"
-          kicker={`${others.length} here · ${state.onlineCount} in ${world.name}`}
+          kicker={`${hereOthers.length} here · ${state.worldOnlineCount ?? state.onlineCount} in ${world.name}`}
           className="span-2"
         >
           {others.length === 0 && (

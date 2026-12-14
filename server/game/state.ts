@@ -47,7 +47,7 @@ import { partyForChar } from './party.ts';
 import { chatChannelsFor, chatHistoryFor, type ChatLineView } from './chat.ts';
 import { raidViewsFor, type RaidView } from './raids.ts';
 import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
-import { presenceInWorld, type PresenceSummary } from '../hub.ts';
+import { presenceInWorld, onlineCharacterIds, type PresenceSummary } from '../hub.ts';
 import { blockedPeerIds } from './blocks.ts';
 import { equippedCosmetics } from './cosmetics.ts';
 import { dailySummary, type DailySummary } from './daily.ts';
@@ -231,6 +231,12 @@ export interface GameState {
   /** Channels this character may open now: membership decides the tabs. */
   chatChannels: ('guild' | 'party')[];
   onlineCount: number;
+  globalOnlineCount?: number;
+  worldOnlineCount?: number;
+  worldCount?: number;
+  hereCount?: number;
+  hereOnlineCount?: number;
+  nearbyCount?: number;
   /** Server count of unread letters; the SOCIAL badge never invents one. */
   mailUnread: number;
   /** Server count of unread notices whose subject is still open, for the same badge. */
@@ -453,7 +459,31 @@ export function buildState(charId: string): GameState {
   const discovered = discoveriesFor(charId);
   const location = buildLocationView(char, discovered);
   const blockedPeers = blockedPeerIds(charId);
-  const nearby = presenceInWorld(char.worldId).filter((player) => player.charId === charId || !blockedPeers.has(player.charId));
+  const visibleWorld = presenceInWorld(char.worldId).filter(
+    (player) => player.charId === charId || !blockedPeers.has(player.charId),
+  );
+  // Same-location players first, then a stable name/charId tie-break. Self is
+  // excluded so an empty plaza is reachable instead of being masked by the
+  // viewer's own presence.
+  const nearby = visibleWorld
+    .filter((player) => player.charId !== charId)
+    .slice()
+    .sort((a, b) => {
+      const aHere = a.locationId === char.locationId ? 0 : 1;
+      const bHere = b.locationId === char.locationId ? 0 : 1;
+      if (aHere !== bHere) return aHere - bHere;
+      const byName = a.name.localeCompare(b.name);
+      if (byName !== 0) return byName;
+      return a.charId.localeCompare(b.charId);
+    });
+  const worldOnlineCount = visibleWorld.length;
+  const hereCount = visibleWorld.filter(
+    (player) => player.charId !== charId && player.locationId === char.locationId,
+  ).length;
+  const globalVisibleIds = [...onlineCharacterIds()].filter(
+    (id) => id === charId || !blockedPeers.has(id),
+  );
+  const globalOnlineCount = globalVisibleIds.length;
 
   const abilities: AbilityView[] = [];
   for (const id of known) {
@@ -536,7 +566,13 @@ export function buildState(charId: string): GameState {
     })),
     chat: chatHistoryFor(charId, char.worldId),
     chatChannels: chatChannelsFor(charId),
-    onlineCount: nearby.length,
+    onlineCount: globalOnlineCount,
+    globalOnlineCount,
+    worldOnlineCount,
+    worldCount: worldOnlineCount,
+    hereCount,
+    hereOnlineCount: hereCount,
+    nearbyCount: nearby.length,
     mailUnread: mailUnread(charId),
     noticesUnread: noticesUnread(charId),
     notesUnread: notesUnread(char.userId),

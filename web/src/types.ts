@@ -868,6 +868,12 @@ export interface GameState {
   /** Guild and party tabs the server says this character may open now. */
   chatChannels: ('guild' | 'party')[];
   onlineCount: number;
+  globalOnlineCount?: number;
+  worldOnlineCount?: number;
+  worldCount?: number;
+  hereCount?: number;
+  hereOnlineCount?: number;
+  nearbyCount?: number;
   events: LiveEventView[];
 
   /** Appearance only: what this character wears, one cosmetic per slot. */

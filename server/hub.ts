@@ -169,19 +169,61 @@ function broadcastPresence(): void {
   for (const worldId of worlds) {
     const players = presenceInWorld(worldId);
     if (hubRemote()) {
-      // One frame per recipient so a blocked pair never sees the other, even
-      // through a shared world broadcast. The count is that recipient's filtered
-      // list, never the world total.
       for (const recipient of [...presence.values()].filter((p) => p.worldId === worldId)) {
         const blocked = blockedPeerIds(recipient.charId);
-        const visible = players.filter((p) => p.charId === recipient.charId || !blocked.has(p.charId));
-        publishBus(busChannel.world(worldId), { type: 'presence', players: visible, online: visible.length, recipientCharId: recipient.charId });
+        const visibleOthers = players
+          .filter((p) => p.charId !== recipient.charId && !blocked.has(p.charId))
+          .slice()
+          .sort((a, b) => {
+            const aHere = a.locationId === recipient.locationId ? 0 : 1;
+            const bHere = b.locationId === recipient.locationId ? 0 : 1;
+            if (aHere !== bHere) return aHere - bHere;
+            const byName = a.name.localeCompare(b.name);
+            if (byName !== 0) return byName;
+            return a.charId.localeCompare(b.charId);
+          });
+        const worldOnline = players.filter((p) => p.charId === recipient.charId || !blocked.has(p.charId)).length;
+        const hereOnline = visibleOthers.filter((p) => p.locationId === recipient.locationId).length;
+        const globalOnline = [...presence.values()].filter(
+          (p) => p.charId === recipient.charId || !blocked.has(p.charId),
+        ).length;
+        publishBus(busChannel.world(worldId), {
+          type: 'presence',
+          players: visibleOthers,
+          online: visibleOthers.length,
+          globalOnline,
+          worldOnline,
+          hereOnline,
+          recipientCharId: recipient.charId,
+        });
       }
     } else {
       for (const recipient of [...presence.values()].filter((p) => p.worldId === worldId)) {
         const blocked = blockedPeerIds(recipient.charId);
-        const visible = players.filter((p) => p.charId === recipient.charId || !blocked.has(p.charId));
-        sendToChar(recipient.charId, { type: 'presence', players: visible, online: visible.length });
+        const visibleOthers = players
+          .filter((p) => p.charId !== recipient.charId && !blocked.has(p.charId))
+          .slice()
+          .sort((a, b) => {
+            const aHere = a.locationId === recipient.locationId ? 0 : 1;
+            const bHere = b.locationId === recipient.locationId ? 0 : 1;
+            if (aHere !== bHere) return aHere - bHere;
+            const byName = a.name.localeCompare(b.name);
+            if (byName !== 0) return byName;
+            return a.charId.localeCompare(b.charId);
+          });
+        const worldOnline = players.filter((p) => p.charId === recipient.charId || !blocked.has(p.charId)).length;
+        const hereOnline = visibleOthers.filter((p) => p.locationId === recipient.locationId).length;
+        const globalOnline = [...presence.values()].filter(
+          (p) => p.charId === recipient.charId || !blocked.has(p.charId),
+        ).length;
+        sendToChar(recipient.charId, {
+          type: 'presence',
+          players: visibleOthers,
+          online: visibleOthers.length,
+          globalOnline,
+          worldOnline,
+          hereOnline,
+        });
       }
     }
   }

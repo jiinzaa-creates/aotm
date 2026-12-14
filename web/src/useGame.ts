@@ -346,10 +346,28 @@ export function useGame(initial: GameState | null): GameApi {
           for (const handler of [...socialHandlers.current]) handler(event);
         } else if (type === 'presence') {
           const players = Array.isArray(event.players) ? (event.players as GameState['nearby']) : [];
-          setOnline(Number(event.online ?? players.length));
-          setStateRaw((prev) =>
-            prev ? { ...prev, nearby: players, onlineCount: Number(event.online ?? players.length) } : prev,
-          );
+          const globalOnline = Number(event.globalOnline ?? event.online ?? players.length);
+          const worldOnline = Number(event.worldOnline ?? players.length + 1);
+          setOnline(globalOnline);
+          setStateRaw((prev) => {
+            const hereOnline = Number(
+              event.hereOnline ??
+                players.filter((p) => p.locationId === (prev?.location?.id ?? '')).length,
+            );
+            return prev
+              ? {
+                  ...prev,
+                  nearby: players,
+                  onlineCount: globalOnline,
+                  globalOnlineCount: globalOnline,
+                  worldOnlineCount: worldOnline,
+                  worldCount: worldOnline,
+                  hereCount: hereOnline,
+                  hereOnlineCount: hereOnline,
+                  nearbyCount: players.length,
+                }
+              : prev;
+          });
         } else if (type === 'worldboss' && event.boss) {
           setStateRaw((prev) => (prev ? { ...prev, worldBoss: event.boss as GameState['worldBoss'] } : prev));
         } else if (type === 'error') {
