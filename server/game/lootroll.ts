@@ -19,6 +19,7 @@ import { pick } from '../core.ts';
 import type { Character, ItemInstance } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { sendToChar } from '../hub.ts';
+import { blockedPeerIds, pairBlocked } from './blocks.ts';
 import { addItem, loadCharacterOrThrow, parseItem } from './character.ts';
 import type { LootRule } from './party.ts';
 
@@ -52,6 +53,7 @@ export interface LootRollView {
 }
 
 function rollView(roll: RollRow, viewerCharId: string): LootRollView {
+  const blocked = blockedPeerIds(viewerCharId);
   const item = parseItem(roll.item_json);
   const eligible = all<{ char_id: string; name: string }>(
     `SELECT e.char_id, c.name FROM loot_roll_eligible e
@@ -64,6 +66,7 @@ function rollView(roll: RollRow, viewerCharId: string): LootRollView {
     'SELECT char_id, choice FROM loot_roll_votes WHERE roll_id = ?',
     roll.id,
   );
+  const nameOf = (charId: string, fallback: string) => (blocked.has(charId) ? 'Someone' : fallback);
   return {
     id: roll.id,
     item: { name: item.name, rarity: item.rarity, slot: item.slot, icon: item.icon, power: item.power },
@@ -72,18 +75,23 @@ function rollView(roll: RollRow, viewerCharId: string): LootRollView {
     expiresAt: roll.created_at + LOOT_ROLL_TTL_MS,
     eligible: eligible.length,
     votes: votes.map((vote) => ({
-      name: eligible.find((entry) => entry.char_id === vote.char_id)?.name ?? 'Someone',
+      name: nameOf(vote.char_id, eligible.find((entry) => entry.char_id === vote.char_id)?.name ?? 'Someone'),
       choice: vote.choice,
     })),
     myChoice: votes.find((vote) => vote.char_id === viewerCharId)?.choice ?? null,
   };
 }
 
-function notifyVoters(rollId: string, text: string | null, exceptCharId?: string): void {
+function notifyVoters(
+  rollId: string,
+  text: string | null | ((charId: string) => string | null),
+  exceptCharId?: string,
+): void {
   const eligible = all<{ char_id: string }>('SELECT char_id FROM loot_roll_eligible WHERE roll_id = ?', rollId);
   for (const entry of eligible) {
     if (entry.char_id === exceptCharId) continue;
-    sendToChar(entry.char_id, { type: 'loot', ...(text ? { lootText: text } : {}), at: Date.now() });
+    const message = typeof text === 'function' ? text(entry.char_id) : text;
+    sendToChar(entry.char_id, { type: 'loot', ...(message ? { lootText: message } : {}), at: Date.now() });
   }
 }
 
@@ -163,7 +171,11 @@ function resolveRoll(roll: RollRow, exceptCharId?: string): { winnerName: string
   const winnerName = eligible.find((entry) => entry.char_id === winnerId)?.name ?? 'Someone';
   // The voter already gets this answer on their own request; everyone else is
   // told, so no one reads the result twice.
-  notifyVoters(roll.id, `${winnerName} won ${item.name}.`, exceptCharId);
+  notifyVoters(
+    roll.id,
+    (recipient) => `${pairBlocked(recipient, winnerId) ? 'Someone' : (eligible.find((entry) => entry.char_id === winnerId)?.name ?? 'Someone')} won ${item.name}.`,
+    exceptCharId,
+  );
   return { winnerName, itemName: item.name };
 }
 
@@ -235,7 +247,11 @@ export function enqueueRolls(
         const leaderName = winner
           ? (one<{ name: string }>('SELECT name FROM characters WHERE id = ?', winner)?.name ?? 'The leader')
           : null;
-        if (awarded && leaderName) notifyVoters(id, `${leaderName} takes ${awarded.name} as leader.`);
+        if (awarded && leaderName) {
+          notifyVoters(id, (recipient) =>
+            `${pairBlocked(recipient, winner!) ? 'Someone' : leaderName} takes ${awarded.name} as leader.`,
+          );
+        }
         if (!awarded)
           run('UPDATE loot_rolls SET status = ?, resolved_at = ? WHERE id = ?', 'unclaimed', Date.now(), id);
       } else if (rule === 'round_robin') {
@@ -253,7 +269,11 @@ export function enqueueRolls(
           const itemAwarded = award(roll, winner.char_id);
           const name = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', winner.char_id)?.name;
           run('UPDATE parties SET loot_cursor_char_id = ?, updated_at = ? WHERE id = ?', winner.char_id, Date.now(), partyId);
-          if (name) notifyVoters(id, `${name} takes ${itemAwarded.name} in turn.`);
+          if (name) {
+            notifyVoters(id, (recipient) =>
+              `${pairBlocked(recipient, winner.char_id) ? 'Someone' : name} takes ${itemAwarded.name} in turn.`,
+            );
+          }
         } else {
           run('UPDATE loot_rolls SET status = ?, resolved_at = ? WHERE id = ?', 'unclaimed', Date.now(), id);
         }
@@ -388,6 +408,8 @@ function spoilRows(charId: string, cursor: { resolvedAt: number; id: string } | 
 }
 
 function spoilView(row: RollRow, charId: string): SpoilView {
+  const blocked = blockedPeerIds(charId);
+  const degrade = (id: string, name: string) => (blocked.has(id) ? 'Someone' : name);
   const item = parseItem(row.item_json);
   const eligible = all<{ char_id: string; name: string }>(
     `SELECT e.char_id, c.name FROM loot_roll_eligible e
@@ -403,25 +425,32 @@ function spoilView(row: RollRow, charId: string): SpoilView {
   const groups: SpoilChoiceGroups = { need: [], greed: [], pass: [], noAnswer: [] };
   for (const entry of eligible) {
     const choice = voteByChar.get(entry.char_id) ?? null;
-    if (choice === 'need') groups.need.push(entry.name);
-    else if (choice === 'greed') groups.greed.push(entry.name);
-    else if (choice === 'pass') groups.pass.push(entry.name);
-    else groups.noAnswer.push(entry.name);
+    const shown = degrade(entry.char_id, entry.name);
+    if (choice === 'need') groups.need.push(shown);
+    else if (choice === 'greed') groups.greed.push(shown);
+    else if (choice === 'pass') groups.pass.push(shown);
+    else groups.noAnswer.push(shown);
   }
-  const distinct = (values: string[]) => [...new Set(values)];
-  groups.need = distinct(groups.need);
-  groups.greed = distinct(groups.greed);
-  groups.pass = distinct(groups.pass);
-  groups.noAnswer = distinct(groups.noAnswer);
+  // Counts must stay honest: degrading a blocked contender to 'Someone' must not
+  // collapse two hidden contenders into one visible name, so the group lists
+  // are not de-duplicated here. Real names are unique, so an unblocked view is
+  // unchanged.
+  groups.need = [...groups.need];
+  groups.greed = [...groups.greed];
+  groups.pass = [...groups.pass];
+  groups.noAnswer = [...groups.noAnswer];
 
-  const winnerName =
+  const rawWinnerName =
     row.winner_char_id === null
       ? null
       : (one<{ name: string }>('SELECT name FROM characters WHERE id = ?', row.winner_char_id)?.name ?? null);
+  const winnerBlocked = row.winner_char_id !== null && blocked.has(row.winner_char_id);
+  const winnerName = winnerBlocked ? 'Someone' : rawWinnerName;
+  const winnerCharId = winnerBlocked ? null : row.winner_char_id;
   const rollValues = readRollValues(row.roll_values_json);
   const rolls = eligible
     .filter((entry) => rollValues[entry.char_id] !== undefined)
-    .map((entry) => ({ name: entry.name, value: rollValues[entry.char_id]! }))
+    .map((entry) => ({ name: degrade(entry.char_id, entry.name), value: rollValues[entry.char_id]! }))
     .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
   const callerChoice = voteByChar.get(charId) ?? null;
   let callerOutcome = 'lost';
@@ -436,7 +465,7 @@ function spoilView(row: RollRow, charId: string): SpoilView {
     resolvedAt: row.resolved_at as number,
     status: row.status as 'awarded' | 'unclaimed',
     winner: winnerName,
-    winnerCharId: row.winner_char_id,
+    winnerCharId,
     winnerName,
     unclaimed: row.status === 'unclaimed',
     choices: groups,
@@ -519,7 +548,11 @@ export function voteOnRoll(char: Character, rollId: string, choice: LootChoice):
     // The rest of the group watches the tally move without asking: a roll that
     // only updated for the person who voted reads as broken to everyone else.
     const item = parseItem(roll.item_json);
-    notifyVoters(rollId, `${char.name} rolled ${choice} for ${item.name}.`, char.id);
+    notifyVoters(
+      rollId,
+      (recipient) => `${pairBlocked(recipient, char.id) ? 'Someone' : char.name} rolled ${choice} for ${item.name}.`,
+      char.id,
+    );
     if (votes.length >= eligible.length) {
       const outcome = resolveRoll(roll, char.id);
       return {
