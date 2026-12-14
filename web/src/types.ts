@@ -1603,6 +1603,14 @@ export interface MailEntry {
   returned: boolean;
 }
 
+/** One page of the open-party listing, plus the whole count. */
+export interface OpenPartyPage {
+  parties: OpenPartyView[];
+  /** Every open party in this world with a free slot, not only this page. */
+  total: number;
+  pageSize: number;
+}
+
 export interface MailInbox {
   mail: MailEntry[];
   unread: number;

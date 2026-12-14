@@ -433,37 +433,65 @@ export function updateParty(char: Character, patch: { lootRule?: LootRule; statu
   return view;
 }
 
-/**
- * Parties the caller could actually join: same world, open, and with a free slot.
- *
- * A full party is omitted rather than listed-but-unusable, and a caller who is
- * already grouped is offered nothing at all, so the listing never hands out ids
- * for parties the caller cannot join.
- */
-export function openParties(char: Character): OpenPartyView[] {
-  if (membershipFor(char.id)) return [];
+/** One read of the open-party listing carries this many parties. */
+export const OPEN_PARTY_PAGE_SIZE = 20;
 
-  const rows = all<{
-    id: string;
-    leader_char_id: string;
-    leader_name: string;
-    world_id: string;
-    location_id: string;
-    members: number;
-    max_size: number;
-    loot_rule: LootRule;
-    created_at: number;
-  }>(
+export interface OpenPartyPage {
+  parties: OpenPartyView[];
+  /** Every open party in the caller's world with a free slot, not only this page. */
+  total: number;
+  pageSize: number;
+}
+
+interface OpenPartyRow {
+  id: string;
+  leader_char_id: string;
+  leader_name: string;
+  world_id: string;
+  location_id: string;
+  members: number;
+  max_size: number;
+  loot_rule: LootRule;
+  created_at: number;
+}
+
+/** The cursor that reads the parties older than `entry`. */
+export function openPartyCursor(entry: OpenPartyView): string {
+  return `${entry.createdAt}:${entry.id}`;
+}
+
+/**
+ * A cursor is a formed time plus a party id. Two parties can be formed in the
+ * same millisecond, so the id breaks the tie; `created_at` alone would skip one
+ * party and repeat another at a page boundary. A cursor that does not parse is
+ * ignored, so a hand-edited link still shows the newest page.
+ */
+function openPartyCursorOf(before: string | null | undefined): { createdAt: number; id: string } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const createdAt = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isInteger(createdAt) || createdAt <= 0 || id.length > 64) return null;
+  return { createdAt, id };
+}
+
+function openPartyRows(char: Character, cursor: { createdAt: number; id: string } | null): OpenPartyView[] {
+  const rows = all<OpenPartyRow>(
     `SELECT p.id, p.leader_char_id, c.name AS leader_name, p.world_id, p.location_id,
             (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) AS members,
             p.max_size, p.loot_rule, p.created_at
        FROM parties p
        JOIN characters c ON c.id = p.leader_char_id
       WHERE p.status = 'open' AND p.world_id = ?
-        AND (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) < p.max_size
-      ORDER BY p.created_at DESC
-      LIMIT 20`,
-    char.worldId,
+        AND (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) < p.max_size` +
+      (cursor ? ' AND (p.created_at < ? OR (p.created_at = ? AND p.id < ?))' : '') +
+      `
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT ?`,
+    ...(cursor
+      ? [char.worldId, cursor.createdAt, cursor.createdAt, cursor.id, OPEN_PARTY_PAGE_SIZE]
+      : [char.worldId, OPEN_PARTY_PAGE_SIZE]),
   );
   const leaderAvatars = avatarsFor(rows.map((row) => row.leader_char_id));
   return rows.map((row) => ({
@@ -477,6 +505,41 @@ export function openParties(char: Character): OpenPartyView[] {
     lootRule: row.loot_rule,
     createdAt: row.created_at,
   }));
+}
+
+/** Every party the listing could carry, so the panel can say how many are left. */
+function openPartyTotal(worldId: string): number {
+  return (
+    one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM parties p
+        WHERE p.status = 'open' AND p.world_id = ?
+          AND (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) < p.max_size`,
+      worldId,
+    )?.n ?? 0
+  );
+}
+
+/**
+ * Parties the caller could actually join: same world, open, and with a free slot.
+ *
+ * A full party is omitted rather than listed-but-unusable, and a caller who is
+ * already grouped is offered nothing at all, so the listing never hands out ids
+ * for parties the caller cannot join. One read carries the newest page; the rest
+ * of the list is reachable with the cursor the last row prints, so an older open
+ * party is never starved of joiners just because newer ones were formed.
+ */
+export function openPartyPage(char: Character, before?: string | null): OpenPartyPage {
+  if (membershipFor(char.id)) return { parties: [], total: 0, pageSize: OPEN_PARTY_PAGE_SIZE };
+  return {
+    parties: openPartyRows(char, openPartyCursorOf(before)),
+    total: openPartyTotal(char.worldId),
+    pageSize: OPEN_PARTY_PAGE_SIZE,
+  };
+}
+
+/** The newest page of the listing. */
+export function openParties(char: Character): OpenPartyView[] {
+  return openPartyPage(char).parties;
 }
 
 /* --------------------------------------------------------------- invites -- */

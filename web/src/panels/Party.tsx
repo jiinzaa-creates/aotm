@@ -18,7 +18,15 @@ import {
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import { CompanionChip } from '../components/CompanionChip.tsx';
 import { http } from '../api.ts';
-import type { FriendsView, LootRollView, OpenPartyView, PartyInviteView, PartyView, SpoilView } from '../types.ts';
+import type {
+  FriendsView,
+  LootRollView,
+  OpenPartyPage,
+  OpenPartyView,
+  PartyInviteView,
+  PartyView,
+  SpoilView,
+} from '../types.ts';
 import './social-kit.css';
 
 const LOOT_LABELS: Record<string, string> = {
@@ -76,6 +84,13 @@ export default function PartyPanel({ game }: PanelProps) {
   const { onSocial } = game;
   const [party, setParty] = useState<PartyView | null>(null);
   const [open, setOpen] = useState<OpenPartyView[]>([]);
+  // The listing is paged: one read carries the newest 20 open parties. Older
+  // pages load on request and the list is their sum, so a party formed before
+  // the newest twenty still has a Join button.
+  const [olderOpen, setOlderOpen] = useState<OpenPartyView[]>([]);
+  const [openTotal, setOpenTotal] = useState(0);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState('');
   const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], blocked: [] });
   const [invites, setInvites] = useState<PartyInviteView[]>([]);
   const [loot, setLoot] = useState<LootRollView[]>([]);
@@ -102,7 +117,7 @@ export default function PartyPanel({ game }: PanelProps) {
           '/api/party',
         ),
         http<FriendsView>('/api/friends'),
-        http<{ parties: OpenPartyView[] }>('/api/party/open'),
+        http<OpenPartyPage>('/api/party/open'),
       ]);
       setParty(mine.party);
       setInvites(mine.invites ?? []);
@@ -110,6 +125,11 @@ export default function PartyPanel({ game }: PanelProps) {
       setSpoils(mine.spoils ?? []);
       setFriends(roster);
       setOpen(mine.party ? [] : listing.parties);
+      setOpenTotal(mine.party ? 0 : (listing.total ?? listing.parties.length));
+      // A pushed event means someone joined, left, formed a party or changed
+      // one, so an older page loaded before it could offer a party that is now
+      // full. It goes back to the newest page rather than a stale Join.
+      setOlderOpen([]);
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read your party.');
@@ -124,6 +144,28 @@ export default function PartyPanel({ game }: PanelProps) {
     // the group live instead of waiting for someone to press Refresh.
     return onSocial(() => void load());
   }, [load, onSocial]);
+
+  /** Read one more page of parties older than the last row on screen. */
+  async function loadOlderParties() {
+    const last = openRows[openRows.length - 1];
+    if (!last || loadingOlder) return;
+    setLoadingOlder(true);
+    setOlderError('');
+    try {
+      const page = await http<OpenPartyPage>(
+        `/api/party/open?before=${encodeURIComponent(`${last.createdAt}:${last.id}`)}`,
+      );
+      setOpenTotal((count) => Math.max(count, page.total));
+      setOlderOpen((rows) => {
+        const seen = new Set([...open, ...rows].map((row) => row.id));
+        return [...rows, ...page.parties.filter((row) => !seen.has(row.id))];
+      });
+    } catch (err) {
+      setOlderError(err instanceof Error ? err.message : 'Could not read older parties.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   /** Every mutation goes through the server; the toast is the server's own answer. */
   async function run(key: string, path: string, body: unknown = {}): Promise<boolean> {
@@ -158,27 +200,41 @@ export default function PartyPanel({ game }: PanelProps) {
 
   const matches = useMemo(() => makeMatcher(query), [query]);
 
+  // Newest page plus every older page loaded, in one fixed order. Two parties
+  // can be formed in the same millisecond, so the id breaks the tie the same way
+  // the server does and a row can never appear twice.
+  const openRows = useMemo(() => {
+    const extra = olderOpen.filter((row) => !open.some((first) => first.id === row.id));
+    return [...open, ...extra].sort((a, b) =>
+      b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+    );
+  }, [open, olderOpen]);
+  // The server's count is the whole world's listing; the rows are only what is
+  // loaded. The panel says which one it is showing.
+  const openCount = Math.max(openTotal, openRows.length);
+  const openHasMore = openRows.length < openCount;
+
   const ruleOptions = useMemo<SegmentedOption<RuleFilter>[]>(() => {
     const counts: Record<string, number> = {};
-    for (const row of open) counts[row.lootRule] = (counts[row.lootRule] ?? 0) + 1;
+    for (const row of openRows) counts[row.lootRule] = (counts[row.lootRule] ?? 0) + 1;
     return RULE_LABELS.map(([id, label]) => ({
       id,
       label,
-      count: id === 'all' ? open.length : (counts[id] ?? 0),
+      count: id === 'all' ? openRows.length : (counts[id] ?? 0),
     }));
-  }, [open]);
+  }, [openRows]);
 
   const sizeOptions = useMemo<SegmentedOption<SizeFilter>[]>(
     () => [
-      { id: 'all', label: SIZE_LABELS[0]![1], count: open.length },
-      { id: 'small', label: SIZE_LABELS[1]![1], count: open.filter((row) => row.maxSize <= 4).length },
-      { id: 'large', label: SIZE_LABELS[2]![1], count: open.filter((row) => row.maxSize > 4).length },
+      { id: 'all', label: SIZE_LABELS[0]![1], count: openRows.length },
+      { id: 'small', label: SIZE_LABELS[1]![1], count: openRows.filter((row) => row.maxSize <= 4).length },
+      { id: 'large', label: SIZE_LABELS[2]![1], count: openRows.filter((row) => row.maxSize > 4).length },
     ],
-    [open],
+    [openRows],
   );
 
   const visibleOpen = useMemo(() => {
-    const rows = open.filter((row) => {
+    const rows = openRows.filter((row) => {
       if (!matches(row.leaderName, LOOT_LABELS[row.lootRule] ?? row.lootRule)) return false;
       if (rule !== 'all' && row.lootRule !== rule) return false;
       if (size === 'small' && row.maxSize > 4) return false;
@@ -186,11 +242,17 @@ export default function PartyPanel({ game }: PanelProps) {
       return true;
     });
     return rows.sort((a, b) => {
-      if (sort === 'members') return b.members - a.members || b.createdAt - a.createdAt;
-      if (sort === 'space') return b.maxSize - b.members - (a.maxSize - a.members) || b.createdAt - a.createdAt;
-      return b.createdAt - a.createdAt;
+      if (sort === 'members') return b.members - a.members || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1);
+      if (sort === 'space') {
+        return (
+          b.maxSize - b.members - (a.maxSize - a.members) ||
+          b.createdAt - a.createdAt ||
+          (a.id < b.id ? 1 : -1)
+        );
+      }
+      return b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
     });
-  }, [open, matches, rule, size, sort]);
+  }, [openRows, matches, rule, size, sort]);
 
   return (
     <div className="party-panel">
@@ -581,18 +643,25 @@ export default function PartyPanel({ game }: PanelProps) {
       </div>
 
       {!party && (
-        <Panel title="Open parties" kicker={`${state.world.name} · ${open.length} with room`}>
+        <Panel
+          title="Open parties"
+          kicker={`${state.world.name} · ${
+            openHasMore ? `${openRows.length} of ${openCount} shown` : `${openCount} with room`
+          }`}
+        >
           <Toolbar right={<SortSelect value={sort} onChange={setSort} options={SORTS} label="Sort" />}>
             <SearchInput value={query} onChange={setQuery} placeholder="search a leader" label="Search open parties" />
             <FilterChips value={rule} onChange={setRule} options={ruleOptions} label="Loot rule" />
             <FilterChips value={size} onChange={setSize} options={sizeOptions} label="Party size" />
           </Toolbar>
 
-          {open.length === 0 && (
-            <Empty>No open party in this world has a free slot. Form one and it will appear here.</Empty>
+          {openCount === 0 && (
+            <Empty>
+              No party in {state.world.name} is open with a free slot. Form one and it will appear here.
+            </Empty>
           )}
 
-          {open.length > 0 && visibleOpen.length === 0 && (
+          {openCount > 0 && visibleOpen.length === 0 && (
             <Empty
               action={
                 <button
@@ -633,9 +702,24 @@ export default function PartyPanel({ game }: PanelProps) {
               </div>
             ))}
           </div>
+          {openHasMore && (
+            <div className="mail-more">
+              <button className="btn small ghost" disabled={loadingOlder} onClick={() => void loadOlderParties()}>
+                {loadingOlder
+                  ? 'Loading older parties…'
+                  : `Show older parties (${openCount - openRows.length} more)`}
+              </button>
+              <p className="fineprint">
+                You are looking at the newest {openRows.length} of {openCount} open parties in {state.world.name}. The
+                order is fixed: newest first, and two parties formed in the same moment keep a steady place. Older
+                parties still take joiners, so check the rest before you form your own.
+              </p>
+              {olderError && <p className="fineprint mail-error">{olderError}</p>}
+            </div>
+          )}
           <p className="fineprint">
-            The server lists up to 20 parties that are open, in your world, and have a free slot. Full or closed parties
-            are not listed at all.
+            Only parties that are open, in your world, and have a free slot are listed. Full or closed parties never
+            appear, so a Join button is never offered for a party that would refuse you.
           </p>
         </Panel>
       )}

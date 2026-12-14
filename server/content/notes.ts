@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-every-open-party',
+    date: '2026-12-14',
+    title: 'Every open party is reachable',
+    body: 'The Party window now says how many parties are open in your world with a free slot, not only the newest twenty it loads first. A Show older parties button brings the rest onto the list, so a party formed before the newest twenty can still take you in. The order is fixed: newest first, and two parties formed in the same moment can no longer hide one another or appear twice. The counts, the filters and the sort cover only the parties you have loaded, and the panel says so. Forming, joining, leaving, inviting and every refusal work as before.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-every-letter',
     date: '2026-12-14',
     title: 'Every letter is reachable',

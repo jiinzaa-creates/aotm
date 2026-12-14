@@ -211,7 +211,7 @@ import {
   LOOT_RULES,
   MAX_PARTY_SIZE,
   MIN_PARTY_SIZE,
-  openParties,
+  openPartyPage,
   partyForChar,
   respondToPartyInvite,
   setReady,
@@ -3047,9 +3047,17 @@ export const routes: RouteDef[] = [
     handler: (ctx) => ({ spoils: spoilsFor(activeChar(ctx)) }),
   },
   {
+    // One page of the world's open parties. Older pages come from `before`, so
+    // a party formed before the newest twenty is still reachable. A grouped
+    // caller gets an empty page, as before; every join answer is unchanged.
     method: 'GET',
     path: '/api/party/open',
-    handler: (ctx) => ({ parties: openParties(activeChar(ctx)) }),
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`party:open:${char.id}`, 120, 60_000);
+      return openPartyPage(char, (ctx.query.get('before') ?? '').slice(0, 80));
+    },
   },
   {
     method: 'POST',

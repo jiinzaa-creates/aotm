@@ -248,6 +248,16 @@ id from `GET /api/party/open` (there is no invitation table yet); a party only a
 the world it was formed in, and the listing returns only parties with a free slot — nothing at all
 while the caller is already grouped — so ids are never handed out for a party they cannot join.
 
+The listing is paged like the mailbox and the market: one read carries the newest
+`OPEN_PARTY_PAGE_SIZE` (20) rows, ordered `created_at DESC, id DESC`, and an older page comes from
+`GET /api/party/open?before=<createdAt>:<id>`, the cursor the last row prints. The id is the
+tiebreaker, so two parties formed in the same millisecond cannot hide one another at a page
+boundary. Every read also returns `total`, the count of open parties in the world with a free slot,
+so the panel can say "20 of 43 shown" instead of claiming the world holds only twenty. A cursor that
+does not parse falls back to the newest page, and the answer for a grouped caller stays empty. No
+migration: the index `idx_parties_world(world_id, status, created_at DESC)` already carries the
+filter and the order, and paging reads the same rows as before.
+
 Friend requests return one constant acknowledgement for every outcome: unknown name, new request,
 duplicate, reverse request, already friends, blocked, or a declined pair. The friends view omits
 pending *sent* requests for the same reason: a list that grows only for existing characters would
