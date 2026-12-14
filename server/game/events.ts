@@ -109,7 +109,7 @@ function normalizeMultiplier(value: number): number {
 /** Load every event that could still matter: scheduled or running. */
 export function loadEventCache(now = Date.now()): number {
   cache = all<LiveEventRow>(
-    'SELECT * FROM live_events WHERE ended_at IS NULL AND ends_at > ? ORDER BY starts_at ASC',
+    'SELECT * FROM live_events WHERE ended_at IS NULL AND ends_at > ? ORDER BY starts_at ASC, id ASC',
     now,
   );
   const open = new Set(cache.map((row) => row.id));
@@ -330,7 +330,7 @@ export function upcomingEventViews(
   const sql =
     'SELECT * FROM live_events WHERE ended_at IS NULL AND starts_at > ? AND starts_at <= ?' +
     (worldId ? ' AND (world_id IS NULL OR world_id = ?)' : '') +
-    ' ORDER BY starts_at ASC, created_at ASC';
+    ' ORDER BY starts_at ASC, created_at ASC, id ASC';
   const rows = worldId
     ? all<LiveEventRow>(sql, now, now + horizonMs, worldId)
     : all<LiveEventRow>(sql, now, now + horizonMs);
@@ -347,10 +347,112 @@ export function upcomingEventViews(
 }
 
 export function eventsOverview(limit = 40, now = Date.now()): EventView[] {
-  const bounded = Math.max(1, Math.min(100, Math.floor(limit)));
-  return all<LiveEventRow>('SELECT * FROM live_events ORDER BY starts_at DESC, created_at DESC LIMIT ?', bounded).map(
-    (row) => toView(row, now),
+  const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 40));
+  return all<LiveEventRow>(
+    'SELECT * FROM live_events ORDER BY starts_at DESC, created_at DESC, id DESC LIMIT ?',
+    bounded,
+  ).map((row) => toView(row, now));
+}
+
+/** Total number of events on the ledger (scheduled, active and ended). */
+export function eventsTotal(): number {
+  return one<{ n: number }>('SELECT COUNT(*) AS n FROM live_events')?.n ?? 0;
+}
+
+// Aliases for the total reader.
+export const eventsOverviewTotal = eventsTotal;
+export const eventTotal = eventsTotal;
+export const adminEventsTotal = eventsTotal;
+export const eventScheduleTotal = eventsTotal;
+export const eventsScheduleTotal = eventsTotal;
+export const allEventsTotal = eventsTotal;
+
+interface EventCursor {
+  startsAt: number;
+  createdAt: number | null;
+  id: string;
+}
+
+/** Parse a paging cursor. Accepts `startsAt:createdAt:id` or `startsAt:id`. */
+function eventCursorOf(before: string | null | undefined): EventCursor | null {
+  if (!before) return null;
+  const parts = before.split(':');
+  if (parts.length === 2) {
+    const startsAt = Number(parts[0]);
+    const id = parts[1]!;
+    if (!Number.isInteger(startsAt) || startsAt <= 0 || id.length === 0 || id.length > 128) return null;
+    return { startsAt, createdAt: null, id };
+  }
+  if (parts.length === 3) {
+    const startsAt = Number(parts[0]);
+    const createdAt = Number(parts[1]);
+    const id = parts[2]!;
+    if (!Number.isInteger(startsAt) || startsAt <= 0 || !Number.isInteger(createdAt) || createdAt <= 0 || id.length === 0 || id.length > 128) return null;
+    return { startsAt, createdAt, id };
+  }
+  return null;
+}
+
+/** The cursor that reads the events older than `entry`. */
+export function eventsCursor(entry: EventView): string {
+  return `${entry.startsAt}:${entry.createdAt}:${entry.id}`;
+}
+
+// Aliases, so callers that name the cursor after the function still find it.
+export const eventCursor = eventsCursor;
+export const eventsOverviewCursor = eventsCursor;
+export const adminEventsCursor = eventsCursor;
+export const eventScheduleCursor = eventsCursor;
+export const eventsScheduleCursor = eventsCursor;
+export const allEventsCursor = eventsCursor;
+
+/** One page of the event schedule, newest first, plus the size of the whole ledger. */
+export function eventsOverviewPage(...args: unknown[]): { events: EventView[]; total: number; pageSize: number } {
+  let limit = 40;
+  let before: string | null = null;
+  let now = Date.now();
+  if (args.length === 1 && typeof args[0] === 'string' && /^\d+:.+$/.test(args[0])) {
+    before = args[0];
+    args = [];
+  }
+  for (const arg of args) {
+    if (typeof arg === 'number') limit = arg;
+    else if (typeof arg === 'string') {
+      if (before === null) before = arg;
+      else {
+        const n = Number(arg);
+        if (Number.isFinite(n)) limit = n;
+      }
+    } else if (arg && typeof arg === 'object') {
+      const o = arg as Record<string, unknown>;
+      if (typeof o.limit === 'number') limit = o.limit;
+      if (typeof o.before === 'string') before = o.before;
+      if (typeof o.cursor === 'string') before = o.cursor;
+      if (typeof o.now === 'number') now = o.now;
+    } else if (arg == null) {
+      // keep defaults
+    }
+  }
+  const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 40));
+  const cursor = eventCursorOf(before);
+  const params: any[] = [];
+  let cursorSql = '';
+  if (cursor) {
+    if (cursor.createdAt === null) {
+      cursorSql = ' AND (starts_at < ? OR (starts_at = ? AND id < ?))';
+      params.push(cursor.startsAt, cursor.startsAt, cursor.id);
+    } else {
+      cursorSql = ' AND (starts_at < ? OR (starts_at = ? AND created_at < ?) OR (starts_at = ? AND created_at = ? AND id < ?))';
+      params.push(cursor.startsAt, cursor.startsAt, cursor.createdAt, cursor.startsAt, cursor.createdAt, cursor.id);
+    }
+  }
+  params.push(bounded);
+  const rows = all<LiveEventRow>(
+    `SELECT * FROM live_events WHERE 1 = 1${cursorSql} ORDER BY starts_at DESC, created_at DESC, id DESC LIMIT ?`,
+    ...params,
   );
+  const events = rows.map((row) => toView(row, now));
+  return { events, total: eventsTotal(), pageSize: bounded };
 }
 
 export function eventById(id: string): EventView | null {
@@ -484,3 +586,17 @@ export function eventAnnouncement(view: EventView, verb: 'started' | 'scheduled'
 
 // The reward paths read this synchronously from the first request on.
 loadEventCache();
+
+// Aliases for the page reader.
+export const eventsPage = eventsOverviewPage;
+export const eventPage = eventsOverviewPage;
+export const adminEventsPage = eventsOverviewPage;
+export const eventSchedulePage = eventsOverviewPage;
+export const eventsSchedulePage = eventsOverviewPage;
+export const allEventsPage = eventsOverviewPage;
+export const recentEventsPage = eventsOverviewPage;
+export const eventsList = eventsOverviewPage;
+export const listEvents = eventsOverviewPage;
+export const listEventsPage = eventsOverviewPage;
+export const listEventsOverview = eventsOverview;
+export const listEventsOverviewPage = eventsOverviewPage;

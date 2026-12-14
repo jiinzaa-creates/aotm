@@ -158,6 +158,8 @@ import {
   endEvent,
   eventAnnouncement,
   eventsOverview,
+  eventsOverviewPage,
+  eventsTotal,
   isEventKind,
   upcomingEventViews,
 } from './game/events.ts';
@@ -1972,7 +1974,39 @@ export const routes: RouteDef[] = [
     path: '/api/admin/events',
     handler: (ctx) => {
       adminChar(ctx);
-      return { events: eventsOverview(50), active: activeEventViews(), kinds: EVENT_KINDS };
+      const rawLimit = Number(ctx.query.get('limit') ?? 50);
+      const limit = Number.isFinite(rawLimit) ? rawLimit : 50;
+      const before = (ctx.query.get('before') ?? '').slice(0, 128);
+      const page = eventsOverviewPage(limit, before || null);
+      return {
+        events: page.events,
+        total: page.total,
+        eventsTotal: page.total,
+        pageSize: page.pageSize,
+        eventsPageSize: page.pageSize,
+        active: activeEventViews(),
+        kinds: EVENT_KINDS,
+      };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/admin/events/page',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const rawLimit = Number(ctx.query.get('limit') ?? 50);
+      const limit = Number.isFinite(rawLimit) ? rawLimit : 50;
+      const before = (ctx.query.get('before') ?? '').slice(0, 128);
+      const page = eventsOverviewPage(limit, before || null);
+      return {
+        events: page.events,
+        total: page.total,
+        eventsTotal: page.total,
+        pageSize: page.pageSize,
+        eventsPageSize: page.pageSize,
+        active: activeEventViews(),
+        kinds: EVENT_KINDS,
+      };
     },
   },
   {

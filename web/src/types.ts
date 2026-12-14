@@ -1195,6 +1195,10 @@ export interface AdminEventsOverview {
   events: LiveEventView[];
   active: LiveEventView[];
   kinds: { kind: LiveEventKind; label: string; short: string; unit: string }[];
+  total?: number;
+  eventsTotal?: number;
+  pageSize?: number;
+  eventsPageSize?: number;
 }
 
 export interface AdminBetaOverview {

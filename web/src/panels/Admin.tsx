@@ -1774,6 +1774,9 @@ function CharacterCustomizer({
 
 function EventManager({ game, boot }: { game: GameApi; boot: PanelProps['boot'] }) {
   const [overview, setOverview] = useState<AdminEventsOverview | null>(null);
+  const [olderEvents, setOlderEvents] = useState<LiveEventView[]>([]);
+  const [eventsTotal, setEventsTotal] = useState(0);
+  const [loadingEvents, setLoadingEvents] = useState(false);
   const [kind, setKind] = useState<LiveEventKind>('xp');
   const [label, setLabel] = useState('Double experience');
   const [multiplier, setMultiplier] = useState('2');
@@ -1788,13 +1791,37 @@ function EventManager({ game, boot }: { game: GameApi; boot: PanelProps['boot'] 
     setBusy(true);
     setError('');
     try {
-      setOverview(await http<AdminEventsOverview>('/api/admin/events'));
+      const data = await http<AdminEventsOverview>('/api/admin/events');
+      setOverview(data);
+      setOlderEvents([]);
+      setEventsTotal(data.eventsTotal ?? data.total ?? data.events.length);
     } catch (err) {
       setError(errorMessage(err, 'Could not load live events.'));
     } finally {
       setBusy(false);
     }
   }, []);
+
+  const loadOlderEvents = useCallback(async () => {
+    const allEvents = [...(overview?.events ?? []), ...olderEvents];
+    const last = allEvents[allEvents.length - 1];
+    if (!last || loadingEvents) return;
+    setLoadingEvents(true);
+    try {
+      const data = await http<{ events: LiveEventView[]; total: number; pageSize: number }>(
+        `/api/admin/events?limit=50&before=${encodeURIComponent(`${last.startsAt}:${last.createdAt}:${last.id}`)}`,
+      );
+      setOlderEvents((rows) => {
+        const seen = new Set([...(overview?.events ?? []), ...rows].map((event) => event.id));
+        return [...rows, ...data.events.filter((event) => !seen.has(event.id))];
+      });
+      setEventsTotal(data.total ?? eventsTotal);
+    } catch (err) {
+      setError(errorMessage(err, 'Could not load older events.'));
+    } finally {
+      setLoadingEvents(false);
+    }
+  }, [overview, olderEvents, loadingEvents, eventsTotal]);
 
   useEffect(() => {
     void load();
@@ -1948,12 +1975,21 @@ function EventManager({ game, boot }: { game: GameApi; boot: PanelProps['boot'] 
         </form>
       </Panel>
 
-      <Panel title="Event schedule" kicker={overview ? `${overview.events.length} most recent` : 'loading'}>
+      <Panel
+        title="Event schedule"
+        kicker={
+          eventsTotal === 0 && (overview?.events.length ?? 0) + olderEvents.length === 0
+            ? 'none yet'
+            : `${Math.min((overview?.events.length ?? 0) + olderEvents.length, eventsTotal)} of ${eventsTotal} shown`
+        }
+      >
         {!overview && !error && <Empty>Reading the event ledger…</Empty>}
-        {overview && overview.events.length === 0 && <Empty>No events have been run yet.</Empty>}
-        {overview && overview.events.length > 0 && (
+        {overview && eventsTotal === 0 && (overview.events.length + olderEvents.length === 0) && (
+          <Empty>No events have been run yet.</Empty>
+        )}
+        {overview && ((overview.events.length > 0) || olderEvents.length > 0 || eventsTotal > 0) && (
           <div className="admin-event-list">
-            {overview.events.map((event) => (
+            {[...(overview?.events ?? []), ...olderEvents].map((event) => (
               <div key={event.id} className={`admin-event-row ${event.status}`}>
                 <span className={`admin-event-kind ${event.kind}`}>{event.kindLabel}</span>
                 <div className="admin-event-copy">
@@ -1989,6 +2025,20 @@ function EventManager({ game, boot }: { game: GameApi; boot: PanelProps['boot'] 
                 </div>
               </div>
             ))}
+            {(overview?.events.length ?? 0) + olderEvents.length < eventsTotal && (
+              <div className="ladder-more">
+                <button
+                  className="btn small ghost"
+                  disabled={loadingEvents}
+                  onClick={() => void loadOlderEvents()}
+                >
+                  {loadingEvents
+                    ? 'Loading older events…'
+                    : `Show more events (${eventsTotal - ((overview?.events.length ?? 0) + olderEvents.length)} more)`}
+                </button>
+                {error && <p className="fineprint ladder-error">{error}</p>}
+              </div>
+            )}
           </div>
         )}
       </Panel>
