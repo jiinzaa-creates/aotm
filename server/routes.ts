@@ -265,7 +265,7 @@ import { bossBoardPage } from './game/bossboard.ts';
 import { crossBossAtLocation, crossBossViews, crossBossWorldNames } from './game/crossboss.ts';
 import { cadenceView, holdWorld, openWorldNow, resetWorldWindow } from './game/cadence.ts';
 import { announce, characterIdsInWorld, forceDisconnect, onlineCharacterIds, onlineCount, broadcastAll, sendToChar } from './hub.ts';
-import { sendChatLine, type ChatDelivery } from './game/chat.ts';
+import { sendChatLine, chatHistoryPage, isChatChannel, type ChatDelivery } from './game/chat.ts';
 import { applyPresenceUpdate, handleClientMessage } from './hub.ts';
 import { requireInternal } from './internal.ts';
 import { ALERT_RULES, clampWindow, securityAlerts } from './game/alerts.ts';
@@ -3051,6 +3051,39 @@ export const routes: RouteDef[] = [
       const text = str(body.text, 'Message', 400);
       sendChatLine({ charId: char.id, name: char.name, worldId: char.worldId }, body.channel, text, routeChatDelivery);
       return { ok: true };
+    },
+  },
+  {
+    // Older lines of one channel, read by cursor. The state payload still
+    // carries the newest thirty; this reads the rest, newest first, and the
+    // cursor is a line id the server checks against the caller's own scope.
+    method: 'GET',
+    path: '/api/chat',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`chat:read:${char.id}`, 120, 60_000);
+      const channelRaw = ctx.query.get('channel');
+      if (channelRaw !== null && !isChatChannel(channelRaw)) {
+        throw new HttpError(400, 'Unknown chat channel.', 'unknown_channel');
+      }
+      const channel = channelRaw && isChatChannel(channelRaw) ? channelRaw : 'global';
+      return chatHistoryPage(char, channel, (ctx.query.get('before') ?? '').slice(0, 80));
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/chat/history',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`chat:read:${char.id}`, 120, 60_000);
+      const channelRaw = ctx.query.get('channel');
+      if (channelRaw !== null && !isChatChannel(channelRaw)) {
+        throw new HttpError(400, 'Unknown chat channel.', 'unknown_channel');
+      }
+      const channel = channelRaw && isChatChannel(channelRaw) ? channelRaw : 'global';
+      return chatHistoryPage(char, channel, (ctx.query.get('before') ?? '').slice(0, 80));
     },
   },
   {

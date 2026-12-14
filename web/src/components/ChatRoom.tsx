@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameApi } from '../useGame.ts';
 import { connectionChip } from '../connection.ts';
+import { http } from '../api.ts';
+import type { ChatLine } from '../types.ts';
 
 type ChatTab = 'global' | 'local' | 'guild' | 'party';
 
@@ -12,7 +14,21 @@ export default function ChatRoom({ game }: { game: GameApi }) {
   const [pmTo, setPmTo] = useState('');
   const [pmOpen, setPmOpen] = useState(false);
   const [reported, setReported] = useState<number[]>([]);
+  const [older, setOlder] = useState<ChatLine[]>([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState('');
+  const [olderTotal, setOlderTotal] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+
+  const channelLines = game.chat.filter((line) => line.channel === channel);
+  const boardSig = `${channelLines[0]?.id ?? '-'}:${channelLines.length}`;
+  const [lastSig, setLastSig] = useState(boardSig);
+  if (lastSig !== boardSig) {
+    setLastSig(boardSig);
+    setOlder([]);
+    setOlderError('');
+    setOlderTotal(0);
+  }
 
   // The server decides which group tabs exist. Leaving, being kicked or a
   // disband removes the tab on the next state read; the selection falls back to
@@ -25,13 +41,52 @@ export default function ChatRoom({ game }: { game: GameApi }) {
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [game.chat.length, channel]);
+  }, [game.chat.length, channel, older.length]);
 
-  const visible = game.chat.filter((line) => {
-    if (line.channel === 'system') return true;
-    if (line.channel === 'pm') return true;
-    return line.channel === channel;
-  });
+  const olderVisible = older.filter((line) => !game.chat.some((entry) => entry.id === line.id));
+  const visible = [
+    ...olderVisible,
+    ...game.chat.filter((line) => {
+      if (line.channel === 'system') return true;
+      if (line.channel === 'pm') return true;
+      return line.channel === channel;
+    }),
+  ];
+
+  const loadedChannelCount = olderVisible.length + channelLines.length;
+  const hasMore =
+    olderTotal > 0
+      ? loadedChannelCount < olderTotal
+      : channelLines.length >= 30;
+
+  async function loadOlder() {
+    if (loadingOlder) return;
+    const oldest = [...olderVisible, ...channelLines][0];
+    if (!oldest) return;
+    setLoadingOlder(true);
+    setOlderError('');
+    try {
+      const page = await http<{
+        lines?: ChatLine[];
+        chat?: ChatLine[];
+        messages?: ChatLine[];
+        entries?: ChatLine[];
+        rows?: ChatLine[];
+        total?: number;
+      }>(`/api/chat?channel=${encodeURIComponent(channel)}&before=${encodeURIComponent(String(oldest.id))}`);
+      const incoming = (page.lines ?? page.chat ?? page.messages ?? page.entries ?? page.rows ?? []) as ChatLine[];
+      const known = new Set([...game.chat, ...older].map((line) => line.id));
+      const fresh = incoming.filter((line) => !known.has(line.id)).slice().reverse();
+      setOlder((prev) => [...fresh, ...prev]);
+      if (typeof page.total === 'number') setOlderTotal(page.total);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not load older messages.';
+      setOlderError(message);
+      game.toast(message, 'bad');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -102,6 +157,17 @@ export default function ChatRoom({ game }: { game: GameApi }) {
       </header>
 
       <div className="chat-log" ref={listRef}>
+        {hasMore && (
+          <div className="chat-more">
+            <button className="btn small ghost" disabled={loadingOlder} onClick={() => void loadOlder()}>
+              {loadingOlder ? 'Loading older messages…' : 'Show older messages'}
+            </button>
+            {olderError && <p className="fineprint shop-error">{olderError}</p>}
+          </div>
+        )}
+        {!hasMore && older.length > 0 && (
+          <p className="fineprint">You've reached the oldest retained messages.</p>
+        )}
         {visible.length === 0 && <p className="empty small">No messages yet. Say something into the multiverse.</p>}
         {visible.map((line) => (
           <p key={line.id} className={`chat-line ${line.kind ?? 'chat'} ${line.channel}`}>

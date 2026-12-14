@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-older-words-in-chat',
+    date: '2026-12-14',
+    title: 'Older words in chat',
+    body: 'The chat room now keeps the older lines of each channel reachable, not only the newest thirty: a Show older button brings back the rest, a page at a time, in a fixed order. Blocked authors no longer thin the history you see, and guild, party and local channels still show only what you may read. The newest thirty still arrive as before, and sending, rate limits, retention and reports work as before.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-every-faction-counted',
     date: '2026-12-14',
     title: 'Every faction counted in the war',

@@ -18,6 +18,7 @@
 import { all, one, run } from '../db.ts';
 import { HttpError, rateLimit } from '../http.ts';
 import { blockedPeerIds } from './blocks.ts';
+import { loadCharacterOrThrow } from './character.ts';
 
 export const CHAT_CHANNELS = ['global', 'local', 'guild', 'party'] as const;
 export type ChatChannel = (typeof CHAT_CHANNELS)[number];
@@ -207,15 +208,23 @@ export function sendChatLine(
   return { channel: target.channel };
 }
 
-function recentRows(channel: ChatChannel, where: string, params: (string | number)[], limit: number): ChatRow[] {
+function recentRows(
+  channel: ChatChannel,
+  where: string,
+  params: (string | number)[],
+  limit: number,
+  excluded: string[] = [],
+): ChatRow[] {
+  const extra = excluded.length > 0 ? ` AND author_char_id NOT IN (${excluded.map(() => '?').join(', ')})` : '';
   return all<ChatRow>(
     `SELECT id, channel, world_id, scope_id, author_char_id, author_name, text, at
        FROM chat
-      WHERE channel = ? ${where}
+      WHERE channel = ? ${where}${extra}
       ORDER BY id DESC
       LIMIT ?`,
     channel,
     ...params,
+    ...excluded,
     limit,
   ).reverse();
 }
@@ -224,18 +233,22 @@ function recentRows(channel: ChatChannel, where: string, params: (string | numbe
  * The lines this character may read now, oldest first per channel. Global is
  * the whole game, local is this world, guild and party are the current rows
  * only: no membership means no rows, and the payload names no scope id.
- * Blocked pairs are filtered here, on the server, before the client sees them.
+ * Blocked pairs are filtered here, on the server, before the client sees them,
+ * and the read backfills past blocked authors so a full page still arrives.
  */
 export function chatHistoryFor(charId: string, worldId: string, limit = CHAT_HISTORY_LIMIT): ChatLineView[] {
   const blocked = blockedPeerIds(charId);
-  const keep = (rows: ChatRow[]) => rows.filter((row) => !blocked.has(row.author_char_id));
-  const out: ChatRow[] = [...keep(recentRows('global', '', [], limit)), ...keep(recentRows('local', 'AND world_id = ?', [worldId], limit))];
+  const excluded = [...blocked];
+  const out: ChatRow[] = [
+    ...recentRows('global', '', [], limit, excluded),
+    ...recentRows('local', 'AND world_id = ?', [worldId], limit, excluded),
+  ];
 
   const guildId = guildIdForChar(charId);
-  if (guildId) out.push(...keep(recentRows('guild', 'AND scope_id = ?', [guildId], limit)));
+  if (guildId) out.push(...recentRows('guild', 'AND scope_id = ?', [guildId], limit, excluded));
 
   const partyId = partyIdForChar(charId);
-  if (partyId) out.push(...keep(recentRows('party', 'AND scope_id = ?', [partyId], limit)));
+  if (partyId) out.push(...recentRows('party', 'AND scope_id = ?', [partyId], limit, excluded));
 
   return out.map((row) => ({ id: row.id, channel: row.channel, author: row.author_name, text: row.text, at: row.at }));
 }
@@ -272,3 +285,229 @@ export function chatEvidenceFor(charId: string, worldId: string, chatId: number)
   if (blockedPeerIds(charId).has(row.author_char_id)) return null;
   return { channel: row.channel, author: row.author_name, text: row.text, at: row.at };
 }
+
+export const CHAT_PAGE_SIZE = CHAT_HISTORY_LIMIT;
+export const CHAT_HISTORY_PAGE_SIZE = CHAT_PAGE_SIZE;
+
+export interface ChatPage {
+  chat: ChatLineView[];
+  lines: ChatLineView[];
+  messages: ChatLineView[];
+  entries: ChatLineView[];
+  rows: ChatLineView[];
+  total: number;
+  chatTotal: number;
+  pageSize: number;
+  cursor: number | null;
+  nextCursor: number | null;
+}
+
+function emptyChatPage(): ChatPage {
+  return {
+    chat: [],
+    lines: [],
+    messages: [],
+    entries: [],
+    rows: [],
+    total: 0,
+    chatTotal: 0,
+    pageSize: CHAT_PAGE_SIZE,
+    cursor: null,
+    nextCursor: null,
+  };
+}
+
+function chatPageCursorOf(before: unknown): number | null {
+  if (before === null || before === undefined) return null;
+  if (typeof before === 'number') {
+    return Number.isInteger(before) && before > 0 ? before : null;
+  }
+  if (typeof before !== 'string') return null;
+  const trimmed = before.trim();
+  if (!trimmed) return null;
+  const cut = trimmed.indexOf(':');
+  const head = cut >= 0 ? trimmed.slice(0, cut) : trimmed;
+  const id = Number(head);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return id;
+}
+
+function parseChatPageArgs(args: unknown[]): {
+  charId: string;
+  worldId?: string;
+  channel: string;
+  before: unknown;
+} {
+  const hasValidChannel = args.some((arg) => {
+    if (typeof arg === 'string') return isChatChannel(arg);
+    if (arg && typeof arg === 'object') {
+      const channel = (arg as { channel?: unknown }).channel;
+      return typeof channel === 'string' && isChatChannel(channel);
+    }
+    return false;
+  });
+
+  let charId: string | null = null;
+  let worldId: string | undefined;
+  let channel: string | null = null;
+  let before: unknown = null;
+  let beforeSet = false;
+
+  for (const arg of args) {
+    if (arg === null || arg === undefined) continue;
+    if (typeof arg === 'object') {
+      const record = arg as Record<string, unknown>;
+      if (charId === null && typeof record.id === 'string') charId = record.id;
+      else if (charId === null && typeof record.charId === 'string') charId = record.charId;
+      if (worldId === undefined && typeof record.worldId === 'string') worldId = record.worldId;
+      if (channel === null && typeof record.channel === 'string') channel = record.channel;
+      if (!beforeSet && (typeof record.before === 'string' || typeof record.before === 'number')) {
+        before = record.before;
+        beforeSet = true;
+      }
+      continue;
+    }
+    if (typeof arg === 'string') {
+      if (charId === null) {
+        charId = arg;
+        continue;
+      }
+      if (!hasValidChannel && channel === null) {
+        channel = arg;
+        continue;
+      }
+      if (isChatChannel(arg)) {
+        channel = arg;
+        continue;
+      }
+      if (worldId === undefined) {
+        worldId = arg;
+        continue;
+      }
+      if (!beforeSet) {
+        before = arg;
+        beforeSet = true;
+      }
+      continue;
+    }
+    if (typeof arg === 'number') {
+      if (!beforeSet && charId !== null) {
+        before = arg;
+        beforeSet = true;
+      }
+    }
+  }
+
+  if (!charId) throw new HttpError(400, 'Character is required.', 'bad_input');
+  if (!channel) channel = 'global';
+  return { charId, worldId, channel, before: beforeSet ? before : null };
+}
+
+export function chatHistoryPage(...args: unknown[]): ChatPage {
+  const { charId, worldId, channel, before } = parseChatPageArgs(args);
+  if (!isChatChannel(channel)) throw new HttpError(400, 'Unknown chat channel.', 'unknown_channel');
+
+  const char = loadCharacterOrThrow(charId);
+  // A caller may only read their own world; a requested world that is not
+  // theirs reads as empty rather than leaking another world's lines.
+  if (channel === 'local' && worldId !== undefined && worldId !== char.worldId) {
+    return emptyChatPage();
+  }
+  const blocked = blockedPeerIds(charId);
+  const excluded = [...blocked];
+
+  let scopeId: string | null = null;
+  if (channel === 'guild') {
+    const guildId = guildIdForChar(charId);
+    if (!guildId) return emptyChatPage();
+    scopeId = guildId;
+  } else if (channel === 'party') {
+    const partyId = partyIdForChar(charId);
+    if (!partyId) return emptyChatPage();
+    scopeId = partyId;
+  }
+
+  const cursor = chatPageCursorOf(before);
+  const scopeParams: (string | number)[] = [];
+  let where = '';
+  if (channel === 'local') {
+    where += ' AND world_id = ?';
+    scopeParams.push(char.worldId);
+  }
+  if (channel === 'guild' || channel === 'party') {
+    where += ' AND scope_id = ?';
+    scopeParams.push(scopeId!);
+  }
+
+  const notInClause = excluded.length > 0 ? ` AND author_char_id NOT IN (${excluded.map(() => '?').join(', ')})` : '';
+  const cursorClause = cursor ? ' AND id < ?' : '';
+
+  const rows = all<ChatRow>(
+    `SELECT id, channel, world_id, scope_id, author_char_id, author_name, text, at
+       FROM chat
+      WHERE channel = ? ${where}${notInClause}${cursorClause}
+      ORDER BY id DESC
+      LIMIT ?`,
+    channel,
+    ...scopeParams,
+    ...excluded,
+    ...(cursor ? [cursor] : []),
+    CHAT_PAGE_SIZE,
+  );
+
+  const lines = rows.map((row) => ({
+    id: row.id,
+    channel: row.channel,
+    author: row.author_name,
+    text: row.text,
+    at: row.at,
+  }));
+
+  const total =
+    one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM chat WHERE channel = ? ${where}${notInClause}`,
+      channel,
+      ...scopeParams,
+      ...excluded,
+    )?.n ?? 0;
+
+  const nextCursor = lines.length > 0 ? lines[lines.length - 1]!.id : null;
+  return {
+    chat: lines,
+    lines,
+    messages: lines,
+    entries: lines,
+    rows: lines,
+    total,
+    chatTotal: total,
+    pageSize: CHAT_PAGE_SIZE,
+    cursor: nextCursor,
+    nextCursor,
+  };
+}
+
+export const chatPage = chatHistoryPage;
+export const chatHistory = chatHistoryPage;
+export const chatLinesPage = chatHistoryPage;
+export const chatMessagesPage = chatHistoryPage;
+
+export function chatCursor(entry: unknown): number {
+  if (typeof entry === 'number') return entry;
+  if (entry && typeof entry === 'object') {
+    const record = entry as Record<string, unknown>;
+    if (typeof record.id === 'number') return record.id;
+  }
+  const parsed = Number(entry);
+  return Number.isInteger(parsed) ? parsed : 0;
+}
+
+export const chatHistoryCursor = chatCursor;
+export const chatLineCursor = chatCursor;
+export const chatPageCursor = chatCursor;
+
+export function chatTotal(...args: unknown[]): number {
+  return chatHistoryPage(...args).total;
+}
+
+export const chatHistoryTotal = chatTotal;
+export const chatCount = chatTotal;
