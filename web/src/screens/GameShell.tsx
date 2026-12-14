@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../useGame.ts';
 import type { PanelProps, TabId } from '../game-types.ts';
 import type { AvatarView, Bootstrap, CombatRewards, GameState, MeResponse, UpcomingEventView } from '../types.ts';
 import { http } from '../api.ts';
 import { Bar, Chip, Modal, useUiPref } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
-import { clockNow, localText, relativeText } from '../time.ts';
+import { clockNow, localText, relativeText, syncClock } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
 import { onlineCountText } from '../connection.ts';
 import { playCue, unlockAudio } from '../sound.ts';
@@ -234,19 +234,41 @@ export default function GameShell({
     document.documentElement.dataset.world = state.world.id;
   }, [state.world.id]);
 
+  const [upcomingTick, setUpcomingTick] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    http<{ upcoming: UpcomingEventView[] }>('/api/events/upcoming')
+    http<{ upcoming: UpcomingEventView[]; serverNow?: number }>('/api/events/upcoming')
       .then((data) => {
-        if (!cancelled) setUpcoming(data.upcoming ?? []);
+        if (cancelled) return;
+        syncClock(data.serverNow);
+        // A failed refetch keeps the last good line; never replace with an empty
+        // or wrong-day set.
+        if (Array.isArray(data.upcoming)) setUpcoming(data.upcoming);
       })
       .catch(() => {
-        /* the quiet line simply stays absent */
+        /* the quiet line keeps its last good value */
       });
     return () => {
       cancelled = true;
     };
-  }, [state.character.id, state.world.id]);
+  }, [state.character.id, state.world.id, upcomingTick]);
+
+  // Stay true across a long session: refetch at the UTC day boundary and when
+  // the next fetched event starts, reusing the existing reset-refresh mechanism.
+  const refreshUpcoming = useCallback(() => {
+    setUpcomingTick((value) => value + 1);
+    void game.refresh();
+  }, [game]);
+  const upcomingResetTargets = useMemo(() => {
+    const at = clockNow();
+    const nextMidnight = Date.UTC(
+      new Date(at).getUTCFullYear(),
+      new Date(at).getUTCMonth(),
+      new Date(at).getUTCDate() + 1,
+    );
+    return [nextMidnight, ...upcoming.map((event) => event.startsAt)];
+  }, [upcoming]);
+  useResetRefresh(upcomingResetTargets, refreshUpcoming);
 
   // A message that lands while the chat tab is closed raises a dot, so activity
   // still signals without a permanent chat column.

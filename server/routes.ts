@@ -839,7 +839,15 @@ export const routes: RouteDef[] = [
     // keeps its size budget. World-filtered and capped like the live strip.
     method: 'GET',
     path: '/api/events/upcoming',
-    handler: (ctx) => ({ upcoming: upcomingEventViews(activeChar(ctx).worldId), serverNow: Date.now() }),
+    handler: (ctx) => {
+      const now = Date.now();
+      const at = new Date(now);
+      const nextDay = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1);
+      return {
+        upcoming: upcomingEventViews(activeChar(ctx).worldId, nextDay, 86_400_000),
+        serverNow: now,
+      };
+    }
   },
   /* ------------------------------------------------------------ companions --- */
   {

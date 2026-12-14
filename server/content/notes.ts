@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-quiet-line-keeps-time',
+    date: '2026-12-14',
+    title: 'The quiet line keeps time',
+    body: 'The tomorrow events line now stays current in a long session: it refreshes at the UTC day boundary and when an event starts, and a failed refresh keeps the last good line. Displayed multipliers no longer overstate what overlapping events of the same kind will pay, because they show the combined applied value. The fetched list is now exactly tomorrow\'s events, so nothing is fetched and then discarded.',
+    tags: ['events'],
+  },
+  {
     id: '2026-12-counted-where-they-stand',
     date: '2026-12-14',
     title: 'Counted where they stand',

@@ -324,6 +324,9 @@ export function upcomingEventViews(
   now = Date.now(),
   horizonMs = 48 * 3_600_000,
 ): UpcomingEventView[] {
+  // Keep the cache fresh so overlap-aware applied multipliers below reflect every
+  // active or scheduled event, not just the upcoming ones.
+  loadEventCache(now);
   const sql =
     'SELECT * FROM live_events WHERE ended_at IS NULL AND starts_at > ? AND starts_at <= ?' +
     (worldId ? ' AND (world_id IS NULL OR world_id = ?)' : '') +
@@ -335,7 +338,7 @@ export function upcomingEventViews(
     id: row.id,
     kind: row.kind,
     label: row.label,
-    multiplier: Math.min(EVENT_MULTIPLIER_CAP, normalizeMultiplier(row.multiplier)),
+    multiplier: eventModifiers(worldId, row.starts_at)[row.kind],
     worldId: row.world_id,
     worldName: row.world_id ? (WORLD_BY_ID.get(row.world_id)?.name ?? null) : null,
     startsAt: row.starts_at,
