@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-recent-spoils',
+    date: '2026-12-14',
+    title: 'The spoils record',
+    body: 'The Party window now keeps a Recent spoils panel. After a party fight settles, it names the drop, the winner or that no one claimed it, who chose need, greed, pass or did not answer, the roll each contender made, and how long ago it settled. Only characters who could roll on a drop can see its record, and the record keeps the 20 newest for 30 days. With round robin, it also names who takes the next drop.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-search-shows-the-rest',
     date: '2026-12-14',
     title: 'Search says when there is more',

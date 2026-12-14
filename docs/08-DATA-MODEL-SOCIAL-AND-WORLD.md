@@ -291,6 +291,14 @@ finishes is settled by the next read five minutes later, with silence counting a
 and gold are split from one pool (`partyShares`: plus 25% per extra member, divided evenly), so a
 group is worth more in total than a solo kill but never per head.
 
+A settled roll is readable after the fact through `/api/party` and `/api/party/spoils`. The record
+is filtered by `loot_roll_eligible` before anything else, so a character who could not roll on a drop
+never learns it existed. It keeps the newest twenty resolved rolls for thirty days, newest first, and
+carries the winner or the unclaimed flag, the need/greed/pass groups apart from the members who did
+not answer, and the server's stored `roll_values_json` for each contender. `partyView` also names
+who takes the next round-robin drop, from the persisted cursor. Both reads are eager-pruned on call;
+there is still no background job.
+
 Leaving or being removed from a party detaches that character's encounter and participant row; the
 rest of the group keeps fighting. A disband clears the shared row with the party (`ON DELETE CASCADE`
 is not enough on its own because the per-character encounter copies are separate rows, so the service

@@ -310,9 +310,27 @@ export interface SpoilView {
   pass: string[];
   noAnswer: string[];
   eligible: number;
+  /** Server roll per contender, highest first; empty for leader, round robin and unclaimed. */
+  rolls: { name: string; value: number }[];
   callerChoice: LootChoice | null;
   callerOutcome: string;
   outcome: string;
+}
+
+/** Stored roll values are server-written JSON; a damaged row reads as no values, never a throw. */
+function readRollValues(json: string | null): Record<string, number> {
+  if (!json) return {};
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const values: Record<string, number> = {};
+    for (const [charId, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === 'number' && Number.isFinite(value)) values[charId] = value;
+    }
+    return values;
+  } catch {
+    return {};
+  }
 }
 
 /** Resolved spoils the caller was eligible for, newest first, regardless of party. */
@@ -357,6 +375,11 @@ export function spoilsFor(char: Character): SpoilView[] {
       row.winner_char_id === null
         ? null
         : (one<{ name: string }>('SELECT name FROM characters WHERE id = ?', row.winner_char_id)?.name ?? null);
+    const rollValues = readRollValues(row.roll_values_json);
+    const rolls = eligible
+      .filter((entry) => rollValues[entry.char_id] !== undefined)
+      .map((entry) => ({ name: entry.name, value: rollValues[entry.char_id]! }))
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
     const callerChoice = voteByChar.get(char.id) ?? null;
     let callerOutcome = 'lost';
     if (row.status === 'unclaimed') callerOutcome = 'unclaimed';
@@ -379,6 +402,7 @@ export function spoilsFor(char: Character): SpoilView[] {
       pass: groups.pass,
       noAnswer: groups.noAnswer,
       eligible: eligible.length,
+      rolls,
       callerChoice,
       callerOutcome,
       outcome: callerOutcome,

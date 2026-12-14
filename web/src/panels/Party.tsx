@@ -18,7 +18,7 @@ import {
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import { CompanionChip } from '../components/CompanionChip.tsx';
 import { http } from '../api.ts';
-import type { FriendsView, LootRollView, OpenPartyView, PartyInviteView, PartyView } from '../types.ts';
+import type { FriendsView, LootRollView, OpenPartyView, PartyInviteView, PartyView, SpoilView } from '../types.ts';
 import './social-kit.css';
 
 const LOOT_LABELS: Record<string, string> = {
@@ -26,6 +26,18 @@ const LOOT_LABELS: Record<string, string> = {
   round_robin: 'round robin',
   leader: 'leader takes',
 };
+
+const OUTCOME_TEXT: Record<string, string> = {
+  won: 'you won it',
+  lost: 'you lost the roll',
+  passed: 'you passed',
+  unclaimed: 'nobody took it',
+};
+
+/** An empty vote group reads as "nobody", never as a blank the player must guess at. */
+function nameList(names: string[]): string {
+  return names.length === 0 ? 'nobody' : names.join(', ');
+}
 
 const STATUS_TONE: Record<string, string> = {
   open: 'var(--good)',
@@ -67,6 +79,7 @@ export default function PartyPanel({ game }: PanelProps) {
   const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], blocked: [] });
   const [invites, setInvites] = useState<PartyInviteView[]>([]);
   const [loot, setLoot] = useState<LootRollView[]>([]);
+  const [spoils, setSpoils] = useState<SpoilView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [maxSize, setMaxSize] = useState(4);
@@ -85,13 +98,16 @@ export default function PartyPanel({ game }: PanelProps) {
       // One parallel round trip: this reload is now driven by pushed events, so
       // every serial request here would be latency the player sees.
       const [mine, roster, listing] = await Promise.all([
-        http<{ party: PartyView | null; invites: PartyInviteView[]; loot: LootRollView[] }>('/api/party'),
+        http<{ party: PartyView | null; invites: PartyInviteView[]; loot: LootRollView[]; spoils: SpoilView[] }>(
+          '/api/party',
+        ),
         http<FriendsView>('/api/friends'),
         http<{ parties: OpenPartyView[] }>('/api/party/open'),
       ]);
       setParty(mine.party);
       setInvites(mine.invites ?? []);
       setLoot(mine.loot ?? []);
+      setSpoils(mine.spoils ?? []);
       setFriends(roster);
       setOpen(mine.party ? [] : listing.parties);
       setError('');
@@ -293,6 +309,55 @@ export default function PartyPanel({ game }: PanelProps) {
           )}
         </Panel>
       </div>
+
+      <Panel
+        title="Recent spoils"
+        kicker={
+          spoils.length === 0
+            ? 'nothing settled yet'
+            : `${spoils.length} settled drop${spoils.length === 1 ? '' : 's'} you could roll on`
+        }
+      >
+        {spoils.length === 0 ? (
+          <Empty>
+            No settled drop yet. When your party finishes a vote, the record appears here with who chose what and how
+            the spoils were decided.
+          </Empty>
+        ) : (
+          <>
+            <div className="player-list">
+              {spoils.map((entry) => (
+                <div key={entry.id} className="player-row">
+                  <Sigil icon="orb" size={34} color={entry.unclaimed ? '#8b93a7' : 'var(--gold)'} />
+                  <div className="player-meta">
+                    <strong>{entry.item.name}</strong>
+                    <small>
+                      {entry.item.rarity} · {LOOT_LABELS[entry.rule] ?? entry.rule} ·{' '}
+                      {entry.unclaimed ? 'no one claimed it' : `${entry.winner ?? 'someone'} won`} · settled{' '}
+                      {timeAgo(entry.resolvedAt)} · {entry.eligible} could roll
+                    </small>
+                    <small>
+                      need: {nameList(entry.need)} · greed: {nameList(entry.greed)} · pass: {nameList(entry.pass)} · no
+                      answer: {nameList(entry.noAnswer)}
+                    </small>
+                    {entry.rolls.length > 0 && (
+                      <small>
+                        rolled: {entry.rolls.map((roll) => `${roll.name} ${roll.value}`).join(', ')}
+                      </small>
+                    )}
+                    <small>{OUTCOME_TEXT[entry.outcome] ?? entry.outcome}</small>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="fineprint">
+              This record keeps the 20 newest settled drops you could roll on, for 30 days. A character who was not
+              eligible never sees a drop, and a pass or a missing answer is kept as it was.
+              {party?.nextSpoilsName ? ` ${party.nextSpoilsName} takes the next round-robin drop.` : ''}
+            </p>
+          </>
+        )}
+      </Panel>
 
       <div className="social-columns">
         <Panel

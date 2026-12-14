@@ -1518,6 +1518,28 @@ export interface BlockedEntry {
   avatar: AvatarView;
 }
 
+export interface SpoilView {
+  id: string;
+  item: { name: string; rarity: string; slot: string; icon: string; power: number };
+  rule: string;
+  resolvedAt: number;
+  status: 'awarded' | 'unclaimed';
+  winner: string | null;
+  winnerCharId: string | null;
+  winnerName: string | null;
+  unclaimed: boolean;
+  choices: { need: string[]; greed: string[]; pass: string[]; noAnswer: string[] };
+  need: string[];
+  greed: string[];
+  pass: string[];
+  noAnswer: string[];
+  eligible: number;
+  rolls: { name: string; value: number }[];
+  callerChoice: 'need' | 'greed' | 'pass' | null;
+  callerOutcome: 'won' | 'lost' | 'passed' | 'unclaimed';
+  outcome: string;
+}
+
 export interface FriendsView {
   friends: FriendEntry[];
   incoming: FriendRequestEntry[];

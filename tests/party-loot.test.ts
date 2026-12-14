@@ -19,7 +19,10 @@ process.env.NODE_ENV = 'test';
 process.env.MULTIVERSE_DB = join(workDir, 'loot.db');
 
 const { one, run, closeDb } = await import('../server/db.ts');
-const { LOOT_ROLL_TTL_MS, enqueueRolls, settleOverdueRolls, voteOnRoll } = await import('../server/game/lootroll.ts');
+const { LOOT_ROLL_TTL_MS, enqueueRolls, settleOverdueRolls, spoilsFor, voteOnRoll } = await import(
+  '../server/game/lootroll.ts'
+);
+const { partyView } = await import('../server/game/party.ts');
 
 const NOW = Date.now();
 
@@ -173,5 +176,51 @@ test('party loot rules are decided by the server', async (t) => {
     run('UPDATE loot_rolls SET created_at = ? WHERE id = ?', Date.now() - LOOT_ROLL_TTL_MS - 1, abandoned!.id);
     assert.equal(settleOverdueRolls(), 1);
     assert.equal(roll(abandoned!.id).status, 'unclaimed', 'a roll nobody wanted is not awarded to anyone');
+  });
+
+  await t.test('the spoils record keeps the choices, the server rolls and who could see it', () => {
+    const [view] = enqueueRolls('p-one', null, 'need_greed', [item('Recorded Blade')], ['c-a', 'c-b', 'c-c'], 'c-a');
+    voteOnRoll(asChar('c-a'), view!.id, 'need');
+    voteOnRoll(asChar('c-b'), view!.id, 'need');
+    voteOnRoll(asChar('c-c'), view!.id, 'pass');
+
+    const record = spoilsFor(asChar('c-b')).find((entry) => entry.id === view!.id)!;
+    assert.equal(record.item.name, 'Recorded Blade');
+    assert.equal(record.status, 'awarded');
+    assert.equal(record.unclaimed, false);
+    assert.equal(record.eligible, 3);
+    assert.equal(record.choices.need.length, 2, 'both needs are kept');
+    assert.deepEqual(record.choices.pass, ['Charlie']);
+    assert.deepEqual(record.choices.noAnswer, []);
+    assert.equal(record.rolls.length, 2, 'one server roll per contender');
+    assert.ok(record.rolls[0]!.value > record.rolls[1]!.value, 'the values are distinct and highest first');
+    assert.equal(record.winner, record.rolls[0]!.name, 'the winner is the highest server roll');
+    assert.equal(record.callerChoice, 'need');
+
+    assert.deepEqual(spoilsFor(asChar('c-d')), [], 'a character who could not roll sees no record');
+
+    const [silent] = enqueueRolls('p-one', null, 'need_greed', [item('Silent Blade')], ['c-a', 'c-b'], 'c-a');
+    voteOnRoll(asChar('c-a'), silent!.id, 'greed');
+    run('UPDATE loot_rolls SET created_at = ? WHERE id = ?', Date.now() - LOOT_ROLL_TTL_MS - 1, silent!.id);
+    settleOverdueRolls();
+    const quiet = spoilsFor(asChar('c-a')).find((entry) => entry.id === silent!.id)!;
+    assert.deepEqual(quiet.choices.noAnswer, ['Bravo'], 'a missing answer is kept apart from a pass');
+    assert.equal(quiet.callerChoice, 'greed');
+    assert.equal(quiet.callerOutcome, 'won', 'a greed beats silence');
+    assert.equal(quiet.winner, 'Alpha');
+
+    const abandoned = spoilsFor(asChar('c-a')).find((entry) => entry.item.name === 'Abandoned Blade');
+    assert.ok(abandoned, 'an unclaimed drop is still recorded');
+    assert.equal(abandoned.unclaimed, true);
+    assert.equal(abandoned.winner, null);
+    assert.deepEqual(abandoned.rolls, [], 'an unclaimed drop has no roll values');
+
+    // A character belongs to one party at most, so the turn test gets its own pair.
+    seedCharacter('c-e', 'Echo');
+    seedCharacter('c-f', 'Foxtrot');
+    seedParty('p-turn', 'c-e', ['c-e', 'c-f'], 'round_robin');
+    assert.equal(partyView('p-turn')!.nextSpoilsName, 'Echo', 'the first turn is the first member');
+    enqueueRolls('p-turn', null, 'round_robin', [item('Turn Blade')], ['c-e', 'c-f'], 'c-e');
+    assert.equal(partyView('p-turn')!.nextSpoilsName, 'Foxtrot', 'the cursor moves on after an award');
   });
 });
