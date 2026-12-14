@@ -168,6 +168,7 @@ import {
   grantAdminXp,
   customizationFor,
   listPlayers,
+  listPlayersPage,
   playerDetail,
   recentAdminActivity,
   recentAdminActivityPage,
@@ -1738,20 +1739,16 @@ export const routes: RouteDef[] = [
       adminChar(ctx);
       const query = (ctx.query.get('query') ?? '').slice(0, 64);
       const rawLimit = Number(ctx.query.get('limit') ?? 25);
-      const before = (ctx.query.get('before') ?? ctx.query.get('activityBefore') ?? '').slice(0, 80);
-      if (before) {
-        const page = recentAdminActivityPage(Number.isFinite(rawLimit) ? rawLimit : 25, before || null);
-        return {
-          players: [],
-          activity: page.activity,
-          total: page.total,
-          pageSize: page.pageSize,
-          activityTotal: page.total,
-        };
-      }
+      const limit = Number.isFinite(rawLimit) ? rawLimit : 25;
+      const before = (ctx.query.get('before') ?? '').slice(0, 80);
+      const accountPage = listPlayersPage(query, limit, before || null);
       const activityPage = recentAdminActivityPage(25);
       return {
-        players: listPlayers(query, Number.isFinite(rawLimit) ? rawLimit : 25),
+        players: accountPage.players,
+        total: accountPage.total,
+        playersTotal: accountPage.total,
+        pageSize: accountPage.pageSize,
+        playersPageSize: accountPage.pageSize,
         activity: activityPage.activity,
         activityTotal: activityPage.total,
         activityPageSize: activityPage.pageSize,

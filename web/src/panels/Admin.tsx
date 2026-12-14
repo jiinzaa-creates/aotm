@@ -435,7 +435,11 @@ function ContentStudio({ game }: { game: GameApi }) {
 const RARITY_OPTIONS = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 
 function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
-  const [overview, setOverview] = useState<AdminPlayersOverview | null>(null);
+  const [players, setPlayers] = useState<AdminPlayerSummary[]>([]);
+  const [olderPlayers, setOlderPlayers] = useState<AdminPlayerSummary[]>([]);
+  const [playersTotal, setPlayersTotal] = useState(0);
+  const [loadingPlayers, setLoadingPlayers] = useState(false);
+  const [playersError, setPlayersError] = useState('');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [detail, setDetail] = useState<AdminPlayerDetail | null>(null);
@@ -475,29 +479,62 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
 
   const loadList = useCallback(
     async (needle = '') => {
+      setLoadingPlayers(true);
+      setPlayersError('');
       setBusy(true);
       setError('');
       try {
-        const data = await http<AdminPlayersOverview>(
-          `/api/admin/players?query=${encodeURIComponent(needle)}&limit=25`,
-        );
-        setOverview(data);
-        const wanted = data.players.find((player) => player.userId === selectedId) ?? data.players[0];
-        if (wanted) {
-          setSelectedId(wanted.userId);
-          await loadDetail(wanted.userId);
-        } else {
+        const data = await http<{
+          players: AdminPlayerSummary[];
+          total: number;
+          pageSize: number;
+        }>(`/api/admin/players?query=${encodeURIComponent(needle)}&limit=25`);
+        setPlayers(data.players);
+        setOlderPlayers([]);
+        setPlayersTotal(data.total);
+        if (!selectedId && data.players.length > 0) {
+          setSelectedId(data.players[0]!.userId);
+          await loadDetail(data.players[0]!.userId);
+        } else if (!selectedId) {
           setSelectedId('');
           setDetail(null);
         }
       } catch (err) {
+        setPlayers([]);
+        setOlderPlayers([]);
+        setPlayersTotal(0);
         setError(errorMessage(err, 'Could not load accounts.'));
       } finally {
+        setLoadingPlayers(false);
         setBusy(false);
       }
     },
     [loadDetail, selectedId],
   );
+
+  const loadOlderPlayers = useCallback(async () => {
+    const allPlayers = [...players, ...olderPlayers];
+    const last = allPlayers[allPlayers.length - 1];
+    if (!last || loadingPlayers) return;
+    setLoadingPlayers(true);
+    setPlayersError('');
+    try {
+      const data = await http<{ players: AdminPlayerSummary[]; total: number; pageSize: number }>(
+        `/api/admin/players?query=${encodeURIComponent(query)}&limit=25&before=${encodeURIComponent(
+          `${last.lastSeen ?? last.createdAt}:${last.userId}`,
+        )}`,
+      );
+      setOlderPlayers((rows) => {
+        const seen = new Set([...players, ...rows].map((player) => player.userId));
+        return [...rows, ...data.players.filter((player) => !seen.has(player.userId))];
+      });
+      setPlayersTotal(data.total);
+    } catch (err) {
+      setPlayersError(errorMessage(err, 'Could not load older accounts.'));
+    } finally {
+      setLoadingPlayers(false);
+    }
+  }, [players, olderPlayers, loadingPlayers, query]);
 
   const loadReports = useCallback(async () => {
     setLoadingReports(true);
@@ -605,7 +642,7 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
   }, [detail]);
 
   const selectedSummary: AdminPlayerSummary | null =
-    overview?.players.find((player) => player.userId === selectedId) ?? null;
+    [...players, ...olderPlayers].find((player) => player.userId === selectedId) ?? null;
   const character = detail?.characters.find((entry) => entry.id === charId) ?? detail?.characters[0] ?? null;
 
   async function act(path: string, body: unknown, fallback: string): Promise<void> {
@@ -692,7 +729,14 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
           </div>
         )}
       </Panel>
-      <Panel title="Accounts" kicker={overview ? `${overview.players.length} shown` : 'loading'}>
+      <Panel
+        title="Accounts"
+        kicker={
+          playersTotal === 0 && players.length + olderPlayers.length === 0
+            ? 'none yet'
+            : `${Math.min(players.length + olderPlayers.length, playersTotal)} of ${playersTotal} shown`
+        }
+      >
         <form className="admin-toolbar" onSubmit={submitSearch}>
           <input
             className="admin-search"
@@ -706,13 +750,17 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
           </button>
         </form>
 
-        {!overview && !error && <Empty>Talking to the account directory…</Empty>}
+        {loadingPlayers && players.length + olderPlayers.length === 0 && !error && (
+          <Empty>Talking to the account directory…</Empty>
+        )}
 
-        {overview && (
+        {(players.length > 0 || olderPlayers.length > 0 || playersTotal > 0) && (
           <div className="admin-layout">
             <div className="admin-list" aria-label="Accounts">
-              {overview.players.length === 0 && <Empty>No account matches that search.</Empty>}
-              {overview.players.map((player) => (
+              {playersTotal === 0 && players.length + olderPlayers.length === 0 && (
+                <Empty>No account matches that search.</Empty>
+              )}
+              {[...players, ...olderPlayers].map((player) => (
                 <button
                   key={player.userId}
                   className={`admin-list-item ${selectedId === player.userId ? 'active' : ''}`}
@@ -739,6 +787,20 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
                   ) : null}
                 </button>
               ))}
+              {players.length + olderPlayers.length < playersTotal && (
+                <div className="ladder-more">
+                  <button
+                    className="btn small ghost"
+                    disabled={loadingPlayers}
+                    onClick={() => void loadOlderPlayers()}
+                  >
+                    {loadingPlayers
+                      ? 'Loading older accounts…'
+                      : `Show more accounts (${playersTotal - (players.length + olderPlayers.length)} more)`}
+                  </button>
+                  {playersError && <p className="fineprint ladder-error">{playersError}</p>}
+                </div>
+              )}
             </div>
 
             <div className="admin-editor">
@@ -1066,9 +1128,8 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
         )}
       </Panel>
 
-      {overview && (
-        <Panel
-          title="Operator activity"
+      <Panel
+        title="Operator activity"
           kicker={
             activityTotal === 0
               ? 'none yet'
@@ -1109,7 +1170,6 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
             </div>
           )}
         </Panel>
-      )}
     </>
   );
 }

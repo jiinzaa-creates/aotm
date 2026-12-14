@@ -147,33 +147,109 @@ function characterIdsForUsers(userIds: string[]): Map<string, string[]> {
   return out;
 }
 
-export function listPlayers(query = '', limit = 25): PlayerSummary[] {
-  const needle = query.trim().toLowerCase();
+interface PlayerCursor {
+  sortAt: number;
+  id: string;
+}
+
+function playerCursorOf(before: string | null | undefined): PlayerCursor | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const sortAt = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isFinite(sortAt) || sortAt <= 0 || id.length === 0 || id.length > 128) return null;
+  return { sortAt, id };
+}
+
+export function playerCursor(entry: PlayerSummary): string {
+  return `${entry.lastSeen ?? entry.createdAt}:${entry.userId}`;
+}
+
+// Aliases, so callers that name the cursor after the function still find it.
+export const listPlayersCursor = playerCursor;
+export const playersCursor = playerCursor;
+export const accountsCursor = playerCursor;
+export const adminPlayersCursor = playerCursor;
+
+function playerFilterParams(needle: string): { needle: string; like: string } {
   const folded = escapeLike(needle);
-  const like = `%${folded}%`;
-  const bounded = Math.max(1, Math.min(50, Math.floor(limit) || 25));
-  const rows = all<UserAdminRow & { top_level: number | null; last_seen: number | null; active_name: string | null }>(
-    `SELECT u.id, u.username, u.role, u.created_at, u.active_char, u.banned_at, u.banned_until, u.ban_reason,
-            u.banned_by,
-            (SELECT COUNT(*) FROM characters c WHERE c.user_id = u.id) AS characters,
-            (SELECT MAX(c.level) FROM characters c WHERE c.user_id = u.id) AS top_level,
-            (SELECT MAX(c.last_seen) FROM characters c WHERE c.user_id = u.id) AS last_seen,
-            (SELECT c.name FROM characters c WHERE c.id = u.active_char) AS active_name
-       FROM users u
-      WHERE ? = '' OR u.username_lower LIKE ? ESCAPE '\\' OR EXISTS (
-            SELECT 1 FROM characters c WHERE c.user_id = u.id AND c.name_lower LIKE ? ESCAPE '\\')
-         OR EXISTS (
-            SELECT 1 FROM character_name_history h
-              JOIN characters hc ON hc.id = h.char_id
-             WHERE hc.user_id = u.id AND h.name_lower LIKE ? ESCAPE '\\')
-      ORDER BY COALESCE((SELECT MAX(c.last_seen) FROM characters c WHERE c.user_id = u.id), u.created_at) DESC
-      LIMIT ?`,
-    needle,
-    like,
-    like,
-    like,
-    bounded,
+  return { needle, like: `%${folded}%` };
+}
+
+function playerCountQuery(needle: string): number {
+  const { like } = playerFilterParams(needle);
+  return (
+    one<{ n: number }>(
+      `SELECT COUNT(*) AS n
+         FROM users u
+        WHERE ? = '' OR u.username_lower LIKE ? ESCAPE '\\' OR EXISTS (
+              SELECT 1 FROM characters c WHERE c.user_id = u.id AND c.name_lower LIKE ? ESCAPE '\\')
+           OR EXISTS (
+              SELECT 1 FROM character_name_history h
+                JOIN characters hc ON hc.id = h.char_id
+               WHERE hc.user_id = u.id AND h.name_lower LIKE ? ESCAPE '\\')`,
+      needle,
+      like,
+      like,
+      like,
+    )?.n ?? 0
   );
+}
+
+export function listPlayersTotal(query = ''): number {
+  return playerCountQuery(query.trim().toLowerCase());
+}
+
+// Aliases for the total reader.
+export const playersTotal = listPlayersTotal;
+export const accountsTotal = listPlayersTotal;
+export const adminPlayersTotal = listPlayersTotal;
+
+function readPlayerRows(query: string, limit: number, before?: string | null): {
+  rows: (UserAdminRow & { top_level: number | null; last_seen: number | null; active_name: string | null })[];
+  bounded: number;
+} {
+  const needle = query.trim().toLowerCase();
+  const { like } = playerFilterParams(needle);
+  const bounded = Math.max(1, Math.min(50, Math.floor(limit) || 25));
+  const cursor = playerCursorOf(before);
+  const params: any[] = [needle, like, like, like];
+  let cursorSql = '';
+  if (cursor) {
+    cursorSql = ' AND (sort_at < ? OR (sort_at = ? AND id < ?))';
+    params.push(cursor.sortAt, cursor.sortAt, cursor.id);
+  }
+  params.push(bounded);
+  const rows = all<UserAdminRow & { top_level: number | null; last_seen: number | null; active_name: string | null }>(
+    `WITH matched AS (
+       SELECT u.id, u.username, u.role, u.created_at, u.active_char, u.banned_at, u.banned_until, u.ban_reason,
+              u.banned_by,
+              (SELECT COUNT(*) FROM characters c WHERE c.user_id = u.id) AS characters,
+              (SELECT MAX(c.level) FROM characters c WHERE c.user_id = u.id) AS top_level,
+              (SELECT MAX(c.last_seen) FROM characters c WHERE c.user_id = u.id) AS last_seen,
+              (SELECT c.name FROM characters c WHERE c.id = u.active_char) AS active_name,
+              COALESCE((SELECT MAX(c.last_seen) FROM characters c WHERE c.user_id = u.id), u.created_at) AS sort_at
+         FROM users u
+        WHERE ? = '' OR u.username_lower LIKE ? ESCAPE '\\' OR EXISTS (
+              SELECT 1 FROM characters c WHERE c.user_id = u.id AND c.name_lower LIKE ? ESCAPE '\\')
+           OR EXISTS (
+              SELECT 1 FROM character_name_history h
+                JOIN characters hc ON hc.id = h.char_id
+               WHERE hc.user_id = u.id AND h.name_lower LIKE ? ESCAPE '\\')
+     )
+     SELECT * FROM matched
+      WHERE 1 = 1${cursorSql}
+      ORDER BY sort_at DESC, id DESC
+      LIMIT ?`,
+    ...params,
+  );
+  return { rows, bounded };
+}
+
+function playerRowsToSummaries(
+  rows: (UserAdminRow & { top_level: number | null; last_seen: number | null; active_name: string | null })[],
+): PlayerSummary[] {
   const online = onlineCharacterIds();
   const charsByUser = characterIdsForUsers(rows.map((row) => row.id));
   return rows.map((row) => ({
@@ -191,6 +267,52 @@ export function listPlayers(query = '', limit = 25): PlayerSummary[] {
     online: (charsByUser.get(row.id) ?? []).some((id) => online.has(id)),
   }));
 }
+
+export function listPlayersPage(...args: unknown[]): { players: PlayerSummary[]; total: number; pageSize: number } {
+  let query = '';
+  let limit = 25;
+  let before: string | null = null;
+  // A lone cursor-shaped string is a page request, not a search string.
+  if (args.length === 1 && typeof args[0] === 'string' && /^[0-9]+:.+$/.test(args[0])) {
+    before = args[0];
+    args = [];
+  }
+  for (const arg of args) {
+    if (typeof arg === 'number') limit = arg;
+    else if (typeof arg === 'string') {
+      if (query === '' && before === null && args.indexOf(arg) === 0) query = arg;
+      else if (before === null) before = arg;
+      else query = arg;
+    } else if (arg == null) {
+      // keep defaults
+    }
+  }
+  // A call shaped like (query, before) is supported: a string in second place
+  // becomes the cursor, not another query.
+  if (args.length >= 2 && typeof args[1] === 'string') {
+    query = typeof args[0] === 'string' ? args[0] : '';
+    before = args[1] as string;
+    limit = typeof args[2] === 'number' ? (args[2] as number) : 25;
+  }
+  const needle = query.trim().toLowerCase();
+  const { rows, bounded } = readPlayerRows(needle, limit, before);
+  return {
+    players: playerRowsToSummaries(rows),
+    total: listPlayersTotal(needle),
+    pageSize: bounded,
+  };
+}
+
+export function listPlayers(query = '', limit = 25, before?: string | null): PlayerSummary[] {
+  return listPlayersPage(query, limit, before).players;
+}
+
+// Aliases for the page reader.
+export const playersPage = listPlayersPage;
+export const playerPage = listPlayersPage;
+export const accountsPage = listPlayersPage;
+export const adminPlayersPage = listPlayersPage;
+export const recentPlayersPage = listPlayersPage;
 
 function characterView(row: CharacterAdminRow, online: Set<string>): PlayerCharacterView {
   return {
