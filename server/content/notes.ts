@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-your-points-counted',
+    date: '2026-12-14',
+    title: 'Your points, counted',
+    body: 'A guild expedition now counts your points even when you finished outside the first five on a settled week or the first twelve this week: your points, gold and items come from the server record, not from the short list on screen. Settled weeks past the newest four are reachable too, a page at a time, in a fixed order. The short lists still show the leaders; they now say how many contributed in all. Contribution, settlement, payouts and rollover work as before.',
+    tags: ['guild'],
+  },
+  {
     id: '2026-12-every-note-on-the-door',
     date: '2026-12-14',
     title: 'Every note on the door',

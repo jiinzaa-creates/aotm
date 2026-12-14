@@ -2000,6 +2000,15 @@ export interface ExpeditionHistoryView {
   yourItems: string[];
   yourPoints: number;
   contributors: ExpeditionContributorView[];
+  contributorsTotal: number;
+  contributorsPageSize: number;
+  cursor: string;
+}
+
+export interface ExpeditionHistoryPage {
+  history: ExpeditionHistoryView[];
+  total: number;
+  pageSize: number;
 }
 
 /** The guild's shared weekly job. Reading it rolls the week over. */
@@ -2028,9 +2037,13 @@ export interface ExpeditionView {
   targetNote: string;
   you: { points: number; today: number; cap: number; overflow: number; lastGold: number | null };
   contributors: ExpeditionContributorView[];
+  contributorsTotal: number;
+  contributorsPageSize: number;
   /** Item names appear only after settlement. */
   pool: { gold: number; items: number };
   history: ExpeditionHistoryView[];
+  historyTotal: number;
+  historyPageSize: number;
   cue: string | null;
 }
 

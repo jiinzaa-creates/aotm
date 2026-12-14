@@ -16,6 +16,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { all, one, run, tx } from '../db.ts';
+import { HttpError } from '../http.ts';
 import { weightedPick } from '../core.ts';
 import {
   EXPEDITION_BY_KEY,
@@ -36,6 +37,7 @@ import {
 } from '../content/expeditions.ts';
 import { GUILD_LEVELS, GUILD_UPGRADE_BY_KEY } from '../content/guilds.ts';
 import { WORLD_BY_ID } from '../content/worlds.ts';
+import { loadCharacterOrThrow } from './character.ts';
 import { addGuildXp } from './guild.ts';
 import { INVENTORY_CAPACITY } from './playermanagement.ts';
 import { addItem } from './character.ts';
@@ -44,6 +46,13 @@ import { sendToChar } from '../hub.ts';
 import { sendSystemMail } from './mail.ts';
 import { blocksExpedition } from './prestige.ts';
 import type { ItemInstance } from '../core.ts';
+
+export const EXPEDITION_HISTORY_PAGE_SIZE = 4;
+export const EXPEDITION_HISTORY_LIMIT = EXPEDITION_HISTORY_PAGE_SIZE;
+export const EXPEDITION_CONTRIBUTOR_PAGE_SIZE = 12;
+export const EXPEDITION_CONTRIBUTORS_LIMIT = EXPEDITION_CONTRIBUTOR_PAGE_SIZE;
+export const EXPEDITION_HISTORY_CONTRIBUTOR_PAGE_SIZE = 5;
+export const EXPEDITION_HISTORY_CONTRIBUTORS_LIMIT = EXPEDITION_HISTORY_CONTRIBUTOR_PAGE_SIZE;
 
 interface ExpeditionRow {
   id: string;
@@ -99,6 +108,12 @@ export interface ExpeditionHistoryView {
   yourItems: string[];
   yourPoints: number;
   contributors: ExpeditionContributorView[];
+  /** Total contributors for that week, capped display notwithstanding. */
+  contributorsTotal: number;
+  /** How many contributors the display list carries at once. */
+  contributorsPageSize: number;
+  /** Opaque cursor for paging settled expeditions. */
+  cursor: string;
 }
 
 export interface ExpeditionView {
@@ -134,10 +149,24 @@ export interface ExpeditionView {
     lastGold: number | null;
   };
   contributors: ExpeditionContributorView[];
+  /** Total contributors this week, capped display notwithstanding. */
+  contributorsTotal: number;
+  /** How many contributors the display list carries at once. */
+  contributorsPageSize: number;
   /** Item names appear only after settlement. */
   pool: { gold: number; items: number };
   history: ExpeditionHistoryView[];
+  /** Total settled expeditions kept for this guild. */
+  historyTotal: number;
+  /** How many settled expeditions the view carries at once. */
+  historyPageSize: number;
   cue: string | null;
+}
+
+export interface ExpeditionHistoryPage {
+  history: ExpeditionHistoryView[];
+  total: number;
+  pageSize: number;
 }
 
 /* ------------------------------------------------------------------- db -- */
@@ -522,45 +551,103 @@ function contributorNames(ids: string[]): Map<string, string> {
   return names;
 }
 
-function historyFor(guildId: string, charId: string): ExpeditionHistoryView[] {
-  const rows = all<ExpeditionRow>(
-    "SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'settled' ORDER BY period_start DESC LIMIT 4",
-    guildId,
-  );
-  return rows.map((row) => {
-    const def = EXPEDITION_BY_KEY.get(row.expedition_key);
-    const payouts = all<PayoutRow>('SELECT * FROM guild_expedition_payouts WHERE expedition_id = ?', row.id);
-    const mine = payouts.find((payout) => payout.char_id === charId);
-    const contributions = all<ContributionRow>(
-      'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, char_id LIMIT 5',
-      row.id,
-    );
-    const names = contributorNames(contributions.map((contribution) => contribution.char_id));
-    let yourItems: string[] = [];
-    try {
-      yourItems = mine ? (JSON.parse(mine.items_json) as string[]) : [];
-    } catch {
-      yourItems = [];
-    }
-    return {
-      key: row.expedition_key,
-      name: def?.name ?? row.expedition_key,
-      periodStart: row.period_start,
-      stage: row.stage,
-      target: row.target,
-      progress: row.progress,
-      gold: def ? expeditionBankedGold(def, row.stage) : 0,
-      yourGold: mine?.gold ?? 0,
-      yourItems,
-      yourPoints: contributions.find((contribution) => contribution.char_id === charId)?.points ?? 0,
-      contributors: contributions.map((contribution) => ({
-        name: names.get(contribution.char_id) ?? 'Departed member',
-        points: contribution.points,
-        you: contribution.char_id === charId,
-      })),
-    };
-  });
+function expeditionHistoryCursorOf(before: string | null | undefined): { periodStart: number; id: string } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const periodStart = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isInteger(periodStart) || periodStart < 0 || id.length > 64) return null;
+  return { periodStart, id };
 }
+
+function expeditionHistoryTotal(guildId: string): number {
+  return one<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM guild_expeditions WHERE guild_id = ? AND status = 'settled'",
+    guildId,
+  )?.n ?? 0;
+}
+
+function settledExpeditionRows(guildId: string, cursor: { periodStart: number; id: string } | null): ExpeditionRow[] {
+  return all<ExpeditionRow>(
+    "SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'settled'" +
+      (cursor ? ' AND (period_start < ? OR (period_start = ? AND id < ?))' : '') +
+      ' ORDER BY period_start DESC, id DESC LIMIT ?',
+    ...(cursor
+      ? [guildId, cursor.periodStart, cursor.periodStart, cursor.id, EXPEDITION_HISTORY_PAGE_SIZE]
+      : [guildId, EXPEDITION_HISTORY_PAGE_SIZE]),
+  );
+}
+
+function historyEntry(row: ExpeditionRow, charId: string): ExpeditionHistoryView {
+  const def = EXPEDITION_BY_KEY.get(row.expedition_key);
+  const payouts = all<PayoutRow>('SELECT * FROM guild_expedition_payouts WHERE expedition_id = ?', row.id);
+  const mine = payouts.find((payout) => payout.char_id === charId);
+  const contributions = all<ContributionRow>(
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, char_id ASC LIMIT ?',
+    row.id,
+    EXPEDITION_HISTORY_CONTRIBUTOR_PAGE_SIZE,
+  );
+  const contributorTotal =
+    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?', row.id)?.n ?? 0;
+  const mineContribution = one<{ points: number }>(
+    'SELECT points FROM guild_expedition_contributions WHERE expedition_id = ? AND char_id = ?',
+    row.id,
+    charId,
+  );
+  const names = contributorNames(contributions.map((contribution) => contribution.char_id));
+  let yourItems: string[] = [];
+  try {
+    yourItems = mine ? (JSON.parse(mine.items_json) as string[]) : [];
+  } catch {
+    yourItems = [];
+  }
+  return {
+    key: row.expedition_key,
+    name: def?.name ?? row.expedition_key,
+    periodStart: row.period_start,
+    stage: row.stage,
+    target: row.target,
+    progress: row.progress,
+    gold: def ? expeditionBankedGold(def, row.stage) : 0,
+    yourGold: mine?.gold ?? 0,
+    yourItems,
+    yourPoints: mineContribution?.points ?? 0,
+    contributors: contributions.map((contribution) => ({
+      name: names.get(contribution.char_id) ?? 'Departed member',
+      points: contribution.points,
+      you: contribution.char_id === charId,
+    })),
+    contributorsTotal: contributorTotal,
+    contributorsPageSize: EXPEDITION_HISTORY_CONTRIBUTOR_PAGE_SIZE,
+    cursor: `${row.period_start}:${row.id}`,
+  };
+}
+
+function historyFor(guildId: string, charId: string, cursor: { periodStart: number; id: string } | null = null): ExpeditionHistoryView[] {
+  return settledExpeditionRows(guildId, cursor).map((row) => historyEntry(row, charId));
+}
+
+export function expeditionHistoryPage(charOrId: string | { id: string }, before?: string | null): ExpeditionHistoryPage {
+  const char = typeof charOrId === 'string' ? loadCharacterOrThrow(charOrId) : (charOrId as { id: string });
+  // Accept either a Character-like object or a plain id holder.
+  const charId = (char as { id: string }).id;
+  const guild = guildOf(charId);
+  if (!guild) throw new HttpError(400, 'You are not in a guild.', 'no_guild');
+  const cursor = expeditionHistoryCursorOf(before ?? null);
+  return {
+    history: historyFor(guild.id, charId, cursor),
+    total: expeditionHistoryTotal(guild.id),
+    pageSize: EXPEDITION_HISTORY_PAGE_SIZE,
+  };
+}
+
+export function expeditionHistory(charOrId: string | { id: string }): ExpeditionHistoryView[] {
+  return expeditionHistoryPage(charOrId).history;
+}
+
+export const settledExpeditionsPage = expeditionHistoryPage;
+export const settledExpeditionPage = expeditionHistoryPage;
 
 /** The whole current expedition, as the player sees it. Reading it rolls over. */
 export function expeditionView(charId: string): ExpeditionView | null {
@@ -573,14 +660,20 @@ export function expeditionView(charId: string): ExpeditionView | null {
   if (!def) return null;
 
   const contributions = all<ContributionRow>(
-    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, first_at LIMIT 12',
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, char_id ASC LIMIT 12',
     row.id,
   );
+  const contributorTotal =
+    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?', row.id)?.n ?? 0;
   // The roster the target was set from is recovered from the stored target, so
   // the explanation matches the bar even after the roster has changed.
   const roster = Math.max(1, Math.round((row.target * 4) / def.baseTarget));
   const names = contributorNames(contributions.map((contribution) => contribution.char_id));
-  const you = contributions.find((contribution) => contribution.char_id === charId);
+  const youRow = one<ContributionRow>(
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? AND char_id = ?',
+    row.id,
+    charId,
+  );
   const day = utcDay(now);
   const today = one<{ points: number }>(
     'SELECT points FROM guild_expedition_daily WHERE expedition_id = ? AND char_id = ? AND day = ?',
@@ -588,7 +681,8 @@ export function expeditionView(charId: string): ExpeditionView | null {
     charId,
     day,
   );
-  const history = historyFor(guild.id, charId);
+  const history = historyFor(guild.id, charId, null);
+  const historyTotal = expeditionHistoryTotal(guild.id);
   const thresholds = stageThresholds(row.target);
 
   return {
@@ -617,10 +711,10 @@ export function expeditionView(charId: string): ExpeditionView | null {
     guildXp: def.guildXp,
     targetNote: `Target ${row.target}: ${roster} active ${roster === 1 ? 'member' : 'members'} last week, from ${def.baseTarget} for a guild of four.`,
     you: {
-      points: you?.points ?? 0,
+      points: youRow?.points ?? 0,
       today: today?.points ?? 0,
       cap: EXPEDITION_DAILY_CAP,
-      overflow: you?.overflow_points ?? 0,
+      overflow: youRow?.overflow_points ?? 0,
       lastGold: history[0]?.yourGold ?? null,
     },
     contributors: contributions.map((contribution) => ({
@@ -628,10 +722,14 @@ export function expeditionView(charId: string): ExpeditionView | null {
       points: contribution.points,
       you: contribution.char_id === charId,
     })),
+    contributorsTotal: contributorTotal,
+    contributorsPageSize: EXPEDITION_CONTRIBUTOR_PAGE_SIZE,
     // Item names appear after settlement, in the history. Until then the pool
     // only says how many there are: nobody is promised one.
     pool: { gold: def.gold, items: def.itemCount },
     history,
+    historyTotal,
+    historyPageSize: EXPEDITION_HISTORY_PAGE_SIZE,
     cue:
       row.stage > 0
         ? `${def.name}: stage ${row.stage} of 3 · ${row.progress}/${row.target}`

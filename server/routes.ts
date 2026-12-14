@@ -239,7 +239,7 @@ import {
   transferGuildLeadership,
   withdrawItemFromGuild,
 } from './game/guild.ts';
-import { expeditionView } from './game/expeditions.ts';
+import { expeditionHistoryPage, expeditionView } from './game/expeditions.ts';
 import { GUILD_MEMBER_RANKS } from './content/guilds.ts';
 import {
   arenaHistoryPage,
@@ -3348,6 +3348,16 @@ export const routes: RouteDef[] = [
       // Reading the view is what rolls the week over and settles last week.
       rateLimit(`guild:expedition:${char.id}`, 60, 60_000);
       return { expedition: expeditionView(char.id) };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/guild/expedition/history',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`guild:expedition:${char.id}`, 60, 60_000);
+      return expeditionHistoryPage(char, (ctx.query.get('before') ?? '').slice(0, 80));
     },
   },
   {
