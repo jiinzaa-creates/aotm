@@ -2,7 +2,7 @@
 --
 -- +migrate up
 
-ALTER TABLE loot_rolls ADD COLUMN roll_values_json TEXT CHECK (roll_values_json IS NULL OR json_valid(roll_values_json));
+ALTER TABLE loot_rolls ADD COLUMN roll_values_json TEXT CHECK (roll_values_json IS NULL OR jsonb_typeof((roll_values_json)::jsonb) = 'object');
 ALTER TABLE parties ADD COLUMN loot_cursor_char_id TEXT REFERENCES characters(id) ON DELETE SET NULL;
 
 CREATE INDEX idx_loot_roll_eligible_char ON loot_roll_eligible(char_id);
