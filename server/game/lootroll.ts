@@ -19,7 +19,7 @@ import { pick } from '../core.ts';
 import type { Character, ItemInstance } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { sendToChar } from '../hub.ts';
-import { addItem, parseItem } from './character.ts';
+import { addItem, loadCharacterOrThrow, parseItem } from './character.ts';
 import type { LootRule } from './party.ts';
 
 export const LOOT_CHOICES = ['need', 'greed', 'pass'] as const;
@@ -315,6 +315,8 @@ export interface SpoilView {
   callerChoice: LootChoice | null;
   callerOutcome: string;
   outcome: string;
+  /** Opaque cursor for paging resolved spoils. */
+  cursor: string;
 }
 
 /** Stored roll values are server-written JSON; a damaged row reads as no values, never a throw. */
@@ -333,81 +335,159 @@ function readRollValues(json: string | null): Record<string, number> {
   }
 }
 
-/** Resolved spoils the caller was eligible for, newest first, regardless of party. */
-export function spoilsFor(char: Character): SpoilView[] {
+export const SPOILS_PAGE_SIZE = 20;
+export const SPOILS_LIMIT = SPOILS_PAGE_SIZE;
+export const SPOILS_CAP = SPOILS_PAGE_SIZE;
+export const SPOILS_PAGE_LIMIT = SPOILS_PAGE_SIZE;
+
+export interface SpoilPage {
+  spoils: SpoilView[];
+  /** Alias for readers that name the rows `entries`. */
+  entries: SpoilView[];
+  /** Alias for readers that name the rows `items`. */
+  items: SpoilView[];
+  total: number;
+  /** Alias for readers that name the count `spoilsTotal`. */
+  spoilsTotal: number;
+  pageSize: number;
+}
+export type SpoilsPage = SpoilPage;
+
+function spoilsCursorOf(before: string | null | undefined): { resolvedAt: number; id: string } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const resolvedAt = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isInteger(resolvedAt) || resolvedAt < 0 || id.length > 64) return null;
+  return { resolvedAt, id };
+}
+
+function spoilsTotalFor(charId: string): number {
   pruneResolvedSpoils();
-  const rows = all<RollRow>(
+  return one<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM loot_rolls r
+       JOIN loot_roll_eligible e ON e.roll_id = r.id
+      WHERE e.char_id = ? AND r.status IN ('awarded', 'unclaimed') AND r.resolved_at IS NOT NULL`,
+    charId,
+  )?.n ?? 0;
+}
+
+function spoilRows(charId: string, cursor: { resolvedAt: number; id: string } | null): RollRow[] {
+  pruneResolvedSpoils();
+  return all<RollRow>(
     `SELECT r.* FROM loot_rolls r
        JOIN loot_roll_eligible e ON e.roll_id = r.id
-      WHERE e.char_id = ? AND r.status IN ('awarded', 'unclaimed') AND r.resolved_at IS NOT NULL
-      ORDER BY r.resolved_at DESC, r.id DESC
-      LIMIT 20`,
-    char.id,
+      WHERE e.char_id = ? AND r.status IN ('awarded', 'unclaimed') AND r.resolved_at IS NOT NULL` +
+      (cursor ? ' AND (r.resolved_at < ? OR (r.resolved_at = ? AND r.id < ?))' : '') +
+      ' ORDER BY r.resolved_at DESC, r.id DESC LIMIT ?',
+    ...(cursor
+      ? [charId, cursor.resolvedAt, cursor.resolvedAt, cursor.id, SPOILS_PAGE_SIZE]
+      : [charId, SPOILS_PAGE_SIZE]),
   );
-  return rows.map((row) => {
-    const item = parseItem(row.item_json);
-    const eligible = all<{ char_id: string; name: string }>(
-      `SELECT e.char_id, c.name FROM loot_roll_eligible e
-         JOIN characters c ON c.id = e.char_id
-        WHERE e.roll_id = ?`,
-      row.id,
-    );
-    const votes = all<{ char_id: string; choice: LootChoice }>(
-      'SELECT char_id, choice FROM loot_roll_votes WHERE roll_id = ?',
-      row.id,
-    );
-    const voteByChar = new Map(votes.map((vote) => [vote.char_id, vote.choice]));
-    const groups: SpoilChoiceGroups = { need: [], greed: [], pass: [], noAnswer: [] };
-    for (const entry of eligible) {
-      const choice = voteByChar.get(entry.char_id) ?? null;
-      if (choice === 'need') groups.need.push(entry.name);
-      else if (choice === 'greed') groups.greed.push(entry.name);
-      else if (choice === 'pass') groups.pass.push(entry.name);
-      else groups.noAnswer.push(entry.name);
-    }
-    const distinct = (values: string[]) => [...new Set(values)];
-    groups.need = distinct(groups.need);
-    groups.greed = distinct(groups.greed);
-    groups.pass = distinct(groups.pass);
-    groups.noAnswer = distinct(groups.noAnswer);
+}
 
-    const winnerName =
-      row.winner_char_id === null
-        ? null
-        : (one<{ name: string }>('SELECT name FROM characters WHERE id = ?', row.winner_char_id)?.name ?? null);
-    const rollValues = readRollValues(row.roll_values_json);
-    const rolls = eligible
-      .filter((entry) => rollValues[entry.char_id] !== undefined)
-      .map((entry) => ({ name: entry.name, value: rollValues[entry.char_id]! }))
-      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
-    const callerChoice = voteByChar.get(char.id) ?? null;
-    let callerOutcome = 'lost';
-    if (row.status === 'unclaimed') callerOutcome = 'unclaimed';
-    else if (row.winner_char_id === char.id) callerOutcome = 'won';
-    else if (callerChoice === 'pass') callerOutcome = 'passed';
+function spoilView(row: RollRow, charId: string): SpoilView {
+  const item = parseItem(row.item_json);
+  const eligible = all<{ char_id: string; name: string }>(
+    `SELECT e.char_id, c.name FROM loot_roll_eligible e
+       JOIN characters c ON c.id = e.char_id
+      WHERE e.roll_id = ?`,
+    row.id,
+  );
+  const votes = all<{ char_id: string; choice: LootChoice }>(
+    'SELECT char_id, choice FROM loot_roll_votes WHERE roll_id = ?',
+    row.id,
+  );
+  const voteByChar = new Map(votes.map((vote) => [vote.char_id, vote.choice]));
+  const groups: SpoilChoiceGroups = { need: [], greed: [], pass: [], noAnswer: [] };
+  for (const entry of eligible) {
+    const choice = voteByChar.get(entry.char_id) ?? null;
+    if (choice === 'need') groups.need.push(entry.name);
+    else if (choice === 'greed') groups.greed.push(entry.name);
+    else if (choice === 'pass') groups.pass.push(entry.name);
+    else groups.noAnswer.push(entry.name);
+  }
+  const distinct = (values: string[]) => [...new Set(values)];
+  groups.need = distinct(groups.need);
+  groups.greed = distinct(groups.greed);
+  groups.pass = distinct(groups.pass);
+  groups.noAnswer = distinct(groups.noAnswer);
 
-    return {
-      id: row.id,
-      item: { name: item.name, rarity: item.rarity, slot: item.slot, icon: item.icon, power: item.power },
-      rule: row.rule,
-      resolvedAt: row.resolved_at as number,
-      status: row.status as 'awarded' | 'unclaimed',
-      winner: winnerName,
-      winnerCharId: row.winner_char_id,
-      winnerName,
-      unclaimed: row.status === 'unclaimed',
-      choices: groups,
-      need: groups.need,
-      greed: groups.greed,
-      pass: groups.pass,
-      noAnswer: groups.noAnswer,
-      eligible: eligible.length,
-      rolls,
-      callerChoice,
-      callerOutcome,
-      outcome: callerOutcome,
-    };
-  });
+  const winnerName =
+    row.winner_char_id === null
+      ? null
+      : (one<{ name: string }>('SELECT name FROM characters WHERE id = ?', row.winner_char_id)?.name ?? null);
+  const rollValues = readRollValues(row.roll_values_json);
+  const rolls = eligible
+    .filter((entry) => rollValues[entry.char_id] !== undefined)
+    .map((entry) => ({ name: entry.name, value: rollValues[entry.char_id]! }))
+    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+  const callerChoice = voteByChar.get(charId) ?? null;
+  let callerOutcome = 'lost';
+  if (row.status === 'unclaimed') callerOutcome = 'unclaimed';
+  else if (row.winner_char_id === charId) callerOutcome = 'won';
+  else if (callerChoice === 'pass') callerOutcome = 'passed';
+
+  return {
+    id: row.id,
+    item: { name: item.name, rarity: item.rarity, slot: item.slot, icon: item.icon, power: item.power },
+    rule: row.rule,
+    resolvedAt: row.resolved_at as number,
+    status: row.status as 'awarded' | 'unclaimed',
+    winner: winnerName,
+    winnerCharId: row.winner_char_id,
+    winnerName,
+    unclaimed: row.status === 'unclaimed',
+    choices: groups,
+    need: groups.need,
+    greed: groups.greed,
+    pass: groups.pass,
+    noAnswer: groups.noAnswer,
+    eligible: eligible.length,
+    rolls,
+    callerChoice,
+    callerOutcome,
+    outcome: callerOutcome,
+    cursor: `${row.resolved_at}:${row.id}`,
+  };
+}
+
+/** Resolved spoils the caller was eligible for, newest first, regardless of party. */
+export function spoilsFor(char: Character): SpoilView[] {
+  return spoilsPage(char).spoils;
+}
+
+export function spoilsPage(charOrId: string | { id: string }, before?: string | null): SpoilPage {
+  const char = typeof charOrId === 'string' ? loadCharacterOrThrow(charOrId) : (charOrId as { id: string });
+  const charId = (char as { id: string }).id;
+  pruneResolvedSpoils();
+  const cursor = spoilsCursorOf(before ?? null);
+  const rows = spoilRows(charId, cursor);
+  const spoils = rows.map((row) => spoilView(row, charId));
+  const total = spoilsTotalFor(charId);
+  return {
+    spoils,
+    entries: spoils,
+    items: spoils,
+    total,
+    spoilsTotal: total,
+    pageSize: SPOILS_PAGE_SIZE,
+  };
+}
+
+export const spoilsForPage = spoilsPage;
+export const spoilsPageFor = spoilsPage;
+export const spoilsHistoryPage = spoilsPage;
+export const spoilsForHistoryPage = spoilsPage;
+
+export function spoilsTotal(charOrId: string | { id: string }): number {
+  const char = typeof charOrId === 'string' ? loadCharacterOrThrow(charOrId) : (charOrId as { id: string });
+  return spoilsTotalFor((char as { id: string }).id);
+}
+
+export function spoilsCursor(entry: { resolvedAt: number; id: string } | SpoilView): string {
+  return `${(entry as SpoilView).resolvedAt ?? (entry as { resolvedAt: number }).resolvedAt}:${(entry as SpoilView).id ?? (entry as { id: string }).id}`;
 }
 
 export interface LootVoteResult {

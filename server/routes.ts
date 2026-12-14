@@ -219,7 +219,7 @@ import {
   transferLeadership,
   updateParty,
 } from './game/party.ts';
-import { LOOT_CHOICES, lootFor, spoilsFor, voteOnRoll } from './game/lootroll.ts';
+import { LOOT_CHOICES, lootFor, spoilsFor, spoilsPage, spoilsTotal, voteOnRoll } from './game/lootroll.ts';
 import {
   createGuild,
   disbandGuild,
@@ -3062,13 +3062,19 @@ export const routes: RouteDef[] = [
     path: '/api/party',
     handler: (ctx) => {
       const char = activeChar(ctx);
-      return { party: partyForChar(char.id), invites: invitesFor(char.id), loot: lootFor(char), spoils: spoilsFor(char) };
+      return { party: partyForChar(char.id), invites: invitesFor(char.id), loot: lootFor(char), spoils: spoilsFor(char), spoilsTotal: spoilsTotal(char.id) };
     },
   },
   {
     method: 'GET',
     path: '/api/party/spoils',
-    handler: (ctx) => ({ spoils: spoilsFor(activeChar(ctx)) }),
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`party:spoils:${char.id}`, 120, 60_000);
+      const page = spoilsPage(char, (ctx.query.get('before') ?? '').slice(0, 80));
+      return { spoils: page.spoils, entries: page.entries, items: page.items, total: page.total, spoilsTotal: page.spoilsTotal, pageSize: page.pageSize };
+    },
   },
   {
     // One page of the world's open parties. Older pages come from `before`, so

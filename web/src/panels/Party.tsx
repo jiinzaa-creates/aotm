@@ -25,6 +25,7 @@ import type {
   OpenPartyView,
   PartyInviteView,
   PartyView,
+  SpoilPage,
   SpoilView,
 } from '../types.ts';
 import './social-kit.css';
@@ -95,6 +96,10 @@ export default function PartyPanel({ game }: PanelProps) {
   const [invites, setInvites] = useState<PartyInviteView[]>([]);
   const [loot, setLoot] = useState<LootRollView[]>([]);
   const [spoils, setSpoils] = useState<SpoilView[]>([]);
+  const [olderSpoils, setOlderSpoils] = useState<SpoilView[]>([]);
+  const [spoilsTotal, setSpoilsTotal] = useState(0);
+  const [loadingOlderSpoils, setLoadingOlderSpoils] = useState(false);
+  const [olderSpoilsError, setOlderSpoilsError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [maxSize, setMaxSize] = useState(4);
@@ -113,7 +118,7 @@ export default function PartyPanel({ game }: PanelProps) {
       // One parallel round trip: this reload is now driven by pushed events, so
       // every serial request here would be latency the player sees.
       const [mine, roster, listing] = await Promise.all([
-        http<{ party: PartyView | null; invites: PartyInviteView[]; loot: LootRollView[]; spoils: SpoilView[] }>(
+        http<{ party: PartyView | null; invites: PartyInviteView[]; loot: LootRollView[]; spoils: SpoilView[]; spoilsTotal?: number }>(
           '/api/party',
         ),
         http<FriendsView>('/api/friends'),
@@ -123,6 +128,9 @@ export default function PartyPanel({ game }: PanelProps) {
       setInvites(mine.invites ?? []);
       setLoot(mine.loot ?? []);
       setSpoils(mine.spoils ?? []);
+      setSpoilsTotal(mine.spoilsTotal ?? (mine.spoils ?? []).length);
+      setOlderSpoils([]);
+      setOlderSpoilsError('');
       setFriends(roster);
       setOpen(mine.party ? [] : listing.parties);
       setOpenTotal(mine.party ? 0 : (listing.total ?? listing.parties.length));
@@ -192,6 +200,30 @@ export default function PartyPanel({ game }: PanelProps) {
     const name = inviteName.trim();
     if (!name) return;
     if (await run('invite', '/api/party/invite', { name })) setInviteName('');
+  }
+
+  const spoilsAll = [...spoils, ...olderSpoils];
+
+  /** Read one more page of spoils older than the last row on screen. */
+  async function loadOlderSpoils() {
+    const last = spoilsAll[spoilsAll.length - 1];
+    if (!last || loadingOlderSpoils) return;
+    setLoadingOlderSpoils(true);
+    setOlderSpoilsError('');
+    try {
+      const page = await http<SpoilPage>(
+        `/api/party/spoils?before=${encodeURIComponent(last.cursor)}`,
+      );
+      setSpoilsTotal((count) => Math.max(count, page.total ?? page.spoilsTotal ?? count));
+      setOlderSpoils((rows) => {
+        const seen = new Set([...spoils, ...rows].map((row) => row.id));
+        return [...rows, ...(page.spoils ?? page.entries ?? []).filter((row) => !seen.has(row.id))];
+      });
+    } catch (err) {
+      setOlderSpoilsError(err instanceof Error ? err.message : 'Could not read older spoils.');
+    } finally {
+      setLoadingOlderSpoils(false);
+    }
   }
 
   const self = party?.members.find((member) => member.charId === character.id);
@@ -375,12 +407,12 @@ export default function PartyPanel({ game }: PanelProps) {
       <Panel
         title="Recent spoils"
         kicker={
-          spoils.length === 0
+          spoilsAll.length === 0
             ? 'nothing settled yet'
-            : `${spoils.length} settled drop${spoils.length === 1 ? '' : 's'} you could roll on`
+            : `${spoilsAll.length} of ${spoilsTotal || spoilsAll.length} settled drop${spoilsAll.length === 1 ? '' : 's'} you could roll on`
         }
       >
-        {spoils.length === 0 ? (
+        {spoilsAll.length === 0 ? (
           <Empty>
             No settled drop yet. When your party finishes a vote, the record appears here with who chose what and how
             the spoils were decided.
@@ -388,7 +420,7 @@ export default function PartyPanel({ game }: PanelProps) {
         ) : (
           <>
             <div className="player-list">
-              {spoils.map((entry) => (
+              {spoilsAll.map((entry) => (
                 <div key={entry.id} className="player-row">
                   <Sigil icon="orb" size={34} color={entry.unclaimed ? '#8b93a7' : 'var(--gold)'} />
                   <div className="player-meta">
@@ -412,9 +444,24 @@ export default function PartyPanel({ game }: PanelProps) {
                 </div>
               ))}
             </div>
+            {spoilsAll.length < spoilsTotal && (
+              <button
+                className="btn tiny ghost"
+                disabled={loadingOlderSpoils}
+                onClick={() => void loadOlderSpoils()}
+              >
+                {loadingOlderSpoils
+                  ? 'Reading older spoils…'
+                  : `Show older spoils (${spoilsTotal - spoilsAll.length} more)`}
+              </button>
+            )}
+            {olderSpoilsError && <p className="fineprint">{olderSpoilsError}</p>}
             <p className="fineprint">
               This record keeps the 20 newest settled drops you could roll on, for 30 days. A character who was not
               eligible never sees a drop, and a pass or a missing answer is kept as it was.
+              {spoilsAll.length < spoilsTotal
+                ? ` You are looking at the newest ${spoilsAll.length} of ${spoilsTotal} settled drops.`
+                : ''}
               {party?.nextSpoilsName ? ` ${party.nextSpoilsName} takes the next round-robin drop.` : ''}
             </p>
           </>

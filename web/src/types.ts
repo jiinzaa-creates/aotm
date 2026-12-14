@@ -1557,6 +1557,16 @@ export interface SpoilView {
   callerChoice: 'need' | 'greed' | 'pass' | null;
   callerOutcome: 'won' | 'lost' | 'passed' | 'unclaimed';
   outcome: string;
+  cursor: string;
+}
+
+export interface SpoilPage {
+  spoils: SpoilView[];
+  entries: SpoilView[];
+  items: SpoilView[];
+  total: number;
+  spoilsTotal: number;
+  pageSize: number;
 }
 
 export interface FriendsView {

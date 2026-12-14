@@ -48,6 +48,13 @@ export const NOTES: readonly NoteEntry[] = [
     tags: ['guild'],
   },
   {
+    id: '2026-12-spoils-record-honestly',
+    date: '2026-12-14',
+    title: 'The spoils record keeps every drop',
+    body: 'The Party window now pages the Recent spoils record instead of stopping at the newest twenty: a settled drop you could roll on that is older than the first page is still reachable, a page at a time, in a fixed resolved order. The panel now says how many settled drops you can see in all, and an unclaimed drop is never hidden by the short list. A character who was not eligible still sees no drop, and resolution and eligibility work as before.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-every-note-on-the-door',
     date: '2026-12-14',
     title: 'Every note on the door',
