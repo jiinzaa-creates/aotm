@@ -808,7 +808,7 @@ export function factionWarStateHistory(...args: unknown[]): any {
 
 /* ------------------------------------------------------------------ view -- */
 
-export function factionWarState(char: Character, before?: unknown): FactionWarView {
+export function factionWarState(char: Character, before?: unknown, includeHistory: boolean = true): FactionWarView {
   const now = Date.now();
   ensureFactionWars();
   const window = warWindow(now);
@@ -876,7 +876,7 @@ export function factionWarState(char: Character, before?: unknown): FactionWarVi
     me: me ? { ...me, points: myPoints } : null,
     openWorlds: worlds.filter((world) => world.open).length,
     nextWindowAt: window.endsAt,
-    history,
+    history: includeHistory ? history : [],
     historyTotal,
     historyPageSize: FACTION_WAR.historyLimit,
     vendor: vendorView(char),

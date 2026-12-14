@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { http } from '../api.ts';
 import { localText, relativeText } from '../time.ts';
@@ -65,7 +65,22 @@ export default function FactionsPanel({ game }: PanelProps) {
   const [historyExhausted, setHistoryExhausted] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
-  const baseHistory = war?.history ?? [];
+  const [baseHistory, setBaseHistory] = useState<any[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const page: any = await http('/api/faction/war/history');
+        const rows = page?.history ?? page?.entries ?? page?.items ?? page?.rows ?? [];
+        if (!cancelled && Array.isArray(rows)) setBaseHistory(rows);
+      } catch {
+        /* keep empty */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [war?.historyTotal]);
   const historyRows = useMemo(() => [...baseHistory, ...extraHistory], [baseHistory, extraHistory]);
   const historyTotal = war?.historyTotal ?? war?.totalHistory ?? war?.settlementsTotal ?? war?.totalSettlements ?? historyRows.length;
 

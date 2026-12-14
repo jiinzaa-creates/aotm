@@ -544,7 +544,7 @@ export function buildState(charId: string): GameState {
     })(),
     nearby,
     factions: factionViews(char),
-    factionWar: factionWarState(char),
+    factionWar: factionWarState(char, undefined, false),
     raids: raidViewsFor(char, partyForChar(charId)),
     market: { listings: marketListings(), mine: myListings(charId), total: marketTotal() },
     // Every consumable effect is sent as data, so the client can label an

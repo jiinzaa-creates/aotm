@@ -294,10 +294,10 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     // hints) and the ids of untouched-system hints, measured at 26,003 bytes,
     // so the ceiling moves to 27k rather than dropping fields the card renders
     // while random names and market rows move the exact size.
-    // Batch 99 deduplicated buyback/presence aliases and Batch 98 trimmed history
-    // aliases/standings; the honest minimum after dedup measures 27,918 bytes,
-    // so the ceiling moves to 28k.
-    assert.ok(Buffer.byteLength(raw) < 28_000, `state payload is ${Buffer.byteLength(raw)} bytes`);
+    // Faction-war history now loads through its own route instead of the state
+    // payload, and Batch 99 deduplicated buyback/presence aliases. Measured
+    // size is 25,868 bytes, under the 27k ceiling.
+    assert.ok(Buffer.byteLength(raw) < 27_000, `state payload is ${Buffer.byteLength(raw)} bytes`);
     assert.equal(JSON.parse(raw).character.name, characterName);
     assert.match(String(plain.headers.get('vary')), /Accept-Encoding/i);
 
@@ -545,12 +545,19 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
 
     const state = await api('/api/state');
     const self = state.body.nearby.find((player: { name: string }) => player.name === characterName);
-    assert.ok(self, 'a connected character appears in their own world presence list');
+    assert.equal(self, undefined, 'the viewer is excluded from their own nearby list');
     assert.ok(
       state.body.nearby.some((player: { name: string }) => player.name === otherName),
       'the other real client is present in the same world',
     );
-    assert.equal(self.worldId, 'verdant-frontier');
+    assert.ok(
+      (state.body.worldOnlineCount ?? 0) >= 2,
+      'the world count includes both connected travellers',
+    );
+    assert.ok(
+      (state.body.nearby as { name: string }[]).every((player) => player.name !== characterName),
+      'counts and lists never include the viewer',
+    );
 
     // Chat is relayed to the other real client, not just echoed locally.
     const chatPromise = waitForEvent(
