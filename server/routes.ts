@@ -254,7 +254,7 @@ import {
 import { ARENA_TACTICS_IDS } from './content/arena.ts';
 import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
 import { blockPlayer, unblockPlayer } from './game/blocks.ts';
-import { claimMail, deleteMail, mailInbox, pingMailbox, readMail, sendMail } from './game/mail.ts';
+import { claimMail, deleteMail, mailInbox, mailPage, pingMailbox, readMail, sendMail } from './game/mail.ts';
 import { bountyBoard, claimBounty } from './game/bounties.ts';
 import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
@@ -3218,9 +3218,18 @@ export const routes: RouteDef[] = [
   },
   /* ------------------------------------------------------------------ mail --- */
   {
+    // The whole mailbox in pages, newest first, each page read with the cursor
+    // the last letter printed. Read-only: sending, claiming, deleting and the
+    // expiry sweep keep their answers, and an old letter is refused exactly as
+    // before if it has expired in the meantime.
     method: 'GET',
     path: '/api/mail',
-    handler: (ctx) => mailInbox(activeChar(ctx)),
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`mail:read:${char.id}`, 120, 60_000);
+      return mailPage(char, (ctx.query.get('before') ?? '').slice(0, 80));
+    },
   },
   {
     method: 'POST',

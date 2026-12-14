@@ -78,6 +78,26 @@
   gap: 6px;
 }
 
+/* The rest of the mailbox: one button, and a plain line about what is not loaded. */
+.mail-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+}
+
+.mail-more .fineprint {
+  margin: 0;
+  max-width: 62ch;
+}
+
+.mail-error {
+  color: var(--danger);
+}
+
 .mail-row {
   display: grid;
   grid-template-columns: minmax(90px, 0.7fr) minmax(0, 2fr) minmax(0, 1.4fr);

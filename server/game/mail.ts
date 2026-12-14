@@ -71,6 +71,8 @@ export interface MailInbox {
   unread: number;
   cap: number;
   pageSize: number;
+  /** Every letter the mailbox holds, not only the ones this page carries. */
+  total: number;
 }
 
 type MailRow = {
@@ -237,21 +239,68 @@ export function sweepMail(charId: string, now = Date.now()): void {
   if (pruned.changes > 0) audit(charId, 'mail.prune', { count: pruned.changes });
 }
 
-export function mailInbox(char: Character, now = Date.now()): MailInbox {
-  sweepMail(char.id, now);
+/** The cursor that reads the letters older than `entry`. */
+export function mailCursor(entry: MailEntry): string {
+  return `${entry.createdAt}:${entry.id}`;
+}
+
+/**
+ * A cursor is a created time plus a letter id. Two letters can share a
+ * millisecond, so the id is the tiebreaker: `created_at` alone would skip one
+ * row and repeat another at a page boundary. A cursor that does not parse is
+ * ignored, so a hand-edited link still shows the newest page.
+ */
+function mailCursorOf(before: string | null | undefined): { createdAt: number; id: string } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const createdAt = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isInteger(createdAt) || createdAt <= 0 || id.length > 64) return null;
+  return { createdAt, id };
+}
+
+function mailRows(charId: string, cursor: { createdAt: number; id: string } | null, now: number): MailEntry[] {
   const rows = all<MailRow>(
-    'SELECT * FROM mail WHERE recipient_char_id = ? ORDER BY created_at DESC, id DESC LIMIT ?',
-    char.id,
-    MAIL_PAGE_SIZE,
+    cursor
+      ? `SELECT * FROM mail
+          WHERE recipient_char_id = ? AND (created_at < ? OR (created_at = ? AND id < ?))
+          ORDER BY created_at DESC, id DESC LIMIT ?`
+      : `SELECT * FROM mail
+          WHERE recipient_char_id = ?
+          ORDER BY created_at DESC, id DESC LIMIT ?`,
+    ...(cursor ? [charId, cursor.createdAt, cursor.createdAt, cursor.id, MAIL_PAGE_SIZE] : [charId, MAIL_PAGE_SIZE]),
   );
   const senders = rows.map((row) => row.sender_char_id).filter((id): id is string => Boolean(id));
   const avatars = senders.length > 0 ? avatarsFor(senders) : new Map<string, AvatarView>();
+  return rows.map((row) => entryFromRow(row, avatars, now));
+}
+
+/** Every letter in the mailbox, so the client can say how much it has not read. */
+export function mailTotal(charId: string): number {
+  return one<{ n: number }>('SELECT COUNT(*) AS n FROM mail WHERE recipient_char_id = ?', charId)?.n ?? 0;
+}
+
+function inboxPage(charId: string, cursor: { createdAt: number; id: string } | null, now: number): MailInbox {
   return {
-    mail: rows.map((row) => entryFromRow(row, avatars, now)),
-    unread: mailUnread(char.id),
+    mail: mailRows(charId, cursor, now),
+    unread: mailUnread(charId),
     cap: MAIL_INBOX_CAP,
     pageSize: MAIL_PAGE_SIZE,
+    total: mailTotal(charId),
   };
+}
+
+/** The newest page of the inbox, which is what the People panel opens with. */
+export function mailInbox(char: Character, now = Date.now()): MailInbox {
+  sweepMail(char.id, now);
+  return inboxPage(char.id, null, now);
+}
+
+/** One page of the inbox, newest first, plus the size of the whole mailbox. */
+export function mailPage(char: Character, before?: string | null, now = Date.now()): MailInbox {
+  sweepMail(char.id, now);
+  return inboxPage(char.id, mailCursorOf(before), now);
 }
 
 /** One refusal for an unknown name, your own name, a blocked pair, or a full inbox. */

@@ -95,6 +95,16 @@ Indexes: `(recipient_char_id, created_at DESC)` for the inbox, a partial index o
 Rewards are attached to mail rather than pushed straight into a character, so a claim can be
 made atomic: the transfer, the inventory write and `claimed_at` belong in one `tx()`.
 
+The inbox is read in pages of 50 (`MAIL_PAGE_SIZE`), because the cap allows 100 open player
+letters and one read must not carry them all. `GET /api/mail` returns the newest page with
+`{mail, unread, cap, pageSize, total}`; `total` counts every row the mailbox holds, so the panel
+can say what it has not loaded. `GET /api/mail?before=<createdAt>:<id>` returns the letters older
+than that cursor, ordered `created_at DESC, id DESC` — the id is the tiebreaker, so two letters
+written in the same millisecond can never skip or repeat at a page boundary. A cursor that does
+not parse shows the newest page. `unread` counts the whole mailbox, never the page. Paging is
+read-only: send, read, claim, delete and the lazy expiry sweep are unchanged, and a claim on a
+letter that expired in the meantime is still refused with `mail_claimed`.
+
 ### `player_transactions` — append-only economy history
 
 Every gold, XP or item movement writes one row with the resulting balance, so the current value

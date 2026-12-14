@@ -52,6 +52,12 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const [remove, setRemove] = useState<{ charId: string; name: string } | null>(null);
   const [blockTarget, setBlockTarget] = useState<{ name: string } | null>(null);
   const [letters, setLetters] = useState<MailInbox | null>(null);
+  // Batch 81: a mailbox may hold up to 100 letters but one read carries 50.
+  // Older pages load on request, and the list is their sum, so a letter that
+  // waits below the first page can still be opened and claimed.
+  const [olderLetters, setOlderLetters] = useState<MailEntry[]>([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState('');
   const [openLetter, setOpenLetter] = useState<MailEntry | null>(null);
   const [discard, setDiscard] = useState<MailEntry | null>(null);
   const [compose, setCompose] = useState<{
@@ -102,7 +108,11 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
 
   const loadMail = useCallback(async () => {
     try {
-      setLetters(await http<MailInbox>('/api/mail'));
+      const page = await http<MailInbox>('/api/mail');
+      setLetters(page);
+      // Nothing waits beyond the newest page any more: drop the older rows so a
+      // deleted letter cannot linger in the list.
+      if (page.total <= page.mail.length) setOlderLetters([]);
     } catch {
       /* the panel still shows people when mail is unavailable */
     }
@@ -318,8 +328,30 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     if (letter.readAt !== null) return;
     const result = await game.act(`/api/mail/${encodeURIComponent(letter.id)}/read`);
     const entry = result?.entry as MailEntry | undefined;
-    if (entry) setOpenLetter(entry);
+    if (entry) {
+      setOpenLetter(entry);
+      setOlderLetters((rows) => rows.map((row) => (row.id === entry.id ? entry : row)));
+    }
     await loadMail();
+  }
+
+  async function loadOlderLetters() {
+    const last = mailItems[mailItems.length - 1];
+    if (!last || loadingOlder) return;
+    setLoadingOlder(true);
+    setOlderError('');
+    try {
+      const page = await http<MailInbox>(
+        `/api/mail?before=${encodeURIComponent(`${last.createdAt}:${last.id}`)}`,
+      );
+      setOlderLetters((prev) => [...prev, ...page.mail]);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'The mailbox did not answer. Try again.';
+      setOlderError(message);
+      game.toast(message, 'bad');
+    } finally {
+      setLoadingOlder(false);
+    }
   }
 
   async function claimLetter(letter: MailEntry) {
@@ -327,6 +359,12 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     try {
       const result = await game.act(`/api/mail/${encodeURIComponent(letter.id)}/claim`);
       if (result) {
+        // The server moved the value, so the loaded older row follows it.
+        setOlderLetters((rows) =>
+          rows.map((row) =>
+            row.id === letter.id ? { ...row, claimedAt: Date.now(), readAt: row.readAt ?? Date.now() } : row,
+          ),
+        );
         setOpenLetter(null);
         await loadMail();
         void game.refresh();
@@ -341,6 +379,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     try {
       const result = await game.act(`/api/mail/${encodeURIComponent(letter.id)}/delete`, { discardAttachments });
       if (result) {
+        setOlderLetters((rows) => rows.filter((row) => row.id !== letter.id));
         setOpenLetter(null);
         setDiscard(null);
         await loadMail();
@@ -413,7 +452,18 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const waiting = friends.incoming.length;
   const unread = letters?.unread ?? 0;
   const noticesUnread = notices?.unread ?? 0;
-  const mailItems = letters?.mail ?? [];
+  // Newest page plus every older page loaded, in one fixed order. Two letters
+  // can share a millisecond, so the id breaks the tie the same way the server
+  // does and a row can never appear twice.
+  const mailItems = useMemo(() => {
+    const newest = letters?.mail ?? [];
+    const extra = olderLetters.filter((row) => !newest.some((first) => first.id === row.id));
+    return [...newest, ...extra].sort((a, b) =>
+      b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+    );
+  }, [letters, olderLetters]);
+  const mailCount = Math.max(letters?.total ?? 0, mailItems.length);
+  const mailHasMore = mailItems.length < mailCount;
   const eligible = state.inventory.items.filter(
     (item) =>
       !item.equipped &&
@@ -620,10 +670,14 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 Write a letter
               </button>
               <span className="fineprint">
-                {unread} unread · {mailItems.length} shown · letters wait 30 days
+                {unread} unread ·{' '}
+                {mailHasMore
+                  ? `${mailItems.length} of ${mailCount} shown`
+                  : `${mailCount} letter${mailCount === 1 ? '' : 's'}`}{' '}
+                · letters wait 30 days
               </span>
             </div>
-            {mailItems.length === 0 ? (
+            {mailCount === 0 ? (
               <Empty>No letters. Post one to a friend.</Empty>
             ) : (
               <div className="mail-list">
@@ -651,6 +705,21 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                     </button>
                   );
                 })}
+                {mailHasMore && (
+                  <div className="mail-more">
+                    <button className="btn small ghost" disabled={loadingOlder} onClick={() => void loadOlderLetters()}>
+                      {loadingOlder
+                        ? 'Loading older letters…'
+                        : `Show older letters (${mailCount - mailItems.length} more)`}
+                    </button>
+                    <p className="fineprint">
+                      You are looking at the newest {mailItems.length} of {mailCount} letters. The unread count covers
+                      the whole mailbox. Older letters still wait, and the gold and items inside them can be claimed,
+                      until their thirty days are gone.
+                    </p>
+                    {olderError && <p className="fineprint mail-error">{olderError}</p>}
+                  </div>
+                )}
               </div>
             )}
           </Group>
@@ -1358,7 +1427,8 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
               </button>
             </div>
             <p className="fineprint">
-              The recipient must exist and must not have blocked you. Nothing is sent until they open it.
+              The recipient must exist and must not have blocked you. Their mailbox must also have room: it holds
+              100 letters that are still unread or unclaimed. Nothing is sent until they open it.
             </p>
           </form>
         )}

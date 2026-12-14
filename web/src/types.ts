@@ -1608,6 +1608,8 @@ export interface MailInbox {
   unread: number;
   cap: number;
   pageSize: number;
+  /** Every letter the mailbox holds, not only the ones this page carries. */
+  total: number;
 }
 
 export interface PartyInviteView {

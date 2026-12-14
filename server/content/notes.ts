@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-every-letter',
+    date: '2026-12-14',
+    title: 'Every letter is reachable',
+    body: 'The People window now says how many letters your mailbox holds, not only the newest fifty it loads first. A Show older letters button brings the rest onto the list, a page at a time. The unread count covers the whole mailbox, and an older letter can still be opened and claimed, with its gold and items, until its thirty days are gone. The order is fixed: newest first, and two letters written in the same moment can no longer hide one another or appear twice. Sending, claiming, returning and the thirty-day expiry work as before.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-the-whole-market',
     date: '2026-12-14',
     title: 'The market shows all of it',
