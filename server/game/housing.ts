@@ -19,6 +19,7 @@ import {
   MAX_HOUSE_NAME,
 } from '../content/housing.ts';
 import { guestbookTop, guestbookTotal } from './guestbook.ts';
+import { pairBlocked } from './blocks.ts';
 import { uid, type Character, type InventoryRow } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { loadCharacterOrThrow, parseItem, saveCharacter, spendGold } from './character.ts';
@@ -567,6 +568,7 @@ export function signGuestbook(
     );
     if (!owner) throw new HttpError(404, 'No such character.', 'no_character');
     if (owner.id === visitor.id) throw new HttpError(400, 'You cannot sign your own guestbook.', 'own_guestbook');
+    if (pairBlocked(visitor.id, owner.id)) throw new HttpError(404, 'That character has no house yet.', 'no_house');
     const house = houseRow(owner.id);
     if (!house) throw new HttpError(404, 'That character has no house yet.', 'no_house');
     const clean = cleanNote(note);

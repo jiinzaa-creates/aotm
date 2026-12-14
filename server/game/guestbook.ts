@@ -9,6 +9,7 @@
 import { all, one } from '../db.ts';
 import { GUESTBOOK_VIEW_LIMIT } from '../content/housing.ts';
 import { HttpError } from '../http.ts';
+import { blockedPeerIds } from './blocks.ts';
 
 /** The notes the book shows at once; older notes are read by cursor. */
 export const GUESTBOOK_PAGE_SIZE = GUESTBOOK_VIEW_LIMIT;
@@ -57,12 +58,27 @@ function cursorOf(before: string | null | undefined): { at: number; id: string }
   return { at, id };
 }
 
+/** Character ids the house owner has blocked or been blocked by. */
+function hiddenVisitorIds(houseCharId: string): Set<string> {
+  return blockedPeerIds(houseCharId);
+}
+
+function blockedClause(blocked: Set<string>): { sql: string; params: string[] } {
+  if (blocked.size === 0) return { sql: '', params: [] };
+  const placeholders = [...blocked].map(() => '?').join(', ');
+  return { sql: ` AND visitor_char_id NOT IN (${placeholders})`, params: [...blocked] };
+}
+
 export function guestbookTotal(houseCharId: string): number {
-  return one<{ n: number }>('SELECT COUNT(*) AS n FROM house_guestbook WHERE house_char_id = ?', houseCharId)?.n ?? 0;
+  const blocked = hiddenVisitorIds(houseCharId);
+  const { sql, params } = blockedClause(blocked);
+  return one<{ n: number }>(`SELECT COUNT(*) AS n FROM house_guestbook WHERE house_char_id = ?${sql}`, houseCharId, ...params)?.n ?? 0;
 }
 
 export function guestbookTop(houseCharId: string): GuestbookEntry[] {
-  const rows = all<BookRow>(BOOK_SELECT + BOOK_NEWEST, houseCharId, GUESTBOOK_PAGE_SIZE);
+  const blocked = hiddenVisitorIds(houseCharId);
+  const { sql, params } = blockedClause(blocked);
+  const rows = all<BookRow>(BOOK_SELECT + sql + BOOK_NEWEST, houseCharId, ...params, GUESTBOOK_PAGE_SIZE);
   return rows.map(entry);
 }
 
@@ -76,12 +92,18 @@ export function guestbookPage(ownerName: string, before?: string | null): Guestb
   const house = one<{ char_id: string }>('SELECT char_id FROM houses WHERE char_id = ?', owner.id);
   if (!house) throw new HttpError(404, 'That character has no house yet.', 'no_house');
 
+  const blocked = hiddenVisitorIds(owner.id);
+  const { sql: blockedSql, params: blockedParams } = blockedClause(blocked);
+
   const cursor = cursorOf(before);
+  const cursorSql = cursor ? BOOK_OLDER : '';
+  const cursorParams = cursor ? [cursor.at, cursor.at, cursor.id] : [];
   const rows = all<BookRow>(
-    BOOK_SELECT + (cursor ? BOOK_OLDER : '') + BOOK_NEWEST,
-    ...(cursor
-      ? [owner.id, cursor.at, cursor.at, cursor.id, GUESTBOOK_PAGE_SIZE]
-      : [owner.id, GUESTBOOK_PAGE_SIZE]),
+    BOOK_SELECT + blockedSql + cursorSql + BOOK_NEWEST,
+    house.char_id,
+    ...blockedParams,
+    ...cursorParams,
+    GUESTBOOK_PAGE_SIZE,
   );
 
   return {

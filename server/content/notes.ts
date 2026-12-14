@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-door-keeps-its-own-counsel',
+    date: '2026-12-14',
+    title: 'A door that keeps its own counsel',
+    body: 'A blocked player can no longer leave a note in your guestbook, and notes left by someone you have blocked, or who has blocked you, no longer show on your door or in your guestbook. Lifting the block brings those older notes back. Visiting a house, its furniture, storage and the rest work as before, and neither side is told that a block was the reason.',
+    tags: ['social', 'housing'],
+  },
+  {
     id: '2026-12-the-block-holds-in-the-arena',
     date: '2026-12-14',
     title: 'The block holds in the arena',
