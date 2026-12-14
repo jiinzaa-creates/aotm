@@ -31,6 +31,7 @@ import {
   resetPassword,
 } from './accountsecurity.ts';
 import { markNoticesRead, noticesFor } from './notices.ts';
+import { markNotesSeen, notesFor } from './game/notes.ts';
 import { CONTENT_VERSION } from './content/index.ts';
 import {
   SPECIES,
@@ -321,6 +322,10 @@ const characterFormerlySchema = schema.object({
 const noticesReadSchema = schema.object({
   ids: schema.array(schema.string({ min: 1, max: 64 }), { max: 200 }).optional(),
   all: schema.boolean().optional(),
+});
+
+const notesSeenSchema = schema.object<{ entryId: string }>({
+  entryId: schema.string({ min: 1, max: 64 }),
 });
 
 const goalKeySchema = schema.object({
@@ -1268,6 +1273,28 @@ export const routes: RouteDef[] = [
       rateLimit(`notices:${char.id}`, 120, 60_000);
       const body = validateBody(noticesReadSchema, ctx.body ?? {});
       return markNoticesRead(char.id, body);
+    },
+  },
+  {
+    // The feed, newest first, with this account's marker and unread count. The
+    // notes are the same for everyone; only the marker is personal. `before`
+    // reads the next page of older entries.
+    method: 'GET',
+    path: '/api/notes',
+    cacheControl: 'no-store',
+    handler: (ctx) => notesFor(ctx.session!.userId, { before: ctx.query.get('before') }),
+  },
+  {
+    // Opening the panel advances the marker to the newest entry it names. An
+    // unknown id is refused before any write, and an older id never moves the
+    // marker backwards. Idempotent: reading the notes cannot grant anything.
+    method: 'POST',
+    path: '/api/notes/seen',
+    handler: (ctx) => {
+      const userId = ctx.session!.userId;
+      rateLimit(`notes:${userId}`, 30, 60_000);
+      const body = validateBody(notesSeenSchema, ctx.body);
+      return markNotesSeen(userId, body.entryId);
     },
   },
   /* -------------------------------------------------------------- trade --- */

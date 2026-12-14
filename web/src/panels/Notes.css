@@ -1,0 +1,84 @@
+/* Patch notes: a quiet reading list, one accent for the entry that is new. */
+.notes-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.notes-lede {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  border-left: 2px solid var(--ink-3);
+  border-radius: 6px;
+  background: var(--panel-2, rgba(255, 255, 255, 0.02));
+}
+
+.note-card.is-new {
+  border-left-color: var(--accent);
+}
+
+.note-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.note-date {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.note-card h3 {
+  margin: 4px 0 6px;
+  font-size: 15px;
+}
+
+.note-body {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.note-tag {
+  padding: 1px 6px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.notes-foot {
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  padding-top: 10px;
+}

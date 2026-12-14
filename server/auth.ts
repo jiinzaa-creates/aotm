@@ -3,6 +3,7 @@ import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { one, run } from './db.ts';
 import { now, randomToken, sha256, uid } from './core.ts';
 import { config } from './config.ts';
+import { seedNotesSeen } from './game/notes.ts';
 
 const SCRYPT_N = 16384;
 const SCRYPT_R = 8;
@@ -83,6 +84,9 @@ export function createUser(username: string, password: string, ageConfirmedAt: n
     now(),
     ageConfirmedAt,
   );
+  // A first-day account is not greeted by a backlog of changes that predate it.
+  // Its seen marker starts at the newest note; the archive stays readable.
+  seedNotesSeen(id);
   return one<UserRow>('SELECT * FROM users WHERE id = ?', id)!;
 }
 

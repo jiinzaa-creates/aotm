@@ -677,6 +677,29 @@ export interface NoticeList {
   cap: number;
 }
 
+/** One patch-note entry, exactly as the server's content defines it. */
+export interface NoteView {
+  id: string;
+  /** UTC day, YYYY-MM-DD. */
+  date: string;
+  title: string;
+  body: string;
+  tags: string[];
+  /** True when this entry arrived after the account's seen marker. */
+  isNew: boolean;
+}
+
+export interface NotesPage {
+  notes: NoteView[];
+  hasEarlier: boolean;
+  nextBefore: string | null;
+  seenEntryId: string | null;
+  /** Entries newer than the marker, across the whole feed. */
+  unread: number;
+  total: number;
+  pageSize: number;
+}
+
 export type FirstStepId =
   | 'meet-oracle'
   | 'first-fight'
@@ -721,6 +744,8 @@ export interface GameState {
   mailUnread: number;
   /** Server count of unread notices whose subject is still open. */
   noticesUnread: number;
+  /** Patch notes newer than this account's seen marker, for the What's New badge. */
+  notesUnread: number;
   /** Server count of finished hunts waiting for a claim, for the PLAY badge. */
   bountyClaimable: number;
   /** The first hour, read from state the server already keeps. */

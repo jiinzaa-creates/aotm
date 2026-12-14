@@ -1,0 +1,268 @@
+/**
+ * Patch notes: what changed, written for players.
+ *
+ * This is the one place the game tells a returning player what is new. Entries
+ * are content, not rows: they ship in the same commit as the change they
+ * describe, they are reviewed in the diff, and they cannot drift from what
+ * actually deployed.
+ *
+ * Standing rule: every future batch that changes anything a player can see adds
+ * its entry here, in the same commit. A batch with no entry is a review
+ * failure, not a style choice.
+ *
+ * The rules an entry keeps:
+ *   * `id` is a stable slug, never reused and never renumbered.
+ *   * `date` is the UTC day the change went live, YYYY-MM-DD.
+ *   * entries are ordered newest first; equal days keep the order written.
+ *   * copy is player language: what changed, where to find it, anything to do.
+ *     No internal batch numbers, commit hashes, migration numbers or formulas,
+ *     and no promises about work that has not shipped.
+ *   * editing an old entry is allowed only to fix a typo, never to change what
+ *     it says. A system that changes materially gets a new entry.
+ */
+
+export const NOTE_TITLE_LIMIT = 60;
+export const NOTE_BODY_LIMIT = 600;
+export const NOTE_ID_LIMIT = 64;
+export const NOTE_TAGS_LIMIT = 5;
+
+export interface NoteEntry {
+  id: string;
+  /** UTC day, YYYY-MM-DD. */
+  date: string;
+  title: string;
+  body: string;
+  tags?: string[];
+}
+
+/**
+ * Newest first. The two newest ids are read by the migration that seeds the
+ * seen marker for existing accounts, so a new entry is always prepended.
+ */
+export const NOTES: readonly NoteEntry[] = [
+  {
+    id: '2026-12-guild-and-party-chat',
+    date: '2026-12-14',
+    title: 'Guild chat and party chat',
+    body: 'The chat room now has four channels. Global talks to everyone, local talks only to players in the same place, and Guild and Party talk to your own people. A Guild or Party tab appears only while you belong to one. Every line shows a small tag so you always know which channel you are reading. You can report a guild or party line the same way you report any other.',
+    tags: ['social'],
+  },
+  {
+    id: '2026-12-character-rename',
+    date: '2026-12-13',
+    title: 'Change your character name',
+    body: 'You can rename a character for free. Open Settings to see whether a rename is ready. Your old name stays retired: nobody else can take it, so nobody can speak with your reputation. You can also choose to show "formerly ..." on your public profile. There is a short wait between renames.',
+    tags: ['character'],
+  },
+  {
+    id: '2026-12-direct-trade',
+    date: '2026-12-13',
+    title: 'Trade hand to hand',
+    body: 'You can trade gold and items directly with another player. Open Direct Trade, invite someone by name, build your offer, and both sides lock and confirm before anything moves. If either side changes the offer, both locks drop. A trade that expires or is cancelled moves nothing.',
+    tags: ['trade'],
+  },
+  {
+    id: '2026-12-first-steps',
+    date: '2026-12-13',
+    title: 'First Steps for new characters',
+    body: 'A new character now gets a short list of First Steps: meet the Oracle, win a fight, take a quest, learn a skill, and a few more. Each step is a suggestion, not a gate. Finish them all and one title is yours. You can hide the card whenever you like from the World screen.',
+    tags: ['new player'],
+  },
+  {
+    id: '2026-12-notice-board',
+    date: '2026-12-13',
+    title: 'The notice board',
+    body: 'The People tab now has a board of short notices about things that already happened to you: an invitation, a sale, a trade tier, a closed war. The badge counts only notices that still need you, and an invitation stops counting once it is answered or gone.',
+    tags: ['social'],
+  },
+  {
+    id: '2026-12-account-security',
+    date: '2026-12-13',
+    title: 'Better account safety',
+    body: 'You can now change your password from Settings, and you can make one-time recovery codes for the day you forget it. If you lose the password and the codes, the reset form can still help. Keep the codes somewhere private: they are shown once and never again.',
+    tags: ['account'],
+  },
+  {
+    id: '2026-12-player-search',
+    date: '2026-12-13',
+    title: 'Find players by name',
+    body: 'The People tab now searches characters by name. A result shows the public facts only: species, level, power, journeys, guild tag and portrait. Open a card to read a profile, see what they wear, and check their boss damage.',
+    tags: ['social'],
+  },
+  {
+    id: '2026-12-account-export',
+    date: '2026-12-12',
+    title: 'Your data, in your hands',
+    body: 'Settings can now download a copy of your account data: your characters, items, gold, quests and progress. The download is yours and changes nothing in the game. Account deletion also lives there, behind a typed confirmation, and it removes the account and every character for good.',
+    tags: ['account'],
+  },
+  {
+    id: '2026-12-loadouts',
+    date: '2026-12-12',
+    title: 'Four gear arrangements',
+    body: 'You can save four arrangements of the gear you already own and swap between them in one press. A loadout remembers each slot by name and shows what it cannot wear right now, so nothing disappears silently. Gear that is listed, equipped elsewhere or too high a level stays in your bag.',
+    tags: ['items'],
+  },
+  {
+    id: '2026-12-companions',
+    date: '2026-12-12',
+    title: 'Companions walk beside you',
+    body: 'Each world has companions to meet and befriend. Feed one its favourite food and it grows a bond, which gives you one small bonus while it walks with you. Higher bonds unlock a pose and a title. Companions grant no gear and no gold, only company and a modest edge.',
+    tags: ['character'],
+  },
+  {
+    id: '2026-12-faction-ranks',
+    date: '2026-12-12',
+    title: 'Every rank keeps its word',
+    body: 'Faction ranks now pay exactly what they promise: a merchant discount or one clear perk, shown on the faction screen. A rank you already earned pays on your next visit, and a new title arrives with the top ranks. The requisition counter shows the price you will actually pay.',
+    tags: ['factions'],
+  },
+  {
+    id: '2026-12-house-upgrade',
+    date: '2026-12-12',
+    title: 'Let a home grow',
+    body: 'A house can now grow into a larger one. The bigger rooms hold more furniture and more storage. The upgrade keeps everything you already own and have placed, and the housing screen shows the price and the new limits before you pay.',
+    tags: ['housing'],
+  },
+  {
+    id: '2026-12-species-strength',
+    date: '2026-12-12',
+    title: 'Born to a build',
+    body: 'Species now grant a small percentage of your finished numbers rather than a flat number at the start. The character sheet and the creation cards show the same line, so a choice made at the start still means something at the end.',
+    tags: ['character'],
+  },
+  {
+    id: '2026-12-world-rotation',
+    date: '2026-12-12',
+    title: 'The world calendar',
+    body: 'Worlds now open and close on a published calendar. The World Map shows which worlds are open, which are next, and the day each one opens. A world that is not open yet cannot be travelled to. The strip above the map names tomorrow, so you can plan a trip.',
+    tags: ['world'],
+  },
+  {
+    id: '2026-12-guild-expeditions',
+    date: '2026-12-12',
+    title: 'Guild expeditions',
+    body: 'Your guild now shares one weekly job: a pool of points, three stages and a payout. Fight, gather and craft in the named world to add points. When the week settles, the guild banks gold and its members receive items and guild experience.',
+    tags: ['guild'],
+  },
+  {
+    id: '2026-12-bounty-board',
+    date: '2026-12-12',
+    title: 'The bounty board',
+    body: 'The Bounties tab offers short hunts on a daily and a weekly slate. Each bounty names a beast, a place and a count. Finish it and the reward waits for one press. The board renews on its own clock, and a finished hunt shows as a quiet count, not a pop-up.',
+    tags: ['play'],
+  },
+  {
+    id: '2026-12-mail',
+    date: '2026-12-12',
+    title: 'Letters',
+    body: 'You can send another player a letter with gold or plain materials inside. The People tab shows unread letters and their count. A letter waits for thirty days; if nobody claims it, it comes back to you once. Only plain stacks can travel, so enhanced and affixed gear stays in the bag.',
+    tags: ['social'],
+  },
+  {
+    id: '2026-12-crafting',
+    date: '2026-12-12',
+    title: 'Crafting trades',
+    body: 'Smithing and alchemy now have tiers, recipes and discovery. Gather or salvage to find recipes you did not know, then craft at the bench. Higher tiers can roll a better rarity, and a bad roll can refund some material. The Codex lists every recipe and what unlocks it.',
+    tags: ['items'],
+  },
+  {
+    id: '2026-12-prestige',
+    date: '2026-12-12',
+    title: 'The Second Journey',
+    body: 'At the gate level you may begin a Second Journey: your character returns to level one and keeps a keepsake of your choice, plus a vow that shapes the next run. Each journey is remembered on your sheet and beside your name. Nothing is lost that the keepsake does not name.',
+    tags: ['character'],
+  },
+  {
+    id: '2026-12-mentorship',
+    date: '2026-12-12',
+    title: 'Mentorship',
+    body: 'An experienced player can take a newer one under wing. A mentor and a mentee share milestones as the mentee levels, and both earn small rewards along the way. A pair ends when the mentee graduates, and a mentor may hold only a few pairs at once.',
+    tags: ['social'],
+  },
+  {
+    id: '2026-12-ambitions',
+    date: '2026-12-12',
+    title: 'Ambitions',
+    body: 'The Ambitions board lets you pin a goal: a quest chain, a trade tier, a world count, a journey. Pick a horizon and the game tracks it for you. When it settles, the gold is yours and the title, if it has one, is added to your sheet.',
+    tags: ['goals'],
+  },
+  {
+    id: '2026-12-housing',
+    date: '2026-12-12',
+    title: 'A room of your own',
+    body: 'You can buy a house, place furniture, and keep storage there. Each house type has its own room, slots and storage. Visitors can leave one note on your door; you can name the house, and your own guestbook is yours to read.',
+    tags: ['housing'],
+  },
+  {
+    id: '2026-12-arena',
+    date: '2026-12-12',
+    title: 'The Arena',
+    body: 'The Arena pits your character against another player. You can fight a stored defence on your own turn, or wait for a live opponent. Each bout moves your rating, and the ladder shows where you stand. A bout that times out counts as no winner.',
+    tags: ['compete'],
+  },
+  {
+    id: '2026-12-achievements',
+    date: '2026-12-12',
+    title: 'Achievements',
+    body: 'Achievements are now recorded and paid as they happen: first blood, quest chains, arena streaks, journeys and more. Each one pays a little gold and some carry a title. The board lists what is done and what still waits, and a retrospective reward is granted the next time you open the game.',
+    tags: ['character'],
+  },
+];
+
+export const NOTE_BY_ID = new Map<string, NoteEntry>(NOTES.map((entry) => [entry.id, entry]));
+
+export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
+/** The seed for accounts that existed before this screen: they see one badge. */
+export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
+
+export function isNoteId(value: unknown): value is string {
+  return typeof value === 'string' && NOTE_BY_ID.has(value);
+}
+
+/** Position in the list, or -1. Lower is newer. */
+export function noteIndex(entryId: string | null): number {
+  if (!entryId) return -1;
+  return NOTES.findIndex((entry) => entry.id === entryId);
+}
+
+function isRealDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Everything that would make a notes feed dishonest or unreadable. A typo, a
+ * reused id or an entry filed under the wrong day fails the boot, exactly as
+ * broken item or quest content does.
+ */
+export function noteContentErrors(entries: readonly NoteEntry[] = NOTES): string[] {
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  let lastDate = '9999-99-99';
+  entries.forEach((entry) => {
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(entry.id) || entry.id.length > NOTE_ID_LIMIT) {
+      errors.push(`Note ${entry.id} needs a lowercase slug id of at most ${NOTE_ID_LIMIT} characters`);
+    }
+    if (seen.has(entry.id)) errors.push(`Note id ${entry.id} is used twice`);
+    seen.add(entry.id);
+    if (!isRealDate(entry.date)) {
+      errors.push(`Note ${entry.id} has an invalid UTC date ${entry.date}`);
+    } else if (entry.date > lastDate) {
+      errors.push(`Note ${entry.id} is newer than the entry above it; notes must be newest first`);
+    }
+    lastDate = entry.date;
+    if (entry.title.trim().length === 0 || entry.title.length > NOTE_TITLE_LIMIT) {
+      errors.push(`Note ${entry.id} needs a title of 1 to ${NOTE_TITLE_LIMIT} characters`);
+    }
+    if (entry.body.trim().length === 0 || entry.body.length > NOTE_BODY_LIMIT) {
+      errors.push(`Note ${entry.id} needs a body of 1 to ${NOTE_BODY_LIMIT} characters`);
+    }
+    if (entry.tags && entry.tags.length > NOTE_TAGS_LIMIT) {
+      errors.push(`Note ${entry.id} has more than ${NOTE_TAGS_LIMIT} tags`);
+    }
+  });
+  if (entries.length === 0) errors.push('The notes feed needs at least one entry');
+  return errors;
+}

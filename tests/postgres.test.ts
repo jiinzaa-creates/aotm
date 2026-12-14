@@ -157,7 +157,7 @@ test(
       assert.equal(health.status, 200, JSON.stringify(health.body));
       assert.equal(health.body.db, 'ok');
       assert.equal(health.body.ready, true);
-      assert.equal(health.body.migrations.current, '0046');
+      assert.equal(health.body.migrations.current, '0047');
       assert.equal(health.body.migrations.pending, 0);
       const metrics = await api('/api/metrics');
       assert.equal(metrics.body.database.kind, 'postgres');
@@ -202,7 +202,7 @@ test(
         );
         assert.match(role.rows[0]!.column_default, /'player'/);
         const version = await db.query<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-        assert.equal(version.rows[0]!.value, '46');
+        assert.equal(version.rows[0]!.value, '47');
         const keepsakes = await db.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'character_keepsakes'",
         );
@@ -344,19 +344,19 @@ test(
         encoding: 'utf8',
       });
       assert.equal(status.status, 0, status.stderr);
-      assert.match(status.stdout, /"current": "0046"/);
+      assert.match(status.stdout, /"current": "0047"/);
       assert.match(status.stdout, /"engine": "postgres"/);
 
-      // Batch 58 added 0046, so the newest rollback removes the chat scope column.
+      // Batch 59 added 0047, so the newest rollback removes the notes marker table.
       const rollback = spawnSync(process.execPath, ['--no-warnings', 'scripts/db.mjs', 'rollback'], {
         cwd: ROOT,
         env,
         encoding: 'utf8',
       });
       assert.equal(rollback.status, 0, rollback.stderr);
-      assert.match(rollback.stdout, /rolled back 0046/);
+      assert.match(rollback.stdout, /rolled back 0047/);
 
-      // Rolling back 0046 removes the chat scope column and nothing else. The
+      // Rolling back 0047 removes the notes marker and nothing else. The
       // trade tables (0044), the tombstone table (0041), the loadout table
       // (0040), the mentorship table and its two character columns
       // (0039), the companion table and its active pointer (0038), the rotation
@@ -431,7 +431,11 @@ test(
         const chatScope = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat' AND column_name = 'scope_id'",
         );
-        assert.equal(Number(chatScope.rows[0]!.n), 0, 'the chat scope column is gone after a 0046 rollback');
+        assert.equal(Number(chatScope.rows[0]!.n), 1, 'the chat scope column survives a 0047 rollback');
+        const notesSeen = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'account_notes_seen'",
+        );
+        assert.equal(Number(notesSeen.rows[0]!.n), 0, 'the notes marker table is gone after a 0047 rollback');
         const noticeTable = await afterQuestRollback.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'notices'",
         );
@@ -517,7 +521,7 @@ test(
         const version = await afterQuestRollback.query<{ value: string }>(
           "SELECT value FROM meta WHERE key = 'schema_version'",
         );
-        assert.equal(version.rows[0]!.value, '45', 'the schema version moves back with the rollback');
+        assert.equal(version.rows[0]!.value, '46', 'the schema version moves back with the rollback');
         // 0013 is still applied, so the quest channel survives a 0014 rollback.
         await afterQuestRollback.query(
           "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-quest-rollback', 'quest', 'Double quest gold', 2, 1, 2, 1)",
@@ -584,12 +588,17 @@ test(
             '0044',
             '0045',
             '0046',
+            '0047',
           ],
         );
         const chatScopeBack = await reapplied.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat' AND column_name = 'scope_id'",
         );
         assert.equal(Number(chatScopeBack.rows[0]!.n), 1, 'the chat scope column is back after migrate');
+        const notesSeenBack = await reapplied.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'account_notes_seen'",
+        );
+        assert.equal(Number(notesSeenBack.rows[0]!.n), 1, 'the notes marker table is back after migrate');
         const renameTables = await reapplied.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('character_name_history', 'character_rename_state')",
         );

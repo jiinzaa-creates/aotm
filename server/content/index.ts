@@ -35,6 +35,7 @@ import { bountyContentErrors } from './bounties.ts';
 import { rotationContentErrors } from './rotation.ts';
 import { companionContentErrors } from './companions.ts';
 import { mentorshipContentErrors } from './mentorship.ts';
+import { noteContentErrors } from './notes.ts';
 
 /** Bumped when the bootstrap payload gains content, so a cached client refetches it. */
 export const CONTENT_VERSION = '1.1.0';
@@ -615,6 +616,9 @@ export function validateContent(): string[] {
   errors.push(...companionContentErrors());
   // Mentorship names real consumables and keeps its honour titles unique.
   errors.push(...mentorshipContentErrors());
+  // Patch notes are content: unique slug ids, real UTC dates, honest length
+  // caps and newest-first order, so a typo cannot ship silently.
+  errors.push(...noteContentErrors());
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());
@@ -659,3 +663,4 @@ export * from './crossboss.ts';
 export * from './cadence.ts';
 export * from './companions.ts';
 export * from './mentorship.ts';
+export * from './notes.ts';

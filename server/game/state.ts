@@ -49,6 +49,7 @@ import { bountyBoard } from './bounties.ts';
 import { loadoutsFor, type LoadoutsView } from './loadouts.ts';
 import { syncFactionRankTitle, tollWaivedFor } from './factionranks.ts';
 import { noticesUnread } from '../notices.ts';
+import { notesUnread } from './notes.ts';
 import { firstStepsFor, panelHintsFor, syncFirstSteps, type FirstStepsView } from './firstSteps.ts';
 
 /** A player in the same world, with the look their cosmetics give. */
@@ -219,6 +220,8 @@ export interface GameState {
   mailUnread: number;
   /** Server count of unread notices whose subject is still open, for the same badge. */
   noticesUnread: number;
+  /** Patch notes newer than this account's seen marker, for the What's New badge. */
+  notesUnread: number;
   /** Server count of finished hunts waiting for a claim, for the PLAY badge. */
   bountyClaimable: number;
   /** The first hour, derived from rows the game already keeps. */
@@ -516,6 +519,7 @@ export function buildState(charId: string): GameState {
     onlineCount: nearby.length,
     mailUnread: mailUnread(charId),
     noticesUnread: noticesUnread(charId),
+    notesUnread: notesUnread(char.userId),
     bountyClaimable: bountyBoard(char).claimable,
     firstSteps: firstStepsFor(char),
     panelHints: panelHintsFor(char),

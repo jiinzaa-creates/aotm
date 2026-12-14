@@ -35,6 +35,7 @@ import GuildPanel from '../panels/Guild.tsx';
 import ArenaPanel from '../panels/Arena.tsx';
 import RankingsPanel from '../panels/Rankings.tsx';
 import CodexPanel from '../panels/Codex.tsx';
+import NotesPanel from '../panels/Notes.tsx';
 import AdminPanel from '../panels/Admin.tsx';
 import SettingsPanel from '../panels/Settings.tsx';
 
@@ -98,6 +99,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'System',
     items: [
       { id: 'codex', label: 'Codex', icon: 'scroll' },
+      { id: 'notes', label: "What's New", icon: 'book' },
       { id: 'settings', label: 'Settings', icon: 'gear' },
       { id: 'admin', label: 'Admin', icon: 'wrench' },
     ],
@@ -234,6 +236,8 @@ export default function GameShell({
   // counted by the server.
   const socialWaiting = state.mailUnread + (state.noticesUnread ?? 0);
   if (socialWaiting > 0) badges.social = socialWaiting;
+  // News is a quiet dot on its own tab, never an interruption.
+  if ((state.notesUnread ?? 0) > 0) badges.notes = state.notesUnread;
 
   // One hint at most, and only for the panel on screen. The server already
   // dropped every hint this character dismissed or no longer needs.
@@ -345,6 +349,8 @@ export default function GameShell({
         return <RankingsPanel {...panelProps} />;
       case 'codex':
         return <CodexPanel {...panelProps} />;
+      case 'notes':
+        return <NotesPanel {...panelProps} />;
       case 'admin':
         return <AdminPanel {...panelProps} />;
       case 'settings':
