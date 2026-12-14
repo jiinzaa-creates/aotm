@@ -3106,8 +3106,24 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       const char = activeChar(ctx);
       rateLimit(`players:search:${char.id}`, 30, 60_000);
-      const raw = Number(ctx.query.get('limit') ?? SEARCH_LIMIT_DEFAULT);
-      return searchPlayers(char.id, ctx.query.get('q') ?? '', Number.isFinite(raw) ? raw : SEARCH_LIMIT_DEFAULT);
+      const rawLimit = Number(ctx.query.get('limit') ?? SEARCH_LIMIT_DEFAULT);
+      const limit = Number.isFinite(rawLimit) ? rawLimit : SEARCH_LIMIT_DEFAULT;
+      const beforeParam =
+        ctx.query.get('offset') ??
+        ctx.query.get('before') ??
+        ctx.query.get('cursor') ??
+        ctx.query.get('next') ??
+        ctx.query.get('nextCursor') ??
+        ctx.query.get('nextBefore') ??
+        '0';
+      let offset = Number(beforeParam);
+      if (!Number.isFinite(offset)) offset = 0;
+      const pageParam = ctx.query.get('page');
+      if (pageParam !== null) {
+        const p = Number(pageParam);
+        if (Number.isFinite(p) && p > 1) offset = (Math.floor(p) - 1) * limit;
+      }
+      return searchPlayers(char.id, ctx.query.get('q') ?? '', limit, offset);
     },
   },
   {

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-every-match-in-the-book',
+    date: '2026-12-14',
+    title: 'Every match in the book',
+    body: 'People search no longer stops at the first twelve names. A Show more button brings back the rest, a page at a time, in a fixed order, so a low-power character whose name shares a common fragment is still reachable. The count stays honest: a character who blocked you is absent from both the rows and the total. Your profile, friend request, block and report doors work on every page, and relationship flags are correct throughout.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-celestial-faces-blank-bases',
     date: '2026-12-14',
     title: 'Faces land where they should',

@@ -1842,9 +1842,17 @@ export interface PlayerSearchView {
   query: string;
   minChars: number;
   limit: number;
+  offset: number;
   total: number;
   results: PlayerSearchResult[];
   note: string;
+  cursor: string | null;
+  nextCursor: string | null;
+  next: string | null;
+  before: string | null;
+  nextBefore: string | null;
+  nextOffset: number | null;
+  hasMore: boolean;
 }
 
 export interface PlayerReportView {

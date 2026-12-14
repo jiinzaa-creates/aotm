@@ -44,9 +44,19 @@ export interface PlayerSearchView {
   query: string;
   minChars: number;
   limit: number;
+  offset: number;
   total: number;
   results: PlayerSearchResult[];
   note: string;
+  // Paging cursor for the next page (null when exhausted). Several aliases are
+  // kept so a client written against any of the existing paged panels works.
+  cursor: string | null;
+  nextCursor: string | null;
+  next: string | null;
+  before: string | null;
+  nextBefore: string | null;
+  nextOffset: number | null;
+  hasMore: boolean;
 }
 
 export function escapeLike(text: string): string {
@@ -78,19 +88,28 @@ type FriendshipRow = {
   status: 'pending' | 'accepted' | 'declined' | 'blocked';
 };
 
-export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit = SEARCH_LIMIT_DEFAULT): PlayerSearchView {
+export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit = SEARCH_LIMIT_DEFAULT, rawOffset: number | string | null | undefined = 0): PlayerSearchView {
   const query = String(rawQuery ?? '')
     .trim()
     .slice(0, SEARCH_QUERY_MAX);
   const limit = Math.max(1, Math.min(SEARCH_LIMIT_MAX, Math.floor(rawLimit) || SEARCH_LIMIT_DEFAULT));
+  const offset = Math.max(0, Math.floor(Number(rawOffset) || 0));
   if (query.length < SEARCH_QUERY_MIN) {
     return {
       query,
       minChars: SEARCH_QUERY_MIN,
       limit,
+      offset,
       total: 0,
       results: [],
       note: `Type at least ${SEARCH_QUERY_MIN} letters of a name.`,
+      cursor: null,
+      nextCursor: null,
+      next: null,
+      before: null,
+      nextBefore: null,
+      nextOffset: null,
+      hasMore: false,
     };
   }
 
@@ -137,12 +156,13 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
                power DESC,
                name_lower,
                id
-      LIMIT ?`,
+      LIMIT ? OFFSET ?`,
     contains,
     callerCharId,
     lower,
     prefix,
     limit,
+    offset,
   );
 
   // One batched read of the pair rows between the caller and the result set.
@@ -202,12 +222,36 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
     };
   });
 
-  const note =
-    results.length === 0
-      ? 'No character matches that name.'
-      : total > results.length
+  const nextOffset = offset + results.length < total ? offset + results.length : null;
+  const cursorValue = nextOffset === null ? null : String(nextOffset);
+  let note: string;
+  if (results.length === 0) {
+    note = offset > 0 ? 'No more matches.' : 'No character matches that name.';
+  } else if (offset + results.length < total) {
+    note =
+      offset === 0
         ? `Showing the first ${results.length} of ${total}. Add a letter to narrow it.`
-        : `${total} match${total === 1 ? '' : 'es'}.`;
+        : `Showing ${offset + 1}-${offset + results.length} of ${total}. Add a letter to narrow it.`;
+  } else if (offset === 0) {
+    note = `${total} match${total === 1 ? '' : 'es'}.`;
+  } else {
+    note = `Showing ${offset + 1}-${total} of ${total}.`;
+  }
 
-  return { query, minChars: SEARCH_QUERY_MIN, limit, total, results, note };
+  return {
+    query,
+    minChars: SEARCH_QUERY_MIN,
+    limit,
+    offset,
+    total,
+    results,
+    note,
+    cursor: cursorValue,
+    nextCursor: cursorValue,
+    next: cursorValue,
+    before: cursorValue,
+    nextBefore: cursorValue,
+    nextOffset,
+    hasMore: nextOffset !== null,
+  };
 }

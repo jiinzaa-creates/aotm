@@ -27,6 +27,7 @@ import type {
   NoticeAction,
   NoticeKind,
   NoticeList,
+  PlayerSearchResult,
   PlayerSearchView,
   Profile,
   ReportReason,
@@ -80,6 +81,12 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   // other rows use — profile, friend request, block and a report to the operator.
   const [nameQuery, setNameQuery] = useState('');
   const [found, setFound] = useState<PlayerSearchView | null>(null);
+  // Batch 111: a crowded search pages by cursor, and the panel keeps the rows
+  // it already has while the next page is read.
+  const [searchResults, setSearchResults] = useState<PlayerSearchResult[]>([]);
+  const [searchCursor, setSearchCursor] = useState<string | null>(null);
+  const [searchHasMore, setSearchHasMore] = useState(false);
+  const [loadingMoreSearch, setLoadingMoreSearch] = useState(false);
   // Batch 78: a search the server refused says why, instead of going quiet.
   const [searchProblem, setSearchProblem] = useState('');
   const [searchBusy, setSearchBusy] = useState(false);
@@ -179,10 +186,17 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     const needle = nameQuery.trim();
     if (needle.length < 2) return;
     try {
-      setFound(await http<PlayerSearchView>(`/api/players/search?q=${encodeURIComponent(needle)}`));
+      const view = await http<PlayerSearchView>(`/api/players/search?q=${encodeURIComponent(needle)}`);
+      setFound(view);
+      setSearchResults(view.results);
+      setSearchCursor(view.cursor ?? view.nextCursor ?? view.next ?? view.before ?? view.nextBefore ?? (view.nextOffset != null ? String(view.nextOffset) : null));
+      setSearchHasMore(view.hasMore);
       setSearchProblem('');
     } catch (err) {
       setFound(null);
+      setSearchResults([]);
+      setSearchCursor(null);
+      setSearchHasMore(false);
       setSearchProblem(err instanceof Error ? err.message : 'The search did not answer. Type again.');
     }
   }, [nameQuery]);
@@ -208,10 +222,17 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     const needle = nameQuery.trim();
     if (needle.length < 2) {
       setFound(null);
+      setSearchResults([]);
+      setSearchCursor(null);
+      setSearchHasMore(false);
       setSearchProblem('');
       setSearchBusy(false);
       return;
     }
+    setFound(null);
+    setSearchResults([]);
+    setSearchCursor(null);
+    setSearchHasMore(false);
     let alive = true;
     const timer = setTimeout(() => {
       setSearchBusy(true);
@@ -219,12 +240,18 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
         .then((view) => {
           if (alive) {
             setFound(view);
+            setSearchResults(view.results);
+            setSearchCursor(view.cursor ?? view.nextCursor ?? view.next ?? view.before ?? view.nextBefore ?? (view.nextOffset != null ? String(view.nextOffset) : null));
+            setSearchHasMore(view.hasMore);
             setSearchProblem('');
           }
         })
         .catch((err: unknown) => {
           if (alive) {
             setFound(null);
+            setSearchResults([]);
+            setSearchCursor(null);
+            setSearchHasMore(false);
             setSearchProblem(err instanceof Error ? err.message : 'The search did not answer. Type again.');
           }
         })
@@ -237,6 +264,29 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
       clearTimeout(timer);
     };
   }, [nameQuery]);
+
+  async function loadMoreSearch() {
+    const needle = nameQuery.trim();
+    if (needle.length < 2 || loadingMoreSearch || !searchCursor || !searchHasMore) return;
+    setLoadingMoreSearch(true);
+    try {
+      const view = await http<PlayerSearchView>(
+        `/api/players/search?q=${encodeURIComponent(needle)}&before=${encodeURIComponent(searchCursor)}`,
+      );
+      setSearchResults((rows) => {
+        const seen = new Set(rows.map((row) => row.name));
+        return [...rows, ...view.results.filter((row) => !seen.has(row.name))];
+      });
+      setFound(view);
+      setSearchCursor(view.cursor ?? view.nextCursor ?? view.next ?? view.before ?? view.nextBefore ?? (view.nextOffset != null ? String(view.nextOffset) : null));
+      setSearchHasMore(view.hasMore);
+      setSearchProblem('');
+    } catch (err) {
+      setSearchProblem(err instanceof Error ? err.message : 'The search did not answer. Type again.');
+    } finally {
+      setLoadingMoreSearch(false);
+    }
+  }
 
   const matches = useMemo(() => makeMatcher(query), [query]);
 
@@ -571,9 +621,9 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
         {found && (
           <>
             <p className="fineprint">{found.note}</p>
-            {found.results.length > 0 && (
+            {searchResults.length > 0 && (
               <div className="player-list ps-search-results">
-                {found.results.map((person) => (
+                {searchResults.map((person) => (
                   <div key={person.name} className="player-row">
                     <AvatarCard avatar={person.avatar} size="sm" name={person.name} />
                     <div className="player-meta">
@@ -642,6 +692,17 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                   </div>
                 ))}
               </div>
+            )}
+            {searchHasMore && (
+              <button
+                className="btn small ghost"
+                disabled={loadingMoreSearch}
+                onClick={() => void loadMoreSearch()}
+              >
+                {loadingMoreSearch
+                  ? 'Reading…'
+                  : `Show more (${Math.max(0, (found?.total ?? 0) - searchResults.length)} more)`}
+              </button>
             )}
           </>
         )}
