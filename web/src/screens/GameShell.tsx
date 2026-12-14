@@ -7,6 +7,7 @@ import { Bar, Chip, Modal, useUiPref } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import { clockNow, localText, relativeText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
+import { onlineCountText } from '../connection.ts';
 import { PrestigePips } from '../components/PrestigePips.tsx';
 import { Glyph } from '../glyphs.tsx';
 import ChatRoom from '../components/ChatRoom.tsx';
@@ -459,6 +460,12 @@ export default function GameShell({
 
   return (
     <div className={`game ${inCombat ? 'in-combat' : ''}`}>
+      {game.connectionNotice && (
+        <p className={`connection-strip ${game.socketStatus}`} role="status" aria-live="polite">
+          <span className={`socket-dot ${game.socketStatus}`} aria-hidden="true" />
+          {game.connectionNotice}
+        </p>
+      )}
       <div className="game-header">
         <header className="world-header">
           <div className="brand-mini">
@@ -650,7 +657,9 @@ export default function GameShell({
               />
               <p className="side-facts">
                 <span className="mono">L{state.character.level}</span>
-                <span className="mono">{state.onlineCount} online</span>
+                <span className={`mono online-count ${game.socketStatus}`}>
+                  {onlineCountText(game.socketStatus, game.online)}
+                </span>
                 <span className="mono">{state.nearby.length} nearby</span>
               </p>
               {state.character.attributePoints > 0 && (

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, connectGameSocket, http } from './api.ts';
+import { ApiError, ConnectionError, connectGameSocket, http } from './api.ts';
+import {
+  connectionBanner,
+  createReconnectGate,
+  retryRead,
+  type SocketStatus,
+} from './connection.ts';
 import { syncClock } from './time.ts';
 import type { ChatLine, GameState, Toast } from './types.ts';
 
@@ -12,12 +18,16 @@ export interface GameApi {
   dismissToast: (id: number) => void;
   chat: ChatLine[];
   online: number;
-  socketStatus: 'connecting' | 'online' | 'offline';
+  socketStatus: SocketStatus;
+  /** The connection strip's words, or null when there is nothing to say. */
+  connectionNotice: string | null;
   act: (path: string, body?: unknown) => Promise<Record<string, unknown> | null>;
   /** Listen for server-pushed party/friend changes; returns an unsubscribe. */
   onSocial: (handler: (event: Record<string, unknown>) => void) => () => void;
-  sendChat: (channel: 'global' | 'local' | 'guild' | 'party', text: string) => void;
-  sendPm: (to: string, text: string) => void;
+  /** False means the line did not leave; the typed text must stay put. */
+  sendChat: (channel: 'global' | 'local' | 'guild' | 'party', text: string) => Promise<boolean>;
+  /** False means the whisper did not leave; the typed text must stay put. */
+  sendPm: (to: string, text: string) => boolean;
   refresh: () => Promise<void>;
 }
 
@@ -29,7 +39,11 @@ export function useGame(initial: GameState | null): GameApi {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [chat, setChat] = useState<ChatLine[]>([]);
   const [online, setOnline] = useState(initial?.onlineCount ?? 0);
-  const [socketStatus, setSocketStatus] = useState<'connecting' | 'online' | 'offline'>('connecting');
+  const [socketStatus, setSocketStatus] = useState<SocketStatus>('connecting');
+  const [everOnline, setEverOnline] = useState(false);
+  // The socket came back but the state read did not: the strip keeps the bad
+  // news until a read confirms the world really is fresh again.
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const socketRef = useRef<ReturnType<typeof connectGameSocket> | null>(null);
   const socialHandlers = useRef(new Set<(event: Record<string, unknown>) => void>());
   const stateRef = useRef<GameState | null>(initial);
@@ -117,15 +131,26 @@ export function useGame(initial: GameState | null): GameApi {
     };
   }, []);
 
+  /**
+   * A read the player did not ask for (reconnect, timed-out action). The same
+   * three attempts: a read is safe to repeat, a purchase is not.
+   */
+  const readState = useCallback(async () => {
+    const next = await retryRead(() => http<GameState>('/api/state'), {
+      // A 401 is a session problem, not a flicker: repeating it helps nobody.
+      shouldRetry: (error) => !(error instanceof ApiError && error.status === 401),
+    });
+    setState(next);
+  }, [setState]);
+
   const refresh = useCallback(async () => {
     try {
-      const next = await http<GameState>('/api/state');
-      setState(next);
+      await readState();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return;
       toast('Could not refresh world state.', 'bad');
     }
-  }, [setState, toast]);
+  }, [readState, toast]);
 
   const act = useCallback(
     async (path: string, body: unknown = {}) => {
@@ -145,6 +170,17 @@ export function useGame(initial: GameState | null): GameApi {
         }
         return result;
       } catch (err) {
+        // A timeout is not a refusal. The action may already have applied, so
+        // say so, re-read the server's truth, and never send it twice.
+        if (err instanceof ConnectionError) {
+          if (err.kind === 'timeout') {
+            toast('That took too long — it may already have happened. Check before trying again.', 'bad');
+            void refresh();
+          } else {
+            toast('Could not reach the server. Check your connection and try again.', 'bad');
+          }
+          return null;
+        }
         const message = err instanceof ApiError ? err.message : 'Something went wrong.';
         toast(message, 'bad');
         return null;
@@ -152,12 +188,24 @@ export function useGame(initial: GameState | null): GameApi {
         setBusy(false);
       }
     },
-    [setState, toast],
+    [refresh, setState, toast],
   );
 
   useEffect(() => {
+    // One catch-up read and one quiet line per reconnect, nothing on first load.
+    const gate = createReconnectGate({
+      read: readState,
+      announce: () => toast('Reconnected.', 'good'),
+      onOpen: () => setUnconfirmed(false),
+      onUnconfirmed: () => setUnconfirmed(true),
+    });
     const socket = connectGameSocket({
-      onStatus: setSocketStatus,
+      onStatus: (status) => {
+        setSocketStatus(status);
+        if (status === 'offline') setUnconfirmed(false);
+        if (status === 'online') setEverOnline(true);
+        gate.status(status);
+      },
       onEvent: (event) => {
         const type = event.type;
         // The socket hello carries its own reading of the server clock.
@@ -308,23 +356,32 @@ export function useGame(initial: GameState | null): GameApi {
       socket.close();
       socketRef.current = null;
     };
-  }, [announceGuildChange, announcePartyChange, refresh, toast]);
+  }, [announceGuildChange, announcePartyChange, readState, refresh, toast]);
 
   const sendChat = useCallback(
-    (channel: 'global' | 'local' | 'guild' | 'party', text: string) => {
+    async (channel: 'global' | 'local' | 'guild' | 'party', text: string) => {
       const trimmed = text.trim();
-      if (!trimmed) return;
-      if (socketRef.current) socketRef.current.send({ type: 'chat', channel, text: trimmed });
-      else void act('/api/chat/send', { channel, text: trimmed });
+      if (!trimmed) return false;
+      // The HTTP endpoint is the same sender, so a closed socket is no reason to
+      // lose the line; it is only a reason to take the slower road.
+      if (socketRef.current?.send({ type: 'chat', channel, text: trimmed })) return true;
+      return (await act('/api/chat/send', { channel, text: trimmed })) !== null;
     },
     [act],
   );
 
-  const sendPm = useCallback((to: string, text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed || !to.trim()) return;
-    socketRef.current?.send({ type: 'pm', to: to.trim(), text: trimmed });
-  }, []);
+  const sendPm = useCallback(
+    (to: string, text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed || !to.trim()) return false;
+      if (socketRef.current?.send({ type: 'pm', to: to.trim(), text: trimmed })) return true;
+      // No queue: a whisper delivered minutes later, out of context, is worse
+      // than an honest failure that leaves the player's words where they are.
+      toast('Whisper not sent — connection lost. Your words are still in the box.', 'bad');
+      return false;
+    },
+    [toast],
+  );
 
   return {
     state,
@@ -336,6 +393,7 @@ export function useGame(initial: GameState | null): GameApi {
     chat,
     online,
     socketStatus,
+    connectionNotice: connectionBanner(socketStatus, { everOnline, stalled: unconfirmed }),
     act,
     onSocial,
     sendChat,

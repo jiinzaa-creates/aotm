@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameApi } from '../useGame.ts';
+import { connectionChip } from '../connection.ts';
 
 type ChatTab = 'global' | 'local' | 'guild' | 'party';
 
@@ -32,16 +33,12 @@ export default function ChatRoom({ game }: { game: GameApi }) {
     return line.channel === channel;
   });
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
-    if (pmOpen) {
-      if (!pmTo.trim()) return;
-      game.sendPm(pmTo, text);
-    } else {
-      game.sendChat(channel, text);
-    }
-    setText('');
+    // The box keeps the words until something says they left.
+    const sent = pmOpen ? game.sendPm(pmTo, text) : await game.sendChat(channel, text);
+    if (sent) setText('');
   }
 
   /** A group line is evidence: the server snapshots it for the operator. */
@@ -100,7 +97,7 @@ export default function ChatRoom({ game }: { game: GameApi }) {
         </div>
         <span className={`socket ${game.socketStatus}`} title={`Live connection: ${game.socketStatus}`}>
           <i />
-          {game.socketStatus === 'online' ? `${game.online} online` : game.socketStatus}
+          {connectionChip(game.socketStatus, game.online)}
         </span>
       </header>
 

@@ -15,6 +15,7 @@ import {
   useUiPref,
 } from '../ui.tsx';
 import { http } from '../api.ts';
+import { connectionChip } from '../connection.ts';
 import { clockNow, localText, relativeText } from '../time.ts';
 import type {
   FriendsView,
@@ -198,8 +199,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     // The server refuses a whisper to an offline character and the gateway
     // reports it, so nothing is claimed here that did not happen.
     if (!target.trim() || !message.trim()) return;
-    game.sendPm(target, message);
-    setMessage('');
+    if (game.sendPm(target, message)) setMessage('');
   }
 
   async function removeFriend(charId: string) {
@@ -409,7 +409,9 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
         </div>
         <div className="map-power">
           <span className="kicker">channel</span>
-          <strong className={`socket-text ${game.socketStatus}`}>{game.socketStatus}</strong>
+          <strong className={`socket-text ${game.socketStatus}`}>
+            {game.socketStatus === 'online' ? 'online' : connectionChip(game.socketStatus, game.online)}
+          </strong>
           <span className="fineprint">{waiting} friend request(s) waiting</span>
         </div>
       </header>

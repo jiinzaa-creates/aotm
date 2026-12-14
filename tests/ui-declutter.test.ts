@@ -132,7 +132,7 @@ test('the right rail is one tab group that defaults to the summary', () => {
 
 test('the top bar readouts live on in the summary card', () => {
   assert.match(SHELL, /experience · \$\{xpPercent\}%/, 'XP percent is in the summary card');
-  assert.match(SHELL, /\{state\.onlineCount\} online/, 'the online count is in the summary card');
+  assert.match(SHELL, /onlineCountText\(game\.socketStatus, game\.online\)/, 'the online count is in the summary card');
   assert.match(SHELL, /label="stamina"/, 'stamina is in the summary card');
 });
 

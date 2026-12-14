@@ -1159,6 +1159,38 @@ textarea {
 .socket-text.offline {
   color: var(--danger);
 }
+/* The connection strip is an overlay at the top edge, so a flicker never
+   pushes the board down under the player's pointer. No pulse: reduced motion
+   players see the same words, and the dot alone carries the state. */
+.connection-strip {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 16px 8px;
+  max-width: min(92vw, 560px);
+  border: 1px solid #6f2f2a;
+  border-top: none;
+  border-radius: 0 0 11px 11px;
+  background: #1a1424f2;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 14px 30px -18px #000;
+}
+.connection-strip.connecting {
+  border-color: #5a4a2a;
+}
+.online-count.offline,
+.online-count.connecting {
+  color: var(--ink-3);
+}
 .header-count {
   display: flex;
   flex-direction: column;
