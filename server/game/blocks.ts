@@ -155,6 +155,26 @@ export function blockPlayer(
     charId,
   );
 
+  // A block ends any mentorship entanglement between the pair, the same way it
+  // ends pending party or guild invitations: pending requests close so they can
+  // no longer be accepted, and an active pair ends. Neither side is told, and
+  // the closed pair reads in history like an ordinarily ended pair. Claimed
+  // milestones, earned points and titles are kept; the close does not count
+  // against either side's daily caps or mentor-ended-today, because the row is
+  // stamped ended_by NULL rather than by the blocker.
+  run(
+    `UPDATE mentorships
+        SET status = 'ended', closed_at = ?, ended_by_char_id = NULL
+      WHERE ((mentor_char_id = ? AND mentee_char_id = ?)
+          OR (mentor_char_id = ? AND mentee_char_id = ?))
+        AND status IN ('pending', 'active')`,
+    Date.now(),
+    charId,
+    target.id,
+    target.id,
+    charId,
+  );
+
   return { block: { charId: target.id, name: target.name }, message: `${target.name} is blocked. They are not told.` };
 }
 

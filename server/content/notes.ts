@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-block-holds-on-the-road-together',
+    date: '2026-12-14',
+    title: 'The block holds on the road together',
+    body: 'Blocking someone now ends any mentorship request or active pair between you, the same way it ends a pending invitation: the request can no longer be accepted, and an active pair stops. Nothing is said to either side about why. Claimed milestones, earned honour points and titles stay as they were, and the ended pair appears in your settled history like any other ended pair. Unblocking does not bring a pair back, but either of you may ask again afterwards. Everything else about mentorship, including caps and graduation, works as before.',
+    tags: ['social', 'play'],
+  },
+  {
     id: '2026-12-the-finder-keeps-its-distance',
     date: '2026-12-14',
     title: 'The finder keeps its distance',

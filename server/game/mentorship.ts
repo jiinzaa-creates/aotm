@@ -703,6 +703,10 @@ export function respondMentorship(char: Character, id: string, accept: boolean):
     throw new HttpError(404, 'Mentorship request not found.', 'no_mentorship');
   }
   if (row.status !== 'pending') throw new HttpError(409, 'That request was already answered.', 'mentorship_answered');
+  // Defence in depth: a block that has not yet swept the row still refuses.
+  if (pairBlocked(row.mentor_char_id, row.mentee_char_id)) {
+    throw new HttpError(409, 'That request was already answered.', 'mentorship_answered');
+  }
 
   if (!accept) {
     const now = Date.now();
@@ -818,6 +822,9 @@ export function claimMentorshipMilestone(
     const row = rowFor(id);
     if (!row || (row.mentor_char_id !== char.id && row.mentee_char_id !== char.id)) {
       throw new HttpError(404, 'Mentorship not found.', 'no_mentorship');
+    }
+    if (pairBlocked(row.mentor_char_id, row.mentee_char_id)) {
+      throw new HttpError(409, 'That pair is not active. Unclaimed milestones are forfeited.', 'mentorship_not_active');
     }
     if (row.status !== 'active') {
       throw new HttpError(409, 'That pair is not active. Unclaimed milestones are forfeited.', 'mentorship_not_active');
