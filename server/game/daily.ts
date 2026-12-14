@@ -32,7 +32,7 @@
 import { audit, all, one, run, tx } from '../db.ts';
 import { COSMETICS, type CosmeticDef } from '../content/cosmetics.ts';
 import { guildLevelFor } from '../content/guilds.ts';
-import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
+import { LOCATION_BY_ID, WORLD_BY_ID, WORLDS } from '../content/worlds.ts';
 import type { Character } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { sendToChar } from '../hub.ts';
@@ -276,17 +276,36 @@ function guildLine(char: Character): string | null {
 /** Worlds where a location was found after the last claim, so the return has news. */
 function sinceWorlds(char: Character, lastDay: number): string[] {
   const lastClaimAt = DAILY_EPOCH + lastDay * DAY_MS;
-  const worlds = new Set<string>();
-  for (const row of all<{ location_id: string }>(
-    'SELECT location_id FROM discoveries WHERE char_id = ? AND found_at > ?',
+  const rows = all<{ location_id: string; found_at: number }>(
+    'SELECT location_id, found_at FROM discoveries WHERE char_id = ? AND found_at > ?',
     char.id,
     lastClaimAt,
-  )) {
+  );
+  // Discoveries arrive in the order they were made; sort by that time first,
+  // then by the world's place in the world list, so the panel never depends on
+  // storage order and never silently drops a world.
+  const worlds: string[] = [];
+  const seen = new Set<string>();
+  const ordered = rows.slice().sort((a, b) => {
+    if (a.found_at !== b.found_at) return a.found_at - b.found_at;
+    const aIndex = WORLD_BY_ID.has(LOCATION_BY_ID.get(a.location_id)?.worldId ?? '')
+      ? WORLDS.findIndex((world) => world.id === (LOCATION_BY_ID.get(a.location_id)?.worldId ?? ''))
+      : Number.MAX_SAFE_INTEGER;
+    const bIndex = WORLD_BY_ID.has(LOCATION_BY_ID.get(b.location_id)?.worldId ?? '')
+      ? WORLDS.findIndex((world) => world.id === (LOCATION_BY_ID.get(b.location_id)?.worldId ?? ''))
+      : Number.MAX_SAFE_INTEGER;
+    if (aIndex !== bIndex) return aIndex - bIndex;
+    return a.location_id.localeCompare(b.location_id);
+  });
+  for (const row of ordered) {
     const location = LOCATION_BY_ID.get(row.location_id);
     const world = location ? WORLD_BY_ID.get(location.worldId) : undefined;
-    if (world) worlds.add(world.name);
+    if (world && !seen.has(world.id)) {
+      seen.add(world.id);
+      worlds.push(world.name);
+    }
   }
-  return [...worlds].slice(0, 4);
+  return worlds;
 }
 
 function welcomeFor(status: DailyStatus, char: Character): WelcomeView | null {

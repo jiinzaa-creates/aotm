@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-news-of-your-return',
+    date: '2026-12-14',
+    title: 'News of your return',
+    body: 'The welcome-back summary now lists every world you opened since your last claim, in the order you opened them, instead of stopping at four. A short absence still shows the worlds you found, and a long one no longer hides any of them behind a silent cut-off. Your streak, the welcome bundle and its one-time claim are unchanged.',
+    tags: ['daily'],
+  },
+  {
     id: '2026-12-pips-beside-your-name',
     date: '2026-12-14',
     title: 'The pips beside your name',
