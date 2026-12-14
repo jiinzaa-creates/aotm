@@ -698,3 +698,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - head-aegis-helm-feminine.png: fitted feminine variant Dec 13 generated.
 
 - head-frontier-cap-feminine.png: fitted feminine variant Dec 13 generated.
+
+- head-spirit-weave-hood-feminine.png: fitted feminine variant Dec 13 generated.
