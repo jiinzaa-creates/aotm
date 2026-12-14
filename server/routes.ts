@@ -818,14 +818,14 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/events',
     public: true,
-    handler: () => ({ events: activeEventViews() }),
+    handler: () => ({ events: activeEventViews(), serverNow: Date.now() }),
   },
   {
     // The quiet tomorrow line is its own small read, so the main state payload
     // keeps its size budget. World-filtered and capped like the live strip.
     method: 'GET',
     path: '/api/events/upcoming',
-    handler: (ctx) => ({ upcoming: upcomingEventViews(activeChar(ctx).worldId) }),
+    handler: (ctx) => ({ upcoming: upcomingEventViews(activeChar(ctx).worldId), serverNow: Date.now() }),
   },
   /* ------------------------------------------------------------ companions --- */
   {
@@ -2035,7 +2035,7 @@ export const routes: RouteDef[] = [
     path: '/api/raids',
     handler: (ctx) => {
       const char = activeChar(ctx);
-      return { raids: raidViewsFor(char, partyForChar(char.id)) };
+      return { raids: raidViewsFor(char, partyForChar(char.id)), serverNow: Date.now() };
     },
   },
   {
@@ -3138,7 +3138,7 @@ export const routes: RouteDef[] = [
     path: '/api/guild',
     handler: (ctx) => {
       const char = activeChar(ctx);
-      return { guild: guildForChar(char.id), invites: guildInvitesFor(char.id) };
+      return { guild: guildForChar(char.id), invites: guildInvitesFor(char.id), serverNow: Date.now() };
     },
   },
   {

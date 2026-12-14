@@ -14,6 +14,8 @@ import {
   type SegmentedOption,
 } from '../ui.tsx';
 import { http } from '../api.ts';
+import { localText } from '../time.ts';
+import { useResetRefresh, useServerNow } from '../useClock.ts';
 import './Pass.css';
 
 interface PassReward {
@@ -49,6 +51,9 @@ interface PassTier {
 }
 
 interface PassView {
+  serverNow: number;
+  /** The next UTC midnight, when the daily point cap is whole again. */
+  nextResetAt: number;
   season: { id: string; name: string; startsAt: number; endsAt: number; daysLeft: number };
   points: number;
   cap: { limit: number; usedToday: number };
@@ -77,6 +82,10 @@ export default function PassPanel({ game, navigate }: PanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const now = useServerNow();
+  // The daily cap refills and the season closes at fixed instants.
+  useResetRefresh([view?.nextResetAt, view?.season.endsAt], load);
 
   async function claim(tier: number) {
     const result = await game.act('/api/pass/claim', { tier });
@@ -217,7 +226,7 @@ export default function PassPanel({ game, navigate }: PanelProps) {
   return (
     <Panel
       title="Pass"
-      kicker={`Season ${view.season.id.slice(1)} · ${view.season.name} · ${view.season.daysLeft} day(s) left`}
+      kicker={`Season ${view.season.id.slice(1)} · ${view.season.name} · ${view.season.daysLeft} day(s) left · ends ${localText(view.season.endsAt, now)}`}
       actions={<Chip color="var(--gold)">{formatCount(view.points)} points</Chip>}
     >
       <p className="lede">
@@ -233,7 +242,7 @@ export default function PassPanel({ game, navigate }: PanelProps) {
           : 'Every tier of this season is reached.'}
         {ready.length > 0 ? ` ${ready.length} reward(s) ready to claim.` : ''}
         {view.cap.usedToday >= view.cap.limit
-          ? ` Daily cap reached (${formatCount(view.cap.limit)} points). More play counts again tomorrow.`
+          ? ` Daily cap reached (${formatCount(view.cap.limit)} points). More play counts again tomorrow, at ${localText(view.nextResetAt, now)}.`
           : ` Today: ${formatCount(view.cap.usedToday)} of ${formatCount(view.cap.limit)} points.`}
       </p>
 

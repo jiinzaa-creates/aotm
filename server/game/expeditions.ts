@@ -102,6 +102,10 @@ export interface ExpeditionHistoryView {
 }
 
 export interface ExpeditionView {
+  /** The server clock when this view was built, in epoch milliseconds. */
+  serverNow: number;
+  /** The next UTC midnight, when every member's daily cap is whole again. */
+  capResetsAt: number;
   key: string;
   name: string;
   description: string;
@@ -588,6 +592,9 @@ export function expeditionView(charId: string): ExpeditionView | null {
   const thresholds = stageThresholds(row.target);
 
   return {
+    serverNow: now,
+    // The next UTC midnight: the same boundary utcDay() reads the day from.
+    capResetsAt: Math.floor(now / 86_400_000) * 86_400_000 + 86_400_000,
     key: def.key,
     name: def.name,
     description: def.description,

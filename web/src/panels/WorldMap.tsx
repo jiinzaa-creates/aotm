@@ -16,6 +16,8 @@ import {
 } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
 import { http } from '../api.ts';
+import { localText, syncClock } from '../time.ts';
+import { useResetRefresh, useServerNow } from '../useClock.ts';
 
 type StatusId = 'all' | 'open' | 'locked' | 'here' | 'closed';
 type SortId = 'tier' | 'power' | 'name';
@@ -48,7 +50,10 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
 
   const loadCadence = useCallback(async () => {
     try {
-      setCadence(await http<CadenceView>('/api/cadence'));
+      const view = await http<CadenceView>('/api/cadence');
+      // The calendar names its own "now"; the shared clock follows it.
+      syncClock(view.now);
+      setCadence(view);
       setCadenceError('');
     } catch (err) {
       setCadenceError(err instanceof Error ? err.message : 'The calendar is closed.');
@@ -58,6 +63,13 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
   useEffect(() => {
     void loadCadence();
   }, [loadCadence]);
+
+  const now = useServerNow();
+  // A window that arrives opens the world; the calendar reloads at that instant.
+  useResetRefresh(
+    (cadence?.windows ?? []).map((entry) => entry.opensAt),
+    loadCadence,
+  );
 
   async function operator(path: string, body: Record<string, unknown> = {}) {
     const result = await game.act(path, body);
@@ -263,7 +275,7 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
             const needPower = Math.max(0, meta.minPower - character.power);
             const shortGold = door ? Math.max(0, door.toll - character.gold) : 0;
             const hint = closed
-              ? `${meta.name} opens on ${gate?.opensOn} — ${gate?.daysLeft} day${gate?.daysLeft === 1 ? '' : 's'} to wait.`
+              ? `${meta.name} opens ${gate ? localText(gate.opensAt, now) : 'later'} — ${gate?.daysLeft} day${gate?.daysLeft === 1 ? '' : 's'} to wait.`
               : door
                 ? (door.locked ??
                   (shortGold > 0

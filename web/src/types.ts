@@ -603,6 +603,7 @@ export interface FactionVendorView {
 }
 
 export interface FactionWarView {
+  serverNow: number;
   worlds: WarWorldView[];
   me: (FactionRef & { points: number }) | null;
   openWorlds: number;
@@ -725,6 +726,8 @@ export interface FirstStepsView {
 }
 
 export interface GameState {
+  /** The server clock when this payload was built, in epoch milliseconds. */
+  serverNow: number;
   character: CharacterView;
   /** Whether today's daily reward is still waiting, for the rail badge. */
   daily: {
@@ -1514,6 +1517,7 @@ export interface BountyView {
 }
 
 export interface BountyBoardView {
+  serverNow: number;
   daily: BountyView[];
   weekly: BountyView[];
   dailyEndsAt: number;
@@ -1873,6 +1877,9 @@ export interface ExpeditionHistoryView {
 
 /** The guild's shared weekly job. Reading it rolls the week over. */
 export interface ExpeditionView {
+  serverNow: number;
+  /** The next UTC midnight, when every member's daily cap is whole again. */
+  capResetsAt: number;
   key: string;
   name: string;
   description: string;
@@ -1984,6 +1991,7 @@ export interface ArenaHistoryEntry {
 }
 
 export interface ArenaView {
+  serverNow: number;
   season: string;
   seasonLabel: string;
   seasonEndsAt: number;

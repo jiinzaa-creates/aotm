@@ -144,6 +144,10 @@ export interface WelcomeView {
 }
 
 export interface DailyView {
+  /** The server clock when this view was built, in epoch milliseconds. */
+  serverNow: number;
+  /** The next UTC midnight, when the next claim opens. */
+  nextResetAt: number;
   /** Index of the current UTC day. */
   day: number;
   /** Consecutive days claimed, counting a claim made today. */
@@ -335,6 +339,8 @@ export function dailyFor(char: Character, now = Date.now()): DailyView {
   }));
 
   return {
+    serverNow: now,
+    nextResetAt: DAILY_EPOCH + (status.today + 1) * DAY_MS,
     day: status.today,
     streak: status.streak,
     claimedToday: status.claimedToday,

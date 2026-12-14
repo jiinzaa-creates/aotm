@@ -15,6 +15,7 @@ import {
   useUiPref,
 } from '../ui.tsx';
 import { http } from '../api.ts';
+import { clockNow, localText, relativeText } from '../time.ts';
 import type {
   FriendsView,
   MailEntry,
@@ -392,10 +393,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   );
 
   function expiryWords(expiresAt: number): string {
-    const days = Math.ceil((expiresAt - Date.now()) / 86_400_000);
-    if (days <= 0) return 'expired';
-    if (days === 1) return 'expires tomorrow';
-    return `expires in ${days} days`;
+    return relativeText(expiresAt, clockNow(), 'expires', 'expired');
   }
 
   return (
@@ -752,7 +750,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                     {mentorship.outgoing.map((request) => (
                       <p key={request.id} className="fineprint">
                         {request.name} · level {request.level} · as {request.role} · waits until{' '}
-                        {new Date(request.expiresAt).toLocaleDateString()}
+                        {localText(request.expiresAt, clockNow())}
                       </p>
                     ))}
                   </div>

@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import type { RaidView } from '../types.ts';
+import { localText, relativeText, resetText } from '../time.ts';
+import { useResetRefresh, useServerNow } from '../useClock.ts';
 import {
   Chip,
   Empty,
@@ -35,16 +37,6 @@ const SORTS: { id: RaidSort; label: string }[] = [
   { id: 'reset', label: 'Next reset' },
 ];
 
-function resetLabel(at: number): string {
-  return new Date(at).toLocaleString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 function raidState(raid: RaidView): Exclude<StatusFilter, 'all'> {
   if (raid.locked) return 'cleared';
   return raid.canEnter ? 'open' : 'blocked';
@@ -60,12 +52,14 @@ function RaidCard({
   navigate,
   level,
   power,
+  now,
 }: {
   raid: RaidView;
   game: PanelProps['game'];
   navigate: PanelProps['navigate'];
   level: number;
   power: number;
+  now: number;
 }) {
   const state = raidState(raid);
   const partyHere = raid.party?.atLocation ?? 0;
@@ -119,8 +113,13 @@ function RaidCard({
       </div>
       <p className="fineprint">
         {raid.locked
-          ? `Cleared ${raid.clearedAt ? new Date(raid.clearedAt).toLocaleString() : ''} · unlocks ${resetLabel(raid.resetAt)}`
-          : `Weekly lockout · resets ${resetLabel(raid.resetAt)}`}
+          ? `Cleared ${raid.clearedAt ? new Date(raid.clearedAt).toLocaleString() : ''} · ${relativeText(
+              raid.resetAt,
+              now,
+              'unlocks',
+              'unlocked',
+            )} · ${localText(raid.resetAt, now)}`
+          : `Weekly lockout · ${resetText(raid.resetAt, now)}`}
       </p>
       {!raid.locked && raid.issue && <p className="fineprint raid-issue">{raid.issue}</p>}
       <div className="button-row">
@@ -147,6 +146,12 @@ export default function RaidsPanel({ game, navigate }: PanelProps) {
   const [query, setQuery] = useUiPref('raids.search', '');
   const [status, setStatus] = useUiPref<StatusFilter>('raids.status', 'all');
   const [need, setNeed] = useUiPref<NeedFilter>('raids.need', 'all');
+  const now = useServerNow();
+  // A lockout ends at a fixed instant; re-read the state at that boundary.
+  useResetRefresh(
+    state.raids.map((raid) => raid.resetAt),
+    () => void game.refresh(),
+  );
   const [sort, setSort] = useUiPref<RaidSort>('raids.sort', 'level');
 
   const matches = useMemo(() => makeMatcher(query), [query]);
@@ -202,7 +207,7 @@ export default function RaidsPanel({ game, navigate }: PanelProps) {
         </div>
         <div className="map-power">
           <span className="kicker">weekly reset</span>
-          <strong>{state.raids[0] ? resetLabel(state.raids[0].resetAt) : '—'}</strong>
+          <strong>{state.raids[0] ? resetText(state.raids[0].resetAt, now) : '—'}</strong>
           <span className="fineprint">
             {cleared} cleared this week · {state.raids.length} encounters
           </span>
@@ -239,7 +244,15 @@ export default function RaidsPanel({ game, navigate }: PanelProps) {
 
         <div className="ability-cards raid-cards">
           {shown.map((raid) => (
-            <RaidCard key={raid.id} raid={raid} game={game} navigate={navigate} level={level} power={power} />
+            <RaidCard
+              key={raid.id}
+              raid={raid}
+              game={game}
+              navigate={navigate}
+              level={level}
+              power={power}
+              now={now}
+            />
           ))}
         </div>
       </Panel>

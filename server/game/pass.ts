@@ -65,6 +65,10 @@ export interface PassTierView {
 }
 
 export interface PassView {
+  /** The server clock when this view was built, in epoch milliseconds. */
+  serverNow: number;
+  /** The next UTC midnight, when the daily point cap is whole again. */
+  nextResetAt: number;
   season: { id: string; name: string; startsAt: number; endsAt: number; daysLeft: number };
   points: number;
   cap: { limit: number; usedToday: number };
@@ -245,6 +249,8 @@ export function passFor(char: Character, now = Date.now()): PassView {
   }
   const nextDef = PASS_TIERS.find((def) => def.points > points);
   return {
+    serverNow: now,
+    nextResetAt: utcDay(now) + DAY,
     season: {
       id: season,
       name: passSeasonName(season),

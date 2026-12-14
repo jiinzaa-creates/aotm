@@ -5,6 +5,8 @@ import type { AvatarView, Bootstrap, CombatRewards, GameState, MeResponse, Upcom
 import { http } from '../api.ts';
 import { Bar, Chip, Modal, useUiPref } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
+import { clockNow, localText, relativeText } from '../time.ts';
+import { useResetRefresh, useServerNow } from '../useClock.ts';
 import { PrestigePips } from '../components/PrestigePips.tsx';
 import { Glyph } from '../glyphs.tsx';
 import ChatRoom from '../components/ChatRoom.tsx';
@@ -158,6 +160,12 @@ export default function GameShell({
   const state = game.state!;
   const pinnedQuest = pinnedQuestId ? (state.quests.active.find((q) => q.id === pinnedQuestId) ?? null) : null;
   const inCombat = Boolean(state.encounter);
+  const now = useServerNow();
+  // A live event ends at a fixed instant; the strip reloads into the next one.
+  useResetRefresh(
+    state.events.map((event) => event.endsAt),
+    () => void game.refresh(),
+  );
 
   // A new look, a new worn item or a new screen refreshes the small portrait.
   const lookKey = `${state.character.gearScore}|${state.cosmetics.equipped.map((piece) => piece.id).join(',')}`;
@@ -414,17 +422,19 @@ export default function GameShell({
       </div>
 
       {(() => {
-        const now = new Date();
-        const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+        // The shared clock decides which UTC day "tomorrow" is, not the device.
+        const at = new Date(clockNow());
+        const nextDay = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1);
         const tomorrow = upcoming.filter((event) => event.startsAt >= nextDay && event.startsAt < nextDay + 86_400_000);
         if (tomorrow.length === 0) return null;
         return (
           <p className="event-upcoming" aria-label="Tomorrow's world events">
-            <span className="kicker">tomorrow (UTC)</span>{' '}
+            <span className="kicker">tomorrow</span>{' '}
             {tomorrow.map((event, index) => (
               <span key={event.id}>
                 {index > 0 ? ' · ' : ''}
-                <strong>{event.label}</strong> in {event.worldName ?? 'every world'} · ×{event.multiplier} {event.kind}
+                <strong>{event.label}</strong> in {event.worldName ?? 'every world'} · ×{event.multiplier} {event.kind}{' '}
+                · {localText(event.startsAt, now)}
               </span>
             ))}
           </p>
@@ -439,10 +449,8 @@ export default function GameShell({
               <strong>{event.label}</strong>
               <span className="mono">×{event.multiplier}</span>
               <small>
-                {event.worldName ?? 'all worlds'} ·{' '}
-                {event.remainingMs >= 3_600_000
-                  ? `${Math.floor(event.remainingMs / 3_600_000)}h left`
-                  : `${Math.max(1, Math.round(event.remainingMs / 60_000))}m left`}
+                {event.worldName ?? 'all worlds'} · {relativeText(event.endsAt, now, 'ends', 'ending now')} ·{' '}
+                {localText(event.endsAt, now)}
               </small>
             </span>
           ))}

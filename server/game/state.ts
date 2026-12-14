@@ -172,6 +172,8 @@ export interface AbilityView {
 }
 
 export interface GameState {
+  /** The server clock when this payload was built, in epoch milliseconds. */
+  serverNow: number;
   character: CharacterView;
   /** One line for the rail badge: whether today's reward is still waiting. */
   daily: DailySummary;
@@ -466,6 +468,7 @@ export function buildState(charId: string): GameState {
   const worldLocations = world?.locations ?? [];
 
   return {
+    serverNow: Date.now(),
     character: buildCharacterView(char, recovery),
     daily: dailySummary(char),
     goalCue: goalCue(char),

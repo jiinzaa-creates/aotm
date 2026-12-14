@@ -19,6 +19,8 @@ import { AvatarCard } from '../components/AvatarCard.tsx';
 import { CompanionChip } from '../components/CompanionChip.tsx';
 import { PrestigePips } from '../components/PrestigePips.tsx';
 import { http } from '../api.ts';
+import { localText, relativeText, resetText } from '../time.ts';
+import { useResetRefresh, useServerNow } from '../useClock.ts';
 import type { ExpeditionView, GuildInviteView, GuildView } from '../types.ts';
 import './social-kit.css';
 
@@ -37,14 +39,6 @@ const RANK_LABELS: Record<string, string> = {
   recruit: 'recruit',
 };
 
-/** An invitation expiry is in the future, so it needs its own wording. */
-function lapsesIn(at: number): string {
-  const ms = at - Date.now();
-  if (ms <= 0) return 'lapsed';
-  const minutes = Math.max(1, Math.round(ms / 60_000));
-  return `lapses in ${minutes}m`;
-}
-
 const LOG_LABELS: Record<string, string> = {
   deposit: 'deposited',
   withdraw: 'withdrew',
@@ -53,19 +47,6 @@ const LOG_LABELS: Record<string, string> = {
 };
 
 type GuildTab = 'roster' | 'vault' | 'missions' | 'expedition' | 'manage';
-
-/** The week ends at a fixed moment, so it is written out, not counted down. */
-function endsOn(at: number): string {
-  const text = new Date(at).toLocaleString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-  });
-  return `${text} UTC`;
-}
 
 type Confirm =
   | { kind: 'kick'; charId: string; name: string }
@@ -128,6 +109,10 @@ export default function GuildPanel({ game }: PanelProps) {
     // follows the guild instead of waiting for Refresh.
     return onSocial(() => void load());
   }, [load, onSocial]);
+
+  const now = useServerNow();
+  // The week rolls and the daily cap refills at fixed instants; reload at each.
+  useResetRefresh([expedition?.periodEnd, expedition?.capResetsAt], loadExpedition);
 
   useEffect(() => {
     setMotto(guild?.motto ?? '');
@@ -294,7 +279,7 @@ export default function GuildPanel({ game }: PanelProps) {
                       </strong>
                       <small>
                         {invite.inviterName} · {invite.members}/{invite.memberLimit} members · asked{' '}
-                        {timeAgo(invite.createdAt)} · {lapsesIn(invite.expiresAt)}
+                        {timeAgo(invite.createdAt)} · {relativeText(invite.expiresAt, now, 'lapses', 'lapsed')}
                       </small>
                     </div>
                     <div className="button-row">
@@ -687,7 +672,7 @@ export default function GuildPanel({ game }: PanelProps) {
             (expedition ? (
               <Panel
                 title={expedition.name}
-                kicker={`${expedition.worldName} · week ends ${endsOn(expedition.periodEnd)}`}
+                kicker={`${expedition.worldName} · ${relativeText(expedition.periodEnd, now, 'week ends', 'week ended')} · ${localText(expedition.periodEnd, now)}`}
                 actions={
                   <button className="btn tiny ghost" onClick={() => void loadExpedition()}>
                     Refresh
@@ -729,8 +714,9 @@ export default function GuildPanel({ game }: PanelProps) {
                   <p className="fineprint">Past the cap today: {expedition.you.overflow} point(s) counted nothing.</p>
                 )}
                 <p className="fineprint">
-                  Each member may add {expedition.you.cap} points a day. The cap is per member per UTC day and resets at
-                  midnight UTC. Every victory counts, in any world, so nothing has to be scheduled.
+                  Each member may add {expedition.you.cap} points a day, per member per UTC day. It{' '}
+                  {resetText(expedition.capResetsAt, now)} — midnight UTC, the shared clock. Every victory counts, in
+                  any world, so nothing has to be scheduled.
                 </p>
 
                 <p className="kicker mt">loot pool</p>
@@ -827,7 +813,8 @@ export default function GuildPanel({ game }: PanelProps) {
                             <div className="player-meta">
                               <strong>{pendingInvite.inviteeName}</strong>
                               <small>
-                                invited {timeAgo(pendingInvite.createdAt)} · {lapsesIn(pendingInvite.expiresAt)}
+                                invited {timeAgo(pendingInvite.createdAt)} ·{' '}
+                                {relativeText(pendingInvite.expiresAt, now, 'lapses', 'lapsed')}
                               </small>
                             </div>
                             <Chip color="#8b93a7">pending</Chip>

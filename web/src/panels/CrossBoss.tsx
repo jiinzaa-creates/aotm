@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { Bar, Chip, Empty, Group, Panel, useCollapse } from '../ui.tsx';
 import { http } from '../api.ts';
+import { localText, relativeText } from '../time.ts';
+import { useResetRefresh, useServerNow } from '../useClock.ts';
 import './gameplay.css';
 
 interface WorldShare {
@@ -41,10 +43,6 @@ interface CrossBoss {
   rendezvous: Rendezvous[];
 }
 
-function minutesLeft(at: number): number {
-  return Math.max(0, Math.ceil((at - Date.now()) / 60_000));
-}
-
 const alive = (boss: CrossBoss) => boss.status === 'alive' && boss.hp > 0;
 const doorHere = (boss: CrossBoss) => boss.rendezvous.some((door) => door.here);
 
@@ -66,6 +64,13 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const now = useServerNow();
+  // A fallen rift returns at a fixed instant; the board reloads then.
+  useResetRefresh(
+    (bosses ?? []).map((boss) => boss.respawnAt),
+    load,
+  );
 
   async function join() {
     const result = await game.act('/api/combat/worldboss', {});
@@ -139,7 +144,12 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
         <Empty>
           No rift is open.{' '}
           {fallen.length > 0
-            ? `The next door returns in ${minutesLeft(Math.min(...fallen.map((boss) => boss.respawnAt)))} min.`
+            ? `The next door ${relativeText(
+                Math.min(...fallen.map((boss) => boss.respawnAt)),
+                now,
+                'returns',
+                'returns now',
+              )} · ${localText(Math.min(...fallen.map((boss) => boss.respawnAt)), now)}.`
             : 'The server has no rift scheduled right now.'}
         </Empty>
       )}
@@ -301,7 +311,8 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
                   <span className="fineprint"> · {boss.bossName}</span>
                 </span>
                 <span className="fineprint">
-                  down · returns in {minutesLeft(boss.respawnAt)} min · {boss.totalDamage.toLocaleString()} damage dealt
+                  down · {relativeText(boss.respawnAt, now, 'returns', 'returns now')} ·{' '}
+                  {localText(boss.respawnAt, now)} · {boss.totalDamage.toLocaleString()} damage dealt
                 </span>
               </div>
             ))}

@@ -56,6 +56,8 @@ export interface BountyView {
 }
 
 export interface BountyBoardView {
+  /** The server clock when this board was built, in epoch milliseconds. */
+  serverNow: number;
   daily: BountyView[];
   weekly: BountyView[];
   dailyEndsAt: number;
@@ -130,6 +132,7 @@ export function bountyBoard(char: Character, now = Date.now()): BountyBoardView 
   const weekly = slates.weekly.map((def) => viewFor(def, weeklyRows.get(def.id)));
   const claimable = [...daily, ...weekly].filter((entry) => entry.claimable).length;
   return {
+    serverNow: now,
     daily,
     weekly,
     dailyEndsAt: bountyDayEnd(now),

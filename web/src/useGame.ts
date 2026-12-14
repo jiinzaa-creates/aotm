@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, connectGameSocket, http } from './api.ts';
+import { syncClock } from './time.ts';
 import type { ChatLine, GameState, Toast } from './types.ts';
 
 export interface GameApi {
@@ -47,9 +48,16 @@ export function useGame(initial: GameState | null): GameApi {
   }, []);
 
   const setState = useCallback((next: GameState) => {
+    // The state payload is the most frequent server clock the client sees.
+    syncClock(next.serverNow);
     setStateRaw(next);
     setOnline(next.onlineCount);
   }, []);
+
+  // The first payload arrives from the page, not from a request.
+  useEffect(() => {
+    syncClock(initial?.serverNow);
+  }, [initial]);
 
   // seed chat history from the first state payload
   useEffect(() => {
@@ -152,6 +160,8 @@ export function useGame(initial: GameState | null): GameApi {
       onStatus: setSocketStatus,
       onEvent: (event) => {
         const type = event.type;
+        // The socket hello carries its own reading of the server clock.
+        if (type === 'hello' && typeof event.serverTime === 'number') syncClock(event.serverTime);
         if (type === 'party' || type === 'parties' || type === 'friends' || type === 'loot' || type === 'guild') {
           // Panels reload from the server on these; the event itself is not state.
           // Loot also ends a fight, so the character state is re-read as well.

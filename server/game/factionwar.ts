@@ -107,6 +107,8 @@ export interface FactionVendorView {
 }
 
 export interface FactionWarView {
+  /** The server clock when this view was built, in epoch milliseconds. */
+  serverNow: number;
   worlds: WarWorldView[];
   me: (FactionRef & { points: number }) | null;
   openWorlds: number;
@@ -549,8 +551,9 @@ export function buyFactionItem(
 /* ------------------------------------------------------------------ view -- */
 
 export function factionWarState(char: Character): FactionWarView {
+  const now = Date.now();
   ensureFactionWars();
-  const window = warWindow();
+  const window = warWindow(now);
   const territory = new Map(all<TerritoryRow>('SELECT * FROM faction_territories').map((row) => [row.world_id, row]));
   const wars = new Map(
     all<WarRow>('SELECT * FROM faction_wars WHERE cycle = ?', window.cycle).map((row) => [row.world_id, row]),
@@ -586,7 +589,7 @@ export function factionWarState(char: Character): FactionWarView {
     const standings = war ? (standingsByWar.get(war.id) ?? []) : [];
     const mine = war ? myPointsByWar.get(war.id) : undefined;
     const owner = territory.get(world.id);
-    const open = Boolean(war && war.status === 'active' && Date.now() < war.ends_at);
+    const open = Boolean(war && war.status === 'active' && now < war.ends_at);
     return {
       id: world.id,
       name: world.name,
@@ -619,6 +622,7 @@ export function factionWarState(char: Character): FactionWarView {
   const me = factionRef(char.faction);
 
   return {
+    serverNow: now,
     worlds,
     me: me ? { ...me, points: myPoints } : null,
     openWorlds: worlds.filter((world) => world.open).length,

@@ -192,9 +192,12 @@ export function crossBossView(char: Character, def: CrossBossDef, now = Date.now
   };
 }
 
-/** Every cross boss, in content order. */
-export function crossBossViews(char: Character, now = Date.now()): { bosses: CrossBossView[] } {
-  return { bosses: CROSS_BOSSES.map((def) => crossBossView(char, def, now)) };
+/** Every cross boss, in content order, with the server clock that dated them. */
+export function crossBossViews(
+  char: Character,
+  now = Date.now(),
+): { bosses: CrossBossView[]; serverNow: number } {
+  return { bosses: CROSS_BOSSES.map((def) => crossBossView(char, def, now)), serverNow: now };
 }
 
 /** Names of the worlds that struck this instance, for the kill announcement. */

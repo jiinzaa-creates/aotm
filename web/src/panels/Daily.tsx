@@ -3,6 +3,8 @@ import type { PanelProps } from '../game-types.ts';
 import { Bar, Chip, Empty, Panel, formatCount } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
 import { http } from '../api.ts';
+import { localText, relativeText } from '../time.ts';
+import { useResetRefresh, useServerNow } from '../useClock.ts';
 import './Daily.css';
 
 interface DailyRung {
@@ -25,6 +27,9 @@ interface DailyWelcome {
 }
 
 interface DailyView {
+  serverNow: number;
+  /** The next UTC midnight, when the next claim opens. */
+  nextResetAt: number;
   day: number;
   streak: number;
   claimedToday: boolean;
@@ -62,6 +67,10 @@ export default function DailyPanel({ game }: PanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const now = useServerNow();
+  // The claim becomes claimable at the boundary, so the panel reloads itself.
+  useResetRefresh([view?.nextResetAt], load);
 
   async function claim() {
     setBusy(true);
@@ -121,9 +130,10 @@ export default function DailyPanel({ game }: PanelProps) {
       }
     >
       <p className="lede">
-        One claim a day, counted on the UTC clock. One missed day keeps your run on the grace day, a streak freeze holds
-        a longer gap, and up to three unclaimed days bank for the next claim. Every reward is gold, experience or a
-        cosmetic — nothing here makes a fight easier.
+        One claim a day. Your next claim opens at {localText(view.nextResetAt, now)} — midnight UTC, the shared clock
+        every player resets on — {relativeText(view.nextResetAt, now)}. One missed day keeps your run on the grace
+        day, a streak freeze holds a longer gap, and up to three unclaimed days bank for the next claim. Every reward
+        is gold, experience or a cosmetic — nothing here makes a fight easier.
       </p>
 
       {view.welcome && (

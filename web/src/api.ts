@@ -1,6 +1,7 @@
 /** Typed-ish HTTP + WebSocket client for the game server. */
 import type { ApiErrorBody } from '../../shared/api.ts';
 import { apiUrl, remoteServer, socketUrl } from './env.ts';
+import { noteServerNow } from './time.ts';
 
 /** A page left waiting on a dead backend should say so, not spin forever. */
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -37,6 +38,8 @@ export async function http<T = unknown>(path: string, body?: unknown): Promise<T
       data = null;
     }
   }
+  // Every reply may carry the server's clock; the shared offset follows it.
+  noteServerNow(data);
   if (!res.ok) {
     const message = data?.error?.message ?? `Request failed (${res.status})`;
     throw new ApiError(res.status, message, data?.error?.code ?? 'error');

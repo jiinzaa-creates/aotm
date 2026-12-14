@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import type { PanelProps } from '../game-types.ts';
+import { localText, relativeText } from '../time.ts';
+import { useResetRefresh, useServerNow } from '../useClock.ts';
 import {
   Bar,
   Chip,
@@ -14,18 +16,17 @@ import {
   useUiPref,
 } from '../ui.tsx';
 
-function timeLeft(at: number): string {
-  const left = Math.max(0, at - Date.now());
-  const hours = Math.floor(left / 3_600_000);
-  const minutes = Math.floor((left % 3_600_000) / 60_000);
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-}
-
 export default function FactionsPanel({ game }: PanelProps) {
   const state = game.state!;
   const sworn = state.character.faction;
   const war = state.factionWar;
   const vendor = war?.vendor;
+  const now = useServerNow();
+  // A war window opens and closes at fixed instants; the state reloads at each.
+  useResetRefresh(
+    [war?.nextWindowAt, ...(war?.worlds ?? []).map((world) => (world.open ? world.endsAt : world.nextOpensAt))],
+    () => void game.refresh(),
+  );
   const [search, setSearch] = useUiPref<string>('factions.search', '');
   const [alignment, setAlignment] = useUiPref<string>('factions.alignment', 'all');
   const { isOpen, toggle } = useCollapse('factions', {});
@@ -119,7 +120,11 @@ export default function FactionsPanel({ game }: PanelProps) {
                   )}
                 </header>
                 <p className={`fineprint ${world.open ? 'war-open' : ''}`}>
-                  {world.open ? `Closes in ${timeLeft(world.endsAt)}` : `Next window in ${timeLeft(world.nextOpensAt)}`}
+                  {world.open
+                    ? `${relativeText(world.endsAt, now, 'window closes', 'window closing now')}`
+                    : `${relativeText(world.nextOpensAt, now, 'next window opens', 'window opening now')}`}
+                  {' · '}
+                  {localText(world.open ? world.endsAt : world.nextOpensAt, now)}
                   {world.myPoints > 0 ? ` · your contribution ${world.myPoints}` : ''}
                 </p>
                 <div className="war-standings">

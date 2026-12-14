@@ -238,6 +238,8 @@ export interface ArenaHistoryEntry {
 }
 
 export interface ArenaView {
+  /** The server clock when this view was built, in epoch milliseconds. */
+  serverNow: number;
   season: string;
   seasonLabel: string;
   seasonEndsAt: number;
@@ -1573,6 +1575,7 @@ function settleSeasonRewards(char: Character, season: string): ArenaView['season
 /* ------------------------------------------------------------------ views -- */
 
 export function arenaView(char: Character): ArenaView {
+  const now = Date.now();
   const season = seasonNow();
   const row = ratingRow(char.id, season);
   const bracket = bracketFor(row.rating);
@@ -1620,6 +1623,7 @@ export function arenaView(char: Character): ArenaView {
   const ladderAvatars = avatarsFor(ladderRows.map((entry) => entry.char_id));
 
   return {
+    serverNow: now,
     season,
     seasonLabel: `Season ${Number(season.slice(1))}`,
     seasonEndsAt: seasonWindow(season).end,

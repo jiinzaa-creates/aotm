@@ -2,20 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { http } from '../api.ts';
 import { Chip, Empty, Panel } from '../ui.tsx';
+import { resetText } from '../time.ts';
+import { useResetRefresh, useServerNow } from '../useClock.ts';
 import type { BountyBoardView, BountyView } from '../types.ts';
 import './Bounties.css';
 
-/** Plain words for a clock the server owns. */
-function timeLeft(endsAt: number): string {
-  const ms = Math.max(0, endsAt - Date.now());
-  const hours = Math.ceil(ms / 3_600_000);
-  if (hours <= 1) return 'resets within the hour';
-  if (hours < 24) return `resets in ${hours} hours`;
-  const days = Math.ceil(ms / 86_400_000);
-  return days === 1 ? 'resets tomorrow' : `resets in ${days} days`;
-}
-
-function BountyCard({ bounty, busy, onClaim }: { bounty: BountyView; busy: boolean; onClaim: (id: string) => void }) {
+function BountyCard({
+  bounty,
+  busy,
+  now,
+  onClaim,
+}: {
+  bounty: BountyView;
+  busy: boolean;
+  now: number;
+  onClaim: (id: string) => void;
+}) {
   return (
     <article className={`bounty-card tier-${bounty.tier} ${bounty.claimed ? 'is-claimed' : ''}`}>
       <header className="bounty-head">
@@ -46,7 +48,7 @@ function BountyCard({ bounty, busy, onClaim }: { bounty: BountyView; busy: boole
             Claim
           </button>
         ) : (
-          <span className="fineprint">{timeLeft(bounty.periodEndsAt)}</span>
+          <span className="fineprint">{resetText(bounty.periodEndsAt, now)}</span>
         )}
       </footer>
     </article>
@@ -72,6 +74,10 @@ export default function BountiesPanel({ game }: PanelProps) {
   useEffect(() => {
     void load();
   }, [load, game.state?.character.id]);
+
+  const now = useServerNow();
+  // A new slate arrives at the boundary; the board reloads into it.
+  useResetRefresh([board?.dailyEndsAt, board?.weeklyEndsAt], load);
 
   async function claim(id: string) {
     setBusy(id);
@@ -115,24 +121,24 @@ export default function BountiesPanel({ game }: PanelProps) {
         <>
           <Panel
             title="Today"
-            kicker={board ? timeLeft(board.dailyEndsAt) : 'loading'}
+            kicker={board ? resetText(board.dailyEndsAt, now) : 'loading'}
             actions={<span className="ps-count">{daily.length} hunt(s)</span>}
           >
             <div className="bounty-grid">
               {daily.map((bounty) => (
-                <BountyCard key={bounty.id} bounty={bounty} busy={busy === bounty.id} onClaim={claim} />
+                <BountyCard key={bounty.id} bounty={bounty} busy={busy === bounty.id} now={now} onClaim={claim} />
               ))}
             </div>
           </Panel>
 
           <Panel
             title="This week"
-            kicker={board ? timeLeft(board.weeklyEndsAt) : 'loading'}
+            kicker={board ? resetText(board.weeklyEndsAt, now) : 'loading'}
             actions={<span className="ps-count">{weekly.length} hunt(s)</span>}
           >
             <div className="bounty-grid">
               {weekly.map((bounty) => (
-                <BountyCard key={bounty.id} bounty={bounty} busy={busy === bounty.id} onClaim={claim} />
+                <BountyCard key={bounty.id} bounty={bounty} busy={busy === bounty.id} now={now} onClaim={claim} />
               ))}
             </div>
           </Panel>

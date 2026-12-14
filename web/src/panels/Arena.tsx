@@ -19,6 +19,8 @@ import {
 import { http } from '../api.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import { PrestigePips } from '../components/PrestigePips.tsx';
+import { clockNow, localText, relativeText } from '../time.ts';
+import { useResetRefresh } from '../useClock.ts';
 import './gameplay.css';
 
 const TACTICS: { id: 'aggressive' | 'balanced' | 'defensive'; label: string; note: string }[] = [
@@ -45,7 +47,8 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(Date.now());
+  // Corrected by the last payload, so a wrong device clock cannot shorten a bout.
+  const [now, setNow] = useState(clockNow);
   const [tab, setTab] = useUiPref<ArenaTab>('arena.tab', 'find');
   const [ladderQuery, setLadderQuery] = useState('');
   const [historyFilter, setHistoryFilter] = useUiPref<HistoryFilter>('arena.historyFilter', 'all');
@@ -83,9 +86,12 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
   }, [arena?.defense?.tactics]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setNow(clockNow()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // The season closes at a fixed instant; the board reloads into the next one.
+  useResetRefresh([arena?.seasonEndsAt], load);
 
   // Escape closes the bout summary; during a match the number keys pick a move.
   useEffect(() => {
@@ -511,8 +517,10 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
         </div>
         <div>
           <span className="kicker">season ends</span>
-          <strong>{new Date(arena.seasonEndsAt).toLocaleDateString()}</strong>
-          <span className="fineprint">{arena.ratedMatches} rated bouts</span>
+          <strong>{localText(arena.seasonEndsAt, now)}</strong>
+          <span className="fineprint">
+            {relativeText(arena.seasonEndsAt, now, 'season ends', 'season ended')} · {arena.ratedMatches} rated bouts
+          </span>
         </div>
       </div>
 
