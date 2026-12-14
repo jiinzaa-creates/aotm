@@ -33,6 +33,7 @@ import { WORLD_BY_ID } from '../content/worlds.ts';
 import { addItem, loadCharacterOrThrow, refreshDerived, saveCharacter, teachAbility } from './character.ts';
 import { validateCharacterName } from './creation.ts';
 import { formerNamesFor, recordVacatedName } from './rename.ts';
+import { escapeLike } from './playersearch.ts';
 import { ATTR_KEYS, ATTR_LABELS, now, uid, type Attributes, type Character, type RarityId } from '../core.ts';
 import { grantXp } from './progression.ts';
 import { syncFactionRankTitle } from './factionranks.ts';
@@ -148,7 +149,8 @@ function characterIdsForUsers(userIds: string[]): Map<string, string[]> {
 
 export function listPlayers(query = '', limit = 25): PlayerSummary[] {
   const needle = query.trim().toLowerCase();
-  const like = `%${needle}%`;
+  const folded = escapeLike(needle);
+  const like = `%${folded}%`;
   const bounded = Math.max(1, Math.min(50, Math.floor(limit) || 25));
   const rows = all<UserAdminRow & { top_level: number | null; last_seen: number | null; active_name: string | null }>(
     `SELECT u.id, u.username, u.role, u.created_at, u.active_char, u.banned_at, u.banned_until, u.ban_reason,
@@ -158,12 +160,12 @@ export function listPlayers(query = '', limit = 25): PlayerSummary[] {
             (SELECT MAX(c.last_seen) FROM characters c WHERE c.user_id = u.id) AS last_seen,
             (SELECT c.name FROM characters c WHERE c.id = u.active_char) AS active_name
        FROM users u
-      WHERE ? = '' OR u.username_lower LIKE ? OR EXISTS (
-            SELECT 1 FROM characters c WHERE c.user_id = u.id AND c.name_lower LIKE ?)
+      WHERE ? = '' OR u.username_lower LIKE ? ESCAPE '\\' OR EXISTS (
+            SELECT 1 FROM characters c WHERE c.user_id = u.id AND c.name_lower LIKE ? ESCAPE '\\')
          OR EXISTS (
             SELECT 1 FROM character_name_history h
               JOIN characters hc ON hc.id = h.char_id
-             WHERE hc.user_id = u.id AND h.name_lower LIKE ?)
+             WHERE hc.user_id = u.id AND h.name_lower LIKE ? ESCAPE '\\')
       ORDER BY COALESCE((SELECT MAX(c.last_seen) FROM characters c WHERE c.user_id = u.id), u.created_at) DESC
       LIMIT ?`,
     needle,

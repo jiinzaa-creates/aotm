@@ -46,7 +46,12 @@ export interface PlayerSearchView {
 }
 
 export function escapeLike(text: string): string {
-  return text.replace(/[\\\\%_]/g, (char) => `\\\\${char}`);
+  let out = '';
+  for (const char of text) {
+    if (char === '\\' || char === '%' || char === '_') out += '\\';
+    out += char;
+  }
+  return out;
 }
 
 function guildsFor(charIds: string[]): Map<string, GuildBadge> {
