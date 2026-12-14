@@ -90,7 +90,8 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
     };
   }
 
-  const folded = escapeLike(query.toLowerCase());
+  const lower = query.toLowerCase();
+  const folded = escapeLike(lower);
   const contains = `%${folded}%`;
   const prefix = `${folded}%`;
 
@@ -134,7 +135,7 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
       LIMIT ?`,
     contains,
     callerCharId,
-    folded,
+    lower,
     prefix,
     limit,
   );
