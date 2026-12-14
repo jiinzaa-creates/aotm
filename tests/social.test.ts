@@ -417,9 +417,9 @@ test('parties and friends are server-authoritative and own their data', { timeou
     assert.equal(inbox.body.incoming.length, 1);
     assert.equal(inbox.body.incoming[0].charId, alice.charId);
     assert.equal(
-      inbox.body.outgoing,
-      undefined,
-      'sent requests are not listed, so the list cannot be used to probe names',
+      inbox.body.outgoing.length,
+      0,
+      'the addressee has no requests of their own waiting',
     );
     requestId = inbox.body.incoming[0].requestId;
 

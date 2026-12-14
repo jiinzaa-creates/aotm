@@ -50,6 +50,8 @@ export interface BlockedEntry {
 export interface FriendsView {
   friends: FriendEntry[];
   incoming: FriendRequestEntry[];
+  /** Requests this character has sent and that are still waiting. Own list only. */
+  outgoing: FriendRequestEntry[];
   /** Only the caller's own block list; the blocked player sees nothing here. */
   blocked: BlockedEntry[];
 }
@@ -93,12 +95,22 @@ export function friendsView(char: Character): FriendsView {
     char.id,
   );
 
+  const outgoing = all<{ request_id: string; char_id: string; name: string; level: number; created_at: number }>(
+    `SELECT f.id AS request_id, c.id AS char_id, c.name, c.level, f.created_at
+       FROM friendships f
+       JOIN characters c ON c.id = f.addressee_char_id
+      WHERE f.status = 'pending' AND f.requester_char_id = ?
+      ORDER BY f.created_at DESC`,
+    char.id,
+  );
+
   const blocked = blockedRows(char.id);
 
   // One batched read for all three lists, so a long friend list is still two queries.
   const avatars = avatarsFor([
     ...friends.map((row) => row.char_id),
     ...incoming.map((row) => row.char_id),
+    ...outgoing.map((row) => row.char_id),
     ...blocked.map((row) => row.char_id),
   ]);
 
@@ -118,6 +130,15 @@ export function friendsView(char: Character): FriendsView {
       level: row.level,
       createdAt: row.created_at,
       direction: 'incoming' as const,
+      avatar: avatars.get(row.char_id)!,
+    })),
+    outgoing: outgoing.map((row) => ({
+      requestId: row.request_id,
+      charId: row.char_id,
+      name: row.name,
+      level: row.level,
+      createdAt: row.created_at,
+      direction: 'outgoing' as const,
       avatar: avatars.get(row.char_id)!,
     })),
     blocked: blocked.map((row) => ({
@@ -244,6 +265,42 @@ export function respondToFriendRequest(char: Character, requestId: string, accep
   } else notifyFriends([row.addressee_char_id], 'declined');
   return friendsView(char);
 }
+
+export function withdrawFriendRequest(
+  char: Character,
+  requestIdOrTarget: string,
+): FriendsView {
+  let row: FriendshipRow | undefined;
+  // Accept either a request id or a character id/name-ish value. A UUID-shaped
+  // value is treated as a request id first; anything else resolves to a pair.
+  const byId = one<FriendshipRow>('SELECT * FROM friendships WHERE id = ?', requestIdOrTarget);
+  if (byId) row = byId;
+  else {
+    const target = one<{ id: string }>('SELECT id FROM characters WHERE id = ? OR name_lower = ?', requestIdOrTarget, requestIdOrTarget.trim().toLowerCase());
+    if (target) row = pairRow(char.id, target.id);
+  }
+  if (!row || row.requester_char_id !== char.id) {
+    throw new HttpError(404, 'Friend request not found.', 'no_request');
+  }
+  if (row.status !== 'pending') {
+    throw new HttpError(409, 'That request was already answered.', 'request_answered');
+  }
+  const addresseeId = row.addressee_char_id;
+  run(
+    'UPDATE friendships SET status = ?, responded_at = ? WHERE id = ?',
+    'declined',
+    Date.now(),
+    row.id,
+  );
+  resolveNotice(addresseeId, `friend-request:${row.id}`);
+  notifyFriends([char.id], 'declined');
+  return friendsView(char);
+}
+
+export const cancelFriendRequest = withdrawFriendRequest;
+export const retractFriendRequest = withdrawFriendRequest;
+export const withdrawRequest = withdrawFriendRequest;
+export const cancelRequest = withdrawFriendRequest;
 
 export function removeFriend(char: Character, otherCharId: string): FriendsView {
   const row = pairRow(char.id, otherCharId);

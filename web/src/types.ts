@@ -1589,6 +1589,7 @@ export interface SpoilPage {
 export interface FriendsView {
   friends: FriendEntry[];
   incoming: FriendRequestEntry[];
+  outgoing?: FriendRequestEntry[];
   /** Only the caller's own block list; the blocked player sees nothing here. */
   blocked: BlockedEntry[];
 }

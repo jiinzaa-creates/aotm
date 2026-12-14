@@ -255,7 +255,7 @@ import {
   type ArenaAction,
 } from './game/arena.ts';
 import { ARENA_TACTICS_IDS } from './content/arena.ts';
-import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest } from './game/friends.ts';
+import { friendsView, removeFriend, respondToFriendRequest, sendFriendRequest, withdrawFriendRequest } from './game/friends.ts';
 import { blockPlayer, unblockPlayer } from './game/blocks.ts';
 import { claimMail, deleteMail, mailInbox, mailPage, pingMailbox, readMail, sendMail } from './game/mail.ts';
 import { bountyBoard, claimBounty } from './game/bounties.ts';
@@ -3283,6 +3283,30 @@ export const routes: RouteDef[] = [
         ...view,
         message: body.accept ? 'Friend request accepted.' : 'Friend request declined.',
       };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/friends/withdraw',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { requestId?: string; request_id?: string; id?: string; charId?: string; char_id?: string; name?: string };
+      const id =
+        body.requestId ?? body.request_id ?? body.id ?? body.charId ?? body.char_id ?? body.name ?? '';
+      const view = withdrawFriendRequest(char, String(id));
+      return { ...view, message: 'Friend request withdrawn.' };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/friends/cancel',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { requestId?: string; request_id?: string; id?: string; charId?: string; char_id?: string; name?: string };
+      const id =
+        body.requestId ?? body.request_id ?? body.id ?? body.charId ?? body.char_id ?? body.name ?? '';
+      const view = withdrawFriendRequest(char, String(id));
+      return { ...view, message: 'Friend request withdrawn.' };
     },
   },
   {

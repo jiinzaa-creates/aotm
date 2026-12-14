@@ -50,7 +50,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const [target, setTarget] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
-  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], blocked: [] });
+  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], outgoing: [], blocked: [] });
   const [remove, setRemove] = useState<{ charId: string; name: string } | null>(null);
   const [blockTarget, setBlockTarget] = useState<{ name: string } | null>(null);
   const [letters, setLetters] = useState<MailInbox | null>(null);
@@ -243,6 +243,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const here = state.nearby.filter((player) => player.name !== self && matches(player.name, player.locationName));
   const friendsShown = friends.friends.filter((friend) => matches(friend.name));
   const requestsShown = friends.incoming.filter((request) => matches(request.name));
+  const outgoingShown = (friends.outgoing ?? []).filter((request) => matches(request.name));
 
   const candidates = useMemo(
     () =>
@@ -805,6 +806,40 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                         }}
                       >
                         Decline
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Group>
+
+          <Group
+            label="Waiting on them"
+            count={outgoingShown.length}
+            open={isOpen('requests')}
+            onToggle={() => toggle('requests')}
+          >
+            {outgoingShown.length === 0 ? (
+              <Empty>No request of yours is waiting on an answer.</Empty>
+            ) : (
+              <div className="player-list">
+                {outgoingShown.map((request) => (
+                  <div key={request.requestId} className="player-row">
+                    <AvatarCard avatar={request.avatar} size="sm" />
+                    <div className="player-meta">
+                      <small>asked {timeAgo(request.createdAt)}</small>
+                    </div>
+                    <div className="button-row">
+                      <button
+                        className="btn tiny ghost"
+                        onClick={() => {
+                          void game
+                            .act('/api/friends/withdraw', { requestId: request.requestId })
+                            .then(loadFriends);
+                        }}
+                      >
+                        Withdraw
                       </button>
                     </div>
                   </div>
