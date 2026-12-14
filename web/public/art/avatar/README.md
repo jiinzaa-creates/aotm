@@ -686,3 +686,5 @@ tree (`validateContent()`), and the client draws them from `/art/avatar/<path>`.
 - feet-eternity-sabatons-feminine.png: fitted feminine variant Dec 13 generated.
 
 - feet-aegis-boots-feminine.png: fitted feminine variant Dec 13 generated.
+
+- feet-frontier-boots-feminine.png: fitted feminine variant Dec 13 generated.
