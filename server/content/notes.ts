@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-your-place-in-the-season',
+    date: '2026-12-14',
+    title: 'Your place in the season',
+    body: 'The Arena season ladder now shows your own row even when you rank below the names on view, and it says how many fighters are ranked, not only the top fifty it loads first. A Show lower ranks button brings the rest onto the list, a page at a time. Your bouts work the same way: the history says how many finished bouts you have, and a Show older bouts button brings back everything past the newest twenty. Ratings decide both orders; an equal rating goes to the higher peak, and the last tie keeps a fixed place. Fighting, ratings, rewards and refusals work as before.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-the-whole-vault-history',
     date: '2026-12-14',
     title: 'The whole vault history is reachable',

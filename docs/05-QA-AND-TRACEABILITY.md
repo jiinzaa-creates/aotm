@@ -537,6 +537,14 @@ an account or a character; removal stays a deliberate database operation.
   arena read after the season ends, not by a scheduled job.   Defense results are credited directly
   to gold and XP (the arena does not use the unimplemented mail claim flow). The PvP resolver uses
   direct-damage arts, heals and statuses, but not ability combos or mastery scaling.
+- The arena ladder and a fighter's bout history are read a page at a time. The arena view carries
+  the newest fifty ranks and the newest twenty bouts with the total beside them;
+  `GET /api/arena/ladder?before=` and `GET /api/arena/history?before=` walk older entries. The ladder
+  cursor is a rating, a peak and a character id, the history cursor is a finish time and a bout id, so
+  an equal rating or an equal finish moment can neither hide a row nor repeat one. A rated fighter
+  always carries a `standing` row, so a rank below the newest page is still shown and still reachable
+  by paging. Both reads are `no-store`; the ladder is public and the history is limited per character.
+  No schema change was needed.
 - Faction wars count solo and shared PvE kills, world-boss kills and supplied gold; arena wins do
   not contribute because the arena has its own ladder and anti-farm rules. Group contribution is
   flat per participant by enemy level, not weighted by damage share. Supply can be sent from any

@@ -126,6 +126,29 @@ interface MatchRow {
   finished_at: number | null;
 }
 
+interface LadderRow {
+  char_id: string;
+  name: string;
+  rating: number;
+  peak: number;
+  wins: number;
+  losses: number;
+}
+
+interface HistoryRow {
+  id: string;
+  mode: 'async' | 'live';
+  status: string;
+  winner_char_id: string | null;
+  attacker_char_id: string;
+  attacker_delta: number;
+  defender_delta: number;
+  rated: number;
+  finished_at: number;
+  attacker_name: string;
+  defender_name: string;
+}
+
 interface RatingRow {
   char_id: string;
   season: string;
@@ -237,6 +260,30 @@ export interface ArenaHistoryEntry {
   at: number;
 }
 
+export interface ArenaLadderEntry {
+  rank: number;
+  name: string;
+  rating: number;
+  bracket: string;
+  wins: number;
+  losses: number;
+  avatar: AvatarView;
+  /** An opaque place in the order; hand it back to read the next page. */
+  cursor: string;
+}
+
+export interface ArenaLadderPage {
+  entries: ArenaLadderEntry[];
+  total: number;
+  pageSize: number;
+}
+
+export interface ArenaHistoryPage {
+  entries: ArenaHistoryEntry[];
+  total: number;
+  pageSize: number;
+}
+
 export interface ArenaView {
   /** The server clock when this view was built, in epoch milliseconds. */
   serverNow: number;
@@ -252,21 +299,21 @@ export interface ArenaView {
   streak: number;
   ratedMatches: number;
   rank: number | null;
+  /** This fighter's own place, whether or not the newest ladder page holds it. */
+  standing: ArenaLadderEntry | null;
   defense: ArenaDefenseView | null;
   defensesToday: number;
   defenseCap: number;
   activeMatch: ArenaMatchView | null;
   queue: { queued: boolean; since: number | null; window: number } | null;
-  ladder: {
-    rank: number;
-    name: string;
-    rating: number;
-    bracket: string;
-    wins: number;
-    losses: number;
-    avatar: AvatarView;
-  }[];
+  /** The newest page of the season ladder; older ranks are read by cursor. */
+  ladder: ArenaLadderEntry[];
+  ladderTotal: number;
+  ladderPageSize: number;
+  /** The newest page of finished bouts; older bouts are read by cursor. */
   history: ArenaHistoryEntry[];
+  historyTotal: number;
+  historyPageSize: number;
   seasonPayout: { season: string; rank: number; gold: number } | null;
 }
 
@@ -1547,7 +1594,10 @@ function settleSeasonRewards(char: Character, season: string): ArenaView['season
   const previous = previousSeasonId(season);
   const window = seasonWindow(previous);
   if (Date.now() < window.end) return null;
-  const ratings = all<RatingRow>('SELECT * FROM pvp_ratings WHERE season = ? ORDER BY rating DESC', previous);
+  const ratings = all<RatingRow>(
+    'SELECT * FROM pvp_ratings WHERE season = ? ORDER BY rating DESC, peak DESC, char_id ASC',
+    previous,
+  );
   const mine = ratings.find((row) => row.char_id === char.id);
   if (!mine || mine.rated_matches < ARENA_SEASON.minMatchesForPayout) return null;
   const claimed = one<{ gold: number }>(
@@ -1574,53 +1624,142 @@ function settleSeasonRewards(char: Character, season: string): ArenaView['season
 
 /* ------------------------------------------------------------------ views -- */
 
+/**
+ * One page of positions, ranked by rating. `peak` breaks a rating tie and the
+ * character id breaks the last one, so the order is total: two fighters with the
+ * same rating and the same peak keep a steady place, and a page boundary never
+ * drops or repeats one of them.
+ */
+const LADDER_SELECT = `SELECT r.char_id, c.name, r.rating, r.peak, r.wins, r.losses
+   FROM pvp_ratings r JOIN characters c ON c.id = r.char_id
+  WHERE r.season = ? AND r.rated_matches > 0`;
+const LADDER_NEWEST = ' ORDER BY r.rating DESC, r.peak DESC, r.char_id ASC LIMIT ?';
+const LADDER_OLDER =
+  ' AND (r.rating < ? OR (r.rating = ? AND (r.peak < ? OR (r.peak = ? AND r.char_id > ?))))';
+
+/** Rows that sort ahead of this place: the count is its rank minus one. */
+function ladderRankBase(season: string, place: { rating: number; peak: number; charId: string }): number {
+  return (
+    one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM pvp_ratings r
+        WHERE r.season = ? AND r.rated_matches > 0
+          AND (r.rating > ? OR (r.rating = ? AND (r.peak > ? OR (r.peak = ? AND r.char_id < ?))))`,
+      season,
+      place.rating,
+      place.rating,
+      place.peak,
+      place.peak,
+      place.charId,
+    )?.n ?? 0
+  );
+}
+
+function ladderCount(): number {
+  return (
+    one<{ n: number }>('SELECT COUNT(*) AS n FROM pvp_ratings WHERE season = ? AND rated_matches > 0', seasonNow())
+      ?.n ?? 0
+  );
+}
+
+function ladderEntry(row: LadderRow, rank: number, avatar: AvatarView): ArenaLadderEntry {
+  return {
+    rank,
+    name: row.name,
+    rating: row.rating,
+    bracket: bracketFor(row.rating).label,
+    wins: row.wins,
+    losses: row.losses,
+    avatar,
+    cursor: `${row.rating}:${row.peak}:${row.char_id}`,
+  };
+}
+
+/**
+ * The cursor is a rating, a peak and a character id. A cursor that does not
+ * parse is ignored, so a hand-edited link shows the top of the ladder instead of
+ * failing.
+ */
+function ladderCursorOf(before: string | null | undefined): { rating: number; peak: number; charId: string } | null {
+  if (!before) return null;
+  const parts = before.split(':');
+  if (parts.length !== 3) return null;
+  const rating = Number(parts[0]);
+  const peak = Number(parts[1]);
+  const charId = parts[2]!;
+  if (!Number.isInteger(rating) || rating < 0 || !Number.isInteger(peak) || peak < 0) return null;
+  if (!charId || charId.length > 64) return null;
+  return { rating, peak, charId };
+}
+
+function historyCursorOf(before: string | null | undefined): { at: number; id: string } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const at = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isInteger(at) || at <= 0 || id.length > 64) return null;
+  return { at, id };
+}
+
+const HISTORY_SELECT = `SELECT m.id, m.mode, m.status, m.winner_char_id, m.attacker_char_id, m.attacker_delta,
+          m.defender_delta, m.rated, m.finished_at, a.name AS attacker_name, d.name AS defender_name
+   FROM pvp_matches m
+   JOIN characters a ON a.id = m.attacker_char_id
+   JOIN characters d ON d.id = m.defender_char_id
+  WHERE (m.attacker_char_id = ? OR m.defender_char_id = ?) AND m.status <> 'active'`;
+
+/** One page of finished bouts, newest first, with the id breaking a time tie. */
+function historyEntries(charId: string, cursor: { at: number; id: string } | null): ArenaHistoryEntry[] {
+  const rows = all<HistoryRow>(
+    HISTORY_SELECT +
+      (cursor ? ' AND (m.finished_at < ? OR (m.finished_at = ? AND m.id < ?))' : '') +
+      ' ORDER BY m.finished_at DESC, m.id DESC LIMIT ?',
+    ...(cursor
+      ? [charId, charId, cursor.at, cursor.at, cursor.id, ARENA_HISTORY_LIMIT]
+      : [charId, charId, ARENA_HISTORY_LIMIT]),
+  );
+  return rows.map((entry) => {
+    const mine = entry.attacker_char_id === charId;
+    return {
+      id: entry.id,
+      mode: entry.mode,
+      opponentName: mine ? entry.defender_name : entry.attacker_name,
+      result: entry.status === 'expired' ? 'expired' : entry.winner_char_id === charId ? 'win' : 'loss',
+      ratingDelta: mine ? entry.attacker_delta : entry.defender_delta,
+      rated: entry.rated === 1,
+      at: entry.finished_at,
+    } as ArenaHistoryEntry;
+  });
+}
+
+function historyCount(charId: string): number {
+  return (
+    one<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM pvp_matches WHERE (attacker_char_id = ? OR defender_char_id = ?) AND status <> 'active'",
+      charId,
+      charId,
+    )?.n ?? 0
+  );
+}
+
 export function arenaView(char: Character): ArenaView {
   const now = Date.now();
   const season = seasonNow();
   const row = ratingRow(char.id, season);
   const bracket = bracketFor(row.rating);
   const next = ARENA_BRACKETS.find((entry) => entry.min > row.rating) ?? null;
-  const ladderRows = all<{ char_id: string; name: string; rating: number; wins: number; losses: number }>(
-    `SELECT r.char_id, c.name, r.rating, r.wins, r.losses
-     FROM pvp_ratings r JOIN characters c ON c.id = r.char_id
-     WHERE r.season = ? AND r.rated_matches > 0
-     ORDER BY r.rating DESC, r.peak DESC LIMIT ?`,
-    season,
-    ARENA_LADDER_LIMIT,
-  );
-  const above = one<{ n: number }>(
-    'SELECT COUNT(*) AS n FROM pvp_ratings WHERE season = ? AND rated_matches > 0 AND rating > ?',
-    season,
-    row.rating,
-  );
+  const ladderRows = all<LadderRow>(LADDER_SELECT + LADDER_NEWEST, season, ARENA_LADDER_LIMIT);
+  const ladderTotal = ladderCount();
+  // A rated fighter always has a place, even below the newest page: the count is
+  // taken over the whole season, not over the fifty rows on screen.
+  const standingRank = row.rated_matches > 0 ? ladderRankBase(season, { rating: row.rating, peak: row.peak, charId: char.id }) + 1 : null;
+  const history = historyEntries(char.id, null);
+  const historyTotal = historyCount(char.id);
   const active = activeMatchFor(char.id);
   const defense = defenseRow(char.id, season);
-  const history = all<{
-    id: string;
-    mode: 'async' | 'live';
-    status: string;
-    winner_char_id: string | null;
-    attacker_char_id: string;
-    attacker_delta: number;
-    defender_delta: number;
-    rated: number;
-    finished_at: number;
-    attacker_name: string;
-    defender_name: string;
-  }>(
-    `SELECT m.id, m.mode, m.status, m.winner_char_id, m.attacker_char_id, m.attacker_delta, m.defender_delta,
-            m.rated, m.finished_at, a.name AS attacker_name, d.name AS defender_name
-     FROM pvp_matches m
-     JOIN characters a ON a.id = m.attacker_char_id
-     JOIN characters d ON d.id = m.defender_char_id
-     WHERE (m.attacker_char_id = ? OR m.defender_char_id = ?) AND m.status <> 'active'
-     ORDER BY m.finished_at DESC LIMIT ?`,
-    char.id,
-    char.id,
-    ARENA_HISTORY_LIMIT,
-  );
   const seasonPayout = settleSeasonRewards(char, season);
-  const ladderAvatars = avatarsFor(ladderRows.map((entry) => entry.char_id));
+  const ladderAvatars = avatarsFor([...ladderRows.map((entry) => entry.char_id), char.id]);
+  const myAvatar = ladderAvatars.get(char.id) ?? null;
 
   return {
     serverNow: now,
@@ -1635,7 +1774,20 @@ export function arenaView(char: Character): ArenaView {
     losses: row.losses,
     streak: row.streak,
     ratedMatches: row.rated_matches,
-    rank: row.rated_matches > 0 ? (above?.n ?? 0) + 1 : null,
+    rank: standingRank,
+    standing:
+      standingRank === null
+        ? null
+        : {
+            rank: standingRank,
+            name: char.name,
+            rating: row.rating,
+            bracket: bracket.label,
+            wins: row.wins,
+            losses: row.losses,
+            avatar: myAvatar!,
+            cursor: `${row.rating}:${row.peak}:${char.id}`,
+          },
     defense: defense
       ? {
           tactics: defense.tactics,
@@ -1649,55 +1801,56 @@ export function arenaView(char: Character): ArenaView {
     defenseCap: ARENA_ANTI_FARM.ratedDefensesPerDay,
     activeMatch: active ? matchView(active, char.id, JSON.parse(active.state_json) as MatchState) : null,
     queue: queueView(char.id),
-    ladder: ladderRows.map((entry, index) => ({
-      rank: index + 1,
-      name: entry.name,
-      rating: entry.rating,
-      bracket: bracketFor(entry.rating).label,
-      wins: entry.wins,
-      losses: entry.losses,
-      avatar: ladderAvatars.get(entry.char_id)!,
-    })),
-    history: history.map((entry) => {
-      const mine = entry.attacker_char_id === char.id;
-      return {
-        id: entry.id,
-        mode: entry.mode,
-        opponentName: mine ? entry.defender_name : entry.attacker_name,
-        result: entry.status === 'expired' ? 'expired' : entry.winner_char_id === char.id ? 'win' : 'loss',
-        ratingDelta: mine ? entry.attacker_delta : entry.defender_delta,
-        rated: entry.rated === 1,
-        at: entry.finished_at,
-      } as ArenaHistoryEntry;
-    }),
+    ladder: ladderRows.map((entry, index) => ladderEntry(entry, index + 1, ladderAvatars.get(entry.char_id)!)),
+    ladderTotal,
+    ladderPageSize: ARENA_LADDER_LIMIT,
+    history,
+    historyTotal,
+    historyPageSize: ARENA_HISTORY_LIMIT,
     seasonPayout,
   };
 }
 
-export function arenaLadder(limit = ARENA_LADDER_LIMIT): ArenaView['ladder'] {
-  // Public ladder only; personal arena state stays on the primary.
-  const rows = readAll<{ char_id: string; name: string; rating: number; wins: number; losses: number }>(
-    `SELECT r.char_id, c.name, r.rating, r.wins, r.losses
-     FROM pvp_ratings r JOIN characters c ON c.id = r.char_id
-     WHERE r.season = ? AND r.rated_matches > 0
-     ORDER BY r.rating DESC, r.peak DESC LIMIT ?`,
-    seasonNow(),
-    clamp(limit, 1, ARENA_LADDER_LIMIT),
+/**
+ * The season ladder, one page at a time. The view carries the newest page; this
+ * read walks lower, so a fighter ranked below it can still be found by name
+ * instead of vanishing from the ladder. Only public rows are read.
+ */
+export function arenaLadderPage(before?: string | null, limit = ARENA_LADDER_LIMIT): ArenaLadderPage {
+  const cursor = ladderCursorOf(before);
+  const size = clamp(limit, 1, ARENA_LADDER_LIMIT);
+  // A cursor names the last row already read, so the page starts one rank later.
+  const base = cursor ? ladderRankBase(seasonNow(), cursor) + 1 : 0;
+  const rows = readAll<LadderRow>(
+    LADDER_SELECT + (cursor ? LADDER_OLDER : '') + LADDER_NEWEST,
+    ...(cursor
+      ? [seasonNow(), cursor.rating, cursor.rating, cursor.peak, cursor.peak, cursor.charId, size]
+      : [seasonNow(), size]),
   );
   const avatars = avatarsFor(rows.map((entry) => entry.char_id));
-  return rows.map((entry, index) => ({
-    rank: index + 1,
-    name: entry.name,
-    rating: entry.rating,
-    bracket: bracketFor(entry.rating).label,
-    wins: entry.wins,
-    losses: entry.losses,
-    avatar: avatars.get(entry.char_id)!,
-  }));
+  return {
+    entries: rows.map((row, index) => ladderEntry(row, base + index + 1, avatars.get(row.char_id)!)),
+    total: ladderCount(),
+    pageSize: ARENA_LADDER_LIMIT,
+  };
+}
+
+export function arenaLadder(limit = ARENA_LADDER_LIMIT): ArenaLadderEntry[] {
+  // Public ladder only; personal arena state stays on the primary.
+  return arenaLadderPage(null, limit).entries;
+}
+
+/** One page of finished bouts, newest first, with the whole count beside it. */
+export function arenaHistoryPage(char: Character, before?: string | null): ArenaHistoryPage {
+  return {
+    entries: historyEntries(char.id, historyCursorOf(before)),
+    total: historyCount(char.id),
+    pageSize: ARENA_HISTORY_LIMIT,
+  };
 }
 
 export function arenaHistory(charId: string): ArenaHistoryEntry[] {
-  return arenaView(loadCharacterOrThrow(charId)).history;
+  return arenaHistoryPage(loadCharacterOrThrow(charId)).entries;
 }
 
 /** Test/ops hook: clear the in-memory queue without touching matches. */

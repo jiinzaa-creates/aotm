@@ -2098,6 +2098,29 @@ export interface ArenaHistoryEntry {
   at: number;
 }
 
+export interface ArenaLadderEntry {
+  rank: number;
+  name: string;
+  rating: number;
+  bracket: string;
+  wins: number;
+  losses: number;
+  avatar: AvatarView;
+  cursor: string;
+}
+
+export interface ArenaLadderPage {
+  ladder: ArenaLadderEntry[];
+  total: number;
+  pageSize: number;
+}
+
+export interface ArenaHistoryPage {
+  history: ArenaHistoryEntry[];
+  total: number;
+  pageSize: number;
+}
+
 export interface ArenaView {
   serverNow: number;
   season: string;
@@ -2112,20 +2135,17 @@ export interface ArenaView {
   streak: number;
   ratedMatches: number;
   rank: number | null;
+  standing: ArenaLadderEntry | null;
   defense: ArenaDefenseView | null;
   defensesToday: number;
   defenseCap: number;
   activeMatch: ArenaMatchView | null;
   queue: { queued: boolean; since: number | null; window: number } | null;
-  ladder: {
-    rank: number;
-    name: string;
-    rating: number;
-    bracket: string;
-    wins: number;
-    losses: number;
-    avatar: AvatarView;
-  }[];
+  ladder: ArenaLadderEntry[];
+  ladderTotal: number;
+  ladderPageSize: number;
   history: ArenaHistoryEntry[];
+  historyTotal: number;
+  historyPageSize: number;
   seasonPayout: { season: string; rank: number; gold: number } | null;
 }

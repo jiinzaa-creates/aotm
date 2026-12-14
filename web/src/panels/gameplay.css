@@ -65,6 +65,16 @@
 .ladder-note {
   margin-top: 8px;
 }
+.ladder-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+}
+.ladder-error {
+  color: var(--danger);
+}
 .profile-modal {
   display: flex;
   flex-direction: column;

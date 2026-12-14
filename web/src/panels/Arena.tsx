@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import type { ArenaMatchView, ArenaView } from '../types.ts';
+import type { ArenaHistoryEntry, ArenaHistoryPage, ArenaLadderEntry, ArenaLadderPage, ArenaMatchView, ArenaView } from '../types.ts';
 import {
   Bar,
   Chip,
@@ -55,6 +55,15 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
   const [historyFilter, setHistoryFilter] = useUiPref<HistoryFilter>('arena.historyFilter', 'all');
   const [historySort, setHistorySort] = useUiPref<HistorySort>('arena.historySort', 'newest');
   const [forfeitOpen, setForfeitOpen] = useState(false);
+  // Ranks and bouts older than the newest page, read by cursor as the player asks.
+  const [olderLadder, setOlderLadder] = useState<ArenaLadderEntry[]>([]);
+  const [loadingLadder, setLoadingLadder] = useState(false);
+  const [ladderError, setLadderError] = useState('');
+  const [ladderDone, setLadderDone] = useState(false);
+  const [olderHistory, setOlderHistory] = useState<ArenaHistoryEntry[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [historyDone, setHistoryDone] = useState(false);
   const potionGroups = useCollapse('arena.potions', { potions: true });
   const historyGroups = useCollapse('arena.history', { bouts: true });
 
@@ -62,6 +71,14 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
     try {
       const data = await http<{ arena: ArenaView }>('/api/arena');
       setArena(data.arena);
+      // A fresh view reloads the newest page and drops the older ones, so the
+      // board never mixes a stale page with a fresh one.
+      setOlderLadder([]);
+      setLadderError('');
+      setLadderDone(false);
+      setOlderHistory([]);
+      setHistoryError('');
+      setHistoryDone(false);
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read the arena.');
@@ -125,21 +142,86 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
     }
   }
 
+  const ladderAll = useMemo(() => {
+    const seen = new Set<number>();
+    return [...(arena?.ladder ?? []), ...olderLadder]
+      .filter((entry) => {
+        if (seen.has(entry.rank)) return false;
+        seen.add(entry.rank);
+        return true;
+      })
+      .sort((a, b) => a.rank - b.rank);
+  }, [arena?.ladder, olderLadder]);
+  const ladderTotal = arena?.ladderTotal ?? 0;
+
   const ladderRows = useMemo(() => {
-    const rows = arena?.ladder ?? [];
     const needle = ladderQuery.trim().toLowerCase();
-    if (!needle) return rows;
-    return rows.filter(
+    if (!needle) return ladderAll;
+    return ladderAll.filter(
       (entry) => entry.name.toLowerCase().includes(needle) || entry.bracket.toLowerCase().includes(needle),
     );
-  }, [arena?.ladder, ladderQuery]);
+  }, [ladderAll, ladderQuery]);
+
+  const historyAll = useMemo(() => {
+    const seen = new Set<string>();
+    return [...(arena?.history ?? []), ...olderHistory]
+      .filter((entry) => {
+        if (seen.has(entry.id)) return false;
+        seen.add(entry.id);
+        return true;
+      })
+      .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  }, [arena?.history, olderHistory]);
+  const historyTotal = arena?.historyTotal ?? 0;
 
   const historyRows = useMemo(() => {
-    const rows = (arena?.history ?? []).filter((entry) => historyFilter === 'all' || entry.result === historyFilter);
+    const rows = historyAll.filter((entry) => historyFilter === 'all' || entry.result === historyFilter);
     return historySort === 'delta'
-      ? [...rows].sort((a, b) => b.ratingDelta - a.ratingDelta)
-      : [...rows].sort((a, b) => b.at - a.at);
-  }, [arena?.history, historyFilter, historySort]);
+      ? [...rows].sort((a, b) => b.ratingDelta - a.ratingDelta || b.at - a.at)
+      : [...rows].sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  }, [historyAll, historyFilter, historySort]);
+
+  /** Read the ranks below the last row on screen. */
+  async function loadOlderLadder() {
+    const last = ladderAll[ladderAll.length - 1];
+    if (!last || loadingLadder) return;
+    setLoadingLadder(true);
+    setLadderError('');
+    try {
+      const page = await http<ArenaLadderPage>(`/api/arena/ladder?before=${encodeURIComponent(last.cursor)}`);
+      if (page.ladder.length === 0) setLadderDone(true);
+      setOlderLadder((rows) => {
+        const seen = new Set([...(arena?.ladder ?? []), ...rows].map((row) => row.rank));
+        return [...rows, ...page.ladder.filter((row) => !seen.has(row.rank))];
+      });
+    } catch (err) {
+      setLadderError(err instanceof Error ? err.message : 'Could not read lower ranks.');
+    } finally {
+      setLoadingLadder(false);
+    }
+  }
+
+  /** Read the bouts older than the last one on screen. */
+  async function loadOlderHistory() {
+    const last = historyAll[historyAll.length - 1];
+    if (!last || loadingHistory) return;
+    setLoadingHistory(true);
+    setHistoryError('');
+    try {
+      const page = await http<ArenaHistoryPage>(
+        `/api/arena/history?before=${encodeURIComponent(`${last.at}:${last.id}`)}`,
+      );
+      if (page.history.length === 0) setHistoryDone(true);
+      setOlderHistory((rows) => {
+        const seen = new Set([...(arena?.history ?? []), ...rows].map((row) => row.id));
+        return [...rows, ...page.history.filter((row) => !seen.has(row.id))];
+      });
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : 'Could not read older bouts.');
+    } finally {
+      setLoadingHistory(false);
+    }
+  }
 
   if (loading && !arena) {
     return (
@@ -162,12 +244,29 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
 
   const match = settled ?? arena.activeMatch;
   const potions = state.inventory.items.filter((item) => item.kind === 'consumable' && item.effect?.heal);
-  const myRow = arena.ladder.find((entry) => entry.name === state.character.name) ?? null;
+  const myRow = arena.standing && !ladderRows.some((entry) => entry.rank === arena.standing!.rank) ? arena.standing : null;
+  // The player's own place stays on show whenever the list above does not hold it,
+  // whether that is because it is below the page or because a search hid it.
+  const pinnedRow = myRow ? (
+    <div className="ladder ladder-pinned" aria-label="Your ladder row">
+      <div className="ladder-row you">
+        <span className="mono">{myRow.rank}</span>
+        <span className="ladder-name">
+          <AvatarCard avatar={myRow.avatar} size="sm" name={myRow.name} />
+          <small>you · {myRow.bracket}</small>
+        </span>
+        <span className="mono">{myRow.rating}</span>
+        <span className="mono">
+          {myRow.wins}–{myRow.losses}
+        </span>
+      </div>
+    </div>
+  ) : null;
   const historyCounts: Record<HistoryFilter, number> = {
-    all: arena.history.length,
-    win: arena.history.filter((entry) => entry.result === 'win').length,
-    loss: arena.history.filter((entry) => entry.result === 'loss').length,
-    expired: arena.history.filter((entry) => entry.result === 'expired').length,
+    all: historyAll.length,
+    win: historyAll.filter((entry) => entry.result === 'win').length,
+    loss: historyAll.filter((entry) => entry.result === 'loss').length,
+    expired: historyAll.filter((entry) => entry.result === 'expired').length,
   };
 
   if (settled) {
@@ -533,8 +632,8 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
         onChange={setTab}
         options={[
           { id: 'find', label: 'Find a fight' },
-          { id: 'ladder', label: 'Season ladder', count: arena.ladder.length },
-          { id: 'history', label: 'Your bouts', count: arena.history.length },
+          { id: 'ladder', label: 'Season ladder', count: ladderTotal },
+          { id: 'history', label: 'Your bouts', count: historyTotal },
         ]}
       />
 
@@ -647,7 +746,11 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
       {tab === 'ladder' && (
         <Panel
           title="Season ladder"
-          kicker={`${arena.ladder.length} ranked`}
+          kicker={
+            ladderAll.length < ladderTotal
+              ? `top ${ladderAll.length} of ${ladderTotal} ranked`
+              : `${ladderTotal} ranked`
+          }
           actions={
             <SearchInput
               value={ladderQuery}
@@ -657,18 +760,21 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
             />
           }
         >
-          {arena.ladder.length === 0 ? (
+          {ladderTotal === 0 ? (
             <Empty>No rated bouts yet this season. The first challenge sets the tone.</Empty>
           ) : ladderRows.length === 0 ? (
-            <Empty
-              action={
-                <button className="btn small" onClick={() => setLadderQuery('')}>
-                  Clear search
-                </button>
-              }
-            >
-              Nobody on the ladder matches “{ladderQuery}”.
-            </Empty>
+            <>
+              <Empty
+                action={
+                  <button className="btn small" onClick={() => setLadderQuery('')}>
+                    Clear search
+                  </button>
+                }
+              >
+                Nobody on the ladder matches “{ladderQuery}”.
+              </Empty>
+              {pinnedRow}
+            </>
           ) : (
             <>
               <div className="ladder">
@@ -680,8 +786,8 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
                 </div>
                 {ladderRows.map((entry) => (
                   <div
-                    key={`${entry.rank}-${entry.name}`}
-                    className={`ladder-row ${entry.name === state.character.name ? 'you' : ''}`}
+                    key={entry.rank}
+                    className={`ladder-row ${entry.rank === arena.standing?.rank ? 'you' : ''}`}
                   >
                     <span className="mono">{entry.rank}</span>
                     <span className="ladder-name">
@@ -695,28 +801,45 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
                   </div>
                 ))}
               </div>
-              {myRow && (
-                <div className="ladder ladder-pinned" aria-label="Your ladder row">
-                  <div className="ladder-row you">
-                    <span className="mono">{myRow.rank}</span>
-                    <span className="ladder-name">
-                      <AvatarCard avatar={myRow.avatar} size="sm" name={myRow.name} />
-                      <small>you · {myRow.bracket}</small>
-                    </span>
-                    <span className="mono">{myRow.rating}</span>
-                    <span className="mono">
-                      {myRow.wins}–{myRow.losses}
-                    </span>
-                  </div>
+              {pinnedRow}
+              {!ladderDone && ladderAll.length < ladderTotal && (
+                <div className="ladder-more">
+                  <button
+                    className="btn small ghost"
+                    disabled={loadingLadder}
+                    onClick={() => void loadOlderLadder()}
+                  >
+                    {loadingLadder
+                      ? 'Loading lower ranks…'
+                      : `Show lower ranks (${ladderTotal - ladderAll.length} more)`}
+                  </button>
+                  {ladderError && <p className="fineprint ladder-error">{ladderError}</p>}
                 </div>
               )}
+              <p className="fineprint ladder-note">
+                {ladderAll.length < ladderTotal
+                  ? `You are looking at the top ${ladderAll.length} of ${ladderTotal} ranked fighters, and your own row stays on show below the list. Ratings decide the order; an equal rating goes to the higher peak, and the last tie keeps a fixed place, so nobody moves between reads.`
+                  : `That is every ranked fighter this season: ${ladderTotal} in all. Ratings decide the order; an equal rating goes to the higher peak, and the last tie keeps a fixed place, so nobody moves between reads.`}
+              </p>
             </>
+          )}
+          {!arena.standing && (
+            <p className="fineprint ladder-note">
+              Fight one rated bout and your own rank appears here, even when it sits below the ranks on view.
+            </p>
           )}
         </Panel>
       )}
 
       {tab === 'history' && (
-        <Panel title="Your bouts" kicker={`${arena.history.length} recent`}>
+        <Panel
+          title="Your bouts"
+          kicker={
+            historyAll.length < historyTotal
+              ? `${historyAll.length} of ${historyTotal} bouts`
+              : `${historyTotal} bout${historyTotal === 1 ? '' : 's'}`
+          }
+        >
           <div className="ui-toolbar">
             <FilterChips
               label="Bout result"
@@ -744,7 +867,7 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
             open={historyGroups.isOpen('bouts')}
             onToggle={() => historyGroups.toggle('bouts')}
           >
-            {arena.history.length === 0 ? (
+            {historyTotal === 0 ? (
               <Empty
                 action={
                   <>
@@ -788,6 +911,27 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
               </div>
             )}
           </Group>
+          {!historyDone && historyAll.length < historyTotal && (
+            <div className="ladder-more">
+              <button
+                className="btn small ghost"
+                disabled={loadingHistory}
+                onClick={() => void loadOlderHistory()}
+              >
+                {loadingHistory
+                  ? 'Loading older bouts…'
+                  : `Show older bouts (${historyTotal - historyAll.length} more)`}
+              </button>
+              {historyError && <p className="fineprint ladder-error">{historyError}</p>}
+            </div>
+          )}
+          {historyTotal > 0 && (
+            <p className="fineprint ladder-note">
+              {historyAll.length < historyTotal
+                ? `You are looking at the newest ${historyAll.length} of ${historyTotal} bouts. Every finished bout is kept, so the rest is still here, and the filters and counts above cover only the bouts you have loaded.`
+                : 'That is every finished bout you have fought. The order is fixed: newest first, and two bouts finished in the same moment keep a steady place.'}
+            </p>
+          )}
         </Panel>
       )}
     </div>

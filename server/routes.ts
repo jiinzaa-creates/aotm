@@ -241,8 +241,8 @@ import {
 import { expeditionView } from './game/expeditions.ts';
 import { GUILD_MEMBER_RANKS } from './content/guilds.ts';
 import {
-  arenaHistory,
-  arenaLadder,
+  arenaHistoryPage,
+  arenaLadderPage,
   arenaView,
   forfeitArenaMatch,
   joinQueue,
@@ -3481,14 +3481,21 @@ export const routes: RouteDef[] = [
   {
     method: 'GET',
     path: '/api/arena/ladder',
-    handler: () => ({ ladder: arenaLadder() }),
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const page = arenaLadderPage((ctx.query.get('before') ?? '').slice(0, 80));
+      return { ladder: page.entries, total: page.total, pageSize: page.pageSize };
+    },
   },
   {
     method: 'GET',
     path: '/api/arena/history',
+    cacheControl: 'no-store',
     handler: (ctx) => {
       const char = activeChar(ctx);
-      return { history: arenaHistory(char.id) };
+      rateLimit(`arena:history:${char.id}`, 120, 60_000);
+      const page = arenaHistoryPage(char, (ctx.query.get('before') ?? '').slice(0, 80));
+      return { history: page.entries, total: page.total, pageSize: page.pageSize };
     },
   },
   {
