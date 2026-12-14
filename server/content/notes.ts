@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-roster-with-the-refused',
+    date: '2026-12-14',
+    title: 'No roster with the refused',
+    body: 'Blocking someone now hides each of you from the other\'s guild roster: neither sees the other\'s name, level, rank or contribution line; counts match what you see. Officers cannot kick, change the rank of, or hand leadership to someone in a blocked pair. A guild invitation that would seat a blocked pair is refused like any other unavailable invitation, and guild notices that name a blocked member no longer reach the other side. Membership, treasury, upgrades, missions and expedition progress are unchanged; unblocking restores the ordinary view. Nobody is told a block was the reason.',
+    tags: ['social', 'guild'],
+  },
+  {
     id: '2026-12-no-party-with-the-refused',
     date: '2026-12-14',
     title: 'No party with the refused',

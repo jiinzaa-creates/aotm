@@ -260,7 +260,12 @@ function rosterIds(guildId: string): string[] {
 function notifyGuild(charIds: string[], reason: GuildEventReason, actor: Character): void {
   if (charIds.length === 0) return;
   const payload = { type: 'guild', reason, actorCharId: actor.id, actorName: actor.name, at: Date.now() };
-  for (const charId of charIds) sendToChar(charId, payload);
+  for (const charId of charIds) {
+    // A blocked pair never receives a guild notice that names the other side,
+    // in either direction; everyone else still hears it.
+    if (pairBlocked(charId, actor.id)) continue;
+    sendToChar(charId, payload);
+  }
 }
 
 /* ------------------------------------------------------------- capacity -- */
@@ -472,8 +477,11 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
   const next = nextGuildLevel(guild.xp);
   const rank = memberRank(guild, viewerCharId) ?? 'recruit';
   const permissions = permissionsFor(guild, viewerCharId);
-  const leader = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', guild.leader_char_id);
-  const memberRows = all<{
+  const leaderBlocked = pairBlocked(viewerCharId, guild.leader_char_id);
+  const leader = leaderBlocked
+    ? null
+    : one<{ name: string }>('SELECT name FROM characters WHERE id = ?', guild.leader_char_id);
+  const allMemberRows = all<{
     char_id: string;
     name: string;
     level: number;
@@ -495,9 +503,12 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     guild.id,
     guild.leader_char_id,
   );
-  const avatars = avatarsFor(memberRows.map((member) => member.char_id));
-  const companions = activeCompanionsFor(memberRows.map((member) => member.char_id));
-  const members: GuildMemberView[] = memberRows.map((member) => ({
+  const visibleMemberRows = allMemberRows.filter(
+    (member) => !pairBlocked(viewerCharId, member.char_id),
+  );
+  const avatars = avatarsFor(visibleMemberRows.map((member) => member.char_id));
+  const companions = activeCompanionsFor(visibleMemberRows.map((member) => member.char_id));
+  const members: GuildMemberView[] = visibleMemberRows.map((member) => ({
     charId: member.char_id,
     name: member.name,
     level: member.level,
@@ -559,9 +570,10 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     item_json: string;
     qty: number;
     deposited_at: number;
+    deposited_by: string | null;
     deposited_by_name: string | null;
   }>(
-    `SELECT b.id, b.item_json, b.qty, b.deposited_at, c.name AS deposited_by_name
+    `SELECT b.id, b.item_json, b.qty, b.deposited_at, b.deposited_by, c.name AS deposited_by_name
        FROM guild_bank b
        LEFT JOIN characters c ON c.id = b.deposited_by
       WHERE b.guild_id = ?
@@ -569,6 +581,7 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     guild.id,
   ).map((row) => {
     const item = parseItem(row.item_json);
+    const blockedDepositor = row.deposited_by ? pairBlocked(viewerCharId, row.deposited_by) : false;
     return {
       id: row.id,
       name: item.name,
@@ -578,7 +591,7 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
       tier: item.tier,
       icon: item.icon,
       qty: row.qty,
-      depositedByName: row.deposited_by_name,
+      depositedByName: blockedDepositor ? null : row.deposited_by_name,
       depositedAt: row.deposited_at,
     } satisfies GuildBankItemView;
   });
@@ -594,8 +607,8 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
   // wait on someone who already joined.
   run('DELETE FROM guild_invites WHERE expires_at <= ?', Date.now());
   const invites: GuildPendingInviteView[] = permissions.includes('invite')
-    ? all<{ id: string; invitee_name: string; created_at: number; expires_at: number }>(
-        `SELECT i.id, c.name AS invitee_name, i.created_at, i.expires_at
+    ? all<{ id: string; invitee_char_id: string; invitee_name: string; created_at: number; expires_at: number }>(
+        `SELECT i.id, i.invitee_char_id, c.name AS invitee_name, i.created_at, i.expires_at
            FROM guild_invites i
            JOIN characters c ON c.id = i.invitee_char_id
           WHERE i.guild_id = ?
@@ -604,12 +617,14 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
           ORDER BY i.created_at DESC`,
         guild.id,
         Date.now(),
-      ).map((row) => ({
-        id: row.id,
-        inviteeName: row.invitee_name,
-        createdAt: row.created_at,
-        expiresAt: row.expires_at,
-      }))
+      )
+        .filter((row) => !pairBlocked(viewerCharId, row.invitee_char_id))
+        .map((row) => ({
+          id: row.id,
+          inviteeName: row.invitee_name,
+          createdAt: row.created_at,
+          expiresAt: row.expires_at,
+        }))
     : [];
 
   // The announcement belongs to the guild, not the author: a departed or
@@ -619,12 +634,13 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     // The byline survives only while the author is still on this roster (or
     // still its leader); a departed or deleted author degrades to null.
     const stillMember =
-      guild.announcement_by === guild.leader_char_id ||
-      !!one<{ ok: number }>(
-        'SELECT 1 AS ok FROM guild_members WHERE guild_id = ? AND char_id = ?',
-        guild.id,
-        guild.announcement_by,
-      );
+      !pairBlocked(viewerCharId, guild.announcement_by) &&
+      (guild.announcement_by === guild.leader_char_id ||
+        !!one<{ ok: number }>(
+          'SELECT 1 AS ok FROM guild_members WHERE guild_id = ? AND char_id = ?',
+          guild.id,
+          guild.announcement_by,
+        ));
     if (stillMember) {
       const author = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', guild.announcement_by);
       announcementByName = author?.name ?? null;
@@ -858,6 +874,14 @@ export function respondToGuildInvite(char: Character, inviteId: string, accept: 
     };
   }
 
+  // Defence in depth: a blocked pair must never be seated together, even when a
+  // third-party officer issued the invitation. The pending invite row is
+  // consumed so nobody waits on an invitation that can no longer be accepted.
+  const currentMembers = all<{ char_id: string }>('SELECT char_id FROM guild_members WHERE guild_id = ?', guild.id);
+  if (currentMembers.some((member) => pairBlocked(char.id, member.char_id))) {
+    run('DELETE FROM guild_invites WHERE id = ?', invite.id);
+    throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
+  }
   if (rowForChar(char.id)) {
     throw new HttpError(409, 'You are already in a guild. Leave it before joining another.', 'already_in_guild');
   }
@@ -945,7 +969,7 @@ export function transferGuildLeadership(char: Character, targetCharId: string): 
     guild.id,
     targetCharId,
   );
-  if (!target) throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
+  if (!target || pairBlocked(char.id, targetCharId)) throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
 
   try {
     run('UPDATE guilds SET leader_char_id = ?, updated_at = ? WHERE id = ?', targetCharId, Date.now(), guild.id);
@@ -971,7 +995,7 @@ export function setGuildRank(char: Character, targetCharId: string, rank: GuildM
     guild.id,
     targetCharId,
   );
-  if (!target) throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
+  if (!target || pairBlocked(char.id, targetCharId)) throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
 
   const actor = GUILD_RANK_BY_ID.get(memberRank(guild, char.id) ?? 'recruit')!;
   const targetDef = GUILD_RANK_BY_ID.get(target.rank)!;
@@ -1003,7 +1027,7 @@ export function kickFromGuild(char: Character, targetCharId: string): GuildView 
     guild.id,
     targetCharId,
   );
-  if (!target) throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
+  if (!target || pairBlocked(char.id, targetCharId)) throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
 
   const actor = GUILD_RANK_BY_ID.get(memberRank(guild, char.id) ?? 'recruit')!;
   if (actor.order <= GUILD_RANK_BY_ID.get(target.rank)!.order) {
