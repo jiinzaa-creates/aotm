@@ -154,6 +154,7 @@ function BagCard({
         </span>
       </button>
       {item.equipped && <span className="bag-equipped">EQUIPPED</span>}
+      {item.kept && <span className="bag-equipped">KEPT</span>}
       {equipment && (
         <div className="bag-card-actions">
           <button
@@ -397,6 +398,7 @@ export default function InventoryPanel({ game }: PanelProps) {
   const [groupBy, setGroupBy] = useUiPref<GroupBy>('inventory.group', 'slot');
   const [usableOnly, setUsableOnly] = useUiPref<boolean>('inventory.usable', false);
   const [hideEquipped, setHideEquipped] = useUiPref<boolean>('inventory.hideEquipped', false);
+  const [keptOnly, setKeptOnly] = useUiPref<boolean>('inventory.keptOnly', false);
   const [search, setSearch] = useUiPref<string>('inventory.search', '');
   const [craftOrder, setCraftOrder] = useUiPref<'ready' | 'all'>('inventory.craftOrder', 'ready');
   const [craftTrade, setCraftTrade] = useUiPref<'all' | 'smithing' | 'alchemy'>('inventory.craftTrade', 'all');
@@ -455,6 +457,7 @@ export default function InventoryPanel({ game }: PanelProps) {
       if (filter !== 'all' && kindOf(item) !== filter) return false;
       if (usableOnly && !isUsable(item)) return false;
       if (hideEquipped && item.equipped) return false;
+      if (keptOnly && !item.kept) return false;
       return true;
     });
     const order = new Map(items.map((item, index) => [item.inventoryId, index]));
@@ -481,7 +484,7 @@ export default function InventoryPanel({ game }: PanelProps) {
       }
     };
     return [...rows].sort(compare);
-  }, [searched, filter, usableOnly, hideEquipped, sort, items]);
+  }, [searched, filter, usableOnly, hideEquipped, keptOnly, sort, items]);
 
   const groups = useMemo(() => {
     if (groupBy === 'none') return [{ id: 'all', label: 'All items', rows: visible }];
@@ -819,6 +822,14 @@ export default function InventoryPanel({ game }: PanelProps) {
               >
                 Hide equipped
               </button>
+              <button
+                type="button"
+                className={`ui-chip ${keptOnly ? 'active' : ''}`}
+                aria-pressed={keptOnly}
+                onClick={() => setKeptOnly(!keptOnly)}
+              >
+                Kept only
+              </button>
             </div>
           </div>
 
@@ -832,6 +843,7 @@ export default function InventoryPanel({ game }: PanelProps) {
                     setFilter('all');
                     setUsableOnly(false);
                     setHideEquipped(false);
+                    setKeptOnly(false);
                   }}
                 >
                   Clear filters
@@ -913,6 +925,7 @@ export default function InventoryPanel({ game }: PanelProps) {
                     {selected.element && <Chip color="var(--energy)">{selected.element}</Chip>}
                     {selected.qty > 1 && <Chip>×{selected.qty}</Chip>}
                     {selected.equipped && <Chip color="#7ff5b0">EQUIPPED</Chip>}
+                    {selected.kept && <Chip color="var(--accent, #b8a9ff)">Kept</Chip>}
                     {selected.minLevel > state.character.level && (
                       <Chip color="var(--danger)">needs level {selected.minLevel}</Chip>
                     )}
@@ -1012,6 +1025,15 @@ export default function InventoryPanel({ game }: PanelProps) {
                   Unequip
                 </button>
               )}
+              <button
+                className="btn ghost"
+                disabled={game.busy}
+                onClick={() =>
+                  game.act('/api/inventory/keep', { itemId: selected.inventoryId, kept: !selected.kept })
+                }
+              >
+                {selected.kept ? 'Unkeep' : 'Keep'}
+              </button>
               {selected.kind === 'manual' && (
                 <button
                   className="btn"
@@ -1048,19 +1070,23 @@ export default function InventoryPanel({ game }: PanelProps) {
                   </button>
                   <button
                     className="btn ghost"
-                    disabled={game.busy}
+                    disabled={game.busy || Boolean(selected.kept)}
+                    title={selected.kept ? 'Kept — unmark to salvage' : 'Salvage'}
                     onClick={() => game.act('/api/inventory/salvage', { itemId: selected.inventoryId })}
                   >
                     Salvage
+                    {selected.kept && <small>Kept — unmark to salvage</small>}
                   </button>
                 </>
               )}
               <button
                 className="btn ghost"
-                disabled={game.busy}
+                disabled={game.busy || Boolean(selected.kept)}
+                title={selected.kept ? 'Kept — unmark to sell' : 'Sell'}
                 onClick={() => game.act('/api/inventory/sell', { itemId: selected.inventoryId })}
               >
                 Sell for {formatCount(selected.value * selected.qty)} gold
+                {selected.kept && <small>Kept — unmark to sell</small>}
               </button>
 
               <div className="market-form">
@@ -1082,11 +1108,18 @@ export default function InventoryPanel({ game }: PanelProps) {
                 </p>
                 <button
                   className="btn small"
-                  disabled={game.busy || selected.equipped || price < 1}
-                  title={selected.equipped ? 'Unequip before listing' : 'List on market'}
+                  disabled={game.busy || selected.equipped || price < 1 || Boolean(selected.kept)}
+                  title={
+                    selected.kept
+                      ? 'Kept — unmark to list'
+                      : selected.equipped
+                        ? 'Unequip before listing'
+                        : 'List on market'
+                  }
                   onClick={() => game.act('/api/market/list', { itemId: selected.inventoryId, price })}
                 >
                   List on market
+                  {selected.kept && <small>Kept — unmark to list</small>}
                 </button>
                 <p className="fineprint">Listed items leave your bag until sold or cancelled.</p>
               </div>

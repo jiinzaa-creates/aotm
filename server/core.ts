@@ -195,6 +195,7 @@ export interface InventoryRow {
   slot: string | null;
   qty: number;
   listed: number;
+  kept: number;
   created_at: number;
 }
 

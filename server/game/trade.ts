@@ -193,7 +193,7 @@ function itemView(row: InventoryRow): TradeItemView {
 
 /** Unequipped, unlisted, not a season reward: the rows an offer may name. */
 function eligibleRow(row: InventoryRow): boolean {
-  return !row.slot && !row.listed && !isPassOnlyItem(row.template_id);
+  return !row.slot && !row.listed && !row.kept && !isPassOnlyItem(row.template_id);
 }
 
 function eligibleItems(charId: string): TradeItemView[] {
@@ -219,6 +219,7 @@ function offeredItems(tradeId: string, side: Side): TradeItemView[] {
       slot: null,
       qty: 1,
       listed: 0,
+      kept: 0,
       created_at: 0,
     }),
   );
@@ -387,7 +388,13 @@ function validateOfferItems(charId: string, itemIds: string[]): InventoryRow[] {
   }
   return itemIds.map((inventoryId) => {
     const row = one<InventoryRow>('SELECT * FROM inventory WHERE id = ? AND char_id = ?', inventoryId, charId);
-    if (!row || !eligibleRow(row)) {
+    if (!row) {
+      throw new HttpError(400, 'That item cannot be traded.', 'trade_item_unavailable');
+    }
+    if (row.kept) {
+      throw new HttpError(400, "You've marked this as kept. Unmark it first if you mean to part with it.", 'kept');
+    }
+    if (!eligibleRow(row)) {
       throw new HttpError(400, 'That item cannot be traded.', 'trade_item_unavailable');
     }
     return row;

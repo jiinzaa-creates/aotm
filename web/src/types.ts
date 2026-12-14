@@ -195,6 +195,8 @@ export interface ItemView {
   slotLabel: string;
   value: number;
   rarityColor: string;
+  /** Player-set keep flag. Private bag state. */
+  kept?: boolean;
   /** Avatar art from the template, when it has any. */
   appearance?: { art: string; layer: string };
 }

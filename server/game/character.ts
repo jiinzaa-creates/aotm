@@ -337,6 +337,15 @@ export function countMaterials(charId: string, templateId: string): number {
   return row?.total ?? 0;
 }
 
+export function countUnkeptMaterials(charId: string, templateId: string): number {
+  const row = one<{ total: number | null }>(
+    'SELECT SUM(qty) AS total FROM inventory WHERE char_id = ? AND listed = 0 AND template_id = ? AND (kept = 0 OR kept IS NULL)',
+    charId,
+    templateId,
+  );
+  return row?.total ?? 0;
+}
+
 export function spendGold(char: Character, amount: number): void {
   if (amount <= 0) return;
   const res = run('UPDATE characters SET gold = gold - ? WHERE id = ? AND gold >= ?', amount, char.id, amount);

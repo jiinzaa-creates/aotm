@@ -181,6 +181,7 @@ import {
   listOnMarket,
   salvage,
   sell,
+  setKept,
   unequip,
   useConsumableOutOfCombat,
   inventoryView,
@@ -2381,6 +2382,49 @@ export const routes: RouteDef[] = [
       const body = (ctx.body ?? {}) as { itemId?: string };
       const result = salvage(char.id, str(body.itemId, 'Item', 64));
       return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/inventory/keep',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { itemId?: string; item_id?: string; kept?: unknown; keep?: unknown; state?: unknown };
+      const itemId = str(body.itemId ?? body.item_id, 'Item', 64);
+      let desired: boolean;
+      if (body.kept !== undefined) desired = Boolean(body.kept);
+      else if (body.keep !== undefined) desired = Boolean(body.keep);
+      else if (body.state !== undefined) desired = Boolean(body.state);
+      else desired = true;
+      const result = setKept(char.id, itemId, desired);
+      return { state: buildState(char.id), message: result.message, item: result.item };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/inventory/unkeep',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { itemId?: string; item_id?: string };
+      const itemId = str(body.itemId ?? body.item_id, 'Item', 64);
+      const result = setKept(char.id, itemId, false);
+      return { state: buildState(char.id), message: result.message, item: result.item };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/inventory/kept',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { itemId?: string; item_id?: string; kept?: unknown; keep?: unknown; state?: unknown };
+      const itemId = str(body.itemId ?? body.item_id, 'Item', 64);
+      let desired: boolean;
+      if (body.kept !== undefined) desired = Boolean(body.kept);
+      else if (body.keep !== undefined) desired = Boolean(body.keep);
+      else if (body.state !== undefined) desired = Boolean(body.state);
+      else desired = true;
+      const result = setKept(char.id, itemId, desired);
+      return { state: buildState(char.id), message: result.message, item: result.item };
     },
   },
   {

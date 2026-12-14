@@ -22,6 +22,7 @@ import { HttpError } from '../http.ts';
 import {
   addItem,
   countMaterials,
+  countUnkeptMaterials,
   derivedFor,
   grantGold,
   loadCharacterOrThrow,
@@ -48,6 +49,16 @@ function refusePassOnly(item: ItemInstance): void {
     throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
   }
 }
+
+/**
+ * A kept item stays in the bag: it cannot be sold, salvaged, listed, consumed
+ * as crafting material, or offered in a trade. The player must unmark it first.
+ */
+function refuseKept(row: InventoryRow): void {
+  if (row.kept) {
+    throw new HttpError(400, "You've marked this as kept. Unmark it first if you mean to part with it.", 'kept');
+  }
+}
 export const SLOT_LABELS: Record<string, string> = {
   weapon: 'Weapon',
   head: 'Head',
@@ -67,6 +78,8 @@ export interface ItemView extends ItemInstance {
   slotLabel: string;
   value: number;
   rarityColor: string;
+  /** Player-set keep flag. Private bag state: never shown to other players. */
+  kept?: boolean;
   /** Avatar art from the template, when it has any. Null for most items. */
   appearance?: { art: string; layer: string };
 }
@@ -84,8 +97,30 @@ export function itemView(row: InventoryRow, cha = 0): ItemView {
     slotLabel: SLOT_LABELS[row.slot ?? item.slot] ?? 'Misc',
     value: ceiling === null ? bonus : Math.min(bonus, ceiling),
     rarityColor: RARITY_BY_ID.get(item.rarity)?.color ?? '#9aa4b2',
+    kept: Boolean(row.kept),
     appearance: ITEM_BY_ID.get(item.templateId)?.appearance,
   };
+}
+
+export function setKept(
+  charId: string,
+  inventoryId: string,
+  kept: boolean,
+): { message: string; item: ItemView } {
+  return tx(() => {
+    const row = one<InventoryRow>('SELECT * FROM inventory WHERE id = ?', inventoryId);
+    if (!row || row.char_id !== charId) {
+      throw new HttpError(404, 'Item not found in your inventory.', 'no_item');
+    }
+    if (row.listed) {
+      throw new HttpError(400, 'Unlist the item before changing its kept state.', 'listed');
+    }
+    run('UPDATE inventory SET kept = ? WHERE id = ?', kept ? 1 : 0, row.id);
+    row.kept = kept ? 1 : 0;
+    const cha = derivedFor(loadCharacterOrThrow(charId)).attrs.cha;
+    const item = itemView(row, cha);
+    return { message: kept ? 'Kept.' : 'Unkept.', item };
+  });
 }
 
 export function inventoryView(charId: string): { items: ItemView[]; equipped: Record<string, ItemView | null> } {
@@ -165,6 +200,7 @@ export function sell(charId: string, inventoryId: string): { character: Characte
     const char = loadCharacterOrThrow(charId);
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before selling it.', 'equipped');
+    refuseKept(row);
     const item = parseItem(row.item_json);
     refusePassOnly(item);
     const cha = derivedFor(char).attrs.cha;
@@ -191,6 +227,7 @@ export function salvage(
     const char = loadCharacterOrThrow(charId);
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before salvaging it.', 'equipped');
+    refuseKept(row);
     const item = parseItem(row.item_json);
     refusePassOnly(item);
     if (item.kind === 'material') throw new HttpError(400, 'Materials cannot be salvaged.', 'bad_item');
@@ -268,8 +305,13 @@ export function enhance(
     if (preview.maxed) throw new HttpError(400, 'This item is already at maximum enhancement.', 'maxed');
     if (char.gold < preview.cost)
       throw new HttpError(400, `Enhancement costs ${preview.cost} gold.`, 'insufficient_gold');
-    if (countMaterials(charId, 'aether-dust') < preview.dust) {
+    const totalDust = countMaterials(charId, 'aether-dust');
+    const unkeptDust = countUnkeptMaterials(charId, 'aether-dust');
+    if (totalDust < preview.dust) {
       throw new HttpError(400, `Enhancement requires ${preview.dust} Aether Dust.`, 'no_materials');
+    }
+    if (unkeptDust < preview.dust) {
+      throw new HttpError(400, 'Enhancement requires unkept Aether Dust; some of what you own is marked kept.', 'kept');
     }
 
     spendGold(char, preview.cost);
@@ -301,8 +343,21 @@ function consumeMaterial(charId: string, templateId: string, qty: number): void 
     charId,
     templateId,
   );
+  const unkeptRows = rows.filter((row) => !row.kept);
+  const unkeptTotal = unkeptRows.reduce((sum, row) => sum + row.qty, 0);
+  const allTotal = rows.reduce((sum, row) => sum + row.qty, 0);
+  if (unkeptTotal < qty) {
+    if (allTotal >= qty) {
+      throw new HttpError(
+        400,
+        'Not enough unkept material: some of what you own is marked kept. Unmark it first if you mean to use it.',
+        'kept',
+      );
+    }
+    throw new HttpError(400, 'Not enough materials.', 'no_materials');
+  }
   let remaining = qty;
-  for (const row of rows) {
+  for (const row of unkeptRows) {
     if (remaining <= 0) break;
     const take = Math.min(row.qty, remaining);
     remaining -= take;
@@ -344,11 +399,20 @@ export function craft(charId: string, recipeId: string): CraftResult {
     if (char.level < recipe.minLevel) throw new HttpError(400, `Requires level ${recipe.minLevel}.`, 'low_level');
     if (char.gold < recipe.gold) throw new HttpError(400, `Crafting costs ${recipe.gold} gold.`, 'insufficient_gold');
     for (const material of recipe.materials) {
-      if (countMaterials(charId, material.id) < material.qty) {
+      const total = countMaterials(charId, material.id);
+      const unkept = countUnkeptMaterials(charId, material.id);
+      if (total < material.qty) {
         throw new HttpError(
           400,
           `Requires ${material.qty} × ${ITEM_BY_ID.get(material.id)?.name ?? material.id}.`,
           'no_materials',
+        );
+      }
+      if (unkept < material.qty) {
+        throw new HttpError(
+          400,
+          `Requires ${material.qty} × ${ITEM_BY_ID.get(material.id)?.name ?? material.id}, but some of what you own is marked kept.`,
+          'kept',
         );
       }
     }
@@ -430,22 +494,27 @@ export function marketListings(): MarketListing[] {
      FROM market m JOIN inventory i ON i.id = m.item_id
      WHERE m.status = 'open' ORDER BY m.created_at DESC LIMIT 60`,
   );
-  return rows.map((r) => ({
-    id: r.id,
-    sellerName: r.seller_name,
-    price: r.price,
-    createdAt: r.created_at,
-    item: itemView({
+  return rows.map((r) => {
+    const item = itemView({
       id: r.item_row_id,
       char_id: '',
       item_json: r.item_json,
       slot: r.slot,
       qty: r.qty,
       listed: 1,
+      kept: 0,
       created_at: r.created_at,
       template_id: r.template_id,
-    } as InventoryRow),
-  }));
+    } as InventoryRow);
+    delete item.kept;
+    return {
+      id: r.id,
+      sellerName: r.seller_name,
+      price: r.price,
+      createdAt: r.created_at,
+      item,
+    };
+  });
 }
 
 const MARKET_TAX = 0.05;
@@ -458,6 +527,7 @@ export function listOnMarket(charId: string, inventoryId: string, price: number)
     const char = loadCharacterOrThrow(charId);
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before listing it.', 'equipped');
+    refuseKept(row);
     refusePassOnly(parseItem(row.item_json));
     run('UPDATE inventory SET listed = 1 WHERE id = ?', row.id);
     run(
@@ -587,22 +657,27 @@ export function myListings(charId: string): MarketListing[] {
      WHERE m.seller_char_id = ? AND m.status = 'open' ORDER BY m.created_at DESC`,
     charId,
   );
-  return rows.map((r) => ({
-    id: r.id,
-    sellerName: r.seller_name,
-    price: r.price,
-    createdAt: r.created_at,
-    item: itemView({
+  return rows.map((r) => {
+    const item = itemView({
       id: r.item_row_id,
       char_id: charId,
       item_json: r.item_json,
       slot: r.slot,
       qty: r.qty,
       listed: 1,
+      kept: 0,
       created_at: r.created_at,
       template_id: r.template_id,
-    } as InventoryRow),
-  }));
+    } as InventoryRow);
+    delete item.kept;
+    return {
+      id: r.id,
+      sellerName: r.seller_name,
+      price: r.price,
+      createdAt: r.created_at,
+      item,
+    };
+  });
 }
 
 export interface ConsumableUseSummary {
