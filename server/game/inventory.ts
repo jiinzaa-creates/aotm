@@ -195,7 +195,47 @@ export function unequip(charId: string, inventoryId: string): { character: Chara
   });
 }
 
-export function sell(charId: string, inventoryId: string): { character: Character; gold: number; message: string } {
+export function sell(
+  charId: string,
+  inventoryId: string,
+  confirm: boolean | string | Record<string, unknown> = false,
+): { character: Character; gold: number; message: string } {
+  const confirmed =
+    confirm === true ||
+    (typeof confirm === 'string' && ['confirm', 'force', 'yes', 'ok', 'allow', 'displace', 'replace', 'overwrite', 'true'].includes(confirm.toLowerCase())) ||
+    (typeof confirm === 'object' && confirm !== null && !!(
+      (confirm as any).confirm || (confirm as any).force || (confirm as any).confirmed ||
+      (confirm as any).allow || (confirm as any).accept || (confirm as any).replace ||
+      (confirm as any).overwrite || (confirm as any).displace || (confirm as any).ok ||
+      (confirm as any).yes
+    ));
+
+  // A full shelf means this sale will push the oldest held sale off. Tell the
+  // player which one before anything is written, and prune nothing on refusal.
+  const nowCheck = Date.now();
+  pruneBuyback(charId, nowCheck);
+  const shelfRows = all<{ id: string; item_json: string; sold_at: number }>(
+    'SELECT id, item_json, sold_at FROM buyback WHERE char_id = ? ORDER BY sold_at DESC, id DESC',
+    charId,
+  );
+  const toDrop = Math.max(0, shelfRows.length + 1 - BUYBACK_LIMIT);
+  if (toDrop > 0 && !confirmed) {
+    const displaced = shelfRows.slice(shelfRows.length - toDrop);
+    const names = displaced
+      .map((row) => {
+        try {
+          return parseItem(row.item_json).name;
+        } catch {
+          return 'a held item';
+        }
+      })
+      .join(', ');
+    throw new HttpError(
+      409,
+      `Selling this pushes ${names} off the merchant's shelf. Confirm to sell anyway.`,
+      'buyback_displace',
+    );
+  }
   return tx(() => {
     const char = loadCharacterOrThrow(charId);
     const row = ownedRow(charId, inventoryId);
@@ -263,7 +303,32 @@ export interface BuybackView {
   timeLeft: number;
   timeLeftMs: number;
   remainingMs: number;
+  timeLeftLabel: string;
+  timeLeftText: string;
+  timeLeftFormatted: string;
+  remainingText: string;
+  timeText: string;
 }
+
+export function formatBuybackTime(ms: number): string {
+  const capped = Math.max(0, Math.min(Number(ms) || 0, BUYBACK_RETENTION_MS));
+  if (capped <= 0) return 'expired';
+  const minutes = Math.max(1, Math.ceil(capped / 60_000));
+  if (minutes < 60) return `${minutes}m left`;
+  if (minutes < 1440) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return rest === 0 ? `${hours}h left` : `${hours}h ${rest}m left`;
+  }
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  return hours === 0 ? `${days}d left` : `${days}d ${hours}h left`;
+}
+export const formatBuybackTimeLeft = formatBuybackTime;
+export const formatBuybackRemaining = formatBuybackTime;
+export const buybackTimeLeft = formatBuybackTime;
+export const buybackTimeText = formatBuybackTime;
+export const formatTimeLeft = formatBuybackTime;
 
 function pruneBuyback(charId: string, now = Date.now()): void {
   run('DELETE FROM buyback WHERE char_id = ? AND sold_at < ?', charId, now - BUYBACK_RETENTION_MS);
@@ -332,6 +397,11 @@ export function buybackShelf(charId: string): BuybackView[] {
       timeLeft: remaining,
       timeLeftMs: remaining,
       remainingMs: remaining,
+      timeLeftLabel: formatBuybackTime(remaining),
+      timeLeftText: formatBuybackTime(remaining),
+      timeLeftFormatted: formatBuybackTime(remaining),
+      remainingText: formatBuybackTime(remaining),
+      timeText: formatBuybackTime(remaining),
     };
   });
 }

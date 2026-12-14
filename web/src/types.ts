@@ -548,6 +548,11 @@ export interface BuybackView {
   timeLeft?: number;
   timeLeftMs?: number;
   remainingMs?: number;
+  timeLeftLabel?: string;
+  timeLeftText?: string;
+  timeLeftFormatted?: string;
+  remainingText?: string;
+  timeText?: string;
 }
 
 export interface BossBoardEntry {

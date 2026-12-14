@@ -919,8 +919,8 @@ export default function InventoryPanel({ game }: PanelProps) {
                     {entry.qty > 1 ? ` ×${entry.qty}` : ''}
                   </span>
                   <span className="buyback-price mono">{formatCount(entry.price)}g</span>
-                  <span className="buyback-time fineprint">
-                    {Math.max(1, Math.ceil((entry.timeLeftMs ?? entry.timeLeft ?? 0) / 60000))}m left
+                  <span className={`buyback-time fineprint${(entry.timeLeftMs ?? entry.timeLeft ?? 0) < 3600000 ? ' urgent' : ''}`}>
+                    {entry.timeLeftLabel ?? entry.timeLeftText ?? `${Math.max(1, Math.ceil((entry.timeLeftMs ?? entry.timeLeft ?? 0) / 60000))}m left`}
                   </span>
                   <button
                     className="btn small"
@@ -1120,7 +1120,15 @@ export default function InventoryPanel({ game }: PanelProps) {
                 className="btn ghost"
                 disabled={game.busy || Boolean(selected.kept)}
                 title={selected.kept ? 'Kept — unmark to sell' : 'Sell'}
-                onClick={() => game.act('/api/inventory/sell', { itemId: selected.inventoryId })}
+                onClick={() => {
+                  const oldest = buybackEntries.length > 0 ? buybackEntries[buybackEntries.length - 1] : null;
+                  let confirm = false;
+                  if (buybackEntries.length >= 12 && oldest) {
+                    if (!window.confirm(`Selling this pushes ${oldest.item.name} off the merchant's shelf. Sell anyway?`)) return;
+                    confirm = true;
+                  }
+                  void game.act('/api/inventory/sell', { itemId: selected.inventoryId, confirm });
+                }}
               >
                 Sell for {formatCount(selected.value * selected.qty)} gold
                 {selected.kept && <small>Kept — unmark to sell</small>}

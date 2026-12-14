@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-shelf-speaks-plainly',
+    date: '2026-12-14',
+    title: 'The shelf speaks plainly',
+    body: 'The merchant\'s shelf now warns you before a sale pushes an older held sale off: the item that would leave is named, and nothing is sold or pruned until you confirm. The remaining time on each held sale now reads in days, hours and minutes instead of one big minute count, so a fresh sale and one about to expire no longer look the same. Cancelling sells nothing. The shelf still holds your newest twelve sales for a week and buys back at the price paid.',
+    tags: ['inventory'],
+  },
+  {
     id: '2026-12-beyond-the-first-twenty',
     date: '2026-12-14',
     title: 'Beyond the first twenty',

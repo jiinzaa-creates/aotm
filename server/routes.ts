@@ -2443,8 +2443,8 @@ export const routes: RouteDef[] = [
     path: '/api/inventory/sell',
     handler: (ctx) => {
       const char = activeChar(ctx);
-      const body = (ctx.body ?? {}) as { itemId?: string };
-      const result = sell(char.id, str(body.itemId, 'Item', 64));
+      const body = (ctx.body ?? {}) as { itemId?: string; confirm?: unknown; force?: unknown; confirmed?: unknown };
+      const result = sell(char.id, str(body.itemId, 'Item', 64), (body.confirm ?? body.force ?? body.confirmed ?? false) as any);
       return { state: buildState(char.id), message: result.message };
     },
   },
