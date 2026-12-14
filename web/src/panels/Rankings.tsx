@@ -61,8 +61,10 @@ export default function RankingsPanel({ game }: PanelProps) {
   }, [rows, species, query]);
 
   const myName = game.state!.character.name;
-  const myRow = visible.find((row) => row.name === myName) ?? null;
   const bossTotal = useMemo(() => rows.reduce((sum, row) => sum + ('damage' in row ? row.damage : 0), 0), [rows]);
+  const standing = boards?.you?.[tab] ?? boards?.standing?.[tab] ?? null;
+  const bossGrandTotal =
+    boards?.bossDamageTotal ?? boards?.totalBossDamage ?? boards?.bossTotalDamage ?? boards?.bossTotal ?? boards?.grandTotal ?? bossTotal;
 
   async function openProfile(name: string) {
     setLoadingProfile(true);
@@ -214,29 +216,37 @@ export default function RankingsPanel({ game }: PanelProps) {
                       {meta
                         ? meta.power.toLocaleString()
                         : 'damage' in row && bossTotal > 0
-                          ? `${Math.round((row.damage / bossTotal) * 100)}%`
+                          ? `${Math.round((row.damage / bossGrandTotal) * 100)}%`
                           : '—'}
                     </span>
                   </button>
                 );
               })}
             </div>
-            {myRow && (
-              <div className="ladder ladder-pinned" aria-label="Your row on this board">
-                <div className="ladder-row you">
-                  <span className="mono">{myRow.rank}</span>
-                  <span className="ladder-name">
-                    <AvatarCard avatar={myRow.avatar} size="sm" name={myRow.name} />
-                    <small>you</small>
+            {standing && (
+              <div className="standing-strip" aria-label="Your standing on this board">
+                <span>
+                  You are #{standing.rank ?? '—'} of {standing.total}
+                </span>
+                <span>
+                  {standing.value.toLocaleString()}{' '}
+                  {tab === 'power' ? 'power' : tab === 'level' ? 'level' : 'damage'}
+                </span>
+                {standing.ahead && (
+                  <span>
+                    {(standing.ahead.value - standing.value).toLocaleString()} behind {standing.ahead.name}
                   </span>
-                  <span className="mono">{'damage' in myRow ? myRow.damage.toLocaleString() : myRow.level}</span>
-                  <span className="mono gold">{'power' in myRow ? myRow.power.toLocaleString() : ''}</span>
-                </div>
+                )}
+                {standing.behind && (
+                  <span>
+                    {(standing.value - standing.behind.value).toLocaleString()} ahead of {standing.behind.name}
+                  </span>
+                )}
               </div>
             )}
-            {!filtersActive && !myRow && (
+            {tab === 'bossDamage' && standing?.rank == null && (
               <p className="fineprint ladder-note">
-                You are not on this board yet. The server ranks only characters with recorded progress here.
+                Deal damage to a world boss to join this board.
               </p>
             )}
           </>

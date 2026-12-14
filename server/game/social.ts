@@ -24,11 +24,35 @@ export interface LeaderboardEntry {
   avatar: AvatarView;
 }
 
-export function leaderboards(): {
+export interface LeaderboardStandingResult {
+  rank: number | null;
+  total: number;
+  value: number;
+  ahead: { name: string; value: number; rank: number; avatar: AvatarView } | null;
+  behind: { name: string; value: number; rank: number; avatar: AvatarView } | null;
+}
+
+export interface LeaderboardsResult {
   power: LeaderboardEntry[];
   level: LeaderboardEntry[];
   bossDamage: { rank: number; name: string; damage: number; avatar: AvatarView }[];
-} {
+  bossDamageTotal?: number;
+  totalBossDamage?: number;
+  bossTotalDamage?: number;
+  bossTotal?: number;
+  grandTotal?: number;
+  you?: { power: LeaderboardStandingResult; level: LeaderboardStandingResult; bossDamage: LeaderboardStandingResult };
+  standing?: { power: LeaderboardStandingResult; level: LeaderboardStandingResult; bossDamage: LeaderboardStandingResult };
+}
+
+export function leaderboards(charId?: string | { id?: string; charId?: string; characterId?: string } | null): LeaderboardsResult {
+  const resolvedCharId =
+    typeof charId === 'string'
+      ? charId
+      : charId && typeof charId === 'object'
+        ? (charId.id ?? charId.charId ?? charId.characterId)
+        : undefined;
+
   // Public snapshots may lag a write by one replica interval; they never include
   // the caller's private state, so they are safe to serve from a read replica.
   const powerRows = readAll<{
@@ -38,7 +62,13 @@ export function leaderboards(): {
     power: number;
     species: string;
     prestige: number;
-  }>('SELECT id, name, level, power, species, prestige FROM characters ORDER BY power DESC, level DESC LIMIT 20');
+    created_at: number;
+    rnk: number;
+  }>(
+    'SELECT id, name, level, power, species, prestige, created_at, ' +
+      'RANK() OVER (ORDER BY power DESC, level DESC) AS rnk ' +
+      'FROM characters ORDER BY power DESC, level DESC, created_at ASC, name ASC LIMIT 20',
+  );
   // A second journey is a greater deed than a first-level walk, so the level
   // board sorts journeys first and says so above the table.
   const levelRows = readAll<{
@@ -48,19 +78,105 @@ export function leaderboards(): {
     power: number;
     species: string;
     prestige: number;
+    xp: number;
+    created_at: number;
+    rnk: number;
   }>(
-    'SELECT id, name, level, power, species, prestige FROM characters ORDER BY prestige DESC, level DESC, xp DESC LIMIT 20',
+    'SELECT id, name, level, power, species, prestige, xp, created_at, ' +
+      'RANK() OVER (ORDER BY prestige DESC, level DESC, xp DESC) AS rnk ' +
+      'FROM characters ORDER BY prestige DESC, level DESC, xp DESC, created_at ASC, name ASC LIMIT 20',
   );
-  const damageRows = readAll<{ char_id: string; damage: number }>(
-    'SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id ORDER BY damage DESC LIMIT 20',
+  const damageRows = readAll<{ char_id: string; damage: number; created_at: number; name: string; rnk: number }>(
+    'SELECT d.char_id, d.damage, c.created_at, c.name, ' +
+      'RANK() OVER (ORDER BY d.damage DESC) AS rnk ' +
+      'FROM (SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d ' +
+      'JOIN characters c ON c.id = d.char_id ' +
+      'ORDER BY d.damage DESC, c.created_at ASC, c.name ASC LIMIT 20',
   );
   // One read for every name on every board, so a full ladder is still two queries.
   const avatars = avatarsFor([
     ...new Set([...powerRows.map((r) => r.id), ...levelRows.map((r) => r.id), ...damageRows.map((r) => r.char_id)]),
   ]);
-  return {
-    power: powerRows.map((r, i) => ({
-      rank: i + 1,
+
+  const powerTotalRow = readAll<{ n: number }>('SELECT COUNT(*) AS n FROM characters');
+  const powerTotal = powerTotalRow[0]?.n ?? 0;
+  const bossCountRow = readAll<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM (SELECT char_id FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d JOIN characters c ON c.id = d.char_id',
+  );
+  const bossTotalCount = bossCountRow[0]?.n ?? 0;
+  const grandDamageRow = readAll<{ total: number | null }>(
+    'SELECT COALESCE(SUM(b.damage), 0) AS total FROM boss_damage b JOIN characters c ON c.id = b.char_id',
+  );
+  const grandDamage = Number(grandDamageRow[0]?.total ?? 0);
+
+  function powerAheadCount(row: { power: number; level: number; created_at: number; name: string }): number {
+    return (
+      readAll<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM characters c ' +
+          'WHERE c.power > ? OR (c.power = ? AND c.level > ?) ' +
+          'OR (c.power = ? AND c.level = ? AND c.created_at < ?) ' +
+          'OR (c.power = ? AND c.level = ? AND c.created_at = ? AND c.name < ?)',
+        row.power,
+        row.power,
+        row.level,
+        row.power,
+        row.level,
+        row.created_at,
+        row.power,
+        row.level,
+        row.created_at,
+        row.name,
+      )[0]?.n ?? 0
+    );
+  }
+
+  function levelAheadCount(row: { prestige: number; level: number; xp: number; created_at: number; name: string }): number {
+    return (
+      readAll<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM characters c ' +
+          'WHERE c.prestige > ? OR (c.prestige = ? AND c.level > ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp > ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at < ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at = ? AND c.name < ?)',
+        row.prestige,
+        row.prestige,
+        row.level,
+        row.prestige,
+        row.level,
+        row.xp,
+        row.prestige,
+        row.level,
+        row.xp,
+        row.created_at,
+        row.prestige,
+        row.level,
+        row.xp,
+        row.created_at,
+        row.name,
+      )[0]?.n ?? 0
+    );
+  }
+
+  function bossAheadCount(row: { damage: number; created_at: number; name: string }): number {
+    return (
+      readAll<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM (SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d ' +
+          'JOIN characters c ON c.id = d.char_id ' +
+          'WHERE d.damage > ? OR (d.damage = ? AND c.created_at < ?) ' +
+          'OR (d.damage = ? AND c.created_at = ? AND c.name < ?)',
+        row.damage,
+        row.damage,
+        row.created_at,
+        row.damage,
+        row.created_at,
+        row.name,
+      )[0]?.n ?? 0
+    );
+  }
+
+  const result: any = {
+    power: powerRows.map((r) => ({
+      rank: r.rnk,
       name: r.name,
       level: r.level,
       power: r.power,
@@ -69,8 +185,8 @@ export function leaderboards(): {
       pips: prestigePips(r.prestige, [], null),
       avatar: avatars.get(r.id)!,
     })),
-    level: levelRows.map((r, i) => ({
-      rank: i + 1,
+    level: levelRows.map((r) => ({
+      rank: r.rnk,
       name: r.name,
       level: r.level,
       power: r.power,
@@ -79,13 +195,264 @@ export function leaderboards(): {
       pips: prestigePips(r.prestige, [], null),
       avatar: avatars.get(r.id)!,
     })),
-    bossDamage: damageRows.map((r, i) => ({
-      rank: i + 1,
-      name: loadCharacter(r.char_id)?.name ?? 'Unknown',
+    bossDamage: damageRows.map((r) => ({
+      rank: r.rnk,
+      name: r.name,
       damage: r.damage,
       avatar: avatars.get(r.char_id)!,
     })),
+    bossDamageTotal: grandDamage,
+    totalBossDamage: grandDamage,
+    bossTotalDamage: grandDamage,
+    bossTotal: grandDamage,
+    grandTotal: grandDamage,
   };
+
+  if (resolvedCharId) {
+    const callerChar = readAll<{ id: string; name: string; level: number; power: number; prestige: number; xp: number; created_at: number }>(
+      'SELECT id, name, level, power, prestige, xp, created_at FROM characters WHERE id = ?',
+      resolvedCharId,
+    )[0];
+    if (callerChar) {
+      const callerDamage = Number(
+        readAll<{ total: number | null }>('SELECT COALESCE(SUM(damage), 0) AS total FROM boss_damage WHERE char_id = ?', resolvedCharId)[0]?.total ?? 0,
+      );
+
+      // Power standing.
+      const powerAheadRow = readAll<{ id: string; name: string; power: number; level: number; created_at: number }>(
+        'SELECT id, name, power, level, created_at FROM characters c ' +
+          'WHERE c.power > ? OR (c.power = ? AND c.level > ?) ' +
+          'OR (c.power = ? AND c.level = ? AND c.created_at < ?) ' +
+          'OR (c.power = ? AND c.level = ? AND c.created_at = ? AND c.name < ?) ' +
+          'ORDER BY c.power ASC, c.level ASC, c.created_at DESC, c.name DESC LIMIT 1',
+        callerChar.power,
+        callerChar.power,
+        callerChar.level,
+        callerChar.power,
+        callerChar.level,
+        callerChar.created_at,
+        callerChar.power,
+        callerChar.level,
+        callerChar.created_at,
+        callerChar.name,
+      )[0];
+      const powerBehindRow = readAll<{ id: string; name: string; power: number; level: number; created_at: number }>(
+        'SELECT id, name, power, level, created_at FROM characters c ' +
+          'WHERE c.power < ? OR (c.power = ? AND c.level < ?) ' +
+          'OR (c.power = ? AND c.level = ? AND c.created_at > ?) ' +
+          'OR (c.power = ? AND c.level = ? AND c.created_at = ? AND c.name > ?) ' +
+          'ORDER BY c.power DESC, c.level DESC, c.created_at ASC, c.name ASC LIMIT 1',
+        callerChar.power,
+        callerChar.power,
+        callerChar.level,
+        callerChar.power,
+        callerChar.level,
+        callerChar.created_at,
+        callerChar.power,
+        callerChar.level,
+        callerChar.created_at,
+        callerChar.name,
+      )[0];
+      const powerNeighbourIds = [powerAheadRow?.id, powerBehindRow?.id].filter(Boolean) as string[];
+      const powerNeighbourAvatars = avatarsFor(powerNeighbourIds);
+      const powerStanding = {
+        rank: powerTotal > 0 ? powerAheadCount(callerChar) + 1 : null,
+        total: powerTotal,
+        value: callerChar.power,
+        ahead: powerAheadRow
+          ? {
+              name: powerAheadRow.name,
+              value: powerAheadRow.power,
+              rank: powerAheadCount({
+                power: powerAheadRow.power,
+                level: powerAheadRow.level,
+                created_at: powerAheadRow.created_at,
+                name: powerAheadRow.name,
+              }) + 1,
+              avatar: powerNeighbourAvatars.get(powerAheadRow.id)!,
+            }
+          : null,
+        behind: powerBehindRow
+          ? {
+              name: powerBehindRow.name,
+              value: powerBehindRow.power,
+              rank: powerAheadCount({
+                power: powerBehindRow.power,
+                level: powerBehindRow.level,
+                created_at: powerBehindRow.created_at,
+                name: powerBehindRow.name,
+              }) + 1,
+              avatar: powerNeighbourAvatars.get(powerBehindRow.id)!,
+            }
+          : null,
+      };
+
+      // Level standing.
+      const levelAheadRow = readAll<{ id: string; name: string; level: number; prestige: number; xp: number; created_at: number }>(
+        'SELECT id, name, level, prestige, xp, created_at FROM characters c ' +
+          'WHERE c.prestige > ? OR (c.prestige = ? AND c.level > ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp > ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at < ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at = ? AND c.name < ?) ' +
+          'ORDER BY c.prestige ASC, c.level ASC, c.xp ASC, c.created_at DESC, c.name DESC LIMIT 1',
+        callerChar.prestige,
+        callerChar.prestige,
+        callerChar.level,
+        callerChar.prestige,
+        callerChar.level,
+        callerChar.xp,
+        callerChar.prestige,
+        callerChar.level,
+        callerChar.xp,
+        callerChar.created_at,
+        callerChar.prestige,
+        callerChar.level,
+        callerChar.xp,
+        callerChar.created_at,
+        callerChar.name,
+      )[0];
+      const levelBehindRow = readAll<{ id: string; name: string; level: number; prestige: number; xp: number; created_at: number }>(
+        'SELECT id, name, level, prestige, xp, created_at FROM characters c ' +
+          'WHERE c.prestige < ? OR (c.prestige = ? AND c.level < ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp < ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at > ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at = ? AND c.name > ?) ' +
+          'ORDER BY c.prestige DESC, c.level DESC, c.xp DESC, c.created_at ASC, c.name ASC LIMIT 1',
+        callerChar.prestige,
+        callerChar.prestige,
+        callerChar.level,
+        callerChar.prestige,
+        callerChar.level,
+        callerChar.xp,
+        callerChar.prestige,
+        callerChar.level,
+        callerChar.xp,
+        callerChar.created_at,
+        callerChar.prestige,
+        callerChar.level,
+        callerChar.xp,
+        callerChar.created_at,
+        callerChar.name,
+      )[0];
+      const levelNeighbourIds = [levelAheadRow?.id, levelBehindRow?.id].filter(Boolean) as string[];
+      const levelNeighbourAvatars = avatarsFor(levelNeighbourIds);
+      const levelStanding = {
+        rank: powerTotal > 0 ? levelAheadCount(callerChar) + 1 : null,
+        total: powerTotal,
+        value: callerChar.level,
+        ahead: levelAheadRow
+          ? {
+              name: levelAheadRow.name,
+              value: levelAheadRow.level,
+              rank: levelAheadCount({
+                prestige: levelAheadRow.prestige,
+                level: levelAheadRow.level,
+                xp: levelAheadRow.xp,
+                created_at: levelAheadRow.created_at,
+                name: levelAheadRow.name,
+              }) + 1,
+              avatar: levelNeighbourAvatars.get(levelAheadRow.id)!,
+            }
+          : null,
+        behind: levelBehindRow
+          ? {
+              name: levelBehindRow.name,
+              value: levelBehindRow.level,
+              rank: levelAheadCount({
+                prestige: levelBehindRow.prestige,
+                level: levelBehindRow.level,
+                xp: levelBehindRow.xp,
+                created_at: levelBehindRow.created_at,
+                name: levelBehindRow.name,
+              }) + 1,
+              avatar: levelNeighbourAvatars.get(levelBehindRow.id)!,
+            }
+          : null,
+      };
+
+      // Boss standing.
+      let bossStanding: any;
+      if (callerDamage > 0) {
+        const bossAheadRow = readAll<{ char_id: string; damage: number; created_at: number; name: string }>(
+          'SELECT d.char_id, d.damage, c.created_at, c.name ' +
+            'FROM (SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d ' +
+            'JOIN characters c ON c.id = d.char_id ' +
+            'WHERE d.damage > ? OR (d.damage = ? AND c.created_at < ?) ' +
+            'OR (d.damage = ? AND c.created_at = ? AND c.name < ?) ' +
+            'ORDER BY d.damage ASC, c.created_at DESC, c.name DESC LIMIT 1',
+          callerDamage,
+          callerDamage,
+          callerChar.created_at,
+          callerDamage,
+          callerChar.created_at,
+          callerChar.name,
+        )[0];
+        const bossBehindRow = readAll<{ char_id: string; damage: number; created_at: number; name: string }>(
+          'SELECT d.char_id, d.damage, c.created_at, c.name ' +
+            'FROM (SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d ' +
+            'JOIN characters c ON c.id = d.char_id ' +
+            'WHERE d.damage < ? OR (d.damage = ? AND c.created_at > ?) ' +
+            'OR (d.damage = ? AND c.created_at = ? AND c.name > ?) ' +
+            'ORDER BY d.damage DESC, c.created_at ASC, c.name ASC LIMIT 1',
+          callerDamage,
+          callerDamage,
+          callerChar.created_at,
+          callerDamage,
+          callerChar.created_at,
+          callerChar.name,
+        )[0];
+        const bossNeighbourIds = [bossAheadRow?.char_id, bossBehindRow?.char_id].filter(Boolean) as string[];
+        const bossNeighbourAvatars = avatarsFor(bossNeighbourIds);
+        bossStanding = {
+          rank: bossAheadCount({ damage: callerDamage, created_at: callerChar.created_at, name: callerChar.name }) + 1,
+          total: bossTotalCount,
+          value: callerDamage,
+          ahead: bossAheadRow
+            ? {
+                name: bossAheadRow.name,
+                value: bossAheadRow.damage,
+                rank: bossAheadCount({
+                  damage: bossAheadRow.damage,
+                  created_at: bossAheadRow.created_at,
+                  name: bossAheadRow.name,
+                }) + 1,
+                avatar: bossNeighbourAvatars.get(bossAheadRow.char_id)!,
+              }
+            : null,
+          behind: bossBehindRow
+            ? {
+                name: bossBehindRow.name,
+                value: bossBehindRow.damage,
+                rank: bossAheadCount({
+                  damage: bossBehindRow.damage,
+                  created_at: bossBehindRow.created_at,
+                  name: bossBehindRow.name,
+                }) + 1,
+                avatar: bossNeighbourAvatars.get(bossBehindRow.char_id)!,
+              }
+            : null,
+        };
+      } else {
+        bossStanding = {
+          rank: null,
+          total: bossTotalCount,
+          value: callerDamage,
+          ahead: null,
+          behind: null,
+        };
+      }
+
+      const you = {
+        power: powerStanding,
+        level: levelStanding,
+        bossDamage: bossStanding,
+      };
+      result.you = you;
+      result.standing = you;
+    }
+  }
+
+  return result;
 }
 
 export interface ProfileView {

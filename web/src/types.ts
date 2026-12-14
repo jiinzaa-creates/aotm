@@ -1615,6 +1615,27 @@ export interface LootRollView {
   myChoice: 'need' | 'greed' | 'pass' | null;
 }
 
+export interface LeaderboardNeighbour {
+  name: string;
+  value: number;
+  rank: number;
+  avatar: AvatarView;
+}
+
+export interface LeaderboardStanding {
+  rank: number | null;
+  total: number;
+  value: number;
+  ahead: LeaderboardNeighbour | null;
+  behind: LeaderboardNeighbour | null;
+}
+
+export interface LeaderboardStandings {
+  power: LeaderboardStanding;
+  level: LeaderboardStanding;
+  bossDamage: LeaderboardStanding;
+}
+
 export interface Leaderboards {
   power: {
     rank: number;
@@ -1637,6 +1658,15 @@ export interface Leaderboards {
     avatar: AvatarView;
   }[];
   bossDamage: { rank: number; name: string; damage: number; avatar: AvatarView }[];
+  /** True total boss damage across every contributor, for honest shares. */
+  bossDamageTotal?: number;
+  totalBossDamage?: number;
+  bossTotalDamage?: number;
+  bossTotal?: number;
+  grandTotal?: number;
+  /** The caller's own standing, present only for an active character. */
+  you?: LeaderboardStandings;
+  standing?: LeaderboardStandings;
 }
 
 export interface GuildBadge {

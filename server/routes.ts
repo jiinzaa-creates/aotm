@@ -2897,7 +2897,10 @@ export const routes: RouteDef[] = [
   {
     method: 'GET',
     path: '/api/leaderboards',
-    handler: () => leaderboards(),
+    handler: (ctx) => {
+      const char = ctx.session ? loadCharacterByUser(ctx.session.userId) : null;
+      return leaderboards(char?.id);
+    },
   },
   {
     method: 'GET',
