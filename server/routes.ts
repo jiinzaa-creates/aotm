@@ -144,6 +144,7 @@ import {
 import {
   claimMentorshipMilestone,
   endMentorship,
+  mentorshipHistoryPage,
   mentorshipView,
   requestMentorship,
   respondMentorship,
@@ -891,6 +892,16 @@ export const routes: RouteDef[] = [
     method: 'GET',
     path: '/api/mentorship',
     handler: (ctx) => mentorshipView(activeChar(ctx).id),
+  },
+  {
+    method: 'GET',
+    path: '/api/mentorship/history',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`mentorship:${char.id}`, 60, 60_000);
+      return mentorshipHistoryPage(char, (ctx.query.get('before') ?? '').slice(0, 80));
+    },
   },
   {
     method: 'POST',

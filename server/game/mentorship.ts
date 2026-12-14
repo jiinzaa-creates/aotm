@@ -105,7 +105,27 @@ export interface MentorshipPairView {
   claimedCount: number;
   pointsEarned: number;
   milestones: MentorshipMilestoneView[];
+  /** Opaque cursor for paging settled mentorship pairs. */
+  cursor: string;
 }
+
+export const MENTORSHIP_HISTORY_PAGE_SIZE = 5;
+export const MENTORSHIP_HISTORY_LIMIT = MENTORSHIP_HISTORY_PAGE_SIZE;
+export const MENTORSHIP_HISTORY_CAP = MENTORSHIP_HISTORY_PAGE_SIZE;
+
+export interface MentorshipHistoryPage {
+  history: MentorshipPairView[];
+  /** Alias for readers that name the rows `entries`. */
+  entries: MentorshipPairView[];
+  /** Alias for readers that name the rows `items`. */
+  items: MentorshipPairView[];
+  total: number;
+  /** Alias for readers that name the count `historyTotal`. */
+  historyTotal: number;
+  pageSize: number;
+}
+export type MentorshipPage = MentorshipHistoryPage;
+export type MentorshipsPage = MentorshipHistoryPage;
 
 export interface MentorshipRequestView {
   id: string;
@@ -138,6 +158,8 @@ export interface MentorshipView {
   incoming: MentorshipRequestView[];
   outgoing: MentorshipRequestView[];
   history: MentorshipPairView[];
+  historyTotal: number;
+  historyPageSize: number;
   catalog: {
     milestones: { id: string; label: string; description: string; points: number; gold: number; itemName: string }[];
     mentorMilestoneTitles: { at: number; title: string }[];
@@ -304,7 +326,7 @@ function pairRows(charId: string, statuses: MentorshipStatus[]): MentorshipRow[]
   return all<MentorshipRow>(
     `SELECT * FROM mentorships
       WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status IN (${placeholders})
-      ORDER BY COALESCE(accepted_at, created_at) DESC`,
+      ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC`,
     charId,
     charId,
     ...statuses,
@@ -397,6 +419,7 @@ function pairView(row: MentorshipRow, charId: string): MentorshipPairView {
       0,
     ),
     milestones: milestoneViews(row, mentee),
+    cursor: `${row.accepted_at ?? row.created_at}:${row.id}`,
   };
 }
 
@@ -419,11 +442,95 @@ function claimedForMentor(mentorId: string): number {
   ).reduce((sum, row) => sum + parseClaimed(row.milestones_claimed_json).length, 0);
 }
 
+function mentorshipHistoryCursorOf(before: string | null | undefined): { at: number; id: string } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const at = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isInteger(at) || at < 0 || id.length > 64) return null;
+  return { at, id };
+}
+
+function mentorshipHistoryTotalFor(charId: string): number {
+  return (
+    one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM mentorships
+        WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status IN ('ended', 'graduated', 'expired')`,
+      charId,
+      charId,
+    )?.n ?? 0
+  );
+}
+
+function mentorshipHistoryRows(charId: string, cursor: { at: number; id: string } | null): MentorshipRow[] {
+  const statuses = ['ended', 'graduated', 'expired'];
+  const placeholders = statuses.map(() => '?').join(', ');
+  return all<MentorshipRow>(
+    `SELECT * FROM mentorships
+      WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status IN (${placeholders})` +
+      (cursor
+        ? ' AND (COALESCE(accepted_at, created_at) < ? OR (COALESCE(accepted_at, created_at) = ? AND id < ?))'
+        : '') +
+      ' ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC LIMIT ?',
+    charId,
+    charId,
+    ...statuses,
+    ...(cursor ? [cursor.at, cursor.at, cursor.id] : []),
+    MENTORSHIP_HISTORY_PAGE_SIZE,
+  );
+}
+
+export function mentorshipHistoryPage(
+  charOrId: string | { id: string },
+  before?: string | null,
+): MentorshipHistoryPage {
+  const char = typeof charOrId === 'string' ? { id: charOrId } : (charOrId as { id: string });
+  const charId = char.id;
+  const cursor = mentorshipHistoryCursorOf(before ?? null);
+  const rows = mentorshipHistoryRows(charId, cursor);
+  const history = rows.map((row) => pairView(row, charId));
+  const total = mentorshipHistoryTotalFor(charId);
+  return {
+    history,
+    entries: history,
+    items: history,
+    total,
+    historyTotal: total,
+    pageSize: MENTORSHIP_HISTORY_PAGE_SIZE,
+  };
+}
+
+export function mentorshipHistory(charOrId: string | { id: string }): MentorshipPairView[] {
+  return mentorshipHistoryPage(charOrId).history;
+}
+
+export const mentorshipPage = mentorshipHistoryPage;
+export const mentorshipsPage = mentorshipHistoryPage;
+export const mentorshipForPage = mentorshipHistoryPage;
+export const mentorshipForHistoryPage = mentorshipHistoryPage;
+export const mentorshipsHistoryPage = mentorshipHistoryPage;
+export const settledMentorshipsPage = mentorshipHistoryPage;
+
+export function mentorshipTotal(charOrId: string | { id: string }): number {
+  return mentorshipHistoryTotalFor(typeof charOrId === 'string' ? charOrId : (charOrId as { id: string }).id);
+}
+export function mentorshipHistoryTotal(charOrId: string | { id: string }): number {
+  return mentorshipHistoryTotalFor(typeof charOrId === 'string' ? charOrId : (charOrId as { id: string }).id);
+}
+
+export function mentorshipCursor(entry: { acceptedAt?: number | null; createdAt?: number; id: string } | MentorshipPairView): string {
+  const at = (entry as MentorshipPairView).acceptedAt ?? (entry as MentorshipPairView).createdAt ?? (entry as { createdAt?: number }).createdAt ?? 0;
+  return `${at}:${(entry as MentorshipPairView).id ?? (entry as { id: string }).id}`;
+}
+export const mentorshipHistoryCursor = mentorshipCursor;
+
 export function mentorshipView(charId: string, now = Date.now()): MentorshipView {
   sweep(now);
   const facts = factsFor(charId);
   const active = pairRows(charId, ['active']);
-  const history = pairRows(charId, ['ended', 'graduated', 'expired']).slice(0, 5);
+  const historyRows = mentorshipHistoryRows(charId, null);
+  const history = historyRows.map((row) => pairView(row, charId));
   const incoming = pairRows(charId, ['pending'])
     .filter((row) => row.requested_by_char_id !== charId)
     .map((row) => requestView(row, charId));
@@ -470,7 +577,9 @@ export function mentorshipView(charId: string, now = Date.now()): MentorshipView
     pairs: active.map((row) => pairView(row, charId)),
     incoming,
     outgoing,
-    history: history.map((row) => pairView(row, charId)),
+    history,
+    historyTotal: mentorshipHistoryTotalFor(charId),
+    historyPageSize: MENTORSHIP_HISTORY_PAGE_SIZE,
     catalog: {
       milestones: MENTORSHIP_MILESTONES.map((entry) => ({
         id: entry.id,

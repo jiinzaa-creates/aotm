@@ -21,6 +21,8 @@ import type {
   FriendsView,
   MailEntry,
   MailInbox,
+  MentorshipHistoryPage,
+  MentorshipPairView,
   MentorshipView,
   NoticeAction,
   NoticeKind,
@@ -58,6 +60,11 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const [olderLetters, setOlderLetters] = useState<MailEntry[]>([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState('');
+  // Mentorship pairs older than the newest page, read by cursor.
+  const [olderMentorship, setOlderMentorship] = useState<MentorshipPairView[]>([]);
+  const [loadingOlderMentorship, setLoadingOlderMentorship] = useState(false);
+  const [olderMentorshipError, setOlderMentorshipError] = useState('');
+  const [mentorshipHistoryDone, setMentorshipHistoryDone] = useState(false);
   const [openLetter, setOpenLetter] = useState<MailEntry | null>(null);
   const [discard, setDiscard] = useState<MailEntry | null>(null);
   const [compose, setCompose] = useState<{
@@ -121,10 +128,44 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const loadMentorship = useCallback(async () => {
     try {
       setMentorship(await http<MentorshipView>('/api/mentorship'));
+      setOlderMentorship([]);
+      setOlderMentorshipError('');
+      setMentorshipHistoryDone(false);
     } catch {
       /* the rest of People still works when the road is unavailable */
     }
   }, []);
+
+  const mentorshipAll = useMemo(() => {
+    const seen = new Set<string>();
+    return [...(mentorship?.history ?? []), ...olderMentorship].filter((entry) => {
+      if (seen.has(entry.id)) return false;
+      seen.add(entry.id);
+      return true;
+    });
+  }, [mentorship?.history, olderMentorship]);
+  const mentorshipHistoryTotal = mentorship?.historyTotal ?? 0;
+
+  async function loadOlderMentorshipHistory() {
+    const last = mentorshipAll[mentorshipAll.length - 1];
+    if (!last || loadingOlderMentorship) return;
+    setLoadingOlderMentorship(true);
+    setOlderMentorshipError('');
+    try {
+      const page = await http<MentorshipHistoryPage>(
+        `/api/mentorship/history?before=${encodeURIComponent(last.cursor)}`,
+      );
+      if (page.history.length === 0) setMentorshipHistoryDone(true);
+      setOlderMentorship((rows) => {
+        const seen = new Set([...(mentorship?.history ?? []), ...rows].map((row) => row.id));
+        return [...rows, ...page.history.filter((row) => !seen.has(row.id))];
+      });
+    } catch (err) {
+      setOlderMentorshipError(err instanceof Error ? err.message : 'Could not read older roads.');
+    } finally {
+      setLoadingOlderMentorship(false);
+    }
+  }
 
   const loadNotices = useCallback(async () => {
     try {
@@ -310,8 +351,12 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     try {
       const result = await game.act(path, body);
       const view = result?.view as MentorshipView | undefined;
-      if (view) setMentorship(view);
-      else await loadMentorship();
+      if (view) {
+        setMentorship(view);
+        setOlderMentorship([]);
+        setOlderMentorshipError('');
+        setMentorshipHistoryDone(false);
+      } else await loadMentorship();
     } finally {
       setMentorBusy('');
     }
@@ -977,15 +1022,39 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                   until the next UTC day.
                 </p>
 
-                {mentorship.history.length > 0 && (
+                {mentorshipAll.length > 0 && (
                   <div className="mentorship-history">
-                    <p className="kicker">recent roads</p>
-                    {mentorship.history.slice(0, 3).map((pair) => (
+                    <p className="kicker">
+                      recent roads
+                      {mentorshipHistoryTotal > 0 ? ` · ${mentorshipAll.length} of ${mentorshipHistoryTotal}` : ''}
+                    </p>
+                    {mentorshipAll.map((pair) => (
                       <p key={pair.id} className="fineprint">
                         {pair.role === 'mentor' ? 'Mentored' : 'Walked with'} {pair.otherName} · {pair.status} ·{' '}
                         {pair.claimedCount} claimed
                       </p>
                     ))}
+                    {!mentorshipHistoryDone && mentorshipAll.length < mentorshipHistoryTotal && (
+                      <div className="ladder-more">
+                        <button
+                          className="btn small ghost"
+                          disabled={loadingOlderMentorship}
+                          onClick={() => void loadOlderMentorshipHistory()}
+                        >
+                          {loadingOlderMentorship
+                            ? 'Loading older roads…'
+                            : `Show older roads (${mentorshipHistoryTotal - mentorshipAll.length} more)`}
+                        </button>
+                        {olderMentorshipError && <p className="fineprint ladder-error">{olderMentorshipError}</p>}
+                      </div>
+                    )}
+                    {mentorshipHistoryTotal > 0 && (
+                      <p className="fineprint ladder-note">
+                        {mentorshipAll.length < mentorshipHistoryTotal
+                          ? `You are looking at the newest ${mentorshipAll.length} of ${mentorshipHistoryTotal} settled roads.`
+                          : `That is all ${mentorshipHistoryTotal} settled road${mentorshipHistoryTotal === 1 ? '' : 's'}.`}
+                      </p>
+                    )}
                   </div>
                 )}
               </>

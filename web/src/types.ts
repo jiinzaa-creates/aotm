@@ -1427,6 +1427,16 @@ export interface MentorshipPairView {
   claimedCount: number;
   pointsEarned: number;
   milestones: MentorshipMilestoneView[];
+  cursor: string;
+}
+
+export interface MentorshipHistoryPage {
+  history: MentorshipPairView[];
+  entries: MentorshipPairView[];
+  items: MentorshipPairView[];
+  total: number;
+  historyTotal: number;
+  pageSize: number;
 }
 
 export interface MentorshipRequestView {
@@ -1455,6 +1465,8 @@ export interface MentorshipView {
   incoming: MentorshipRequestView[];
   outgoing: MentorshipRequestView[];
   history: MentorshipPairView[];
+  historyTotal: number;
+  historyPageSize: number;
   catalog: {
     milestones: { id: string; label: string; description: string; points: number; gold: number; itemName: string }[];
     mentorMilestoneTitles: { at: number; title: string }[];

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-mentorship-record-honestly',
+    date: '2026-12-14',
+    title: 'The road keeps every pair',
+    body: 'The People window now keeps the full road of your ended, graduated and expired mentorships, not only the first five: a Show older roads button brings back the rest, a page at a time, in a fixed order. The panel now says how many pairs you have settled in all. Pairing, graduation, expiry, milestone claiming, honour points and titles work as before, and only your own pairs are shown.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-your-points-counted',
     date: '2026-12-14',
     title: 'Your points, counted',
