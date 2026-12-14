@@ -15,7 +15,7 @@ export interface GameApi {
   act: (path: string, body?: unknown) => Promise<Record<string, unknown> | null>;
   /** Listen for server-pushed party/friend changes; returns an unsubscribe. */
   onSocial: (handler: (event: Record<string, unknown>) => void) => () => void;
-  sendChat: (channel: 'global' | 'local', text: string) => void;
+  sendChat: (channel: 'global' | 'local' | 'guild' | 'party', text: string) => void;
   sendPm: (to: string, text: string) => void;
   refresh: () => Promise<void>;
 }
@@ -243,7 +243,7 @@ export function useGame(initial: GameState | null): GameApi {
           setChat((prev) => [
             ...prev.slice(-120),
             {
-              id: Date.now() + Math.random(),
+              id: typeof event.id === 'number' ? event.id : Date.now() + Math.random(),
               channel: String(event.channel ?? 'global'),
               author: String(event.author ?? 'Unknown'),
               text: String(event.text ?? ''),
@@ -301,7 +301,7 @@ export function useGame(initial: GameState | null): GameApi {
   }, [announceGuildChange, announcePartyChange, refresh, toast]);
 
   const sendChat = useCallback(
-    (channel: 'global' | 'local', text: string) => {
+    (channel: 'global' | 'local' | 'guild' | 'party', text: string) => {
       const trimmed = text.trim();
       if (!trimmed) return;
       if (socketRef.current) socketRef.current.send({ type: 'chat', channel, text: trimmed });

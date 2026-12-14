@@ -44,6 +44,22 @@ export function pairBlocked(charId: string, otherId: string): boolean {
   return pairRow(charId, otherId)?.status === 'blocked';
 }
 
+/**
+ * Every character id on the other side of a block that involves this one,
+ * whether this player blocked them or they blocked this player. Chat reads this
+ * once per delivery or history read, so a blocked pair never meets in a line.
+ */
+export function blockedPeerIds(charId: string): Set<string> {
+  const rows = all<{ requester_char_id: string; addressee_char_id: string }>(
+    "SELECT requester_char_id, addressee_char_id FROM friendships WHERE status = 'blocked' AND (requester_char_id = ? OR addressee_char_id = ?)",
+    charId,
+    charId,
+  );
+  const peers = new Set<string>();
+  for (const row of rows) peers.add(row.requester_char_id === charId ? row.addressee_char_id : row.requester_char_id);
+  return peers;
+}
+
 /** The characters this player has blocked, oldest first. Never another's list. */
 export function blockedRows(charId: string): BlockedRow[] {
   return all<BlockedRow>(

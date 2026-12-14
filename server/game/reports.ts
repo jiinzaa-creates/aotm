@@ -20,6 +20,7 @@
 import { all, audit, one } from '../db.ts';
 import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
+import { chatEvidenceFor, type ChatEvidence } from './chat.ts';
 
 /** The reasons an operator can sort without reading every note. */
 export const REPORT_REASONS = ['harassment', 'spam', 'scam', 'cheating', 'name', 'other'] as const;
@@ -46,6 +47,7 @@ export function reportPlayer(
   name: string,
   reason: ReportReason,
   note = '',
+  chatId?: number,
 ): ReportAck {
   const target = one<{ id: string; name: string }>(
     'SELECT id, name FROM characters WHERE name_lower = ?',
@@ -55,11 +57,15 @@ export function reportPlayer(
   // The caller's own name is the one answer that reveals nothing new.
   if (target.id === char.id) throw new HttpError(400, 'You cannot report yourself.', 'self_report');
 
+  // A guild or party line is evidence only for a group the reporter is still
+  // in; the snapshot is read server-side and stays on the operator row.
+  const evidence = chatId === undefined ? null : chatEvidenceFor(char.id, char.worldId, chatId);
   audit(char.id, REPORT_EVENT, {
     targetCharId: target.id,
     targetName: target.name,
     reason,
     note: note.trim().slice(0, REPORT_NOTE_MAX),
+    ...(evidence ? { evidence } : {}),
   });
   return { ok: true, message: REPORT_ACK };
 }
@@ -70,6 +76,8 @@ export interface PlayerReportView {
   target: string;
   reason: string;
   note: string;
+  /** The line the report pointed at, if the reporter could see it. */
+  evidence: ChatEvidence | null;
 }
 
 /** The operator list, newest first. Bad rows are shown without their detail. */
@@ -85,7 +93,13 @@ export function recentPlayerReports(limit = 50): PlayerReportView[] {
     REPORT_EVENT,
     bounded,
   ).map((row) => {
-    let detail: { targetCharId?: unknown; targetName?: unknown; reason?: unknown; note?: unknown } = {};
+    let detail: {
+      targetCharId?: unknown;
+      targetName?: unknown;
+      reason?: unknown;
+      note?: unknown;
+      evidence?: unknown;
+    } = {};
     try {
       detail = JSON.parse(row.detail_json) as typeof detail;
     } catch {
@@ -98,12 +112,23 @@ export function recentPlayerReports(limit = 50): PlayerReportView[] {
     const live = targetId
       ? one<{ name: string }>('SELECT name FROM characters WHERE id = ?', targetId)?.name
       : undefined;
+    const raw = detail.evidence as Partial<ChatEvidence> | undefined;
+    const evidence: ChatEvidence | null =
+      raw && typeof raw.text === 'string' && typeof raw.author === 'string' && typeof raw.channel === 'string'
+        ? {
+            channel: raw.channel as ChatEvidence['channel'],
+            author: raw.author,
+            text: raw.text,
+            at: typeof raw.at === 'number' ? raw.at : row.at,
+          }
+        : null;
     return {
       at: row.at,
       reporter: row.reporter,
       target: live ?? (typeof detail.targetName === 'string' ? detail.targetName : 'unknown'),
       reason: typeof detail.reason === 'string' ? detail.reason : 'unknown',
       note: typeof detail.note === 'string' ? detail.note : '',
+      evidence,
     };
   });
 }

@@ -35,6 +35,7 @@ import { inventoryView, marketListings, myListings, type ItemView, type MarketLi
 import { factionViews, type FactionView } from './social.ts';
 import { factionWarState, type FactionWarView } from './factionwar.ts';
 import { partyForChar } from './party.ts';
+import { chatChannelsFor, chatHistoryFor, type ChatLineView } from './chat.ts';
 import { raidViewsFor, type RaidView } from './raids.ts';
 import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, type PresenceSummary } from '../hub.ts';
@@ -205,7 +206,14 @@ export interface GameState {
   raids: RaidView[];
   market: { listings: MarketListing[]; mine: MarketListing[] };
   consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
-  chat: { id: number; channel: string; author: string; text: string; at: number }[];
+  /**
+   * Global, this world's local, and the caller's guild and party, each capped
+   * and block-filtered on the server. No scope id is sent; a channel name is
+   * all the client needs to open the matching tab.
+   */
+  chat: ChatLineView[];
+  /** Channels this character may open now: membership decides the tabs. */
+  chatChannels: ('guild' | 'party')[];
   onlineCount: number;
   /** Server count of unread letters; the SOCIAL badge never invents one. */
   mailUnread: number;
@@ -452,10 +460,6 @@ export function buildState(charId: string): GameState {
   }
   abilities.sort((a, b) => a.name.localeCompare(b.name));
 
-  const chatRows = all<{ id: number; channel: string; author_name: string; text: string; at: number }>(
-    "SELECT id, channel, author_name, text, at FROM chat WHERE channel = 'global' ORDER BY id DESC LIMIT 30",
-  ).reverse();
-
   const worldLocations = world?.locations ?? [];
 
   return {
@@ -507,7 +511,8 @@ export function buildState(charId: string): GameState {
       minLevel: ITEM_BY_ID.get(c.templateId)?.minLevel ?? 1,
       effect: c.effect,
     })),
-    chat: chatRows.map((r) => ({ id: r.id, channel: r.channel, author: r.author_name, text: r.text, at: r.at })),
+    chat: chatHistoryFor(charId, char.worldId),
+    chatChannels: chatChannelsFor(charId),
     onlineCount: nearby.length,
     mailUnread: mailUnread(charId),
     noticesUnread: noticesUnread(charId),

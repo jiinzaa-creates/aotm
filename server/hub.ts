@@ -13,7 +13,7 @@
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { IncomingMessage, Server } from 'node:http';
 import { readSession } from './auth.ts';
-import { all, run } from './db.ts';
+import { all } from './db.ts';
 import { config } from './config.ts';
 import { HttpError } from './http.ts';
 import { requestOrigin, socketOriginAllowed } from './origins.ts';
@@ -23,6 +23,7 @@ import { LOCATION_BY_ID } from './content/worlds.ts';
 import { logger, recordSocket } from './logger.ts';
 import { avatarsFor, type AvatarView } from './game/avatar.ts';
 import { pairBlocked } from './game/blocks.ts';
+import { sendChatLine, sanitizeChat, type ChatDelivery } from './game/chat.ts';
 
 export interface PresenceSummary {
   charId: string;
@@ -142,21 +143,25 @@ export function onlineCount(): number {
   return presence.size;
 }
 
+/** Characters with a live socket in one world, for scoped chat delivery. */
+export function characterIdsInWorld(worldId: string): string[] {
+  return [...presence.values()].filter((p) => p.worldId === worldId).map((p) => p.charId);
+}
+
+/**
+ * How the shared chat sender reaches live players from this process. The same
+ * module serves the HTTP route; both paths pass their own delivery port so the
+ * one send function has no import cycle with the hub.
+ */
+export const hubChatDelivery: ChatDelivery = {
+  online: () => [...presence.keys()],
+  inWorld: (worldId) => characterIdsInWorld(worldId),
+  send: (charId, payload) => sendToChar(charId, payload),
+};
+
 /** Character ids with at least one live socket, for the admin player list. */
 export function onlineCharacterIds(): Set<string> {
   return new Set(presence.keys());
-}
-
-function sanitizeChat(text: unknown): string {
-  if (typeof text !== 'string') return '';
-  return (
-    text
-      // eslint-disable-next-line no-control-regex -- deliberate: strip control characters players paste into chat
-      .replace(/[\u0000-\u001f\u007f]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 400)
-  );
 }
 
 function broadcastPresence(): void {
@@ -268,7 +273,9 @@ export function handleClientMessage(charId: string, sessionUserId: string, msg: 
     return [];
   }
 
-  if (msg.type === 'chat' || msg.type === 'pm') {
+  // Whispers keep their own 30-per-minute counter. Chat uses the shared limit
+  // inside `sendChatLine`, so every channel and both paths draw from one bucket.
+  if (msg.type === 'pm') {
     const now = Date.now();
     if (now - entry.windowStart > 60_000) {
       entry.windowStart = now;
@@ -281,21 +288,17 @@ export function handleClientMessage(charId: string, sessionUserId: string, msg: 
   }
 
   if (msg.type === 'chat') {
-    const channel = msg.channel === 'local' ? 'local' : 'global';
-    const text = sanitizeChat(msg.text);
-    if (!text) return [];
-    run(
-      'INSERT INTO chat (channel, world_id, author_char_id, author_name, text, at) VALUES (?, ?, ?, ?, ?, ?)',
-      channel,
-      entry.worldId,
-      entry.charId,
-      entry.name,
-      text,
-      Date.now(),
-    );
-    const payload = { type: 'chat', channel, author: entry.name, text, at: Date.now() };
-    if (channel === 'local') broadcastToWorld(entry.worldId, payload);
-    else broadcastAll(payload);
+    try {
+      sendChatLine(
+        { charId: entry.charId, name: entry.name, worldId: entry.worldId },
+        msg.channel,
+        msg.text,
+        hubChatDelivery,
+      );
+    } catch (err) {
+      const message = err instanceof HttpError ? err.message : 'Chat is unavailable right now.';
+      return [{ type: 'error', message }];
+    }
     return [];
   }
 

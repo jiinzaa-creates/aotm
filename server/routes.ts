@@ -253,7 +253,8 @@ import { shopFor, buyFromMerchant } from './game/shop.ts';
 import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
 import { crossBossAtLocation, crossBossViews, crossBossWorldNames } from './game/crossboss.ts';
 import { cadenceView, holdWorld, openWorldNow, resetWorldWindow } from './game/cadence.ts';
-import { announce, forceDisconnect, onlineCount, broadcastAll, sendToChar } from './hub.ts';
+import { announce, characterIdsInWorld, forceDisconnect, onlineCharacterIds, onlineCount, broadcastAll, sendToChar } from './hub.ts';
+import { sendChatLine, type ChatDelivery } from './game/chat.ts';
 import { applyPresenceUpdate, handleClientMessage } from './hub.ts';
 import { requireInternal } from './internal.ts';
 import { ALERT_RULES, clampWindow, securityAlerts } from './game/alerts.ts';
@@ -377,7 +378,16 @@ const playerReportSchema = schema.object({
   name: schema.string({ min: 1, max: 32 }),
   reason: schema.enum(REPORT_REASONS),
   note: schema.string({ max: REPORT_NOTE_MAX }).optional(),
+  // One chat line the reporter could see, if the report is about a line.
+  chatId: schema.int({ min: 1 }).optional(),
 });
+
+/** The HTTP path's view of live players; the socket hub passes its own. */
+const routeChatDelivery: ChatDelivery = {
+  online: () => [...onlineCharacterIds()],
+  inWorld: (worldId) => characterIdsInWorld(worldId),
+  send: (charId, payload) => sendToChar(charId, payload),
+};
 
 /* Mail bodies are validated here for shape and length; ownership and item
  * eligibility are decided in the game module, inside its transaction. */
@@ -2781,7 +2791,7 @@ export const routes: RouteDef[] = [
       // operator list. A report is not a punishment; it is a request to look.
       rateLimit(`players:report:${char.id}`, 5, 600_000);
       const body = validateBody(playerReportSchema, ctx.body);
-      return reportPlayer(char, body.name, body.reason as ReportReason, body.note ?? '');
+      return reportPlayer(char, body.name, body.reason as ReportReason, body.note ?? '', body.chatId);
     },
   },
   {
@@ -2830,20 +2840,10 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       const char = activeChar(ctx);
       const body = (ctx.body ?? {}) as { channel?: string; text?: string };
-      const channel = body.channel === 'local' ? 'local' : 'global';
-      // eslint-disable-next-line no-control-regex -- deliberate: strip control characters players paste into chat
-      const text = str(body.text, 'Message', 400).replace(/[\u0000-\u001f\u007f]/g, ' ');
-      rateLimit(`chat:${char.id}`, 30, 60_000);
-      run(
-        'INSERT INTO chat (channel, world_id, author_char_id, author_name, text, at) VALUES (?, ?, ?, ?, ?, ?)',
-        channel,
-        char.worldId,
-        char.id,
-        char.name,
-        text,
-        Date.now(),
-      );
-      broadcastAll({ type: 'chat', channel, author: char.name, text, at: Date.now() });
+      // The channel is resolved from this character's own rows inside the shared
+      // sender; a non-member is refused and never coerced to global.
+      const text = str(body.text, 'Message', 400);
+      sendChatLine({ charId: char.id, name: char.name, worldId: char.worldId }, body.channel, text, routeChatDelivery);
       return { ok: true };
     },
   },

@@ -483,6 +483,7 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
                   <th>Target</th>
                   <th>Reason</th>
                   <th>Note</th>
+                  <th>Evidence</th>
                 </tr>
               </thead>
               <tbody>
@@ -493,6 +494,11 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
                     <td>{report.target}</td>
                     <td>{report.reason}</td>
                     <td>{report.note || '—'}</td>
+                    <td>
+                      {report.evidence
+                        ? `[${report.evidence.channel}] ${report.evidence.author}: ${report.evidence.text}`
+                        : '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>

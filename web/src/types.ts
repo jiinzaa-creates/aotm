@@ -773,6 +773,8 @@ export interface GameState {
     effect?: { heal?: number; energy?: number; stamina?: number; cure?: string; teaches?: string; xp?: number };
   }[];
   chat: { id: number; channel: string; author: string; text: string; at: number }[];
+  /** Guild and party tabs the server says this character may open now. */
+  chatChannels: ('guild' | 'party')[];
   onlineCount: number;
   events: LiveEventView[];
 
@@ -1652,6 +1654,8 @@ export interface PlayerReportView {
   target: string;
   reason: string;
   note: string;
+  /** The chat line the reporter could see, read and kept by the server. */
+  evidence: { channel: string; author: string; text: string; at: number } | null;
 }
 
 export interface Profile {

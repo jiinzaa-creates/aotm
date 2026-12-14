@@ -285,7 +285,8 @@ test('player search is partial, case-insensitive and returns public facts only',
   assert.equal(stored.reporter, 'Ash Warden');
   assert.equal(stored.reason, 'spam');
   assert.equal(stored.note, 'shouting in local chat');
-  assert.deepEqual(Object.keys(stored).sort(), ['at', 'note', 'reason', 'reporter', 'target']);
+  assert.deepEqual(Object.keys(stored).sort(), ['at', 'evidence', 'note', 'reason', 'reporter', 'target']);
+  assert.equal(stored.evidence, null, 'a report without a chat line carries no evidence');
 
   // A player who is not an admin cannot read the operator list.
   const refused = await api(bramble, '/api/admin/reports');

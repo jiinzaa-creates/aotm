@@ -1840,6 +1840,24 @@ textarea {
   color: var(--ink-2);
   word-break: break-word;
 }
+.chat-report {
+  align-self: center;
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: #6f7fb8;
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.chat-report:hover:not(:disabled) {
+  color: var(--gold);
+}
+.chat-report:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .chat-line.system .chat-text {
   color: var(--gold);
   font-style: italic;

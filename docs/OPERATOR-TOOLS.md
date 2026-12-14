@@ -248,6 +248,13 @@ rename writes history and a `character.rename` row with source `admin`, and leav
 30-day clock untouched. Its down section drops both tables and sets `meta.schema_version` back to
 `44`.
 
+Batch 58 adds `0046_guild_party_chat.sql` to both trees: one `scope_id` column on `chat`
+(NULL for global and local, the guild or party id otherwise) and the index
+`idx_chat_scope` on `(channel, scope_id, id DESC)`. See [CHAT-CHANNELS.md](CHAT-CHANNELS.md).
+Its down section drops the column and the index and sets `meta.schema_version` back to `45`.
+Group chat lines are pruned to the newest 300 per channel and scope; the state payload carries
+30 per channel.
+
 ## 6. What is deliberately not exposed
 
 - **Entity CRUD.** No creating, deleting or renaming enemies, items, abilities or raids. Structural
