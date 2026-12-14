@@ -1898,6 +1898,12 @@ export interface GuildBankLogView {
   at: number;
 }
 
+export interface GuildBankLogPage {
+  entries: GuildBankLogView[];
+  total: number;
+  pageSize: number;
+}
+
 export interface GuildInviteView {
   id: string;
   guildId: string;
@@ -1941,6 +1947,9 @@ export interface GuildView {
   upgrades: GuildUpgradeView[];
   bank: GuildBankItemView[];
   log: GuildBankLogView[];
+  /** Every movement the guild has logged. */
+  logTotal: number;
+  logPageSize: number;
   invites: GuildPendingInviteView[];
 }
 

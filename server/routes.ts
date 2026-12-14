@@ -224,6 +224,7 @@ import {
   disbandGuild,
   depositGoldToGuild,
   depositItemToGuild,
+  guildBankLogPage,
   guildForChar,
   guildInvitesFor,
   inviteToGuild,
@@ -3304,6 +3305,16 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       const char = activeChar(ctx);
       return { guild: guildForChar(char.id), invites: guildInvitesFor(char.id), serverNow: Date.now() };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/guild/log',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`guild:log:${char.id}`, 120, 60_000);
+      return guildBankLogPage(char, (ctx.query.get('before') ?? '').slice(0, 80));
     },
   },
   {

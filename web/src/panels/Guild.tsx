@@ -21,7 +21,13 @@ import { PrestigePips } from '../components/PrestigePips.tsx';
 import { http } from '../api.ts';
 import { localText, relativeText, resetText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
-import type { ExpeditionView, GuildInviteView, GuildView } from '../types.ts';
+import type {
+  ExpeditionView,
+  GuildBankLogPage,
+  GuildBankLogView,
+  GuildInviteView,
+  GuildView,
+} from '../types.ts';
 import './social-kit.css';
 
 const RANK_ORDER: Record<string, number> = { leader: 4, officer: 3, member: 2, recruit: 1 };
@@ -79,6 +85,10 @@ export default function GuildPanel({ game }: PanelProps) {
   const [memberQuery, setMemberQuery] = useUiPref('guild.memberSearch', '');
   const [vaultQuery, setVaultQuery] = useUiPref('guild.vaultSearch', '');
   const [logAll, setLogAll] = useUiPref('guild.logAll', false);
+  // Movements older than the newest page, read by cursor as the leader asks.
+  const [olderLog, setOlderLog] = useState<GuildBankLogView[]>([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState('');
 
   const loadExpedition = useCallback(async () => {
     try {
@@ -95,6 +105,10 @@ export default function GuildPanel({ game }: PanelProps) {
       const data = await http<{ guild: GuildView | null; invites: GuildInviteView[] }>('/api/guild');
       setGuild(data.guild);
       setInvites(data.invites ?? []);
+      // A pushed change reloads the newest page and drops the older ones, so the
+      // ledger never mixes a stale page with a fresh one.
+      setOlderLog([]);
+      setOlderError('');
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read your guild.');
@@ -151,8 +165,41 @@ export default function GuildPanel({ game }: PanelProps) {
   const vaultShown = (guild?.bank ?? []).filter((item) =>
     vaultMatch(item.name, item.rarity, item.depositedByName ?? ''),
   );
-  const log = guild?.log ?? [];
+  // The newest page arrives with the guild; older pages are read by cursor and
+  // merged here, newest first, with the id breaking a same-millisecond tie.
+  const log = useMemo(() => {
+    const seen = new Set<string>();
+    return [...(guild?.log ?? []), ...olderLog]
+      .filter((entry) => {
+        if (seen.has(entry.id)) return false;
+        seen.add(entry.id);
+        return true;
+      })
+      .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  }, [guild?.log, olderLog]);
+  const logTotal = guild?.logTotal ?? 0;
   const logShown = logAll ? log : log.slice(0, 8);
+
+  /** Read one more page of movements older than the last entry on screen. */
+  async function loadOlderLog() {
+    const last = log[log.length - 1];
+    if (!last || loadingOlder) return;
+    setLoadingOlder(true);
+    setOlderError('');
+    try {
+      const page = await http<GuildBankLogPage>(
+        `/api/guild/log?before=${encodeURIComponent(`${last.at}:${last.id}`)}`,
+      );
+      setOlderLog((rows) => {
+        const seen = new Set([...(guild?.log ?? []), ...rows].map((row) => row.id));
+        return [...rows, ...page.entries.filter((row) => !seen.has(row.id))];
+      });
+    } catch (err) {
+      setOlderError(err instanceof Error ? err.message : 'Could not read older movements.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   async function found(e: React.FormEvent) {
     e.preventDefault();
@@ -677,7 +724,11 @@ export default function GuildPanel({ game }: PanelProps) {
 
               <Panel
                 title="Vault history"
-                kicker={`${log.length} movement(s)`}
+                kicker={
+                  logTotal > log.length
+                    ? `${log.length} of ${logTotal} movements`
+                    : `${logTotal} movement${logTotal === 1 ? '' : 's'}`
+                }
                 actions={
                   log.length > 8 ? (
                     <button className="btn tiny ghost" onClick={() => setLogAll(!logAll)}>
@@ -686,17 +737,38 @@ export default function GuildPanel({ game }: PanelProps) {
                   ) : undefined
                 }
               >
-                {log.length === 0 ? (
-                  <Empty>No movements yet.</Empty>
+                {logTotal === 0 ? (
+                  <Empty>No movements yet. Deposits, withdrawals and treasury spending appear here.</Empty>
                 ) : (
-                  <ul className="plain-list">
-                    {logShown.map((entry) => (
-                      <li key={entry.id}>
-                        <span className="mono">{timeAgo(entry.at)}</span> — {entry.charName}{' '}
-                        {LOG_LABELS[entry.action] ?? entry.action} {entry.detail}
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <ul className="plain-list">
+                      {logShown.map((entry) => (
+                        <li key={entry.id}>
+                          <span className="mono">{timeAgo(entry.at)}</span> — {entry.charName}{' '}
+                          {LOG_LABELS[entry.action] ?? entry.action} {entry.detail}
+                        </li>
+                      ))}
+                    </ul>
+                    {log.length < logTotal && (
+                      <div className="mail-more">
+                        <button
+                          className="btn small ghost"
+                          disabled={loadingOlder}
+                          onClick={() => void loadOlderLog()}
+                        >
+                          {loadingOlder
+                            ? 'Loading older movements…'
+                            : `Show older movements (${logTotal - log.length} more)`}
+                        </button>
+                        {olderError && <p className="fineprint mail-error">{olderError}</p>}
+                      </div>
+                    )}
+                    <p className="fineprint">
+                      {log.length < logTotal
+                        ? `You are looking at the newest ${log.length} of ${logTotal} movements. Every deposit, withdrawal and treasury spend is kept, so the rest is still here.`
+                        : 'That is every movement this guild has logged. The order is fixed: newest first, and two movements in the same moment keep a steady place.'}
+                    </p>
+                  </>
                 )}
               </Panel>
             </>

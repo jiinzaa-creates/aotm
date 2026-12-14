@@ -339,7 +339,12 @@ structure (`guilds` and `guild_members` are unchanged):
   items. Capacity is a slot count: the guild's level plus the Deep Vault upgrade, enforced by the
   service before a deposit.
 * **`guild_bank_log`** — deposits, withdrawals, gold banked and treasury spending, with a snapshotted
-  `char_name` so a deleted member still has an answer in the history.
+  `char_name` so a deleted member still has an answer in the history. It is an audit ledger, so no
+  row is ever deleted by age: the guild view carries the newest twelve movements plus the world's
+  `logTotal`, and `GET /api/guild/log?before=` reads the rest one page at a time. The order is
+  `at DESC, id DESC`, so two movements in the same millisecond keep a fixed place across a page
+  boundary. The read requires guild membership, exactly like the view, so paging adds no
+  visibility. No migration was needed.
 * **`guild_missions`** — shared progress rows, one per mission per guild. A completed mission must
   carry `completed_at`. Completion pays guild experience (and sometimes gold) once, credits the
   member who finished it, and starts the next mission in the campaign.

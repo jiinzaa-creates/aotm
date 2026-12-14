@@ -124,6 +124,12 @@ export interface GuildBankLogView {
   at: number;
 }
 
+export interface GuildBankLogPage {
+  entries: GuildBankLogView[];
+  total: number;
+  pageSize: number;
+}
+
 export interface GuildInviteView {
   id: string;
   guildId: string;
@@ -168,6 +174,9 @@ export interface GuildView {
   upgrades: GuildUpgradeView[];
   bank: GuildBankItemView[];
   log: GuildBankLogView[];
+  /** Every movement the guild has logged, so the panel can say how many are left. */
+  logTotal: number;
+  logPageSize: number;
   invites: GuildPendingInviteView[];
 }
 
@@ -370,6 +379,81 @@ export function recordGuildKill(charId: string, count = 1): void {
   advanceMissions(guild.id, 'kills', count, charId);
 }
 
+/* -------------------------------------------------------------- bank log -- */
+
+/** The newest movements the guild view carries; older ones are read by cursor. */
+export const GUILD_LOG_PAGE_SIZE = 12;
+
+/** The cursor that reads the movements older than `entry`. */
+export function guildBankLogCursor(entry: GuildBankLogView): string {
+  return `${entry.at}:${entry.id}`;
+}
+
+/**
+ * A cursor is a time plus a log id. Two movements can land in the same
+ * millisecond — a gold deposit and the upgrade that spends it — so the id breaks
+ * the tie; `at` alone would skip one entry and repeat another at a page
+ * boundary. A cursor that does not parse is ignored, so a hand-edited link still
+ * shows the newest page.
+ */
+function guildBankLogCursorOf(before: string | null | undefined): { at: number; id: string } | null {
+  if (!before) return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const at = Number(before.slice(0, cut));
+  const id = before.slice(cut + 1);
+  if (!Number.isInteger(at) || at <= 0 || id.length > 64) return null;
+  return { at, id };
+}
+
+function guildBankLogRows(
+  guildId: string,
+  cursor: { at: number; id: string } | null,
+): GuildBankLogView[] {
+  return all<{
+    id: string;
+    char_name: string;
+    action: GuildBankLogView['action'];
+    detail: string;
+    amount: number;
+    at: number;
+  }>(
+    'SELECT id, char_name, action, detail, amount, at FROM guild_bank_log WHERE guild_id = ?' +
+      (cursor ? ' AND (at < ? OR (at = ? AND id < ?))' : '') +
+      ' ORDER BY at DESC, id DESC LIMIT ?',
+    ...(cursor
+      ? [guildId, cursor.at, cursor.at, cursor.id, GUILD_LOG_PAGE_SIZE]
+      : [guildId, GUILD_LOG_PAGE_SIZE]),
+  ).map((row) => ({
+    id: row.id,
+    charName: row.char_name,
+    action: row.action,
+    detail: row.detail,
+    amount: row.amount,
+    at: row.at,
+  }));
+}
+
+function guildBankLogTotal(guildId: string): number {
+  return one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_bank_log WHERE guild_id = ?', guildId)?.n ?? 0;
+}
+
+/**
+ * The guild's ledger, one page at a time. Every member already sees the newest
+ * movements in the guild view, so this read adds no visibility: it only lets a
+ * leader or an officer walk back past the newest page instead of losing the
+ * older work. The order is fixed, so a page boundary never repeats or skips a
+ * movement that landed in the same millisecond as its neighbour.
+ */
+export function guildBankLogPage(char: Character, before?: string | null): GuildBankLogPage {
+  const guild = requireGuild(char.id);
+  return {
+    entries: guildBankLogRows(guild.id, guildBankLogCursorOf(before)),
+    total: guildBankLogTotal(guild.id),
+    pageSize: GUILD_LOG_PAGE_SIZE,
+  };
+}
+
 /* ------------------------------------------------------------------ view -- */
 
 function guildView(guild: GuildRow, viewerCharId: string): GuildView {
@@ -486,24 +570,11 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     } satisfies GuildBankItemView;
   });
 
-  const log = all<{
-    id: string;
-    char_name: string;
-    action: GuildBankLogView['action'];
-    detail: string;
-    amount: number;
-    at: number;
-  }>(
-    'SELECT id, char_name, action, detail, amount, at FROM guild_bank_log WHERE guild_id = ? ORDER BY at DESC LIMIT 12',
-    guild.id,
-  ).map((row) => ({
-    id: row.id,
-    charName: row.char_name,
-    action: row.action,
-    detail: row.detail,
-    amount: row.amount,
-    at: row.at,
-  }));
+  // The newest page of the ledger. The count travels with it, so the panel can
+  // say that older movements exist and offer them, instead of reading as if the
+  // newest twelve were the whole history.
+  const log = guildBankLogRows(guild.id, null);
+  const logTotal = guildBankLogTotal(guild.id);
 
   // An invitation that lapsed, or one whose invitee is already in the guild, is
   // not pending: the row is swept here so a leader's window never offers to
@@ -575,6 +646,8 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     upgrades,
     bank,
     log,
+    logTotal,
+    logPageSize: GUILD_LOG_PAGE_SIZE,
     invites,
   };
 }

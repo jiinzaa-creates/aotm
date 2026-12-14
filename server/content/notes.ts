@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-whole-vault-history',
+    date: '2026-12-14',
+    title: 'The whole vault history is reachable',
+    body: 'The guild Vault history now says how many movements the guild has logged, not only the newest twelve it loads first. A Show older movements button brings the rest onto the list, a page at a time, so a leader auditing deposits, withdrawals and treasury spending can read back to the first entry. The order is fixed: newest first, and two movements in the same moment can no longer hide one another or appear twice. Only guild members see this history, as before. Depositing, withdrawing and buying upgrades work exactly as they did.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-every-open-party',
     date: '2026-12-14',
     title: 'Every open party is reachable',
