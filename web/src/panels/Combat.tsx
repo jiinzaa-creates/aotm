@@ -3,6 +3,7 @@ import type { GameApi } from '../useGame.ts';
 import type { AbilityView, CombatRewards, CombatView } from '../types.ts';
 import { Bar, Chip, Empty, Group, Segmented, Sigil, useCollapse, useUiPref } from '../ui.tsx';
 import { Glyph, ELEMENT_COLORS, TREE_COLORS } from '../glyphs.tsx';
+import { actionForKey, isTypingTarget, keyAllowed } from '../keys.ts';
 import './gameplay.css';
 
 const TREE_LABELS: Record<string, string> = {
@@ -66,6 +67,8 @@ export default function CombatStage({
   // never in charge after the fight it was switched on for ends.
   const [auto, setAuto] = useState(false);
   const [autoBelow] = useUiPref<number>('combat.autoBelow', 30);
+  // One switch silences every single-character shortcut in the game.
+  const [singleKeys] = useUiPref<boolean>('settings.singleKeys', true);
 
   const toggleDetail = (id: string) =>
     setExpanded((prev) => (prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id]));
@@ -138,24 +141,30 @@ export default function CombatStage({
     return () => window.clearTimeout(timer);
   }, [auto, autoBelow, encounter.player.hp, encounter.player.maxHp, encounter.round, game, fire, setAuto]);
 
+  // The keys come from the shared registry, so the help overlay and Settings list
+  // exactly what fires here. Holding a key down repeats the event, and the busy
+  // guard plus the repeat check mean a held key never outruns a click.
   useEffect(() => {
-    const keys: Record<string, string> = { '1': 'attack', '2': 'heavy', '3': 'guard', '4': 'evade' };
+    if (!singleKeys) return;
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
-      if (event.key.toLowerCase() === 'r' && lastAction.current && !game.busy) {
+      if (event.repeat || event.defaultPrevented) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (isTypingTarget(event.target) || !keyAllowed(event.key, singleKeys)) return;
+      const action = actionForKey('combat', event.key);
+      if (!action) return;
+      if (action === 'repeat') {
+        if (!lastAction.current || game.busy) return;
         event.preventDefault();
         void fire(lastAction.current.action, lastAction.current.extra);
         return;
       }
-      const action = keys[event.key];
-      if (!action || game.busy) return;
+      if (game.busy) return;
       event.preventDefault();
       void fire(action);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [fire, game.busy]);
+  }, [fire, game.busy, singleKeys]);
 
   const enemy = encounter.enemy;
   const player = encounter.player;

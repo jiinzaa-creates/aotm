@@ -3,6 +3,7 @@ import { ApiError, http } from '../api.ts';
 import type { PanelProps } from '../game-types.ts';
 import type { RecoveryCodeSet, RecoveryCodeStatus } from '../types.ts';
 import { Chip, Panel, useUiPref } from '../ui.tsx';
+import { SHORTCUT_GROUPS } from '../keys.ts';
 import { Glyph } from '../glyphs.tsx';
 import { LegalLinks, LegalOverlay, type LegalDocId } from './Legal.tsx';
 import './gameplay.css';
@@ -50,6 +51,9 @@ function Switch({
 export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharacter }: PanelProps) {
   const [reduceMotion, setReduceMotion] = useUiPref('settings.reduceMotion', Boolean(LEGACY.reduceMotion));
   const [compact, setCompact] = useUiPref('settings.compact', Boolean(LEGACY.compact));
+  // WCAG 2.1.4: the single-character shortcuts can be silenced here, and the
+  // same key is read by every listener in the game.
+  const [singleKeys, setSingleKeys] = useUiPref<boolean>('settings.singleKeys', true);
   const [legal, setLegal] = useState<LegalDocId | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -471,24 +475,53 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
         </Panel>
 
         <Panel title="Controls" kicker="keyboard and touch">
-          <ul className="key-list">
-            <li>
-              <kbd>1</kbd> — basic attack in combat
-            </li>
-            <li>
-              <kbd>2</kbd> — heavy attack
-            </li>
-            <li>
-              <kbd>3</kbd> — guard
-            </li>
-            <li>
-              <kbd>4</kbd> — evade
-            </li>
-            <li>
-              <kbd>Esc</kbd> — close a dialog or clear a search box
-            </li>
-            <li>Everything also works by touch at a 32px minimum target size.</li>
-          </ul>
+          <div className="toggle-list">
+            <Switch
+              on={singleKeys}
+              onToggle={() => setSingleKeys((prev) => !prev)}
+              title="Single-key shortcuts"
+            >
+              On lets a bare key act: 1 to attack, R to repeat, g then a letter to change panel. Off is for speech input
+              and switch devices. Every action still works by click or touch.
+            </Switch>
+          </div>
+          <div className="button-row mt">
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => window.dispatchEvent(new Event('aotm:keys-help'))}
+            >
+              Show every key
+            </button>
+          </div>
+          <p className="fineprint mt">
+            This list and the one on screen are the same list: every key here does exactly what its button does, and
+            nothing that a click could not.
+          </p>
+          {SHORTCUT_GROUPS.map((group) => (
+            <div key={group.context} className="key-group mt">
+              <p className="kicker">{group.title}</p>
+              <ul className="key-list">
+                {group.rows.map((row) => (
+                  <li key={row.id}>
+                    <span className="key-combo">
+                      {row.keys.map((key, index) => (
+                        <span key={`${row.id}-${key}-${index}`}>
+                          {index > 0 && <span className="key-then"> then </span>}
+                          <kbd>{key}</kbd>
+                        </span>
+                      ))}
+                    </span>
+                    <span>{row.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <p className="fineprint mt">
+            Esc and the arrow keys are not single-key shortcuts, so they keep working with the switch off. Everything
+            also works by touch at a 32px minimum target size.
+          </p>
         </Panel>
 
         <Panel title="Build information" kicker="what you are playing">

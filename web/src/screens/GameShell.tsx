@@ -12,6 +12,16 @@ import { Glyph } from '../glyphs.tsx';
 import ChatRoom from '../components/ChatRoom.tsx';
 import FirstStepsCard from '../components/FirstStepsCard.tsx';
 import TopNav, { type NavGroup, type NavItem } from '../components/TopNav.tsx';
+import KeyHelp from '../components/KeyHelp.tsx';
+import {
+  CHORD_WINDOW_MS,
+  actionForKey,
+  isTypingTarget,
+  keyAllowed,
+  navTargetFor,
+  panelSearchInput,
+  pressChord,
+} from '../keys.ts';
 import ExplorePanel from '../panels/Explore.tsx';
 import CombatStage, { type CombatFightInfo } from '../panels/Combat.tsx';
 import CharacterPanel from '../panels/Character.tsx';
@@ -156,6 +166,10 @@ export default function GameShell({
   const [ownAvatar, setOwnAvatar] = useState<AvatarView | null>(null);
   // The next 48 hours are a separate small read so the state payload stays lean.
   const [upcoming, setUpcoming] = useState<UpcomingEventView[]>([]);
+  // One switch in Settings silences every single-character key in the game.
+  const [singleKeys] = useUiPref<boolean>('settings.singleKeys', true);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [chordWaiting, setChordWaiting] = useState(false);
 
   const state = game.state!;
   const pinnedQuest = pinnedQuestId ? (state.quests.active.find((q) => q.id === pinnedQuestId) ?? null) : null;
@@ -251,6 +265,8 @@ export default function GameShell({
   // dropped every hint this character dismissed or no longer needs.
   const panelHint = PANEL_HINTS[tab];
   const hintWaiting = state.panelHints.includes(tab);
+  // A fight seals the other panels, so a key cannot open what a click cannot.
+  const navClosed = useCallback((id: TabId) => inCombat && id !== 'world', [inCombat]);
 
   const navGroups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -278,17 +294,20 @@ export default function GameShell({
     else if (lastFight.kind === 'boss') void game.act('/api/combat/boss', {});
   }, [game, lastFight]);
 
+  // The result dialog answers Esc and Enter through the shared registry. A
+  // focused button already handles Enter itself; acting twice would start two
+  // fights from one key press.
   useEffect(() => {
     if (!finished) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      // A focused button already handles Enter itself; acting twice would start
-      // two fights from one key press.
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(target.tagName)) return;
-      if (event.key === 'Escape') {
+      if (isTypingTarget(target)) return;
+      if (target && ['BUTTON', 'A'].includes(target.tagName)) return;
+      const action = actionForKey('modal', event.key);
+      if (action === 'close') {
         event.preventDefault();
         setFinished(null);
-      } else if (event.key === 'Enter') {
+      } else if (action === 'again') {
         event.preventDefault();
         if (fightAgain) repeatFight();
         else setFinished(null);
@@ -297,6 +316,74 @@ export default function GameShell({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [finished, fightAgain, repeatFight]);
+
+  // `?`, `/` and the g-chord: one listener for the whole game, one guard, and
+  // the registry decides every key it answers. With the switch off nothing here
+  // is registered at all, so a later panel cannot forget the rule.
+  useEffect(() => {
+    if (!singleKeys) return;
+    let pendingAt: number | null = null;
+    let timer = 0;
+    const close = () => {
+      pendingAt = null;
+      window.clearTimeout(timer);
+      setChordWaiting(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.defaultPrevented) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (isTypingTarget(event.target) || !keyAllowed(event.key, singleKeys)) return;
+      if (event.key === '?') {
+        event.preventDefault();
+        close();
+        setHelpOpen((prev) => !prev);
+        return;
+      }
+      if (event.key === '/') {
+        // Nothing happens in a panel without a search box, and the key is not
+        // swallowed there either, so the browser keeps its own use. The key is
+        // stopped before the focus moves, or the `/` would land in the box.
+        const input = panelSearchInput();
+        if (!input) return;
+        event.preventDefault();
+        input.focus();
+        close();
+        return;
+      }
+      const step = pressChord(event.key, pendingAt, Date.now());
+      if (step.pending) {
+        event.preventDefault();
+        pendingAt = Date.now();
+        window.clearTimeout(timer);
+        timer = window.setTimeout(close, CHORD_WINDOW_MS);
+        setChordWaiting(true);
+        return;
+      }
+      if (step.cancelled) close();
+      if (!step.letter) return;
+      event.preventDefault();
+      close();
+      const target = navTargetFor(step.letter);
+      if (!target) return;
+      if (navClosed(target)) {
+        game.toast('Finish the fight first. The other panels open when it ends.', 'bad');
+        return;
+      }
+      setTab(target);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [game, navClosed, singleKeys]);
+
+  // Settings can open the same list for a player who cannot press `?`.
+  useEffect(() => {
+    const onHelp = () => setHelpOpen(true);
+    window.addEventListener('aotm:keys-help', onHelp);
+    return () => window.removeEventListener('aotm:keys-help', onHelp);
+  }, []);
 
   const panelProps: PanelProps = {
     game,
@@ -400,6 +487,13 @@ export default function GameShell({
           </div>
 
           <div className="header-right">
+            <button
+              className="btn tiny ghost header-keys"
+              onClick={() => setHelpOpen(true)}
+              title="Every keyboard shortcut (?)"
+            >
+              Keys
+            </button>
             <span className="header-level mono" title={`Level ${state.character.level}`}>
               L{state.character.level}
             </span>
@@ -416,7 +510,7 @@ export default function GameShell({
           groups={navGroups}
           active={tab}
           badges={badges}
-          isDisabled={(item) => inCombat && item.id !== 'world'}
+          isDisabled={(item) => navClosed(item.id)}
           onNavigate={setTab}
         />
       </div>
@@ -440,6 +534,12 @@ export default function GameShell({
           </p>
         );
       })()}
+
+      {chordWaiting && (
+        <p className="chord-hint" role="status">
+          Press a letter: g then the letter beside a panel opens it. Esc cancels.
+        </p>
+      )}
 
       {state.events.length > 0 && (
         <div className="event-strip" role="status" aria-label="Live events">
@@ -647,6 +747,8 @@ export default function GameShell({
           </button>
         ))}
       </div>
+
+      <KeyHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       <Modal
         open={Boolean(finished)}

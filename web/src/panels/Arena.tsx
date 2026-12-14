@@ -17,6 +17,7 @@ import {
   useUiPref,
 } from '../ui.tsx';
 import { http } from '../api.ts';
+import { actionForKey, isTypingTarget, keyAllowed } from '../keys.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import { PrestigePips } from '../components/PrestigePips.tsx';
 import { clockNow, localText, relativeText } from '../time.ts';
@@ -93,11 +94,13 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
   // The season closes at a fixed instant; the board reloads into the next one.
   useResetRefresh([arena?.seasonEndsAt], load);
 
-  // Escape closes the bout summary; during a match the number keys pick a move.
+  // Escape closes the bout summary. The key is read from the shared registry,
+  // and it is a control key, so it works with single keys switched off.
   useEffect(() => {
     if (!settled) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (isTypingTarget(event.target)) return;
+      if (actionForKey('arena', event.key) !== 'close-summary') return;
       event.preventDefault();
       setSettled(null);
     };
@@ -801,23 +804,21 @@ function ArenaHotkeys({
   disabled: boolean;
   onAction: (action: 'attack' | 'heavy' | 'guard' | 'evade') => void;
 }) {
+  const [singleKeys] = useUiPref<boolean>('settings.singleKeys', true);
   useEffect(() => {
-    const keys: Record<string, 'attack' | 'heavy' | 'guard' | 'evade'> = {
-      '1': 'attack',
-      '2': 'heavy',
-      '3': 'guard',
-      '4': 'evade',
-    };
+    if (!singleKeys) return;
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
-      const action = keys[event.key];
-      if (!action || disabled || match.waiting) return;
+      if (event.repeat || event.defaultPrevented) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (isTypingTarget(event.target) || !keyAllowed(event.key, singleKeys)) return;
+      const action = actionForKey('arena', event.key);
+      if (action !== 'attack' && action !== 'heavy' && action !== 'guard' && action !== 'evade') return;
+      if (disabled || match.waiting) return;
       event.preventDefault();
       onAction(action);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [disabled, match.waiting, onAction]);
+  }, [disabled, match.waiting, onAction, singleKeys]);
   return null;
 }

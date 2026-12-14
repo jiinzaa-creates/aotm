@@ -310,7 +310,10 @@ test('Batch 26: badges close with the category and open with the item', () => {
   assert.match(SHELL, /badges\.quests = state\.quests\.counts\.complete/);
   assert.match(SHELL, /badges\.character = unspent/);
   assert.match(SHELL, /badges\.daily = 1/);
-  assert.match(SHELL, /isDisabled=\{\(item\) => inCombat && item\.id !== 'world'\}/, 'a fight still locks the bar');
+  // Batch 61 moved the rule into one predicate, so the bar and the g-chord
+  // cannot disagree about what a fight locks.
+  assert.match(SHELL, /isDisabled=\{\(item\) => navClosed\(item\.id\)\}/, 'a fight still locks the bar');
+  assert.match(SHELL, /const navClosed = useCallback\(\(id: TabId\) => inCombat && id !== 'world'/, 'one rule locks it');
 });
 
 test('Batch 26: the bar is keyboard driven', () => {
