@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-map-to-the-refused',
+    date: '2026-12-14',
+    title: 'No map to the refused',
+    body: 'A player you have blocked, or who has blocked you, no longer shows where they are standing on their profile. Their name, species, level, titles, guild and gear still read as before, and the rest of the profile works as before. Nobody is told that a block was the reason.',
+    tags: ['social', 'play'],
+  },
+  {
     id: '2026-12-no-trade-with-the-refused',
     date: '2026-12-14',
     title: 'No trade with the refused',

@@ -3097,7 +3097,10 @@ export const routes: RouteDef[] = [
   {
     method: 'GET',
     path: '/api/profile/:name',
-    handler: (ctx) => profileByName(ctx.params.name!),
+    handler: (ctx) => {
+      const char = ctx.session ? loadCharacterByUser(ctx.session.userId) : null;
+      return profileByName(char?.id, ctx.params.name!);
+    },
   },
   {
     // A name fragment, never a wildcard: the service escapes LIKE itself.

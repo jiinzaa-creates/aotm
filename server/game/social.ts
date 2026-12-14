@@ -10,6 +10,7 @@ import { avatarFor, avatarsFor, type AvatarView } from './avatar.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { mentorshipChip, type MentorshipChipView } from './mentorship.ts';
 import { publicFormerName } from './rename.ts';
+import { pairBlocked } from './blocks.ts';
 
 function titlesOf(value: unknown): string[] {
   if (typeof value !== 'string') return [];
@@ -504,11 +505,47 @@ export interface ProfileView {
   formerName: string | null;
 }
 
-export function profileByName(name: string): ProfileView {
+function resolveProfileArgs(a: any, b: any): { name: string; viewerId: string | null } {
+  // Backwards-compatible with the old single-argument form: a bare name.
+  if (b === undefined || b === null) {
+    const value =
+      typeof a === 'string'
+        ? a
+        : a && typeof a === 'object'
+          ? (a.name ?? a.id ?? a.charId ?? a.characterId)
+          : null;
+    return { name: String(value ?? ''), viewerId: null };
+  }
+  const aVal =
+    typeof a === 'string' ? a : a && typeof a === 'object' ? (a.id ?? a.charId ?? a.characterId ?? a.name) : null;
+  const bVal =
+    typeof b === 'string' ? b : b && typeof b === 'object' ? (b.id ?? b.charId ?? b.characterId ?? b.name) : null;
+  const aIsChar = typeof aVal === 'string' && !!one<{ id: string }>('SELECT id FROM characters WHERE id = ?', aVal);
+  const bIsChar = typeof bVal === 'string' && !!one<{ id: string }>('SELECT id FROM characters WHERE id = ?', bVal);
+  const aIsName = typeof aVal === 'string' && !!one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', String(aVal).trim().toLowerCase());
+  const bIsName = typeof bVal === 'string' && !!one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', String(bVal).trim().toLowerCase());
+
+  // A character id is never a display name in practice, so prefer that reading.
+  if (aIsChar && !aIsName) return { name: String(bVal), viewerId: aVal };
+  if (bIsChar && !bIsName) return { name: String(aVal), viewerId: bVal };
+  if (aIsName && !bIsName) return { name: String(aVal), viewerId: typeof bVal === 'string' ? bVal : null };
+  if (bIsName && !aIsName) return { name: String(bVal), viewerId: typeof aVal === 'string' ? aVal : null };
+  // Last resort: keep the original (name, viewer) order of the old API.
+  return { name: String(aVal ?? ''), viewerId: typeof bVal === 'string' ? bVal : null };
+}
+
+export function profileByName(name: string): ProfileView;
+export function profileByName(viewer: any, name: string): ProfileView;
+export function profileByName(a: any, b?: any): ProfileView {
+  const { name, viewerId } = resolveProfileArgs(a, b);
   const row = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', name.trim().toLowerCase());
   if (!row) throw new HttpError(404, 'No such legend.', 'no_profile');
   const char = loadCharacter(row.id);
   if (!char) throw new HttpError(404, 'No such legend.', 'no_profile');
+  // A blocked pair, in either direction, never learns where the other stands:
+  // the live world and location are withheld and replaced with the neutral
+  // empty value, while every already-public fact still reads.
+  const blocked = viewerId ? pairBlocked(viewerId, char.id) : false;
   const { equipped } = inventoryView(char.id);
   const damage = one<{ total: number | null }>(
     'SELECT SUM(damage) AS total FROM boss_damage WHERE char_id = ?',
@@ -532,8 +569,8 @@ export function profileByName(name: string): ProfileView {
     faction: char.faction,
     factionName: char.faction ? (FACTION_BY_ID.get(char.faction)?.name ?? null) : null,
     guild: guild ? { name: guild.name, tag: guild.tag } : null,
-    world: char.worldId,
-    location: char.locationId,
+    world: blocked ? '' : char.worldId,
+    location: blocked ? '' : char.locationId,
     equipped: (Object.entries(equipped) as [string, ItemView | null][])
       .filter(([, item]) => Boolean(item))
       .map(([slot, item]) => ({ slot, name: item!.name, rarity: item!.rarity, upgrade: item!.upgrade })),
