@@ -17,8 +17,14 @@ minute per character.
 - `%` and `_` are escaped, so a query is a name fragment and never a wildcard.
 - Fewer than two letters returns no rows and a note that says why. One letter
   matches half the world and invites a scrape.
-- `limit` is 1–20, default 12. `total` still says how many matched.
-- Order is exact name, then prefix, then substring; power breaks a tie.
+- `limit` is 1–20, default 12. `total` says how many matched, counted after
+  the blocked-by-them exclusion, so a hidden blocker is never in the number.
+- Order is exact name, then prefix, then substring; power breaks a tie, and the
+  folded name then the character id end the order. Two identical searches
+  return the same rows in the same order, whatever the page size.
+- When more names match than the limit shows, `note` says it plainly:
+  “Showing the first 12 of 15. Add a letter to narrow it.” A full answer says
+  “15 matches.” and an empty one says no character matches.
 - The answer carries name, species, level, power, prestige, guild and the public
   avatar. It never carries gold, account id, e-mail, world, location, equipment
   or session state.
@@ -70,5 +76,9 @@ the reporter, the target, the reason, the note and the time — nothing else.
 - a friend request, a block and a report by the returned name each land in their
   existing list;
 - an unknown name and a real name get the same report answer;
+- a crowded search shows the limit, says how many it shows of how many matched,
+  keeps one stable order and keeps the exact name first at every limit;
+- a hidden blocker is absent from the rows and from `total`;
+- one match, no match and a full answer each read correctly;
 - the 31st search in a minute and the 6th report in ten minutes return `429`;
 - an admin reads the report list and a player gets `403`.

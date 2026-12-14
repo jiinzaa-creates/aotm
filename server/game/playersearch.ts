@@ -5,6 +5,10 @@
  * required; characters that have blocked the caller never appear, and every
  * result carries the relationship between caller and candidate so the client
  * can show only honest actions.
+ *
+ * Batch 78: a crowded search says how much of itself it is showing, and the
+ * order ends in a stable tiebreaker so two identical searches can never swap
+ * rows.
  */
 import { all, one } from '../db.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
@@ -131,7 +135,8 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
         )
       ORDER BY CASE WHEN c.name_lower = ? THEN 0 WHEN c.name_lower LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END,
                power DESC,
-               name_lower
+               name_lower,
+               id
       LIMIT ?`,
     contains,
     callerCharId,
@@ -201,7 +206,7 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
     results.length === 0
       ? 'No character matches that name.'
       : total > results.length
-        ? `${total - results.length} more match. Add a letter to narrow it.`
+        ? `Showing the first ${results.length} of ${total}. Add a letter to narrow it.`
         : `${total} match${total === 1 ? '' : 'es'}.`;
 
   return { query, minChars: SEARCH_QUERY_MIN, limit, total, results, note };

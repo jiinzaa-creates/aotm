@@ -67,6 +67,8 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   // other rows use — profile, friend request, block and a report to the operator.
   const [nameQuery, setNameQuery] = useState('');
   const [found, setFound] = useState<PlayerSearchView | null>(null);
+  // Batch 78: a search the server refused says why, instead of going quiet.
+  const [searchProblem, setSearchProblem] = useState('');
   const [searchBusy, setSearchBusy] = useState(false);
   const [reportTarget, setReportTarget] = useState<{ name: string } | null>(null);
   const [reportReason, setReportReason] = useState<ReportReason>('harassment');
@@ -127,8 +129,10 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     if (needle.length < 2) return;
     try {
       setFound(await http<PlayerSearchView>(`/api/players/search?q=${encodeURIComponent(needle)}`));
-    } catch {
+      setSearchProblem('');
+    } catch (err) {
       setFound(null);
+      setSearchProblem(err instanceof Error ? err.message : 'The search did not answer. Type again.');
     }
   }, [nameQuery]);
 
@@ -153,6 +157,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     const needle = nameQuery.trim();
     if (needle.length < 2) {
       setFound(null);
+      setSearchProblem('');
       setSearchBusy(false);
       return;
     }
@@ -161,10 +166,16 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
       setSearchBusy(true);
       http<PlayerSearchView>(`/api/players/search?q=${encodeURIComponent(needle)}`)
         .then((view) => {
-          if (alive) setFound(view);
+          if (alive) {
+            setFound(view);
+            setSearchProblem('');
+          }
         })
-        .catch(() => {
-          if (alive) setFound(null);
+        .catch((err: unknown) => {
+          if (alive) {
+            setFound(null);
+            setSearchProblem(err instanceof Error ? err.message : 'The search did not answer. Type again.');
+          }
         })
         .finally(() => {
           if (alive) setSearchBusy(false);
@@ -460,6 +471,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
             aria-label="Search characters by name"
           />
         </label>
+        {searchProblem && <p className="fineprint">{searchProblem}</p>}
         {found && (
           <>
             <p className="fineprint">{found.note}</p>

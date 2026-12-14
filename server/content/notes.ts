@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-search-shows-the-rest',
+    date: '2026-12-14',
+    title: 'Search says when there is more',
+    body: 'When more names match than the People search can show, the line under the box now tells you how many you are looking at out of how many matched, and asks you to add a letter to narrow it. The order is fixed: an exact name first, then the strongest matches, then alphabetical, so a repeated search never shuffles the rows. A search the server has to refuse now says why instead of going quiet.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-exact-name-first',
     date: '2026-12-14',
     title: 'Exact names rise to the top',

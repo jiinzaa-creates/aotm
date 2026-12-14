@@ -149,6 +149,56 @@ function joinGuild(charId: string, name: string, tag: string): void {
   }
 }
 
+/**
+ * Characters written straight to the table, with a chosen power. Registering
+ * sixteen accounts would hit the sign-up limit; the search only reads the row,
+ * so a seeded row behaves like a created one.
+ */
+function seedCharacters(rows: { name: string; power: number }[]): void {
+  const db = new DatabaseSync(DB_PATH);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const now = Date.now();
+    // A seeded character still needs the account its row points at, and a real
+    // world and place, because the table enforces both.
+    const home = db
+      .prepare('SELECT world_id, location_id FROM characters LIMIT 1')
+      .get() as { world_id: string; location_id: string } | undefined;
+    const addUser = db.prepare(
+      "INSERT INTO users (id, username, username_lower, pass_hash, created_at) VALUES (?, ?, ?, 'seeded', ?)",
+    );
+    const insert = db.prepare(
+      `INSERT INTO characters
+         (id, user_id, name, name_lower, species, origin, background, alignment,
+          level, xp, gold, power, attr_json, hp, energy, stamina, world_id, location_id,
+          talent, physique, bloodline, potential, prestige, skill_points,
+          titles_json, profession_json, created_at, last_seen)
+       VALUES (?, ?, ?, ?, 'vaelin', 'verdant-frontier', 'street-orphan', 'balance',
+               1, 0, 0, ?, '{"str":4,"vit":6}', 30, 10, 10, ?, ?,
+               'steady', 'lean', 'common', 1.0, 0, 0,
+               '[]', '{}', ?, ?)`,
+    );
+    assert.ok(home, 'a character exists to lend its world and place');
+    for (const row of rows) {
+      const key = row.name.toLowerCase().replace(/[^a-z]/g, '-');
+      addUser.run(`u-seed-${key}`, `seed ${key}`, `seed-${key}`, now);
+      insert.run(
+        `c-seed-${key}`,
+        `u-seed-${key}`,
+        row.name,
+        row.name.toLowerCase(),
+        row.power,
+        home!.world_id,
+        home!.location_id,
+        now,
+        now,
+      );
+    }
+  } finally {
+    db.close();
+  }
+}
+
 function promote(username: string): void {
   const db = new DatabaseSync(DB_PATH);
   try {
@@ -292,6 +342,101 @@ test('player search is partial, case-insensitive and returns public facts only',
   const refused = await api(bramble, '/api/admin/reports');
   assert.equal(refused.status, 403);
   assert.equal(refused.body.error.code, 'admin_required');
+});
+
+test('a crowded search says how much it shows and keeps one order', { timeout: 150_000 }, async (t) => {
+  await startServer();
+  t.after(stopServer);
+
+  const searcher = await registerCharacter('Quiet Lantern');
+  // More matching names than the default limit of 12 can show. The exact name
+  // is the weakest of the group on purpose, so it can only be first by the
+  // exact-name rule, never by power. Two names share a power, so the alphabet
+  // has to decide between them.
+  const matching: { name: string; power: number }[] = [
+    { name: 'Ember', power: 1 },
+    { name: 'Ember Ash', power: 100 },
+    { name: 'Ember Birch', power: 95 },
+    { name: 'Ember Cinder', power: 90 },
+    { name: 'Ember Dawn', power: 85 },
+    { name: 'Ember Elm', power: 80 },
+    { name: 'Ember Fern', power: 80 },
+    { name: 'Ember Gale', power: 75 },
+    { name: 'Ember Holly', power: 70 },
+    { name: 'Ember Ivy', power: 65 },
+    { name: 'Ember Juniper', power: 60 },
+    { name: 'Ember Kestrel', power: 55 },
+    { name: 'Ember Larch', power: 50 },
+    { name: 'Ember Moss', power: 45 },
+    { name: 'Ember Nettle', power: 40 },
+  ];
+  seedCharacters(matching);
+
+  // A character who blocked the searcher: gone before the count, and never
+  // given a slot that would push a visible name off the list.
+  const blocker = await registerCharacter('Ember Shade');
+  const block = await api(blocker, '/api/friends/block', { name: 'Quiet Lantern' });
+  assert.equal(block.status, 200);
+
+  const crowded = await api(searcher, '/api/players/search?q=ember');
+  assert.equal(crowded.status, 200);
+  assert.equal(crowded.body.total, matching.length, 'the blocker is not in the count');
+  assert.equal(crowded.body.results.length, 12, 'the default limit is 12');
+  assert.equal(
+    crowded.body.results.some((row: any) => row.name === 'Ember Shade'),
+    false,
+    'a character who blocked the caller never appears',
+  );
+  assert.match(crowded.body.note, /^Showing the first 12 of 15\./, 'truncation is disclosed');
+  assert.match(crowded.body.note, /narrow/, 'the note offers the next step');
+
+  // Exact name first, then stronger first, then alphabetical on a tie. The cut
+  // falls inside the group, so the first page is known row for row.
+  assert.deepEqual(
+    crowded.body.results.map((row: any) => row.name),
+    [
+      'Ember',
+      'Ember Ash',
+      'Ember Birch',
+      'Ember Cinder',
+      'Ember Dawn',
+      'Ember Elm',
+      'Ember Fern',
+      'Ember Gale',
+      'Ember Holly',
+      'Ember Ivy',
+      'Ember Juniper',
+      'Ember Kestrel',
+    ],
+    'exact, then power, then name',
+  );
+
+  // The same search twice returns the same rows in the same order.
+  const again = await api(searcher, '/api/players/search?q=ember');
+  assert.deepEqual(
+    again.body.results.map((row: any) => row.name),
+    crowded.body.results.map((row: any) => row.name),
+  );
+
+  // Exact first holds at a smaller limit and at a larger one, so a different
+  // page size cannot move the exact name.
+  const one = await api(searcher, '/api/players/search?q=ember&limit=1');
+  assert.deepEqual(one.body.results.map((row: any) => row.name), ['Ember']);
+  assert.match(one.body.note, /^Showing the first 1 of 15\./);
+
+  const whole = await api(searcher, '/api/players/search?q=ember&limit=20');
+  assert.equal(whole.body.results.length, 15, 'every visible match fits under the larger limit');
+  assert.equal(whole.body.results[0].name, 'Ember');
+  assert.equal(whole.body.note, '15 matches.', 'a full answer is not called truncated');
+
+  // One result reads as one, and a name nobody has reads as none.
+  const alone = await api(searcher, '/api/players/search?q=ember%20nettle');
+  assert.equal(alone.body.total, 1);
+  assert.equal(alone.body.note, '1 match.');
+  const none = await api(searcher, '/api/players/search?q=zephyrine');
+  assert.equal(none.body.total, 0);
+  assert.equal(none.body.note, 'No character matches that name.');
+  assert.deepEqual(none.body.results, []);
 });
 
 test('search and reports are rate limited per character', { timeout: 90_000 }, async (t) => {
