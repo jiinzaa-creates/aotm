@@ -718,6 +718,11 @@ export function respondToPartyInvite(char: Character, inviteId: string, accept: 
   if (party.world_id !== char.worldId) {
     throw new HttpError(409, 'That party is in another world now.', 'wrong_world');
   }
+  const currentMembers = all<{ char_id: string }>('SELECT char_id FROM party_members WHERE party_id = ?', party.id);
+  if (currentMembers.some((member) => pairBlocked(char.id, member.char_id))) {
+    run('DELETE FROM party_invites WHERE id = ?', invite.id);
+    throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
+  }
   const members = one<{ n: number }>('SELECT COUNT(*) AS n FROM party_members WHERE party_id = ?', party.id)!.n;
   if (members >= party.max_size) throw new HttpError(409, 'That party is full.', 'party_full');
 

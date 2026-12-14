@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-party-with-the-refused',
+    date: '2026-12-14',
+    title: 'No party with the refused',
+    body: 'Blocking someone now ends any party you share with them: you leave, and leadership or the disband follows the ordinary rules. Nothing is said to either side about why. Loot and experience already earned stay earned, and an in-progress fight follows the ordinary leave rules. Joining or accepting an invitation into a party that holds someone in a blocked pair is refused like any other unavailable party. Unblocking does not rejoin the party, but either of you may party together again afterwards, exactly as after any ordinary leave.',
+    tags: ['social', 'play'],
+  },
+  {
     id: '2026-12-the-block-holds-on-the-road-together',
     date: '2026-12-14',
     title: 'The block holds on the road together',

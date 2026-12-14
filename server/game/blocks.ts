@@ -115,6 +115,15 @@ export function blockPlayer(
   // A block ends any pending party or guild invitation between the pair, the
   // same way it ends a live trade. The stale notices resolve quietly rather
   // than announcing anything.
+
+  // A block also separates the pair from any party they already share: the
+  // blocker leaves, exactly as on an ordinary leave. The blocked player is never
+  // removed by the other side, so nothing names the block. In-flight combat
+  // follows the ordinary leave-mid-combat rules; loot and experience already
+  // earned are not clawed back. Leadership passes to the next member when the
+  // blocker led and the party survives, and a party that drops below two
+  // members disbands by the ordinary rules. Nothing here counts against any
+  // party, expedition or daily cap, and unblocking does not rejoin anyone.
   const partyInvites = all<{ id: string; invitee_char_id: string }>(
     `SELECT id, invitee_char_id FROM party_invites
       WHERE (inviter_char_id = ? AND invitee_char_id = ?)
@@ -154,6 +163,104 @@ export function blockPlayer(
     target.id,
     charId,
   );
+
+  // A block separates the pair from any party they already share: the blocker
+  // leaves, exactly as on an ordinary leave. Done before the mentorship sweep so
+  // the pair is no longer grouped.
+  const sharedParty = one<{ party_id: string; leader_char_id: string; loot_cursor_char_id: string | null }>(
+    `SELECT m.party_id, p.leader_char_id, p.loot_cursor_char_id
+       FROM party_members m
+       JOIN party_members m2 ON m2.party_id = m.party_id
+       JOIN parties p ON p.id = m.party_id
+      WHERE m.char_id = ? AND m2.char_id = ?`,
+    charId,
+    target.id,
+  );
+  if (sharedParty) {
+    const partyId = sharedParty.party_id;
+    const members = all<{ char_id: string; joined_at: number }>(
+      'SELECT char_id, joined_at FROM party_members WHERE party_id = ?',
+      partyId,
+    );
+    const isLeader = sharedParty.leader_char_id === charId;
+    const remaining = members.filter((member) => member.char_id !== charId);
+    const fight = one<{ id: string }>('SELECT id FROM party_encounters WHERE party_id = ?', partyId);
+
+    if (isLeader && remaining.length < 2) {
+      // Disband: clear any shared fight, then drop the party.
+      if (fight) {
+        const participants = all<{ char_id: string }>(
+          'SELECT char_id FROM party_encounter_participants WHERE encounter_id = ?',
+          fight.id,
+        ).map((row) => row.char_id);
+        if (participants.length > 0) {
+          const placeholders = participants.map(() => '?').join(', ');
+          run(`DELETE FROM encounters WHERE char_id IN (${placeholders})`, ...participants);
+        }
+        run('DELETE FROM party_encounter_participants WHERE encounter_id = ?', fight.id);
+        run('DELETE FROM party_encounters WHERE id = ?', fight.id);
+      }
+      run('DELETE FROM parties WHERE id = ?', partyId);
+    } else if (isLeader) {
+      const next = [...remaining].sort(
+        (a, b) => a.joined_at - b.joined_at || a.char_id.localeCompare(b.char_id),
+      )[0]!;
+      if (fight) {
+        const row = one<{ state_json: string }>('SELECT state_json FROM encounters WHERE char_id = ?', charId);
+        if (row) {
+          try {
+            const state = JSON.parse(row.state_json) as { partyEncounterId?: string | null };
+            if (state.partyEncounterId === fight.id) {
+              run('DELETE FROM encounters WHERE char_id = ?', charId);
+            }
+          } catch {
+            /* a damaged row changes nothing */
+          }
+        }
+        run('DELETE FROM party_encounter_participants WHERE encounter_id = ? AND char_id = ?', fight.id, charId);
+        const left = one<{ n: number }>(
+          'SELECT COUNT(*) AS n FROM party_encounter_participants WHERE encounter_id = ?',
+          fight.id,
+        )!.n;
+        if (left === 0) run('DELETE FROM party_encounters WHERE id = ?', fight.id);
+      }
+      run(
+        'UPDATE parties SET leader_char_id = ?, loot_cursor_char_id = CASE WHEN loot_cursor_char_id = ? THEN NULL ELSE loot_cursor_char_id END, updated_at = ? WHERE id = ?',
+        next.char_id,
+        charId,
+        Date.now(),
+        partyId,
+      );
+      run('DELETE FROM party_members WHERE party_id = ? AND char_id = ?', partyId, charId);
+    } else {
+      if (fight) {
+        const row = one<{ state_json: string }>('SELECT state_json FROM encounters WHERE char_id = ?', charId);
+        if (row) {
+          try {
+            const state = JSON.parse(row.state_json) as { partyEncounterId?: string | null };
+            if (state.partyEncounterId === fight.id) {
+              run('DELETE FROM encounters WHERE char_id = ?', charId);
+            }
+          } catch {
+            /* a damaged row changes nothing */
+          }
+        }
+        run('DELETE FROM party_encounter_participants WHERE encounter_id = ? AND char_id = ?', fight.id, charId);
+        const left = one<{ n: number }>(
+          'SELECT COUNT(*) AS n FROM party_encounter_participants WHERE encounter_id = ?',
+          fight.id,
+        )!.n;
+        if (left === 0) run('DELETE FROM party_encounters WHERE id = ?', fight.id);
+      }
+      run(
+        'UPDATE parties SET loot_cursor_char_id = CASE WHEN loot_cursor_char_id = ? THEN NULL ELSE loot_cursor_char_id END, updated_at = ? WHERE id = ?',
+        charId,
+        Date.now(),
+        partyId,
+      );
+      run('DELETE FROM party_members WHERE party_id = ? AND char_id = ?', partyId, charId);
+    }
+  }
 
   // A block ends any mentorship entanglement between the pair, the same way it
   // ends pending party or guild invitations: pending requests close so they can
