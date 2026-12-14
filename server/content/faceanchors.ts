@@ -93,6 +93,27 @@ export const MEASURED_FACE_ANCHORS: Record<string, FaceAnchor> = {
   'celestial-athletic-masculine': { cx: 244, eyeY: 62, mouthY: 78, headW: 52, hairW: 58, hairY: 28 }, // top 29 chin 90
   'celestial-broad-feminine': { cx: 254, eyeY: 54, mouthY: 73, headW: 85, hairW: 95, hairY: 16 }, // top 17 chin 86
   'celestial-broad-androgynous': { cx: 236, eyeY: 66, mouthY: 82, headW: 76, hairW: 85, hairY: 32 }, // top 33 chin 94
+  'vaelin-slim-masculine': { cx: 246, eyeY: 37, mouthY: 55, headW: 63, hairW: 71, hairY: 0 }, // top 1 chin 68
+  'vaelin-slim-feminine': { cx: 256, eyeY: 38, mouthY: 57, headW: 57, hairW: 64, hairY: 0 }, // top 1 chin 70
+  'vaelin-slim-androgynous': { cx: 266, eyeY: 36, mouthY: 53, headW: 53, hairW: 59, hairY: 0 }, // top 1 chin 66
+  'vaelin-broad-masculine': { cx: 254, eyeY: 35, mouthY: 53, headW: 55, hairW: 62, hairY: 0 }, // top 1 chin 65
+  'vaelin-broad-feminine': { cx: 256, eyeY: 38, mouthY: 57, headW: 57, hairW: 64, hairY: 0 }, // top 1 chin 70
+  'vaelin-broad-androgynous': { cx: 246, eyeY: 36, mouthY: 53, headW: 55, hairW: 62, hairY: 2 }, // top 3 chin 65
+  'vaelin-stocky-masculine': { cx: 250, eyeY: 38, mouthY: 56, headW: 56, hairW: 63, hairY: 0 }, // top 1 chin 69
+  'vaelin-stocky-feminine': { cx: 256, eyeY: 39, mouthY: 58, headW: 60, hairW: 67, hairY: 0 }, // top 1 chin 72
+  'vaelin-stocky-androgynous': { cx: 254, eyeY: 44, mouthY: 65, headW: 67, hairW: 75, hairY: 0 }, // top 1 chin 81
+  'moonhowl-slim-masculine': { cx: 252, eyeY: 60, mouthY: 78, headW: 77, hairW: 86, hairY: 25 }, // top 26 chin 90
+  'moonhowl-athletic-feminine': { cx: 248, eyeY: 51, mouthY: 68, headW: 83, hairW: 93, hairY: 15 }, // top 16 chin 81
+  'moonhowl-athletic-androgynous': { cx: 250, eyeY: 53, mouthY: 71, headW: 85, hairW: 95, hairY: 16 }, // top 17 chin 84
+  'deepstone-slim-masculine': { cx: 256, eyeY: 37, mouthY: 55, headW: 53, hairW: 59, hairY: 0 }, // top 1 chin 68
+  'deepstone-broad-androgynous': { cx: 252, eyeY: 46, mouthY: 68, headW: 71, hairW: 80, hairY: 0 }, // top 1 chin 84
+  'beastkin-slim-feminine': { cx: 254, eyeY: 72, mouthY: 90, headW: 68, hairW: 76, hairY: 36 }, // top 37 chin 103
+  'synthetic-slim-masculine': { cx: 254, eyeY: 35, mouthY: 53, headW: 48, hairW: 54, hairY: 0 }, // top 1 chin 65
+  'synthetic-slim-feminine': { cx: 256, eyeY: 36, mouthY: 53, headW: 50, hairW: 56, hairY: 0 }, // top 1 chin 66
+  'revenant-slim-androgynous': { cx: 254, eyeY: 37, mouthY: 55, headW: 55, hairW: 62, hairY: 0 }, // top 1 chin 68
+  'revenant-broad-androgynous': { cx: 252, eyeY: 46, mouthY: 63, headW: 61, hairW: 68, hairY: 11 }, // top 12 chin 75
+  'revenant-stocky-masculine': { cx: 252, eyeY: 42, mouthY: 60, headW: 52, hairW: 58, hairY: 7 }, // top 8 chin 72
+  'revenant-stocky-androgynous': { cx: 254, eyeY: 38, mouthY: 56, headW: 54, hairW: 61, hairY: 0 }, // top 1 chin 69
 };
 
 /** The rig id for one species, build and presentation. */
