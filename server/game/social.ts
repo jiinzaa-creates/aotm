@@ -10,6 +10,16 @@ import { avatarFor, avatarsFor, type AvatarView } from './avatar.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { mentorshipChip, type MentorshipChipView } from './mentorship.ts';
 import { publicFormerName } from './rename.ts';
+
+function titlesOf(value: unknown): string[] {
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 import type { GuildBadge } from './playersearch.ts';
 
 export interface LeaderboardEntry {
@@ -67,10 +77,12 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
     power: number;
     species: string;
     prestige: number;
+    titles_json: string;
+    prestige_constraint: string | null;
     created_at: number;
     rnk: number;
   }>(
-    'SELECT id, name, level, power, species, prestige, created_at, ' +
+    'SELECT id, name, level, power, species, prestige, titles_json, prestige_constraint, created_at, ' +
       'RANK() OVER (ORDER BY power DESC, level DESC) AS rnk ' +
       'FROM characters ORDER BY power DESC, level DESC, created_at ASC, name ASC LIMIT 20',
   );
@@ -83,11 +95,13 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
     power: number;
     species: string;
     prestige: number;
+    titles_json: string;
+    prestige_constraint: string | null;
     xp: number;
     created_at: number;
     rnk: number;
   }>(
-    'SELECT id, name, level, power, species, prestige, xp, created_at, ' +
+    'SELECT id, name, level, power, species, prestige, titles_json, prestige_constraint, xp, created_at, ' +
       'RANK() OVER (ORDER BY prestige DESC, level DESC, xp DESC) AS rnk ' +
       'FROM characters ORDER BY prestige DESC, level DESC, xp DESC, created_at ASC, name ASC LIMIT 20',
   );
@@ -187,7 +201,7 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
       power: r.power,
       species: r.species,
       prestige: r.prestige,
-      pips: prestigePips(r.prestige, [], null),
+      pips: prestigePips(r.prestige, titlesOf(r.titles_json), r.prestige_constraint ?? null),
       avatar: avatars.get(r.id)!,
       cursor: r.id,
     })),
@@ -198,7 +212,7 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
       power: r.power,
       species: r.species,
       prestige: r.prestige,
-      pips: prestigePips(r.prestige, [], null),
+      pips: prestigePips(r.prestige, titlesOf(r.titles_json), r.prestige_constraint ?? null),
       avatar: avatars.get(r.id)!,
       cursor: r.id,
     })),
@@ -815,7 +829,7 @@ function powerPageRows(before: any): { entries: any[]; nextCursor: any } {
   let sql: string;
   let params: any[];
   if (cursor) {
-    sql = `SELECT id, name, level, power, species, prestige, created_at
+    sql = `SELECT id, name, level, power, species, prestige, titles_json, prestige_constraint, created_at
              FROM characters
             WHERE power < ? OR (power = ? AND level < ?)
                OR (power = ? AND level = ? AND created_at > ?)
@@ -824,7 +838,7 @@ function powerPageRows(before: any): { entries: any[]; nextCursor: any } {
             LIMIT ?`;
     params = [cursor.power, cursor.power, cursor.level, cursor.power, cursor.level, cursor.created_at, cursor.power, cursor.level, cursor.created_at, cursor.name, LEADERBOARD_PAGE_SIZE];
   } else {
-    sql = `SELECT id, name, level, power, species, prestige, created_at
+    sql = `SELECT id, name, level, power, species, prestige, titles_json, prestige_constraint, created_at
              FROM characters
             ORDER BY power DESC, level DESC, created_at ASC, name ASC
             LIMIT ?`;
@@ -840,7 +854,7 @@ function powerPageRows(before: any): { entries: any[]; nextCursor: any } {
     power: r.power,
     species: r.species,
     prestige: r.prestige,
-    pips: prestigePips(r.prestige, [], null),
+    pips: prestigePips(r.prestige, titlesOf(r.titles_json), r.prestige_constraint ?? null),
     avatar: avatars.get(r.id)!,
     cursor: r.id,
   }));
@@ -853,7 +867,7 @@ function levelPageRows(before: any): { entries: any[]; nextCursor: any } {
   let sql: string;
   let params: any[];
   if (cursor) {
-    sql = `SELECT id, name, level, power, species, prestige, xp, created_at
+    sql = `SELECT id, name, level, power, species, prestige, titles_json, prestige_constraint, xp, created_at
              FROM characters
             WHERE prestige < ? OR (prestige = ? AND level < ?)
                OR (prestige = ? AND level = ? AND xp < ?)
@@ -863,7 +877,7 @@ function levelPageRows(before: any): { entries: any[]; nextCursor: any } {
             LIMIT ?`;
     params = [cursor.prestige, cursor.prestige, cursor.level, cursor.prestige, cursor.level, cursor.xp, cursor.prestige, cursor.level, cursor.xp, cursor.created_at, cursor.prestige, cursor.level, cursor.xp, cursor.created_at, cursor.name, LEADERBOARD_PAGE_SIZE];
   } else {
-    sql = `SELECT id, name, level, power, species, prestige, xp, created_at
+    sql = `SELECT id, name, level, power, species, prestige, titles_json, prestige_constraint, xp, created_at
              FROM characters
             ORDER BY prestige DESC, level DESC, xp DESC, created_at ASC, name ASC
             LIMIT ?`;
@@ -879,7 +893,7 @@ function levelPageRows(before: any): { entries: any[]; nextCursor: any } {
     power: r.power,
     species: r.species,
     prestige: r.prestige,
-    pips: prestigePips(r.prestige, [], null),
+    pips: prestigePips(r.prestige, titlesOf(r.titles_json), r.prestige_constraint ?? null),
     avatar: avatars.get(r.id)!,
     cursor: r.id,
   }));

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-pips-beside-your-name',
+    date: '2026-12-14',
+    title: 'The pips beside your name',
+    body: 'The pips beside a name now keep the active vow in view even for a veteran of many journeys: the journey count still carries the full number, and a vow you are keeping is never the one that drops off. The same pips now show on ladders, guild rosters and arena cards as on your own sheet, so what another player sees matches what you see. Pips are appearance only: they grant no stat, gold or experience, and customisation stays free.',
+    tags: ['character'],
+  },
+  {
     id: '2026-12-titles-you-wear',
     date: '2026-12-14',
     title: 'The titles you wear',

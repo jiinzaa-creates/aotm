@@ -58,6 +58,8 @@ interface Fighter {
   name: string;
   level: number;
   prestige: number;
+  titles: string[];
+  prestigeConstraint: string | null;
   hp: number;
   maxHp: number;
   energy: number;
@@ -455,6 +457,8 @@ function fighterFromCharacter(char: Character): Fighter {
     name: char.name,
     level: char.level,
     prestige: char.prestige,
+    titles: Array.isArray(char.titles) ? char.titles : [],
+    prestigeConstraint: char.prestigeConstraint ?? null,
     hp: stats.maxHp,
     maxHp: stats.maxHp,
     energy: stats.maxEnergy,
@@ -484,6 +488,8 @@ function fighterFromDefense(row: DefenseRow, char: Character): Fighter {
     name: char.name,
     level: snapshot.level,
     prestige: char.prestige,
+    titles: Array.isArray(char.titles) ? char.titles : [],
+    prestigeConstraint: char.prestigeConstraint ?? null,
     hp: snapshot.stats.maxHp,
     maxHp: snapshot.stats.maxHp,
     energy: snapshot.stats.maxEnergy,
@@ -513,7 +519,7 @@ function fighterView(fighter: Fighter, rating: number, self: boolean, avatar: Av
     avatar,
     level: fighter.level,
     prestige: fighter.prestige,
-    pips: prestigePips(fighter.prestige, [], null),
+    pips: prestigePips(fighter.prestige, fighter.titles, fighter.prestigeConstraint),
     rating,
     hp: Math.max(0, Math.round(fighter.hp)),
     maxHp: fighter.maxHp,

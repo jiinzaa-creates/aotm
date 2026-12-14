@@ -176,16 +176,24 @@ export interface PrestigePip {
  */
 export function prestigePips(prestige: number, titles: string[], activeConstraint: string | null): PrestigePip[] {
   const pips: PrestigePip[] = [];
-  for (let index = 0; index < Math.min(5, Math.max(0, prestige)); index += 1) {
+  const safeTitles = Array.isArray(titles) ? titles : [];
+  // Completed vows are kept, and the active vow is never the one cut: journeys
+  // only fill the slots the vows leave, and the exact journey count is carried
+  // beside the row, so a shortened journey row is still honest.
+  const completed = CONSTRAINTS.filter((vow) => safeTitles.includes(vow.title));
+  const active = activeConstraint ? CONSTRAINT_BY_ID.get(activeConstraint) : undefined;
+  const activeIsNew = Boolean(active) && !safeTitles.includes(active!.title);
+  const vowCount = completed.length + (activeIsNew ? 1 : 0);
+  const journeySlots = Math.max(0, 5 - vowCount);
+  const journeyCount = Math.min(journeySlots, Math.max(0, prestige));
+  for (let index = 0; index < journeyCount; index += 1) {
     pips.push({ kind: 'journey', label: `Journey ${index + 1}`, color: '#cbd5e6' });
   }
-  for (const vow of CONSTRAINTS) {
-    if (!titles.includes(vow.title)) continue;
+  for (const vow of completed) {
     pips.push({ kind: 'constraint', label: vow.title, color: vow.color });
   }
-  const active = activeConstraint ? CONSTRAINT_BY_ID.get(activeConstraint) : undefined;
-  if (active && !titles.includes(active.title)) {
-    pips.push({ kind: 'constraint', label: `${active.name} — vow active`, color: active.color });
+  if (activeIsNew) {
+    pips.push({ kind: 'constraint', label: `${active!.name} — vow active`, color: active!.color });
   }
   return pips.slice(0, 5);
 }

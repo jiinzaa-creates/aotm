@@ -18,6 +18,16 @@ import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { activeCompanionsFor, type CompanionChipView } from './companions.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
+
+function titlesOf(value: unknown): string[] {
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 import { settleForDisband } from './expeditions.ts';
 import { awardFor } from './achievements.ts';
 import { clearNotice, notify, resolveNotice } from '../notices.ts';
@@ -468,13 +478,15 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     name: string;
     level: number;
     prestige: number;
+    titles_json: string;
+    prestige_constraint: string | null;
     species: string;
     rank: GuildMemberRank;
     contributed_gold: number;
     contributed_xp: number;
     joined_at: number;
   }>(
-    `SELECT m.char_id, c.name, c.level, c.prestige, c.species, m.rank, m.contributed_gold, m.contributed_xp, m.joined_at
+    `SELECT m.char_id, c.name, c.level, c.prestige, c.titles_json, c.prestige_constraint, c.species, m.rank, m.contributed_gold, m.contributed_xp, m.joined_at
        FROM guild_members m
        JOIN characters c ON c.id = m.char_id
       WHERE m.guild_id = ?
@@ -490,7 +502,7 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     name: member.name,
     level: member.level,
     prestige: member.prestige,
-    pips: prestigePips(member.prestige, [], null),
+    pips: prestigePips(member.prestige, titlesOf(member.titles_json), member.prestige_constraint ?? null),
     species: member.species,
     rank: member.char_id === guild.leader_char_id ? ('leader' as const) : member.rank,
     rankName:
