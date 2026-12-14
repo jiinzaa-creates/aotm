@@ -10,7 +10,7 @@ import { avatarFor, avatarsFor, type AvatarView } from './avatar.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { mentorshipChip, type MentorshipChipView } from './mentorship.ts';
 import { publicFormerName } from './rename.ts';
-import { pairBlocked } from './blocks.ts';
+import { pairBlocked, blockedPeerIds } from './blocks.ts';
 
 function titlesOf(value: unknown): string[] {
   if (typeof value !== 'string') return [];
@@ -68,6 +68,10 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
       : charId && typeof charId === 'object'
         ? (charId.id ?? charId.charId ?? charId.characterId)
         : undefined;
+  const blockedPeers = resolvedCharId ? blockedPeerIds(resolvedCharId) : new Set<string>();
+  const blockedPlaceholders = [...blockedPeers].map(() => '?').join(',');
+  const blockedSql = blockedPeers.size > 0 ? ` AND c.id NOT IN (${blockedPlaceholders})` : '';
+  const blockedParams = [...blockedPeers];
 
   // Public snapshots may lag a write by one replica interval; they never include
   // the caller's private state, so they are safe to serve from a read replica.
@@ -244,9 +248,10 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
       // Power standing.
       const powerAheadRow = readAll<{ id: string; name: string; power: number; level: number; created_at: number }>(
         'SELECT id, name, power, level, created_at FROM characters c ' +
-          'WHERE c.power > ? OR (c.power = ? AND c.level > ?) ' +
+          'WHERE (c.power > ? OR (c.power = ? AND c.level > ?) ' +
           'OR (c.power = ? AND c.level = ? AND c.created_at < ?) ' +
-          'OR (c.power = ? AND c.level = ? AND c.created_at = ? AND c.name < ?) ' +
+          'OR (c.power = ? AND c.level = ? AND c.created_at = ? AND c.name < ?)) ' +
+          blockedSql + ' ' +
           'ORDER BY c.power ASC, c.level ASC, c.created_at DESC, c.name DESC LIMIT 1',
         callerChar.power,
         callerChar.power,
@@ -258,12 +263,14 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
         callerChar.level,
         callerChar.created_at,
         callerChar.name,
+        ...blockedParams,
       )[0];
       const powerBehindRow = readAll<{ id: string; name: string; power: number; level: number; created_at: number }>(
         'SELECT id, name, power, level, created_at FROM characters c ' +
-          'WHERE c.power < ? OR (c.power = ? AND c.level < ?) ' +
+          'WHERE (c.power < ? OR (c.power = ? AND c.level < ?) ' +
           'OR (c.power = ? AND c.level = ? AND c.created_at > ?) ' +
-          'OR (c.power = ? AND c.level = ? AND c.created_at = ? AND c.name > ?) ' +
+          'OR (c.power = ? AND c.level = ? AND c.created_at = ? AND c.name > ?)) ' +
+          blockedSql + ' ' +
           'ORDER BY c.power DESC, c.level DESC, c.created_at ASC, c.name ASC LIMIT 1',
         callerChar.power,
         callerChar.power,
@@ -275,6 +282,7 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
         callerChar.level,
         callerChar.created_at,
         callerChar.name,
+        ...blockedParams,
       )[0];
       const powerNeighbourIds = [powerAheadRow?.id, powerBehindRow?.id].filter(Boolean) as string[];
       const powerNeighbourAvatars = avatarsFor(powerNeighbourIds);
@@ -313,10 +321,11 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
       // Level standing.
       const levelAheadRow = readAll<{ id: string; name: string; level: number; prestige: number; xp: number; created_at: number }>(
         'SELECT id, name, level, prestige, xp, created_at FROM characters c ' +
-          'WHERE c.prestige > ? OR (c.prestige = ? AND c.level > ?) ' +
+          'WHERE (c.prestige > ? OR (c.prestige = ? AND c.level > ?) ' +
           'OR (c.prestige = ? AND c.level = ? AND c.xp > ?) ' +
           'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at < ?) ' +
-          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at = ? AND c.name < ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at = ? AND c.name < ?)) ' +
+          blockedSql + ' ' +
           'ORDER BY c.prestige ASC, c.level ASC, c.xp ASC, c.created_at DESC, c.name DESC LIMIT 1',
         callerChar.prestige,
         callerChar.prestige,
@@ -333,13 +342,15 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
         callerChar.xp,
         callerChar.created_at,
         callerChar.name,
+        ...blockedParams,
       )[0];
       const levelBehindRow = readAll<{ id: string; name: string; level: number; prestige: number; xp: number; created_at: number }>(
         'SELECT id, name, level, prestige, xp, created_at FROM characters c ' +
-          'WHERE c.prestige < ? OR (c.prestige = ? AND c.level < ?) ' +
+          'WHERE (c.prestige < ? OR (c.prestige = ? AND c.level < ?) ' +
           'OR (c.prestige = ? AND c.level = ? AND c.xp < ?) ' +
           'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at > ?) ' +
-          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at = ? AND c.name > ?) ' +
+          'OR (c.prestige = ? AND c.level = ? AND c.xp = ? AND c.created_at = ? AND c.name > ?)) ' +
+          blockedSql + ' ' +
           'ORDER BY c.prestige DESC, c.level DESC, c.xp DESC, c.created_at ASC, c.name ASC LIMIT 1',
         callerChar.prestige,
         callerChar.prestige,
@@ -356,6 +367,7 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
         callerChar.xp,
         callerChar.created_at,
         callerChar.name,
+        ...blockedParams,
       )[0];
       const levelNeighbourIds = [levelAheadRow?.id, levelBehindRow?.id].filter(Boolean) as string[];
       const levelNeighbourAvatars = avatarsFor(levelNeighbourIds);
@@ -400,8 +412,9 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
           'SELECT d.char_id, d.damage, c.created_at, c.name ' +
             'FROM (SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d ' +
             'JOIN characters c ON c.id = d.char_id ' +
-            'WHERE d.damage > ? OR (d.damage = ? AND c.created_at < ?) ' +
-            'OR (d.damage = ? AND c.created_at = ? AND c.name < ?) ' +
+            'WHERE (d.damage > ? OR (d.damage = ? AND c.created_at < ?) ' +
+            'OR (d.damage = ? AND c.created_at = ? AND c.name < ?)) ' +
+            blockedSql.replace(/c\.id/g, 'c.id') + ' ' +
             'ORDER BY d.damage ASC, c.created_at DESC, c.name DESC LIMIT 1',
           callerDamage,
           callerDamage,
@@ -409,13 +422,15 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
           callerDamage,
           callerChar.created_at,
           callerChar.name,
+          ...blockedParams,
         )[0];
         const bossBehindRow = readAll<{ char_id: string; damage: number; created_at: number; name: string }>(
           'SELECT d.char_id, d.damage, c.created_at, c.name ' +
             'FROM (SELECT char_id, SUM(damage) AS damage FROM boss_damage GROUP BY char_id HAVING SUM(damage) > 0) d ' +
             'JOIN characters c ON c.id = d.char_id ' +
-            'WHERE d.damage < ? OR (d.damage = ? AND c.created_at > ?) ' +
-            'OR (d.damage = ? AND c.created_at = ? AND c.name > ?) ' +
+            'WHERE (d.damage < ? OR (d.damage = ? AND c.created_at > ?) ' +
+            'OR (d.damage = ? AND c.created_at = ? AND c.name > ?)) ' +
+            blockedSql + ' ' +
             'ORDER BY d.damage DESC, c.created_at ASC, c.name ASC LIMIT 1',
           callerDamage,
           callerDamage,
@@ -423,6 +438,7 @@ export function leaderboardsCore(charId?: string | { id?: string; charId?: strin
           callerDamage,
           callerChar.created_at,
           callerChar.name,
+          ...blockedParams,
         )[0];
         const bossNeighbourIds = [bossAheadRow?.char_id, bossBehindRow?.char_id].filter(Boolean) as string[];
         const bossNeighbourAvatars = avatarsFor(bossNeighbourIds);

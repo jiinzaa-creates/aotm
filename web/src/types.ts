@@ -2020,7 +2020,7 @@ export interface GuildView {
   tag: string;
   motto: string;
   announcement: { text: string; byName: string | null; at: number } | null;
-  leaderCharId: string;
+  leaderCharId: string | null;
   leaderName: string;
   treasury: number;
   xp: number;

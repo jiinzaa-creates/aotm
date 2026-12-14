@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-rivalry-with-the-refused',
+    date: '2026-12-14',
+    title: 'No rivalry with the refused',
+    body: 'Blocking someone now removes them as the named rival beside your place on the power, level and boss-damage boards: the game no longer urges you to pass a refused name. Your rank stays truthful, and unblocking brings the ordinary board back. The boards themselves stay public for everyone, and nothing else about rankings changes.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-no-roster-with-the-refused',
     date: '2026-12-14',
     title: 'No roster with the refused',

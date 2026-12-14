@@ -167,7 +167,7 @@ export interface GuildView {
   tag: string;
   motto: string;
   announcement: { text: string; byName: string | null; at: number } | null;
-  leaderCharId: string;
+  leaderCharId: string | null;
   leaderName: string;
   treasury: number;
   xp: number;
@@ -657,7 +657,7 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
     tag: guild.tag,
     motto: guild.motto,
     announcement,
-    leaderCharId: guild.leader_char_id,
+    leaderCharId: leader ? guild.leader_char_id : null,
     leaderName: leader?.name ?? 'Unknown',
     treasury: guild.treasury,
     xp: guild.xp,
