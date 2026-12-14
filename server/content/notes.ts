@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-the-block-holds-at-the-boss-door',
+    date: '2026-12-14',
+    title: 'The block holds at the boss door',
+    body: 'A player you have blocked, or who has blocked you, no longer shows their damage or place on a shared boss\'s fighter board, in either direction. The board\'s count and your own place stay honest, and lifting the block brings the row back. Striking the boss, the shared health bar, the world shares and the rewards work as before, and nobody is told a block was the reason.',
+    tags: ['social', 'compete'],
+  },
+  {
     id: '2026-12-no-rivalry-with-the-refused',
     date: '2026-12-14',
     title: 'No rivalry with the refused',
