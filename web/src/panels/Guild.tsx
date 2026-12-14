@@ -22,6 +22,8 @@ import { http } from '../api.ts';
 import { localText, relativeText, resetText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
 import type {
+  ExpeditionContributorView,
+  ExpeditionContributorsPage,
   ExpeditionHistoryPage,
   ExpeditionHistoryView,
   ExpeditionView,
@@ -96,6 +98,16 @@ export default function GuildPanel({ game }: PanelProps) {
   const [loadingOlderHistory, setLoadingOlderHistory] = useState(false);
   const [olderHistoryError, setOlderHistoryError] = useState('');
   const [historyDone, setHistoryDone] = useState(false);
+  // Contributors below the first page of the current week, read by cursor.
+  const [olderContributors, setOlderContributors] = useState<ExpeditionContributorView[]>([]);
+  const [loadingMoreContributors, setLoadingMoreContributors] = useState(false);
+  const [contributorsError, setContributorsError] = useState('');
+  const [contributorsDone, setContributorsDone] = useState(false);
+  // Contributors below the first page of each settled week, keyed by week cursor.
+  const [olderWeekContributors, setOlderWeekContributors] = useState<Record<string, ExpeditionContributorView[]>>({});
+  const [loadingWeekContributors, setLoadingWeekContributors] = useState('');
+  const [weekContributorsError, setWeekContributorsError] = useState('');
+  const [weekContributorsDone, setWeekContributorsDone] = useState<Record<string, boolean>>({});
 
   const loadExpedition = useCallback(async () => {
     try {
@@ -105,6 +117,12 @@ export default function GuildPanel({ game }: PanelProps) {
       setOlderHistory([]);
       setOlderHistoryError('');
       setHistoryDone(false);
+      setOlderContributors([]);
+      setContributorsError('');
+      setContributorsDone(false);
+      setOlderWeekContributors({});
+      setWeekContributorsError('');
+      setWeekContributorsDone({});
     } catch {
       // No guild, or the week is still rolling over: the tab says so.
       setExpedition(null);
@@ -145,6 +163,12 @@ export default function GuildPanel({ game }: PanelProps) {
       setOlderHistory([]);
       setOlderHistoryError('');
       setHistoryDone(false);
+      setOlderContributors([]);
+      setContributorsError('');
+      setContributorsDone(false);
+      setOlderWeekContributors({});
+      setWeekContributorsError('');
+      setWeekContributorsDone({});
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read your guild.');
@@ -160,6 +184,78 @@ export default function GuildPanel({ game }: PanelProps) {
     // follows the guild instead of waiting for Refresh.
     return onSocial(() => void load());
   }, [load, onSocial]);
+
+  /** The current week's contributors, newest page first then any older page. */
+  function currentContributorRows(): ExpeditionContributorView[] {
+    const seen = new Set<string>();
+    return [...(expedition?.contributors ?? []), ...olderContributors].filter((entry) => {
+      const key = entry.cursor || `${entry.name}-${entry.points}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+  }
+
+  /** One settled week's contributors, newest page first then any older page. */
+  function weekContributorRows(week: ExpeditionHistoryView): ExpeditionContributorView[] {
+    const older = olderWeekContributors[week.cursor] ?? [];
+    const seen = new Set<string>();
+    return [...(week.contributors ?? []), ...older].filter((entry) => {
+      const key = entry.cursor || `${entry.name}-${entry.points}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+  }
+
+  /** Read contributors below the last one on screen for the current week. */
+  async function loadMoreContributors() {
+    const rows = currentContributorRows();
+    const last = rows[rows.length - 1];
+    if (!last || loadingMoreContributors || !expedition) return;
+    setLoadingMoreContributors(true);
+    setContributorsError('');
+    try {
+      const page = await http<ExpeditionContributorsPage>(
+        `/api/guild/expedition/contributors?before=${encodeURIComponent(last.cursor ?? '')}`,
+      );
+      if (page.contributors.length === 0) setContributorsDone(true);
+      setOlderContributors((allRows) => {
+        const seen = new Set([...(expedition?.contributors ?? []), ...allRows].map((entry) => entry.cursor || `${entry.name}-${entry.points}`));
+        return [...allRows, ...page.contributors.filter((entry) => !seen.has(entry.cursor || `${entry.name}-${entry.points}`))];
+      });
+    } catch (err) {
+      setContributorsError(err instanceof Error ? err.message : 'Could not read more contributors.');
+    } finally {
+      setLoadingMoreContributors(false);
+    }
+  }
+
+  /** Read contributors below the last one on screen for one settled week. */
+  async function loadMoreWeekContributors(week: ExpeditionHistoryView) {
+    const rows = weekContributorRows(week);
+    const last = rows[rows.length - 1];
+    if (!last || loadingWeekContributors) return;
+    setLoadingWeekContributors(week.cursor);
+    setWeekContributorsError('');
+    try {
+      const page = await http<ExpeditionContributorsPage>(
+        `/api/guild/expedition/history/contributors?week=${encodeURIComponent(week.cursor)}&before=${encodeURIComponent(last.cursor ?? '')}`,
+      );
+      if (page.contributors.length === 0) setWeekContributorsDone((done) => ({ ...done, [week.cursor]: true }));
+      setOlderWeekContributors((allRows) => {
+        const seen = new Set([...(week.contributors ?? []), ...(allRows[week.cursor] ?? [])].map((entry) => entry.cursor || `${entry.name}-${entry.points}`));
+        return {
+          ...allRows,
+          [week.cursor]: [...(allRows[week.cursor] ?? []), ...page.contributors.filter((entry) => !seen.has(entry.cursor || `${entry.name}-${entry.points}`))],
+        };
+      });
+    } catch (err) {
+      setWeekContributorsError(err instanceof Error ? err.message : 'Could not read more contributors.');
+    } finally {
+      setLoadingWeekContributors('');
+    }
+  }
 
   const historyAll = useMemo(() => {
     const seen = new Set<string>();
@@ -907,14 +1003,14 @@ export default function GuildPanel({ game }: PanelProps) {
                 </p>
 
                 <p className="kicker mt">contributors</p>
-                {expedition.contributors.length === 0 ? (
+                {currentContributorRows().length === 0 ? (
                   <Empty>
                     Nobody has added a point yet. The bar moves from ordinary victories: no sign-up, no meeting time.
                   </Empty>
                 ) : (
                   <div className="player-list">
-                    {expedition.contributors.map((contributor) => (
-                      <div key={contributor.name} className={`player-row ${contributor.you ? 'self' : ''}`}>
+                    {currentContributorRows().map((contributor) => (
+                      <div key={contributor.cursor || contributor.name} className={`player-row ${contributor.you ? 'self' : ''}`}>
                         <div className="player-meta">
                           <strong>
                             {contributor.name}
@@ -926,10 +1022,24 @@ export default function GuildPanel({ game }: PanelProps) {
                     ))}
                   </div>
                 )}
-                {expedition.contributors.length > 0 && (
+                {currentContributorRows().length > 0 && (
                   <p className="fineprint">
-                    Showing {expedition.contributors.length} of {expedition.contributorsTotal} contributors this week.
+                    Showing {currentContributorRows().length} of {expedition.contributorsTotal} contributors this week.
                   </p>
+                )}
+                {!contributorsDone && currentContributorRows().length < expedition.contributorsTotal && (
+                  <div className="mail-more">
+                    <button
+                      className="btn small ghost"
+                      disabled={loadingMoreContributors}
+                      onClick={() => void loadMoreContributors()}
+                    >
+                      {loadingMoreContributors
+                        ? 'Loading more contributors…'
+                        : `Show more contributors (${expedition.contributorsTotal - currentContributorRows().length} more)`}
+                    </button>
+                    {contributorsError && <p className="fineprint mail-error">{contributorsError}</p>}
+                  </div>
                 )}
 
                 <p className="kicker mt">
@@ -948,13 +1058,27 @@ export default function GuildPanel({ game }: PanelProps) {
                           {week.yourItems.length > 0 ? `. Items: ${week.yourItems.join(', ')}` : ''}.
                           <small className="fineprint">
                             {' '}
-                            {week.contributors.length > 0
-                              ? `Points: ${week.contributors.map((entry) => `${entry.name} ${entry.points}`).join(' · ')}`
+                            {weekContributorRows(week).length > 0
+                              ? `Points: ${weekContributorRows(week).map((entry) => `${entry.name} ${entry.points}`).join(' · ')}`
                               : 'Nobody contributed.'}
-                            {week.contributors.length > 0
-                              ? ` · showing ${week.contributors.length} of ${week.contributorsTotal} contributors`
+                            {weekContributorRows(week).length > 0
+                              ? ` · showing ${weekContributorRows(week).length} of ${week.contributorsTotal} contributors`
                               : ''}
                           </small>
+                          {!weekContributorsDone[week.cursor] && weekContributorRows(week).length < week.contributorsTotal && (
+                            <div className="mail-more">
+                              <button
+                                className="btn tiny ghost"
+                                disabled={loadingWeekContributors === week.cursor}
+                                onClick={() => void loadMoreWeekContributors(week)}
+                              >
+                                {loadingWeekContributors === week.cursor
+                                  ? 'Loading more contributors…'
+                                  : `Show more contributors (${week.contributorsTotal - weekContributorRows(week).length} more)`}
+                              </button>
+                              {weekContributorsError && <p className="fineprint mail-error">{weekContributorsError}</p>}
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ul>

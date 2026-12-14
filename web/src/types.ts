@@ -2057,6 +2057,27 @@ export interface ExpeditionContributorView {
   name: string;
   points: number;
   you: boolean;
+  cursor?: string;
+}
+
+export interface ExpeditionContributorsPage {
+  contributors: ExpeditionContributorView[];
+  entries: ExpeditionContributorView[];
+  results: ExpeditionContributorView[];
+  rows: ExpeditionContributorView[];
+  total: number;
+  totalContributors: number;
+  contributorsTotal: number;
+  pageSize: number;
+  contributorsPageSize: number;
+  hasMore: boolean;
+  cursor: string | null;
+  nextCursor: string | null;
+  next: string | null;
+  before: string | null;
+  nextBefore: string | null;
+  nextOffset: number | null;
+  standing: ExpeditionContributorView | null;
 }
 
 /** One settled week, as the reader is allowed to see it. */
@@ -2074,6 +2095,8 @@ export interface ExpeditionHistoryView {
   contributors: ExpeditionContributorView[];
   contributorsTotal: number;
   contributorsPageSize: number;
+  contributorsCursor: string | null;
+  contributorsHasMore: boolean;
   cursor: string;
 }
 
@@ -2111,6 +2134,8 @@ export interface ExpeditionView {
   contributors: ExpeditionContributorView[];
   contributorsTotal: number;
   contributorsPageSize: number;
+  contributorsCursor: string | null;
+  contributorsHasMore: boolean;
   /** Item names appear only after settlement. */
   pool: { gold: number; items: number };
   history: ExpeditionHistoryView[];

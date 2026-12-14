@@ -248,7 +248,7 @@ import {
   transferGuildLeadership,
   withdrawItemFromGuild,
 } from './game/guild.ts';
-import { expeditionHistoryPage, expeditionView } from './game/expeditions.ts';
+import { expeditionContributorsPage, expeditionHistoryContributorsPage, expeditionHistoryPage, expeditionView } from './game/expeditions.ts';
 import { GUILD_MEMBER_RANKS } from './content/guilds.ts';
 import {
   arenaHistoryPage,
@@ -3580,6 +3580,38 @@ export const routes: RouteDef[] = [
       const char = activeChar(ctx);
       rateLimit(`guild:expedition:${char.id}`, 60, 60_000);
       return expeditionHistoryPage(char, (ctx.query.get('before') ?? '').slice(0, 80));
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/guild/expedition/contributors',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`guild:expedition:${char.id}`, 60, 60_000);
+      return expeditionContributorsPage(char.id, (ctx.query.get('before') ?? ctx.query.get('contributorBefore') ?? ctx.query.get('contributorCursor') ?? '').slice(0, 80));
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/guild/expedition/history/contributors',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`guild:expedition:${char.id}`, 60, 60_000);
+      const week =
+        ctx.query.get('week') ??
+        ctx.query.get('weekCursor') ??
+        ctx.query.get('historyCursor') ??
+        ctx.query.get('beforeWeek') ??
+        ctx.query.get('before') ??
+        '';
+      const contributorBefore =
+        ctx.query.get('contributorBefore') ??
+        ctx.query.get('contributorCursor') ??
+        ctx.query.get('contributor') ??
+        '';
+      return expeditionHistoryContributorsPage(char.id, week.slice(0, 80), contributorBefore.slice(0, 80));
     },
   },
   {

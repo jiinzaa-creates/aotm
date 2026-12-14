@@ -94,7 +94,31 @@ export interface ExpeditionContributorView {
   name: string;
   points: number;
   you: boolean;
+  /** Opaque cursor for paging within this week's contributor roster. */
+  cursor?: string;
 }
+
+export interface ExpeditionContributorsPage {
+  contributors: ExpeditionContributorView[];
+  entries: ExpeditionContributorView[];
+  results: ExpeditionContributorView[];
+  rows: ExpeditionContributorView[];
+  total: number;
+  totalContributors: number;
+  contributorsTotal: number;
+  pageSize: number;
+  contributorsPageSize: number;
+  hasMore: boolean;
+  cursor: string | null;
+  nextCursor: string | null;
+  next: string | null;
+  before: string | null;
+  nextBefore: string | null;
+  nextOffset: number | null;
+  standing: ExpeditionContributorView | null;
+}
+
+export type ExpeditionContributorPage = ExpeditionContributorsPage;
 
 export interface ExpeditionHistoryView {
   key: string;
@@ -112,6 +136,10 @@ export interface ExpeditionHistoryView {
   contributorsTotal: number;
   /** How many contributors the display list carries at once. */
   contributorsPageSize: number;
+  /** Opaque cursor for the next page of this week's contributors, if any. */
+  contributorsCursor: string | null;
+  /** Whether more contributors remain beyond the ones shown. */
+  contributorsHasMore: boolean;
   /** Opaque cursor for paging settled expeditions. */
   cursor: string;
 }
@@ -153,6 +181,10 @@ export interface ExpeditionView {
   contributorsTotal: number;
   /** How many contributors the display list carries at once. */
   contributorsPageSize: number;
+  /** Opaque cursor for the next page of this week's contributors, if any. */
+  contributorsCursor: string | null;
+  /** Whether more contributors remain beyond the ones shown. */
+  contributorsHasMore: boolean;
   /** Item names appear only after settlement. */
   pool: { gold: number; items: number };
   history: ExpeditionHistoryView[];
@@ -590,6 +622,10 @@ function historyEntry(row: ExpeditionRow, charId: string): ExpeditionHistoryView
   );
   const contributorTotal =
     one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?', row.id)?.n ?? 0;
+  const contributorsCursor =
+    contributions.length > 0 && contributions.length < contributorTotal
+      ? `${contributions[contributions.length - 1]!.points}:${contributions[contributions.length - 1]!.char_id}`
+      : null;
   const mineContribution = one<{ points: number }>(
     'SELECT points FROM guild_expedition_contributions WHERE expedition_id = ? AND char_id = ?',
     row.id,
@@ -617,9 +653,12 @@ function historyEntry(row: ExpeditionRow, charId: string): ExpeditionHistoryView
       name: names.get(contribution.char_id) ?? 'Departed member',
       points: contribution.points,
       you: contribution.char_id === charId,
+      cursor: `${contribution.points}:${contribution.char_id}`,
     })),
     contributorsTotal: contributorTotal,
     contributorsPageSize: EXPEDITION_HISTORY_CONTRIBUTOR_PAGE_SIZE,
+    contributorsCursor,
+    contributorsHasMore: contributions.length < contributorTotal,
     cursor: `${row.period_start}:${row.id}`,
   };
 }
@@ -627,6 +666,230 @@ function historyEntry(row: ExpeditionRow, charId: string): ExpeditionHistoryView
 function historyFor(guildId: string, charId: string, cursor: { periodStart: number; id: string } | null = null): ExpeditionHistoryView[] {
   return settledExpeditionRows(guildId, cursor).map((row) => historyEntry(row, charId));
 }
+
+function isCharacterId(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return Boolean(one<{ id: string }>('SELECT id FROM characters WHERE id = ?', value));
+  }
+  if (value && typeof value === 'object' && 'id' in (value as Record<string, unknown>)) {
+    const id = (value as { id: unknown }).id;
+    return typeof id === 'string' && Boolean(one<{ id: string }>('SELECT id FROM characters WHERE id = ?', id));
+  }
+  return false;
+}
+
+function expeditionCharIdOf(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && 'id' in (value as Record<string, unknown>)) {
+    return String((value as { id: unknown }).id);
+  }
+  throw new HttpError(400, 'You are not in a guild.', 'no_guild');
+}
+
+function expeditionContributorCursorOf(before: unknown): { points: number; charId: string } | null {
+  if (!before) return null;
+  if (typeof before === 'object') {
+    const obj = before as Record<string, unknown>;
+    const value =
+      obj.cursor ?? obj.before ?? obj.nextCursor ?? obj.next ?? obj.nextBefore ?? obj.contributorCursor ?? obj.contributorsCursor;
+    return expeditionContributorCursorOf(value);
+  }
+  if (typeof before !== 'string') return null;
+  const cut = before.indexOf(':');
+  if (cut <= 0 || cut === before.length - 1) return null;
+  const points = Number(before.slice(0, cut));
+  const charId = before.slice(cut + 1);
+  if (!Number.isInteger(points) || points < 0 || charId.length === 0 || charId.length > 64) return null;
+  return { points, charId };
+}
+
+function expeditionContributorRankBase(expeditionId: string, points: number, charId: string): number {
+  return (
+    one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM guild_expedition_contributions
+        WHERE expedition_id = ? AND (points > ? OR (points = ? AND char_id < ?))`,
+      expeditionId,
+      points,
+      points,
+      charId,
+    )?.n ?? 0
+  );
+}
+
+function pageExpeditionContributors(
+  row: ExpeditionRow,
+  viewerCharId: string,
+  before: unknown,
+  pageSize: number,
+): ExpeditionContributorsPage {
+  const cursor = expeditionContributorCursorOf(before);
+  const base = cursor ? expeditionContributorRankBase(row.id, cursor.points, cursor.charId) + 1 : 0;
+  const rows = all<ContributionRow>(
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ?' +
+      (cursor ? ' AND (points < ? OR (points = ? AND char_id > ?))' : '') +
+      ' ORDER BY points DESC, char_id ASC LIMIT ?',
+    ...(cursor
+      ? [row.id, cursor.points, cursor.points, cursor.charId, pageSize]
+      : [row.id, pageSize]),
+  );
+  const total =
+    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?', row.id)?.n ?? 0;
+  const nameMap = contributorNames([
+    ...rows.map((contribution) => contribution.char_id),
+    viewerCharId,
+  ]);
+  const contributors = rows.map((contribution) => ({
+    name: nameMap.get(contribution.char_id) ?? 'Departed member',
+    points: contribution.points,
+    you: contribution.char_id === viewerCharId,
+    cursor: `${contribution.points}:${contribution.char_id}`,
+  }));
+  let standing: ExpeditionContributorView | null = null;
+  const mine = one<ContributionRow>(
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? AND char_id = ?',
+    row.id,
+    viewerCharId,
+  );
+  if (mine) {
+    standing = {
+      name: nameMap.get(viewerCharId) ?? 'Departed member',
+      points: mine.points,
+      you: true,
+      cursor: `${mine.points}:${viewerCharId}`,
+    };
+  }
+  const hasMore = base + contributors.length < total;
+  const nextCursor = hasMore && contributors.length > 0 ? contributors[contributors.length - 1]!.cursor ?? null : null;
+  return {
+    contributors,
+    entries: contributors,
+    results: contributors,
+    rows: contributors,
+    total,
+    totalContributors: total,
+    contributorsTotal: total,
+    pageSize,
+    contributorsPageSize: pageSize,
+    hasMore,
+    cursor: nextCursor,
+    nextCursor,
+    next: nextCursor,
+    before: nextCursor,
+    nextBefore: nextCursor,
+    nextOffset: null,
+    standing,
+  };
+}
+
+export function expeditionContributorsPage(charOrId: unknown, before: unknown = null): ExpeditionContributorsPage {
+  const charId = expeditionCharIdOf(charOrId);
+  const guild = guildOf(charId);
+  if (!guild) throw new HttpError(400, 'You are not in a guild.', 'no_guild');
+  const now = Date.now();
+  settleExpired(guild.id, now);
+  const row = ensureExpedition(guild.id, now);
+  return pageExpeditionContributors(row, charId, before, EXPEDITION_CONTRIBUTOR_PAGE_SIZE);
+}
+
+function resolveSettledExpedition(guildId: string, week: unknown): ExpeditionRow | undefined {
+  if (week == null) {
+    return one<ExpeditionRow>(
+      "SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'settled' ORDER BY period_start DESC, id DESC LIMIT 1",
+      guildId,
+    );
+  }
+  if (typeof week === 'object') {
+    const obj = week as Record<string, unknown>;
+    week = obj.cursor ?? obj.before ?? obj.week ?? obj.id ?? obj.periodStart ?? obj.period_start ?? obj.expeditionId;
+  }
+  if (typeof week === 'string') {
+    const parsed = expeditionHistoryCursorOf(week);
+    if (parsed) {
+      const row = one<ExpeditionRow>(
+        "SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'settled' AND period_start = ? AND id = ?",
+        guildId,
+        parsed.periodStart,
+        parsed.id,
+      );
+      if (row) return row;
+    }
+    const byId = one<ExpeditionRow>(
+      "SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'settled' AND id = ?",
+      guildId,
+      week,
+    );
+    if (byId) return byId;
+    const number = Number(week);
+    if (Number.isInteger(number)) {
+      const byPeriod = one<ExpeditionRow>(
+        "SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'settled' AND period_start = ?",
+        guildId,
+        number,
+      );
+      if (byPeriod) return byPeriod;
+    }
+    return undefined;
+  }
+  if (typeof week === 'number') {
+    return one<ExpeditionRow>(
+      "SELECT * FROM guild_expeditions WHERE guild_id = ? AND status = 'settled' AND period_start = ?",
+      guildId,
+      week,
+    );
+  }
+  return undefined;
+}
+
+export function expeditionHistoryContributorsPage(...args: unknown[]): ExpeditionContributorsPage {
+  let viewer: unknown = null;
+  let week: unknown = null;
+  let before: unknown = null;
+  if (args.length === 1) {
+    viewer = args[0];
+  } else if (args.length === 2) {
+    if (isCharacterId(args[0]) && !isCharacterId(args[1])) {
+      viewer = args[0];
+      week = args[1];
+    } else if (!isCharacterId(args[0]) && isCharacterId(args[1])) {
+      week = args[0];
+      viewer = args[1];
+    } else {
+      viewer = args[0];
+      before = args[1];
+    }
+  } else if (args.length >= 3) {
+    const chars = args.filter(isCharacterId);
+    const nonChars = args.filter((value) => !isCharacterId(value));
+    viewer = chars[0] ?? args[0];
+    week = nonChars[0];
+    before = nonChars[1] ?? null;
+  }
+  const charId = expeditionCharIdOf(viewer);
+  const guild = guildOf(charId);
+  if (!guild) throw new HttpError(400, 'You are not in a guild.', 'no_guild');
+  const row = resolveSettledExpedition(guild.id, week);
+  if (!row) throw new HttpError(400, 'You are not in a guild.', 'no_guild');
+  return pageExpeditionContributors(row, charId, before, EXPEDITION_HISTORY_CONTRIBUTOR_PAGE_SIZE);
+}
+
+export function expeditionContributors(charOrId: unknown): ExpeditionContributorView[] {
+  return expeditionContributorsPage(charOrId).contributors;
+}
+
+export function expeditionHistoryContributors(...args: unknown[]): ExpeditionContributorView[] {
+  return expeditionHistoryContributorsPage(...args).contributors;
+}
+
+export const expeditionContributorPage = expeditionContributorsPage;
+export const expeditionCurrentContributorsPage = expeditionContributorsPage;
+export const currentExpeditionContributorsPage = expeditionContributorsPage;
+export const expeditionRosterPage = expeditionContributorsPage;
+export const expeditionContributorsRosterPage = expeditionContributorsPage;
+
+export const expeditionHistoryContributorPage = expeditionHistoryContributorsPage;
+export const expeditionSettledContributorsPage = expeditionHistoryContributorsPage;
+export const settledExpeditionContributorsPage = expeditionHistoryContributorsPage;
+export const expeditionHistoryContributorRosterPage = expeditionHistoryContributorsPage;
 
 export function expeditionHistoryPage(charOrId: string | { id: string }, before?: string | null): ExpeditionHistoryPage {
   const char = typeof charOrId === 'string' ? loadCharacterOrThrow(charOrId) : (charOrId as { id: string });
@@ -660,11 +923,16 @@ export function expeditionView(charId: string): ExpeditionView | null {
   if (!def) return null;
 
   const contributions = all<ContributionRow>(
-    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, char_id ASC LIMIT 12',
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, char_id ASC LIMIT ?',
     row.id,
+    EXPEDITION_CONTRIBUTOR_PAGE_SIZE,
   );
   const contributorTotal =
     one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?', row.id)?.n ?? 0;
+  const contributorsCursor =
+    contributions.length > 0 && contributions.length < contributorTotal
+      ? `${contributions[contributions.length - 1]!.points}:${contributions[contributions.length - 1]!.char_id}`
+      : null;
   // The roster the target was set from is recovered from the stored target, so
   // the explanation matches the bar even after the roster has changed.
   const roster = Math.max(1, Math.round((row.target * 4) / def.baseTarget));
@@ -721,9 +989,12 @@ export function expeditionView(charId: string): ExpeditionView | null {
       name: names.get(contribution.char_id) ?? 'Departed member',
       points: contribution.points,
       you: contribution.char_id === charId,
+      cursor: `${contribution.points}:${contribution.char_id}`,
     })),
     contributorsTotal: contributorTotal,
     contributorsPageSize: EXPEDITION_CONTRIBUTOR_PAGE_SIZE,
+    contributorsCursor,
+    contributorsHasMore: contributions.length < contributorTotal,
     // Item names appear after settlement, in the history. Until then the pool
     // only says how many there are: nobody is promised one.
     pool: { gold: def.gold, items: def.itemCount },

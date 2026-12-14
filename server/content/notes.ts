@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-every-name-on-the-roster',
+    date: '2026-12-14',
+    title: 'Every name on the roster',
+    body: 'A guild expedition now lists every contributor, not only the first twelve this week or the first five on a settled week. A Show more contributors button brings back the rest, a page at a time, in a fixed order by points, with ties held in a steady place. A contributor who finished below the cap is still named, and your own points, gold and items still come from the server record. Contribution, daily caps, settlement, payouts and rollover work as before. Only your own guild\'s rosters are reachable.',
+    tags: ['guild'],
+  },
+  {
     id: '2026-12-every-match-in-the-book',
     date: '2026-12-14',
     title: 'Every match in the book',
