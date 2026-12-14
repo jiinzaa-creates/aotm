@@ -530,6 +530,8 @@ export interface EncounterState {
   /** Set when this fight is one participant's view of a party encounter. */
   partyEncounterId?: string | null;
   log: string[];
+  /** Total lines ever written to this fight's log, including those trimmed from `log`. */
+  logTotal?: number;
   startedAt: number;
 }
 

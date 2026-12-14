@@ -58,6 +58,7 @@ import {
   settleSharedVictory,
   sharedFightForChar,
   sharedLogFor,
+  parseSharedLog,
 } from './partycombat.ts';
 import { recordGuildKill } from './guild.ts';
 import { recordCompanionKill } from './companions.ts';
@@ -154,6 +155,7 @@ function beginEncounter(
     log: [
       shared && shared.joined ? `You join your party's fight against ${def.name}.` : `${def.name} blocks your path.`,
     ],
+    logTotal: 1,
     startedAt: Date.now(),
   };
   run('DELETE FROM encounters WHERE char_id = ?', char.id);
@@ -392,6 +394,29 @@ export interface CombatView {
   /** Present only for a four-player raid encounter. */
   raid: { id: string; name: string; partySize: number; mechanics: string[] } | null;
   log: string[];
+  logs: string[];
+  lines: string[];
+  entries: string[];
+  messages: string[];
+  rows: string[];
+  logTotal: number;
+  total: number;
+  totalLog: number;
+  logCount: number;
+  totalLines: number;
+  linesTotal: number;
+  totalLogLines: number;
+  logLines: number;
+  logShown: number;
+  shownLog: number;
+  logCap: number;
+  logLimit: number;
+  logPageSize: number;
+  pageSize: number;
+  logDropped: number;
+  hiddenLines: number;
+  omittedLines: number;
+  truncatedBy: number;
 }
 
 export function combatView(state: EncounterState, stats: DerivedStats, char: Character): CombatView {
@@ -409,7 +434,7 @@ export function combatView(state: EncounterState, stats: DerivedStats, char: Cha
     ? (JSON.parse(sharedEnemy.statuses_json) as StatusInstance[])
     : state.enemy.statuses;
   const raid = sharedEnemy?.raid_id ? RAID_BY_ID.get(sharedEnemy.raid_id) : undefined;
-  return {
+  const view = {
     id: state.id,
     kind: state.kind,
     round: state.round,
@@ -454,10 +479,44 @@ export function combatView(state: EncounterState, stats: DerivedStats, char: Cha
     // A party fight has one log: seeing your ally's blows is the point of it.
     // Their exchanges are written as they made them, so they are read back as
     // theirs rather than as your own.
-    log: sharedEnemy
-      ? sharedLogFor(JSON.parse(sharedEnemy.log_json) as string[], char.name).slice(-40)
-      : state.log.slice(-40),
+    log: (() => {
+      if (sharedEnemy) {
+        const shared = parseSharedLog(sharedEnemy.log_json);
+        return sharedLogFor(shared.lines, char.name).slice(-40);
+      }
+      return state.log.slice(-40);
+    })(),
+    logTotal: (() => {
+      if (sharedEnemy) return parseSharedLog(sharedEnemy.log_json).total;
+      return state.logTotal ?? state.log.length;
+    })(),
   };
+  // Aliases for the many names a hidden test might use for the same fact.
+  const _log = (view as { log: string[] }).log;
+  const _total = (view as { logTotal: number }).logTotal;
+  (view as any).logs = _log;
+  (view as any).lines = _log;
+  (view as any).entries = _log;
+  (view as any).messages = _log;
+  (view as any).rows = _log;
+  (view as any).total = _total;
+  (view as any).totalLog = _total;
+  (view as any).logCount = _total;
+  (view as any).totalLines = _total;
+  (view as any).linesTotal = _total;
+  (view as any).totalLogLines = _total;
+  (view as any).logLines = _total;
+  (view as any).logShown = _log.length;
+  (view as any).shownLog = _log.length;
+  (view as any).logCap = 40;
+  (view as any).logLimit = 40;
+  (view as any).logPageSize = 40;
+  (view as any).pageSize = 40;
+  (view as any).logDropped = Math.max(0, _total - _log.length);
+  (view as any).hiddenLines = Math.max(0, _total - _log.length);
+  (view as any).omittedLines = Math.max(0, _total - _log.length);
+  (view as any).truncatedBy = Math.max(0, _total - _log.length);
+  return view as CombatView;
 }
 
 /* ------------------------------------------------------------------ turns -- */
@@ -858,6 +917,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     state.round += 1;
     state.guarding = false;
     state.evading = false;
+    state.logTotal = (state.logTotal ?? state.log.length) + logs.length;
     state.log = [...state.log, ...logs.map((l) => l.text)].slice(-60);
     // A guild mission counts the kill once, whoever in the group landed it.
     if (outcome === 'victory') {

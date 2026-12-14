@@ -162,7 +162,7 @@ export function enterSharedFight(
       hp,
       hp,
       BOSS_BY_ID.get(def.id)?.phases[0]?.name ?? null,
-      JSON.stringify([`${char.name} engages ${def.name}.`]),
+      JSON.stringify({ lines: [`${char.name} engages ${def.name}.`], total: 1 }),
       now,
       now,
     );
@@ -192,14 +192,32 @@ export function addSharedParticipant(encounterId: string, charId: string, name: 
 }
 
 /** Append to the fight's own log — the one every participant reads. */
+export function parseSharedLog(raw: string): { lines: string[]; total: number } {
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return { lines: parsed as string[], total: parsed.length };
+    if (parsed && Array.isArray(parsed.lines)) {
+      const lines = parsed.lines as string[];
+      const total = typeof parsed.total === 'number' ? parsed.total : lines.length;
+      return { lines, total };
+    }
+  } catch {
+    // fall through
+  }
+  return { lines: [], total: 0 };
+}
+
 function appendSharedLog(encounterId: string, ...lines: string[]): void {
   const row = one<{ log_json: string }>('SELECT log_json FROM party_encounters WHERE id = ?', encounterId);
   if (!row) return;
-  const log = JSON.parse(row.log_json) as string[];
+  const parsed = parseSharedLog(row.log_json);
+  const log = parsed.lines.slice();
   log.push(...lines);
+  const capped = log.slice(-60);
+  const newTotal = parsed.total + lines.length;
   run(
     'UPDATE party_encounters SET log_json = ?, updated_at = ? WHERE id = ?',
-    JSON.stringify(log.slice(-60)),
+    JSON.stringify({ lines: capped, total: newTotal }),
     Date.now(),
     encounterId,
   );

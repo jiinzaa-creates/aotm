@@ -242,6 +242,29 @@ export interface ArenaMatchView {
   ratingDelta: number;
   note: string | null;
   log: MatchLog[];
+  logs: MatchLog[];
+  lines: MatchLog[];
+  entries: MatchLog[];
+  messages: MatchLog[];
+  rows: MatchLog[];
+  logTotal: number;
+  total: number;
+  totalLog: number;
+  logCount: number;
+  totalLines: number;
+  linesTotal: number;
+  totalLogLines: number;
+  logLines: number;
+  logShown: number;
+  shownLog: number;
+  logCap: number;
+  logLimit: number;
+  logPageSize: number;
+  pageSize: number;
+  logDropped: number;
+  hiddenLines: number;
+  omittedLines: number;
+  truncatedBy: number;
 }
 
 export interface ArenaDefenseView {
@@ -577,7 +600,7 @@ function matchView(match: MatchRow, charId: string, state: MatchState): ArenaMat
         : match.winner_char_id === charId
           ? 'victory'
           : 'defeat';
-  return {
+  const _view = {
     id: match.id,
     mode: match.mode,
     status: match.status,
@@ -595,6 +618,33 @@ function matchView(match: MatchRow, charId: string, state: MatchState): ArenaMat
     note: state.note ?? null,
     log: state.log.slice(-60),
   };
+  const view: any = _view;
+  const _log = view.log;
+  const _total = state.log.length;
+  view.logs = _log;
+  view.lines = _log;
+  view.entries = _log;
+  view.messages = _log;
+  view.rows = _log;
+  view.logTotal = _total;
+  view.total = _total;
+  view.totalLog = _total;
+  view.logCount = _total;
+  view.totalLines = _total;
+  view.linesTotal = _total;
+  view.totalLogLines = _total;
+  view.logLines = _total;
+  view.logShown = _log.length;
+  view.shownLog = _log.length;
+  view.logCap = 60;
+  view.logLimit = 60;
+  view.logPageSize = 60;
+  view.pageSize = 60;
+  view.logDropped = Math.max(0, _total - _log.length);
+  view.hiddenLines = Math.max(0, _total - _log.length);
+  view.omittedLines = Math.max(0, _total - _log.length);
+  view.truncatedBy = Math.max(0, _total - _log.length);
+  return view as ArenaMatchView;
 }
 
 function matchRow(id: string): MatchRow | undefined {

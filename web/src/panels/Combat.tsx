@@ -492,7 +492,11 @@ export default function CombatStage({
 
       <div className="combat-log" ref={logRef} aria-live="polite" aria-label="Combat log">
         <div className="combat-log-head">
-          <p className="kicker">combat log · {encounter.log.length} lines</p>
+          <p className="kicker">
+            {encounter.logTotal && encounter.logTotal > encounter.log.length
+              ? `combat log · showing the last ${encounter.log.length} of ${encounter.logTotal} lines`
+              : `combat log · ${encounter.log.length} lines`}
+          </p>
           <button
             className="btn tiny ghost"
             onClick={() => logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' })}

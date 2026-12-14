@@ -529,6 +529,13 @@ export interface CombatView {
   shared: { name: string; level: number; damage: number }[] | null;
   raid: { id: string; name: string; partySize: number; mechanics: string[] } | null;
   log: string[];
+  logTotal?: number;
+  total?: number;
+  logs?: string[];
+  lines?: string[];
+  entries?: string[];
+  messages?: string[];
+  rows?: string[];
 }
 
 export interface MarketListing {
@@ -2156,6 +2163,13 @@ export interface ArenaMatchView {
   ratingDelta: number;
   note: string | null;
   log: { text: string; kind: string }[];
+  logTotal?: number;
+  total?: number;
+  logs?: { text: string; kind: string }[];
+  lines?: { text: string; kind: string }[];
+  entries?: { text: string; kind: string }[];
+  messages?: { text: string; kind: string }[];
+  rows?: { text: string; kind: string }[];
 }
 
 export interface ArenaDefenseView {

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-every-line-counted',
+    date: '2026-12-14',
+    title: 'Every line counted',
+    body: 'The combat log now tells the truth about long fights: when a fight runs past the lines the panel can show, the header says how many lines the fight produced and how many you are looking at, instead of pretending the surviving tail is the whole fight. The same honest count appears in solo, party and arena fights, and short fights read exactly as before. Fighting, rewards, cooldowns and round flow are unchanged.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-news-of-your-return',
     date: '2026-12-14',
     title: 'News of your return',

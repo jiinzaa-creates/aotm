@@ -526,7 +526,7 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
           </div>
         </Panel>
 
-        <Panel title="Round log" kicker={`${match.log.length} entries`}>
+        <Panel title="Round log" kicker={match.logTotal && match.logTotal > match.log.length ? `showing the last ${match.log.length} of ${match.logTotal} entries` : `${match.log.length} entries`}>
           <div className="arena-log" role="log" aria-label="Round log">
             {match.log.map((entry, index) => (
               <p key={index} className={`arena-log-line ${entry.kind}`}>
