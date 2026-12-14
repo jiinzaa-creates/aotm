@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-points-beside-the-refused',
+    date: '2026-12-14',
+    title: 'No points beside the refused',
+    body: 'A player you have blocked, or who has blocked you, no longer reads your name, points or place on a guild expedition\'s contributor list, this week or in settled history, in either direction. Your own points, payout, the guild\'s progress, stages and settlement work as before, and lifting the block brings the full roster back. Nobody is told a block was the reason.',
+    tags: ['social', 'guild'],
+  },
+  {
     id: '2026-12-no-ledger-of-the-refused',
     date: '2026-12-14',
     title: 'No ledger of the refused',

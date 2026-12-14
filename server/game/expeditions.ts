@@ -38,6 +38,7 @@ import {
 import { GUILD_LEVELS, GUILD_UPGRADE_BY_KEY } from '../content/guilds.ts';
 import { WORLD_BY_ID } from '../content/worlds.ts';
 import { loadCharacterOrThrow } from './character.ts';
+import { blockedPeerIds } from './blocks.ts';
 import { addGuildXp } from './guild.ts';
 import { INVENTORY_CAPACITY } from './playermanagement.ts';
 import { addItem } from './character.ts';
@@ -583,6 +584,12 @@ function contributorNames(ids: string[]): Map<string, string> {
   return names;
 }
 
+function blockedClause(blocked: Set<string>): { sql: string; params: string[] } {
+  if (blocked.size === 0) return { sql: '', params: [] };
+  const placeholders = [...blocked].map(() => '?').join(', ');
+  return { sql: ` AND char_id NOT IN (${placeholders})`, params: [...blocked] };
+}
+
 function expeditionHistoryCursorOf(before: string | null | undefined): { periodStart: number; id: string } | null {
   if (!before) return null;
   const cut = before.indexOf(':');
@@ -612,16 +619,19 @@ function settledExpeditionRows(guildId: string, cursor: { periodStart: number; i
 }
 
 function historyEntry(row: ExpeditionRow, charId: string): ExpeditionHistoryView {
+  const blocked = blockedPeerIds(charId);
+  const { sql: blockedSql, params: blockedParams } = blockedClause(blocked);
   const def = EXPEDITION_BY_KEY.get(row.expedition_key);
   const payouts = all<PayoutRow>('SELECT * FROM guild_expedition_payouts WHERE expedition_id = ?', row.id);
   const mine = payouts.find((payout) => payout.char_id === charId);
   const contributions = all<ContributionRow>(
-    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, char_id ASC LIMIT ?',
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ?' + blockedSql + ' ORDER BY points DESC, char_id ASC LIMIT ?',
     row.id,
+    ...blockedParams,
     EXPEDITION_HISTORY_CONTRIBUTOR_PAGE_SIZE,
   );
   const contributorTotal =
-    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?', row.id)?.n ?? 0;
+    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?' + blockedSql, row.id, ...blockedParams)?.n ?? 0;
   const contributorsCursor =
     contributions.length > 0 && contributions.length < contributorTotal
       ? `${contributions[contributions.length - 1]!.points}:${contributions[contributions.length - 1]!.char_id}`
@@ -703,15 +713,18 @@ function expeditionContributorCursorOf(before: unknown): { points: number; charI
   return { points, charId };
 }
 
-function expeditionContributorRankBase(expeditionId: string, points: number, charId: string): number {
+function expeditionContributorRankBase(expeditionId: string, points: number, charId: string, viewerCharId?: string | null): number {
+  const blocked = viewerCharId ? blockedPeerIds(viewerCharId) : new Set<string>();
+  const { sql: blockedSql, params: blockedParams } = blockedClause(blocked);
   return (
     one<{ n: number }>(
       `SELECT COUNT(*) AS n FROM guild_expedition_contributions
-        WHERE expedition_id = ? AND (points > ? OR (points = ? AND char_id < ?))`,
+        WHERE expedition_id = ? AND (points > ? OR (points = ? AND char_id < ?))${blockedSql}`,
       expeditionId,
       points,
       points,
       charId,
+      ...blockedParams,
     )?.n ?? 0
   );
 }
@@ -722,18 +735,33 @@ function pageExpeditionContributors(
   before: unknown,
   pageSize: number,
 ): ExpeditionContributorsPage {
-  const cursor = expeditionContributorCursorOf(before);
-  const base = cursor ? expeditionContributorRankBase(row.id, cursor.points, cursor.charId) + 1 : 0;
+  const blocked = blockedPeerIds(viewerCharId);
+  const { sql: blockedSql, params: blockedParams } = blockedClause(blocked);
+
+  const parsedCursor = expeditionContributorCursorOf(before);
+  let cursor: { points: number; charId: string } | null = null;
+  if (parsedCursor) {
+    const visible = one<{ ok: number }>(
+      'SELECT 1 AS ok FROM guild_expedition_contributions WHERE expedition_id = ? AND points = ? AND char_id = ?' + blockedSql,
+      row.id,
+      parsedCursor.points,
+      parsedCursor.charId,
+      ...blockedParams,
+    );
+    if (visible) cursor = parsedCursor;
+  }
+
+  const base = cursor ? expeditionContributorRankBase(row.id, cursor.points, cursor.charId, viewerCharId) + 1 : 0;
   const rows = all<ContributionRow>(
-    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ?' +
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ?' + blockedSql +
       (cursor ? ' AND (points < ? OR (points = ? AND char_id > ?))' : '') +
       ' ORDER BY points DESC, char_id ASC LIMIT ?',
     ...(cursor
-      ? [row.id, cursor.points, cursor.points, cursor.charId, pageSize]
-      : [row.id, pageSize]),
+      ? [row.id, ...blockedParams, cursor.points, cursor.points, cursor.charId, pageSize]
+      : [row.id, ...blockedParams, pageSize]),
   );
   const total =
-    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?', row.id)?.n ?? 0;
+    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?' + blockedSql, row.id, ...blockedParams)?.n ?? 0;
   const nameMap = contributorNames([
     ...rows.map((contribution) => contribution.char_id),
     viewerCharId,
@@ -746,9 +774,10 @@ function pageExpeditionContributors(
   }));
   let standing: ExpeditionContributorView | null = null;
   const mine = one<ContributionRow>(
-    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? AND char_id = ?',
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? AND char_id = ?' + blockedSql,
     row.id,
     viewerCharId,
+    ...blockedParams,
   );
   if (mine) {
     standing = {
@@ -922,13 +951,16 @@ export function expeditionView(charId: string): ExpeditionView | null {
   const def = EXPEDITION_BY_KEY.get(row.expedition_key);
   if (!def) return null;
 
+  const blocked = blockedPeerIds(charId);
+  const { sql: blockedSql, params: blockedParams } = blockedClause(blocked);
   const contributions = all<ContributionRow>(
-    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ? ORDER BY points DESC, char_id ASC LIMIT ?',
+    'SELECT * FROM guild_expedition_contributions WHERE expedition_id = ?' + blockedSql + ' ORDER BY points DESC, char_id ASC LIMIT ?',
     row.id,
+    ...blockedParams,
     EXPEDITION_CONTRIBUTOR_PAGE_SIZE,
   );
   const contributorTotal =
-    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?', row.id)?.n ?? 0;
+    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_expedition_contributions WHERE expedition_id = ?' + blockedSql, row.id, ...blockedParams)?.n ?? 0;
   const contributorsCursor =
     contributions.length > 0 && contributions.length < contributorTotal
       ? `${contributions[contributions.length - 1]!.points}:${contributions[contributions.length - 1]!.char_id}`
