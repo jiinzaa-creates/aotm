@@ -90,6 +90,13 @@ export const NOTES: readonly NoteEntry[] = [
     tags: ['social'],
   },
   {
+    id: '2026-12-faction-ranks',
+    date: '2026-12-13',
+    title: 'Every rank keeps its word',
+    body: 'Faction ranks now pay exactly what they promise: a merchant discount or one clear perk, shown on the faction screen. A rank you already earned pays on your next visit, and a new title arrives with the top ranks. The requisition counter shows the price you will actually pay.',
+    tags: ['factions'],
+  },
+  {
     id: '2026-12-account-export',
     date: '2026-12-12',
     title: 'Your data, in your hands',
@@ -109,13 +116,6 @@ export const NOTES: readonly NoteEntry[] = [
     title: 'Companions walk beside you',
     body: 'Each world has companions to meet and befriend. Feed one its favourite food and it grows a bond, which gives you one small bonus while it walks with you. Higher bonds unlock a pose and a title. Companions grant no gear and no gold, only company and a modest edge.',
     tags: ['character'],
-  },
-  {
-    id: '2026-12-faction-ranks',
-    date: '2026-12-12',
-    title: 'Every rank keeps its word',
-    body: 'Faction ranks now pay exactly what they promise: a merchant discount or one clear perk, shown on the faction screen. A rank you already earned pays on your next visit, and a new title arrives with the top ranks. The requisition counter shows the price you will actually pay.',
-    tags: ['factions'],
   },
   {
     id: '2026-12-house-upgrade',
@@ -182,31 +182,31 @@ export const NOTES: readonly NoteEntry[] = [
   },
   {
     id: '2026-12-ambitions',
-    date: '2026-12-12',
+    date: '2026-12-11',
     title: 'Ambitions',
     body: 'The Ambitions board lets you pin a goal: a quest chain, a trade tier, a world count, a journey. Pick a horizon and the game tracks it for you. When it settles, the gold is yours and the title, if it has one, is added to your sheet.',
     tags: ['goals'],
   },
   {
+    id: '2026-12-achievements',
+    date: '2026-12-11',
+    title: 'Achievements',
+    body: 'Achievements are now recorded and paid as they happen: first blood, quest chains, arena streaks, journeys and more. Each one pays a little gold and some carry a title. The board lists what is done and what still waits, and a retrospective reward is granted the next time you open the game.',
+    tags: ['character'],
+  },
+  {
     id: '2026-12-housing',
-    date: '2026-12-12',
+    date: '2026-12-09',
     title: 'A room of your own',
     body: 'You can buy a house, place furniture, and keep storage there. Each house type has its own room, slots and storage. Visitors can leave one note on your door; you can name the house, and your own guestbook is yours to read.',
     tags: ['housing'],
   },
   {
     id: '2026-12-arena',
-    date: '2026-12-12',
+    date: '2026-12-08',
     title: 'The Arena',
     body: 'The Arena pits your character against another player. You can fight a stored defence on your own turn, or wait for a live opponent. Each bout moves your rating, and the ladder shows where you stand. A bout that times out counts as no winner.',
     tags: ['compete'],
-  },
-  {
-    id: '2026-12-achievements',
-    date: '2026-12-12',
-    title: 'Achievements',
-    body: 'Achievements are now recorded and paid as they happen: first blood, quest chains, arena streaks, journeys and more. Each one pays a little gold and some carry a title. The board lists what is done and what still waits, and a retrospective reward is granted the next time you open the game.',
-    tags: ['character'],
   },
 ];
 
