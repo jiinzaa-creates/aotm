@@ -1,32 +1,20 @@
 /**
  * Batch 51: find a character by part of a name.
  *
- * The game had exact-name doors only: whisper by exact name, friend request by
- * exact name, a profile URL by exact name. A player who half-remembers a name
- * had nothing. This module answers one question — "who is called something like
- * this?" — and answers it with public facts only.
- *
- * Partial and case-insensitive: the match is a substring of the folded name, so
- * "ash" finds "Ash Warden" and "Bramble Ash". `%` and `_` are escaped, so a
- * query is a name fragment and never a wildcard. Two letters are the floor,
- * because one letter matches half the world and invites a scrape.
- *
- * The result carries name, species, level, power, prestige, guild badge and the
- * public avatar. It never carries gold, account id, e-mail, world, location,
- * equipment or session state: this is a notice board, not a database dump.
+ * Batch 73: the search now knows who is asking. A caller's character id is
+ * required; characters that have blocked the caller never appear, and every
+ * result carries the relationship between caller and candidate so the client
+ * can show only honest actions.
  */
 import { all, one } from '../db.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 
-/** A query shorter than this is refused with a note, not a world list. */
 export const SEARCH_QUERY_MIN = 2;
-/** One screen of results; the count still says how many matched. */
 export const SEARCH_LIMIT_DEFAULT = 12;
 export const SEARCH_LIMIT_MAX = 20;
 export const SEARCH_QUERY_MAX = 32;
 
-/** The guild badge: the only guild fact a public card needs. */
 export interface GuildBadge {
   name: string;
   tag: string;
@@ -40,30 +28,27 @@ export interface PlayerSearchResult {
   power: number;
   prestige: number;
   guild: GuildBadge | null;
-  /** The public look, the same view every other card draws. */
   avatar: AvatarView;
+  isSelf: boolean;
+  isFriend: boolean;
+  requestPending: boolean;
+  pendingDirection: 'outgoing' | 'incoming' | null;
+  blockedByMe: boolean;
 }
 
 export interface PlayerSearchView {
   query: string;
   minChars: number;
   limit: number;
-  /** How many characters match, before the limit. */
   total: number;
   results: PlayerSearchResult[];
   note: string;
 }
 
-/**
- * Escapes the two LIKE wildcards so the query is literal text. A backslash
- * escapes itself; the SQL below declares the same escape character, so SQLite
- * and Postgres read the pattern the same way.
- */
 export function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, (char) => `\\${char}`);
+  return text.replace(/[\\\\%_]/g, (char) => `\\\\${char}`);
 }
 
-/** The guild badge for each character, in one read. */
 function guildsFor(charIds: string[]): Map<string, GuildBadge> {
   if (charIds.length === 0) return new Map();
   const marks = charIds.map(() => '?').join(', ');
@@ -77,11 +62,14 @@ function guildsFor(charIds: string[]): Map<string, GuildBadge> {
   return new Map(rows.map((row) => [row.char_id, { name: row.name, tag: row.tag }]));
 }
 
-/**
- * Searches by name fragment. Results are ordered exact match, prefix, then
- * substring, and by power inside each group, so the likeliest name is first.
- */
-export function searchPlayers(rawQuery: string, rawLimit = SEARCH_LIMIT_DEFAULT): PlayerSearchView {
+type FriendshipRow = {
+  id: string;
+  requester_char_id: string;
+  addressee_char_id: string;
+  status: 'pending' | 'accepted' | 'declined' | 'blocked';
+};
+
+export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit = SEARCH_LIMIT_DEFAULT): PlayerSearchView {
   const query = String(rawQuery ?? '')
     .trim()
     .slice(0, SEARCH_QUERY_MAX);
@@ -100,8 +88,24 @@ export function searchPlayers(rawQuery: string, rawLimit = SEARCH_LIMIT_DEFAULT)
   const folded = escapeLike(query.toLowerCase());
   const contains = `%${folded}%`;
   const prefix = `${folded}%`;
+
+  // Blocked-by-them: a candidate who blocked the caller is invisible. The
+  // exclusion runs in SQL before COUNT(*) and before LIMIT, so a hidden
+  // blocker neither leaks through the count nor consumes a result slot.
   const total =
-    one<{ n: number }>("SELECT COUNT(*) AS n FROM characters WHERE name_lower LIKE ? ESCAPE '\\'", contains)?.n ?? 0;
+    one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM characters c
+        WHERE c.name_lower LIKE ? ESCAPE '\\'
+          AND NOT EXISTS (
+            SELECT 1 FROM friendships f
+             WHERE f.status = 'blocked'
+               AND f.requester_char_id = c.id
+               AND f.addressee_char_id = ?
+          )`,
+      contains,
+      callerCharId,
+    )?.n ?? 0;
+
   const rows = all<{
     id: string;
     name: string;
@@ -111,30 +115,81 @@ export function searchPlayers(rawQuery: string, rawLimit = SEARCH_LIMIT_DEFAULT)
     prestige: number;
   }>(
     `SELECT id, name, species, level, power, prestige
-       FROM characters
-      WHERE name_lower LIKE ? ESCAPE '\\'
-      ORDER BY CASE WHEN name_lower = ? THEN 0 WHEN name_lower LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END,
+       FROM characters c
+      WHERE c.name_lower LIKE ? ESCAPE '\\'
+        AND NOT EXISTS (
+          SELECT 1 FROM friendships f
+           WHERE f.status = 'blocked'
+             AND f.requester_char_id = c.id
+             AND f.addressee_char_id = ?
+        )
+      ORDER BY CASE WHEN c.name_lower = ? THEN 0 WHEN c.name_lower LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END,
                power DESC,
                name_lower
       LIMIT ?`,
     contains,
+    callerCharId,
     folded,
     prefix,
     limit,
   );
 
+  // One batched read of the pair rows between the caller and the result set.
+  const candidateIds = rows.map((row) => row.id).filter((id) => id !== callerCharId);
+  const pairByOther = new Map<string, FriendshipRow>();
+  if (candidateIds.length > 0) {
+    const marks = candidateIds.map(() => '?').join(', ');
+    const pairRows = all<FriendshipRow>(
+      `SELECT * FROM friendships
+        WHERE (requester_char_id = ? AND addressee_char_id IN (${marks}))
+           OR (addressee_char_id = ? AND requester_char_id IN (${marks}))`,
+      callerCharId,
+      ...candidateIds,
+      callerCharId,
+      ...candidateIds,
+    );
+    for (const row of pairRows) {
+      const other = row.requester_char_id === callerCharId ? row.addressee_char_id : row.requester_char_id;
+      pairByOther.set(other, row);
+    }
+  }
+
   const avatars = avatarsFor(rows.map((row) => row.id));
   const guilds = guildsFor(rows.map((row) => row.id));
-  const results = rows.map<PlayerSearchResult>((row) => ({
-    name: row.name,
-    species: row.species,
-    speciesName: SPECIES_BY_ID.get(row.species)?.name ?? row.species,
-    level: row.level,
-    power: row.power,
-    prestige: row.prestige,
-    guild: guilds.get(row.id) ?? null,
-    avatar: avatars.get(row.id)!,
-  }));
+  const results = rows.map<PlayerSearchResult>((row) => {
+    const isSelf = row.id === callerCharId;
+    let isFriend = false;
+    let requestPending = false;
+    let pendingDirection: 'outgoing' | 'incoming' | null = null;
+    let blockedByMe = false;
+    if (!isSelf) {
+      const pr = pairByOther.get(row.id);
+      if (pr) {
+        if (pr.status === 'accepted') isFriend = true;
+        else if (pr.status === 'pending') {
+          requestPending = true;
+          pendingDirection = pr.requester_char_id === callerCharId ? 'outgoing' : 'incoming';
+        } else if (pr.status === 'blocked' && pr.requester_char_id === callerCharId) {
+          blockedByMe = true;
+        }
+      }
+    }
+    return {
+      name: row.name,
+      species: row.species,
+      speciesName: SPECIES_BY_ID.get(row.species)?.name ?? row.species,
+      level: row.level,
+      power: row.power,
+      prestige: row.prestige,
+      guild: guilds.get(row.id) ?? null,
+      avatar: avatars.get(row.id)!,
+      isSelf,
+      isFriend,
+      requestPending,
+      pendingDirection,
+      blockedByMe,
+    };
+  });
 
   const note =
     results.length === 0
@@ -142,5 +197,6 @@ export function searchPlayers(rawQuery: string, rawLimit = SEARCH_LIMIT_DEFAULT)
       : total > results.length
         ? `${total - results.length} more match. Add a letter to narrow it.`
         : `${total} match${total === 1 ? '' : 'es'}.`;
+
   return { query, minChars: SEARCH_QUERY_MIN, limit, total, results, note };
 }

@@ -122,6 +122,16 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     }
   }, []);
 
+  const refreshSearch = useCallback(async () => {
+    const needle = nameQuery.trim();
+    if (needle.length < 2) return;
+    try {
+      setFound(await http<PlayerSearchView>(`/api/players/search?q=${encodeURIComponent(needle)}`));
+    } catch {
+      setFound(null);
+    }
+  }, [nameQuery]);
+
   const { onSocial } = game;
   useEffect(() => {
     void loadFriends();
@@ -217,7 +227,10 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     setPending('block');
     try {
       const result = await game.act('/api/friends/block', { name });
-      if (result) await loadFriends();
+      if (result) {
+        await loadFriends();
+        await refreshSearch();
+      }
     } finally {
       setPending('');
       setBlockTarget(null);
@@ -228,14 +241,21 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     setPending('unblock');
     try {
       const result = await game.act('/api/friends/unblock', { name });
-      if (result) await loadFriends();
+      if (result) {
+        await loadFriends();
+        await refreshSearch();
+      }
     } finally {
       setPending('');
     }
   }
 
-  function askFriend(name: string) {
-    void game.act('/api/friends/request', { name });
+  async function askFriend(name: string) {
+    const result = await game.act('/api/friends/request', { name });
+    if (result) {
+      await loadFriends();
+      await refreshSearch();
+    }
   }
 
   function offerTrade(name: string) {
@@ -465,18 +485,51 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                       <button className="btn tiny ghost" disabled={loading} onClick={() => openProfile(person.name)}>
                         Profile
                       </button>
-                      <button className="btn tiny" onClick={() => offerTrade(person.name)}>
-                        Trade
-                      </button>
-                      <button className="btn tiny ghost" onClick={() => askFriend(person.name)}>
-                        Add friend
-                      </button>
-                      <button className="btn tiny ghost" onClick={() => setBlockTarget({ name: person.name })}>
-                        Block
-                      </button>
-                      <button className="btn tiny danger" onClick={() => setReportTarget({ name: person.name })}>
-                        Report
-                      </button>
+                      {person.isSelf && <span className="fineprint">This is you.</span>}
+                      {person.blockedByMe && (
+                        <>
+                          <span className="fineprint">You blocked this character.</span>
+                          <button
+                            className="btn tiny ghost"
+                            disabled={pending === 'unblock'}
+                            onClick={() => void unblockName(person.name)}
+                          >
+                            Unblock
+                          </button>
+                          <button className="btn tiny danger" onClick={() => setReportTarget({ name: person.name })}>
+                            Report
+                          </button>
+                        </>
+                      )}
+                      {!person.isSelf && !person.blockedByMe && (
+                        <>
+                          <button className="btn tiny" onClick={() => offerTrade(person.name)}>
+                            Trade
+                          </button>
+                          <button className="btn tiny ghost" onClick={() => startCompose(person.name)}>
+                            Send letter
+                          </button>
+                          {person.isFriend ? (
+                            <button className="btn tiny ghost" disabled>
+                              Friends
+                            </button>
+                          ) : person.requestPending ? (
+                            <button className="btn tiny ghost" disabled>
+                              {person.pendingDirection === 'outgoing' ? 'Request sent' : 'Request waiting'}
+                            </button>
+                          ) : (
+                            <button className="btn tiny ghost" onClick={() => void askFriend(person.name)}>
+                              Add friend
+                            </button>
+                          )}
+                          <button className="btn tiny ghost" onClick={() => setBlockTarget({ name: person.name })}>
+                            Block
+                          </button>
+                          <button className="btn tiny danger" onClick={() => setReportTarget({ name: person.name })}>
+                            Report
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}

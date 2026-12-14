@@ -2935,7 +2935,7 @@ export const routes: RouteDef[] = [
       const char = activeChar(ctx);
       rateLimit(`players:search:${char.id}`, 30, 60_000);
       const raw = Number(ctx.query.get('limit') ?? SEARCH_LIMIT_DEFAULT);
-      return searchPlayers(ctx.query.get('q') ?? '', Number.isFinite(raw) ? raw : SEARCH_LIMIT_DEFAULT);
+      return searchPlayers(char.id, ctx.query.get('q') ?? '', Number.isFinite(raw) ? raw : SEARCH_LIMIT_DEFAULT);
     },
   },
   {

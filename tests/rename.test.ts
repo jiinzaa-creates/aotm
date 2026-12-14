@@ -315,16 +315,16 @@ test('the formerly line is opt-in, persisted, and search never uses it', () => {
   const who = seed();
   renameCharacter(loadCharacterOrThrow(who.charId), 'Present Name', NOW);
   assert.equal(profileByName('Present Name').formerName, null, 'off by default');
-  assert.equal(searchPlayers(who.name).total, 0, 'a former name finds nobody');
+  assert.equal(searchPlayers(who.charId, who.name).total, 0, 'a former name finds nobody');
   assert.ok(
-    searchPlayers('Present Name').results.some((entry) => entry.name === 'Present Name'),
+    searchPlayers(who.charId, 'Present Name').results.some((entry) => entry.name === 'Present Name'),
     'the live name is found',
   );
 
   const on = setFormerNameVisible(who.charId, true, NOW + 1000);
   assert.equal(on.showFormerName, true);
   assert.equal(profileByName('Present Name').formerName, who.name);
-  assert.equal(searchPlayers(who.name).total, 0, 'the switch does not open search');
+  assert.equal(searchPlayers(who.charId, who.name).total, 0, 'the switch does not open search');
 
   const off = setFormerNameVisible(who.charId, false, NOW + 2000);
   assert.equal(off.showFormerName, false);

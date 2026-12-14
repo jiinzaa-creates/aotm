@@ -1727,6 +1727,11 @@ export interface PlayerSearchResult {
   prestige: number;
   guild: GuildBadge | null;
   avatar: AvatarView;
+  isSelf: boolean;
+  isFriend: boolean;
+  requestPending: boolean;
+  pendingDirection: 'outgoing' | 'incoming' | null;
+  blockedByMe: boolean;
 }
 
 export interface PlayerSearchView {

@@ -159,7 +159,7 @@ function promote(username: string): void {
   }
 }
 
-const CARD_KEYS = ['avatar', 'guild', 'level', 'name', 'power', 'prestige', 'species', 'speciesName'].sort();
+const CARD_KEYS = ['avatar', 'blockedByMe', 'guild', 'isFriend', 'isSelf', 'level', 'name', 'pendingDirection', 'power', 'prestige', 'requestPending', 'species', 'speciesName'].sort();
 
 test('player search is partial, case-insensitive and returns public facts only', { timeout: 90_000 }, async (t) => {
   await startServer();
