@@ -359,12 +359,8 @@ export function useGame(initial: GameState | null): GameApi {
                   ...prev,
                   nearby: players,
                   onlineCount: globalOnline,
-                  globalOnlineCount: globalOnline,
                   worldOnlineCount: worldOnline,
-                  worldCount: worldOnline,
                   hereCount: hereOnline,
-                  hereOnlineCount: hereOnline,
-                  nearbyCount: players.length,
                 }
               : prev;
           });

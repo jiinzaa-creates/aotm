@@ -290,6 +290,17 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
   const titles = [...new Set(character.titles)];
   const titleLimit = 6;
   const visibleTitles = titlesOpen ? titles : titles.slice(0, titleLimit);
+  const [titlePick, setTitlePick] = useState<string[]>(character.chosenTitles ?? []);
+  useEffect(() => {
+    setTitlePick(character.chosenTitles ?? []);
+  }, [character.chosenTitles]);
+  function toggleTitlePick(title: string) {
+    setTitlePick((prev) => {
+      if (prev.includes(title)) return prev.filter((entry) => entry !== title);
+      if (prev.length >= 3) return prev;
+      return [...prev, title];
+    });
+  }
 
   const cha = character.attrs.cha ?? 0;
   const wil = character.attrs.wil ?? 0;
@@ -404,7 +415,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
               </span>
             </p>
           )}
-          <p className="titles">{titles.slice(0, 3).join(' · ') || 'No titles yet'}</p>
+          <p className="titles">{(character.displayedTitles && character.displayedTitles.length ? character.displayedTitles : titles.slice(0, 3)).join(' · ') || 'No titles yet'}</p>
           {activeCompanion && (
             <p className="companion-active-chip">
               <CompanionSigil
@@ -1130,17 +1141,35 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
             ) : (
               <>
                 <div className="chips">
-                  {visibleTitles.map((title) => (
-                    <Chip key={title} color="var(--gold)">
-                      <Glyph name="light" size={12} /> {title}
-                    </Chip>
-                  ))}
+                  {visibleTitles.map((title) => {
+                    const chosen = titlePick.includes(title);
+                    return (
+                      <button
+                        key={title}
+                        type="button"
+                        className={`btn tiny ${chosen ? 'primary' : 'ghost'}`}
+                        onClick={() => toggleTitlePick(title)}
+                        title={chosen ? 'Worn' : 'Wear this title'}
+                      >
+                        <Glyph name="light" size={12} /> {title}
+                      </button>
+                    );
+                  })}
                 </div>
-                {titles.length > titleLimit && (
-                  <button className="btn tiny ghost mt" onClick={() => setTitlesOpen(!titlesOpen)}>
-                    {titlesOpen ? 'Show first 6' : `Show all ${titles.length}`}
+                <div className="button-row mt">
+                  <button
+                    className="btn small"
+                    disabled={titlePick.length === (character.chosenTitles?.length ?? 0) && titlePick.every((t) => (character.chosenTitles ?? []).includes(t))}
+                    onClick={() => void game.act('/api/titles/display', { titles: titlePick })}
+                  >
+                    Wear chosen ({titlePick.length}/3)
                   </button>
-                )}
+                  {titles.length > titleLimit && (
+                    <button className="btn tiny ghost" onClick={() => setTitlesOpen(!titlesOpen)}>
+                      {titlesOpen ? 'Show first 6' : `Show all ${titles.length}`}
+                    </button>
+                  )}
+                </div>
               </>
             )}
           </Group>

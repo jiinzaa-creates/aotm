@@ -141,6 +141,7 @@ interface AvatarRow {
   level: number;
   species: string;
   titles_json: string;
+  displayed_titles_json: string;
 }
 
 /** Draw order for equipment: legs first, weapon last. Ring and relic never draw. */
@@ -167,16 +168,35 @@ interface ResolvedWardrobe extends WardrobeRow {
   templateId: string | null;
 }
 
-function parseTitles(raw: string | null): string[] {
+function ownedTitles(raw: string | null): string[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed)
-      ? parsed.filter((title): title is string => typeof title === 'string').slice(0, 3)
+      ? parsed.filter((title): title is string => typeof title === 'string')
       : [];
   } catch {
     return [];
   }
+}
+
+function parseTitles(ownedRaw: string | null, displayedRaw?: string | null): string[] {
+  const owned = [...new Set(ownedTitles(ownedRaw))];
+  let chosen: string[] = [];
+  if (displayedRaw) {
+    try {
+      const parsed = JSON.parse(displayedRaw) as unknown;
+      if (Array.isArray(parsed)) {
+        chosen = parsed.filter((title): title is string => typeof title === 'string');
+      }
+    } catch {
+      chosen = [];
+    }
+  }
+  const chosenClean = [...new Set(chosen.filter((title) => owned.includes(title)))].slice(0, 3);
+  if (chosenClean.length > 0) return chosenClean;
+  // Default: the first three earned, unchanged from before.
+  return owned.slice(0, 3);
 }
 
 function featuresOf(speciesId: string): AvatarFeatureView[] {
@@ -296,7 +316,7 @@ function build(
     speciesId: row.species,
     speciesName: species?.name ?? row.species,
     speciesPalette: species?.palette ?? ['#9aa4b2', '#1b2030'],
-    titles: parseTitles(row.titles_json),
+    titles: parseTitles(row.titles_json, row.displayed_titles_json),
     equipped,
     baseArt: customization.baseArt,
     customization,
@@ -396,7 +416,7 @@ export function avatarsFor(charIds: string[]): Map<string, AvatarView> {
   if (ids.length === 0) return out;
   const placeholders = ids.map(() => '?').join(', ');
   const rows = all<AvatarRow>(
-    `SELECT id, name, level, species, titles_json FROM characters WHERE id IN (${placeholders})`,
+    `SELECT id, name, level, species, titles_json, displayed_titles_json FROM characters WHERE id IN (${placeholders})`,
     ...ids,
   );
   const equipped = equippedFor(ids);

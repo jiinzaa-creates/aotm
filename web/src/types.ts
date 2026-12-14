@@ -376,6 +376,10 @@ export interface CharacterView {
   attributePoints: number;
   skillPoints: number;
   titles: string[];
+  /** Titles the player has chosen to wear, in order. Empty means the first three earned. */
+  chosenTitles: string[];
+  /** The titles that actually show on the sheet and card. */
+  displayedTitles: string[];
   talent: { name: string; description: string };
   physique: { name: string; description: string };
   bloodline: { name: string; description: string };

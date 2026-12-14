@@ -17,7 +17,9 @@ import { QUEST_BY_ID } from '../content/quests.ts';
 import { DIALOGUE_BY_NPC } from '../content/dialogues.ts';
 import type { Character, Element, StatusInstance } from '../core.ts';
 import {
+  chosenTitles,
   derivedFor,
+  displayedTitles,
   knownAbilityIds,
   loadCharacterOrThrow,
   refundablePoints,
@@ -114,6 +116,8 @@ export interface CharacterView {
   attributePoints: number;
   skillPoints: number;
   titles: string[];
+  chosenTitles: string[];
+  displayedTitles: string[];
   talent: { name: string; description: string };
   physique: { name: string; description: string };
   bloodline: { name: string; description: string };
@@ -309,6 +313,8 @@ export function buildCharacterView(
     attributePoints: char.attributePoints,
     skillPoints: char.skillPoints,
     titles: char.titles,
+    chosenTitles: chosenTitles(char),
+    displayedTitles: displayedTitles(char),
     talent: { name: talent?.name ?? 'Unknown', description: talent?.description ?? '' },
     physique: { name: physique?.name ?? 'Unknown', description: physique?.description ?? '' },
     bloodline: { name: bloodline?.name ?? 'Unknown', description: bloodline?.description ?? '' },

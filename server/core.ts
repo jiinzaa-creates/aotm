@@ -114,6 +114,7 @@ export interface CharacterRow {
   skill_points: number;
   attribute_points: number;
   titles_json: string;
+  displayed_titles_json: string;
   profession_json: string;
   respec_used: number;
   created_at: number;
@@ -153,6 +154,8 @@ export interface Character {
   skillPoints: number;
   attributePoints: number;
   titles: string[];
+  /** Titles the player has chosen to wear, in order. Empty means "use first three owned". */
+  displayedTitles: string[];
   professions: Record<string, number>;
   /** True once the one free attribute respec has been spent. */
   respecUsed: boolean;

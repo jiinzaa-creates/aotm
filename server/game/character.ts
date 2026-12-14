@@ -55,6 +55,7 @@ export function characterFromRow(row: CharacterRow): Character {
     skillPoints: row.skill_points,
     attributePoints: row.attribute_points,
     titles: safeJson<string[]>(row.titles_json, []),
+    displayedTitles: safeJson<string[]>(row.displayed_titles_json, []),
     professions: safeJson<Record<string, number>>(row.profession_json, {}),
     respecUsed: Boolean(row.respec_used),
   };
@@ -101,7 +102,7 @@ export function saveCharacter(char: Character): void {
        level = ?, xp = ?, gold = ?, power = ?, attr_json = ?, hp = ?, energy = ?, stamina = ?,
        world_id = ?, location_id = ?, faction = ?, faction_rank = ?, faction_rep = ?,
        prestige = ?, prestige_constraint = ?, constraint_broken = ?, skill_points = ?, attribute_points = ?,
-       titles_json = ?, profession_json = ?, respec_used = ?, last_seen = ?
+       titles_json = ?, displayed_titles_json = ?, profession_json = ?, respec_used = ?, last_seen = ?
      WHERE id = ?`,
     char.level,
     Math.max(0, Math.floor(char.xp)),
@@ -122,6 +123,7 @@ export function saveCharacter(char: Character): void {
     char.skillPoints,
     char.attributePoints,
     JSON.stringify(char.titles),
+    JSON.stringify(char.displayedTitles ?? []),
     JSON.stringify(char.professions),
     char.respecUsed ? 1 : 0,
     Date.now(),
@@ -382,6 +384,48 @@ export function grantTitle(char: Character, title: string): boolean {
   if (!title || char.titles.includes(title)) return false;
   char.titles.push(title);
   return true;
+}
+
+/** The owned titles, de-duplicated, in grant order. */
+export function ownedTitles(char: Character): string[] {
+  return [...new Set(char.titles)];
+}
+
+/** The titles the player has chosen to wear, validated against what they own. */
+export function chosenTitles(char: Character): string[] {
+  const owned = new Set(char.titles);
+  return [
+    ...new Set((char.displayedTitles ?? []).filter((title) => typeof title === 'string' && owned.has(title))),
+  ].slice(0, 3);
+}
+
+/** The titles that actually show on the sheet and card: choice, or first three owned. */
+export function displayedTitles(char: Character): string[] {
+  const chosen = chosenTitles(char);
+  if (chosen.length > 0) return chosen;
+  return ownedTitles(char).slice(0, 3);
+}
+
+/** Player chooses which owned titles to wear. Unknowns are dropped, not granted. */
+export function setDisplayedTitles(charId: string, input: unknown): string[] {
+  const char = loadCharacterOrThrow(charId);
+  const owned = new Set(char.titles);
+  const list = Array.isArray(input) ? input : [];
+  const chosen: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of list) {
+    const title = String(raw ?? '').trim();
+    if (!title) continue;
+    if (!owned.has(title)) continue;
+    if (seen.has(title)) continue;
+    seen.add(title);
+    chosen.push(title);
+    if (chosen.length >= 3) break;
+  }
+  char.displayedTitles = chosen;
+  saveCharacter(char);
+  audit(charId, 'titles.display', { titles: chosen });
+  return chosen;
 }
 
 export function equipSlotFor(item: ItemInstance): Slot {

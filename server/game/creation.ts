@@ -210,6 +210,7 @@ export function createCharacter(userId: string, input: CreateInput): Character {
     skillPoints: 1,
     attributePoints: 0,
     titles: [],
+    displayedTitles: [],
     professions: profession,
     respecUsed: false,
   };

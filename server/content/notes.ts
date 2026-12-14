@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-titles-you-wear',
+    date: '2026-12-14',
+    title: 'The titles you wear',
+    body: 'You can now choose up to three of your earned titles to wear on your sheet and your public card, in the order you want. Your full list of titles stays in the Titles section, with the worn ones marked. A title that is later removed no longer lingers as a ghost. With no choice made, your card keeps showing the first three titles you earned, exactly as before.',
+    tags: ['character'],
+  },
+  {
     id: '2026-12-quiet-line-keeps-time',
     date: '2026-12-14',
     title: 'The quiet line keeps time',

@@ -1021,6 +1021,8 @@ export function updateCharacterProfile(
   char.prestige = prestige;
   char.professions = professions;
   char.titles = titles;
+  // A title removed by an operator cannot stay worn.
+  char.displayedTitles = (char.displayedTitles ?? []).filter((title) => titles.includes(title));
   char.faction = faction;
   char.factionRank = factionRank;
   char.factionRep = factionRep;

@@ -64,6 +64,7 @@ import {
   refreshDerived,
   respec,
   saveCharacter,
+  setDisplayedTitles,
 } from './game/character.ts';
 import { createCharacter } from './game/creation.ts';
 import { deleteAccount, deleteCharacter, exportAccount } from './game/account.ts';
@@ -2690,6 +2691,20 @@ export const routes: RouteDef[] = [
       const body = (ctx.body ?? {}) as { slot?: string };
       clearWardrobeOverride(char.id, str(body.slot, 'Slot', 20));
       return { state: buildState(char.id), message: 'Look restored.' };
+    },
+  },
+  /* ----------------------------------------------------------- displayed titles --- */
+  {
+    // Free: which of the titles a player has earned show on the sheet and card.
+    // The server keeps only owned titles; nothing here grants or changes stats.
+    method: 'POST',
+    path: '/api/titles/display',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`titles:${char.id}`, 40, 60_000);
+      const body = (ctx.body ?? {}) as { titles?: unknown };
+      const applied = setDisplayedTitles(char.id, body.titles);
+      return { state: buildState(char.id), titles: applied, message: 'Titles worn.' };
     },
   },
   /* ------------------------------------------------------------- appearance --- */
