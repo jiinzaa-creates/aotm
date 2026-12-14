@@ -218,7 +218,7 @@ test('Batch 27: a small avatar draws the character, not a glyph', () => {
   assert.match(AVATAR, /const worn = avatar\?\.layers \?\? \[\];/, 'worn layers reach the small card');
   assert.match(AVATAR, /const features = avatar\?\.features \?\? \[\];/, 'species features reach it too');
   // The sigil stays underneath until the base file loads.
-  assert.ok(AVATAR.includes('!baseArt || !baseLoaded'), 'a missing art file still falls back to the sigil');
+  assert.ok(AVATAR.includes('!baseArt || !(baseLoaded || baseComplete)'), 'a missing art file still falls back to the sigil');
   assert.ok(AVATAR.includes('<Glyph name="aura"'), 'and that fallback is the sigil');
   assert.ok(AVATAR.includes('BaseLayer'), 'the old face base is a fallback, not the primary');
   // Batch 52: every face layer is placed by the measured anchor, not by a

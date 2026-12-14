@@ -402,11 +402,6 @@ export function baseArtFor(speciesId: string, bodyShape: string, presentation: P
   return `bases/${speciesId}-${bodyShape}-${presentation}.png`;
 }
 
-/** The old file, kept as the second step of the fallback chain. */
-export function legacyBaseArtFor(speciesId: string, bodyShape: string): string {
-  return `bases/${speciesId}-${bodyShape}.png`;
-}
-
 /** The skin-only mask for the presentation base. No mask means no skin tint. */
 export function skinMaskFor(speciesId: string, bodyShape: string, presentation: Presentation): string {
   return `bases/${speciesId}-${bodyShape}-${presentation}-skinmask.png`;
@@ -471,10 +466,8 @@ export interface AvatarCustomizationView {
   skinTone: CustomPickView;
   auraStyle: CustomPickView;
   auraColor: CustomPickView;
-  /** The new blank-face base. Missing files fall back to `baseFallbackArt`. */
+  /** The blank-face base. Missing files leave the sigil underneath. */
   baseArt: string;
-  /** The old base, which carries a face; hide eyes and expression over it. */
-  baseFallbackArt: string;
   /** Skin-only mask. Null when no mask ships, so no tint is drawn. */
   skinMask: string | null;
   /** Server-provided hair placement for this species and presentation. */
@@ -523,7 +516,6 @@ export function customizationView(speciesId: string, look: Partial<Customization
     auraStyle: pickView('auraStyle', full.auraStyle),
     auraColor: pickView('auraColor', full.auraColor),
     baseArt: baseArtFor(speciesId, full.bodyShape, presentation),
-    baseFallbackArt: legacyBaseArtFor(speciesId, full.bodyShape),
     skinMask: skinMaskFor(speciesId, full.bodyShape, presentation),
     hairAnchor: hairAnchorFor(speciesId, presentation),
     faceAnchor: faceAnchorFor(speciesId, full.bodyShape, presentation),
@@ -692,33 +684,26 @@ export function customizationContentErrors(): string[] {
 export function customizationCatalog(): {
   fields: CustomFieldDef[];
   defaults: Record<string, Customization>;
-  bases: Record<string, Record<string, string>>;
-  baseVariants: Record<string, Record<string, Record<string, { art: string; fallback: string; skinMask: string }>>>;
+  baseVariants: Record<string, Record<string, Record<string, { art: string; skinMask: string }>>>;
   hairAnchors: Record<string, Record<string, HairAnchor>>;
   faceAnchors: Record<string, Record<string, ResolvedFaceAnchor>>;
   earsLocked: string[];
   bodyAnchors: { slots: Record<string, string[]>; bodies: ReturnType<typeof anchorCatalog> };
 } {
   const defaults: Record<string, Customization> = {};
-  const bases: Record<string, Record<string, string>> = {};
-  const baseVariants: Record<string, Record<string, Record<string, { art: string; fallback: string; skinMask: string }>>> = {};
+  const baseVariants: Record<string, Record<string, Record<string, { art: string; skinMask: string }>>> = {};
   const hairAnchors: Record<string, Record<string, HairAnchor>> = {};
   const faceAnchors: Record<string, Record<string, ResolvedFaceAnchor>> = {};
   for (const species of SPECIES) {
     defaults[species.id] = defaultCustomization(species.id);
-    bases[species.id] = {};
     baseVariants[species.id] = {};
     hairAnchors[species.id] = {};
     faceAnchors[species.id] = {};
     for (const shape of BODY_SHAPES) {
-      // `bases` stays the old path so a cached client keeps a working base. New
-      // clients read `baseVariants` and fall back from the presentation file.
-      bases[species.id]![shape.id] = legacyBaseArtFor(species.id, shape.id);
       baseVariants[species.id]![shape.id] = {};
       for (const presentation of PRESENTATIONS) {
         baseVariants[species.id]![shape.id]![presentation] = {
           art: baseArtFor(species.id, shape.id, presentation),
-          fallback: legacyBaseArtFor(species.id, shape.id),
           skinMask: skinMaskFor(species.id, shape.id, presentation),
         };
       }
@@ -737,7 +722,6 @@ export function customizationCatalog(): {
   return {
     fields: CUSTOM_FIELD_DEFS,
     defaults,
-    bases,
     baseVariants,
     hairAnchors,
     faceAnchors,

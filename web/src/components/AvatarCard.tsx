@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   AvatarCustomization,
   AvatarFeature,
@@ -62,7 +62,6 @@ export function AvatarCard({
   // is only a fallback; when it loads, the eyes and expression stay hidden so a
   // drawn face cannot show under the chosen features.
   const baseArt = customization?.baseArt ?? avatar?.baseArt ?? null;
-  const baseFallback = customization?.baseFallbackArt ?? null;
   const features = avatar?.features ?? [];
   const behind = features.filter((feature) => feature.layer === 'behind' && feature.art);
   const body = features.filter((feature) => feature.layer === 'body' && feature.art);
@@ -70,12 +69,12 @@ export function AvatarCard({
   // A configured base whose file is missing must not leave an empty tile: the
   // sigil stays underneath until the base image actually loads.
   const [baseLoaded, setBaseLoaded] = useState(false);
-  const [legacyFace, setLegacyFace] = useState(false);
+  const [baseComplete, setBaseComplete] = useState(false);
   useEffect(() => {
     setBaseLoaded(false);
-    setLegacyFace(false);
-  }, [baseArt, baseFallback]);
-  const showFace = baseLoaded && !legacyFace;
+    setBaseComplete(false);
+  }, [baseArt]);
+  const showFace = baseLoaded;
   // Batch 45: the body anchor table travels with the view. A card with no table
   // (an older payload, a preview without a catalog) draws the files as they are.
   const warp = avatar?.warp ?? null;
@@ -170,12 +169,11 @@ export function AvatarCard({
       case 'base':
         return (
           <BaseLayer
-            key={`${baseArt}|${baseFallback ?? ''}`}
+            key={baseArt!}
             primary={baseArt!}
-            fallback={baseFallback}
-            onState={(loaded, legacy) => {
+            onState={(loaded) => {
               setBaseLoaded(loaded);
-              setLegacyFace(legacy);
+              setBaseComplete(loaded);
             }}
           />
         );
@@ -205,7 +203,7 @@ export function AvatarCard({
             key={layer.id}
             pick={pickFor(layer)}
             kind={layer.kind}
-            anchor={legacyFace ? null : faceAnchor}
+            anchor={faceAnchor}
           />
         );
       case 'hair':
@@ -214,7 +212,7 @@ export function AvatarCard({
             key={layer.id}
             pick={pickFor(layer)}
             tint={customization?.hairColor.tint ?? null}
-            anchor={legacyFace ? null : faceAnchor}
+            anchor={faceAnchor}
           />
         );
       case 'equipment':
@@ -253,7 +251,7 @@ export function AvatarCard({
       title={avatar ? `${label} · level ${avatar.level}${outfit ? ` · ${outfit.name}` : ''}` : label}
     >
       <span className="avatar-portrait">
-        {(!baseArt || !baseLoaded) && <Glyph name="aura" size={glyph} style={{ color: cloth }} />}
+        {(!baseArt || !(baseLoaded || baseComplete)) && <Glyph name="aura" size={glyph} style={{ color: cloth }} />}
         {/* One ordered stack: rear art, base, skin, under, legs, chest, gloves,
             face, hair, head, weapon, effects, aura. Occlusion is already applied. */}
         {doll.map((layer) => drawDollLayer(layer))}
@@ -418,7 +416,10 @@ function LayerImage({
   // A card that has a warp waits for the mesh instead of flashing unwarped art,
   // then draws either the warped PNG or the plain file it was drawn from.
   if (warped.state === 'loading') return null;
-  if (warped.state === 'none') return null;
+  // A failed warp never makes the layer vanish: fall back to the plain file.
+  if (warped.state === 'none') {
+    // fall through to the plain file below
+  }
   if (warped.state === 'warped') {
     return (
       <img
@@ -606,19 +607,26 @@ function useFirstLoadedArt(candidates: string[]): string | null {
  */
 function BaseLayer({
   primary,
-  fallback,
   onState,
 }: {
   primary: string;
-  fallback: string | null;
-  onState: (loaded: boolean, legacy: boolean) => void;
+  onState: (loaded: boolean) => void;
 }) {
   const [src, setSrc] = useState(primary);
-  const [legacy, setLegacy] = useState(false);
   const [missing, setMissing] = useState(false);
+  const [retries, setRetries] = useState(0);
+  const imgRef = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      onState(true);
+    }
+  }, [src, onState]);
   if (missing) return null;
   return (
     <img
+      ref={imgRef}
+      key={retries}
       className="avatar-layer avatar-base"
       src={artUrl(src)}
       alt=""
@@ -626,15 +634,15 @@ function BaseLayer({
       draggable={false}
       width={512}
       height={512}
-      onLoad={() => onState(true, legacy)}
+      onLoad={() => onState(true)}
       onError={() => {
-        if (!legacy && fallback && fallback !== src) {
-          setSrc(fallback);
-          setLegacy(true);
-          onState(false, true);
+        if (retries < 3) {
+          // Retry the same blank base on a transient error instead of falling back.
+          setRetries((value) => value + 1);
+          onState(false);
         } else {
           setMissing(true);
-          onState(false, legacy);
+          onState(false);
         }
       }}
     />

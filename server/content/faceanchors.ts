@@ -93,6 +93,14 @@ export const MEASURED_FACE_ANCHORS: Record<string, FaceAnchor> = {
   'celestial-athletic-masculine': { cx: 244, eyeY: 62, mouthY: 78, headW: 52, hairW: 58, hairY: 28 }, // top 29 chin 90
   'celestial-broad-feminine': { cx: 254, eyeY: 54, mouthY: 73, headW: 85, hairW: 95, hairY: 16 }, // top 17 chin 86
   'celestial-broad-androgynous': { cx: 236, eyeY: 66, mouthY: 82, headW: 76, hairW: 85, hairY: 32 }, // top 33 chin 94
+  'celestial-slim-feminine': { cx: 262, eyeY: 59, mouthY: 77, headW: 48, hairW: 54, hairY: 21 },
+  'celestial-slim-androgynous': { cx: 235, eyeY: 77, mouthY: 94, headW: 49, hairW: 55, hairY: 42 },
+  'celestial-athletic-feminine': { cx: 248, eyeY: 73, mouthY: 89, headW: 50, hairW: 56, hairY: 39 },
+  'celestial-athletic-androgynous': { cx: 255, eyeY: 75, mouthY: 91, headW: 50, hairW: 56, hairY: 41 },
+  'celestial-broad-masculine': { cx: 255, eyeY: 66, mouthY: 82, headW: 50, hairW: 56, hairY: 32 },
+  'celestial-stocky-masculine': { cx: 242, eyeY: 69, mouthY: 87, headW: 59, hairW: 66, hairY: 32 },
+  'celestial-stocky-feminine': { cx: 257, eyeY: 85, mouthY: 107, headW: 73, hairW: 82, hairY: 39 },
+  'celestial-stocky-androgynous': { cx: 265, eyeY: 82, mouthY: 103, headW: 67, hairW: 75, hairY: 40 },
   'vaelin-slim-masculine': { cx: 246, eyeY: 37, mouthY: 55, headW: 63, hairW: 71, hairY: 0 }, // top 1 chin 68
   'vaelin-slim-feminine': { cx: 256, eyeY: 38, mouthY: 57, headW: 57, hairW: 64, hairY: 0 }, // top 1 chin 70
   'vaelin-slim-androgynous': { cx: 266, eyeY: 36, mouthY: 53, headW: 53, hairW: 59, hairY: 0 }, // top 1 chin 66

@@ -24,7 +24,6 @@ import {
   defaultCustomization,
   earsLocked,
   hairAnchorFor,
-  legacyBaseArtFor,
   skinMaskFor,
 } from '../server/content/customization.ts';
 import { validateContent } from '../server/content/index.ts';
@@ -125,7 +124,6 @@ test('a character with no stored row keeps its species default look', () => {
   assert.equal(avatar.customization.auraColor.id, 'gold');
   assert.equal(avatar.aura.source, 'none');
   assert.equal(avatar.baseArt, 'bases/human-athletic-masculine.png');
-  assert.equal(avatar.customization.baseFallbackArt, 'bases/human-athletic.png');
   assert.equal(avatar.customization.skinMask, 'bases/human-athletic-masculine-skinmask.png');
   assert.equal(avatar.customization.earsLocked, false);
   // No row was written to show a default.
@@ -217,7 +215,6 @@ test('the Mirror round-trips every field and changes no stat', () => {
   assert.equal(view.skinTone.blend, 'multiply', 'deep on a light base multiplies');
   assert.equal(view.skinTone.opacity, 1, 'skin is full strength through its mask');
   assert.equal(view.baseArt, 'bases/human-slim-feminine.png');
-  assert.equal(view.baseFallbackArt, 'bases/human-slim.png');
   assert.equal(view.skinMask, 'bases/human-slim-feminine-skinmask.png');
   assert.deepEqual(view.hairAnchor, hairAnchorFor('human', 'feminine'));
 
@@ -372,16 +369,10 @@ test('every option and base path stays inside the avatar tree', () => {
     }
   }
   for (const species of SPECIES) {
-    const shapes = catalog.bases[species.id]!;
-    assert.deepEqual(Object.keys(shapes).sort(), ['athletic', 'broad', 'slim', 'stocky']);
-    for (const [shape, path] of Object.entries(shapes)) {
-      assert.equal(path, legacyBaseArtFor(species.id, shape), 'older clients keep the legacy path');
-      assert.match(path, ART_PATH);
-      assert.ok(path.startsWith('bases/'));
+    for (const shape of ['athletic', 'broad', 'slim', 'stocky']) {
       for (const presentation of ['masculine', 'feminine', 'androgynous']) {
         const variant = catalog.baseVariants[species.id]![shape]![presentation]!;
         assert.equal(variant.art, baseArtFor(species.id, shape, presentation as 'masculine'));
-        assert.equal(variant.fallback, legacyBaseArtFor(species.id, shape));
         assert.equal(variant.skinMask, skinMaskFor(species.id, shape, presentation as 'masculine'));
       }
     }
@@ -421,14 +412,12 @@ test('the batched avatar read stays at five queries with a stored look', () => {
 test('Batch 38: presentation picks the base, mask and hair anchor, with a legacy fallback', () => {
   assert.equal(baseArtFor('human', 'athletic', 'feminine'), 'bases/human-athletic-feminine.png');
   assert.equal(baseArtFor('human', 'athletic', 'androgynous'), 'bases/human-athletic-androgynous.png');
-  assert.equal(legacyBaseArtFor('human', 'athletic'), 'bases/human-athletic.png');
   assert.equal(skinMaskFor('human', 'athletic', 'feminine'), 'bases/human-athletic-feminine-skinmask.png');
 
   const human = seedCharacter('human');
   setCustomization(human.charId, { presentation: 'feminine' });
   const avatar = avatarFor(human.charId)!;
   assert.equal(avatar.baseArt, 'bases/human-athletic-feminine.png');
-  assert.equal(avatar.customization.baseFallbackArt, 'bases/human-athletic.png');
   assert.equal(avatar.customization.skinMask, 'bases/human-athletic-feminine-skinmask.png');
   assert.deepEqual(avatar.customization.hairAnchor, hairAnchorFor('human', 'feminine'));
 

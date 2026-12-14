@@ -118,7 +118,6 @@ test('a slice species carries a build base image and its features in draw order'
   // to the masculine athletic base, with the old face base as fallback.
   assert.equal(avatar.baseArt, 'bases/vaelin-athletic-masculine.png');
   assert.equal(avatar.customization.baseArt, avatar.baseArt);
-  assert.equal(avatar.customization.baseFallbackArt, 'bases/vaelin-athletic.png');
   assert.equal(avatar.speciesPalette[0], SPECIES_BY_ID.get('vaelin')!.palette[0]);
   assert.deepEqual(
     avatar.features.map((feature) => feature.id),

@@ -102,9 +102,8 @@ export interface AvatarCustomization {
   skinTone: AvatarPick;
   auraStyle: AvatarPick;
   auraColor: AvatarPick;
-  /** The new blank-face base; the old face base is the fallback. */
+  /** The blank-face base. Missing files leave the sigil underneath. */
   baseArt: string;
-  baseFallbackArt: string;
   /** Skin-only mask; a missing mask draws no tint. */
   skinMask: string | null;
   hairAnchor: HairAnchor;
@@ -970,7 +969,6 @@ export interface CustomizationField {
 
 export interface BaseVariant {
   art: string;
-  fallback: string;
   skinMask: string;
 }
 
@@ -978,9 +976,7 @@ export interface CustomizationCatalog {
   fields: CustomizationField[];
   /** Species id -> the look every character of that species starts with. */
   defaults: Record<string, Record<string, string>>;
-  /** Species id -> build id -> the legacy base, for older clients. */
-  bases: Record<string, Record<string, string>>;
-  /** Species id -> build id -> presentation -> base, fallback and mask. */
+  /** Species id -> build id -> presentation -> base and mask. */
   baseVariants: Record<string, Record<string, Record<string, BaseVariant>>>;
   /** Species id -> presentation -> server hair placement. */
   hairAnchors: Record<string, Record<string, HairAnchor>>;

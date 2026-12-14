@@ -87,7 +87,7 @@ export function previewAvatar({
   const bodyShape = picks.bodyShape ?? defaults.bodyShape ?? resolved.bodyShape?.id ?? 'athletic';
   const presentation = picks.presentation ?? defaults.presentation ?? resolved.presentation?.id ?? 'masculine';
   const variant = catalog.baseVariants?.[speciesId]?.[bodyShape]?.[presentation] ?? null;
-  const baseArt = variant?.art ?? catalog.bases[speciesId]?.[bodyShape] ?? null;
+  const baseArt = variant?.art ?? null;
   const auraStyle = resolved.auraStyle?.id ?? 'none';
   const auraColor = resolved.auraColor?.tint ?? null;
   // The catalog carries the whole body table, so the Mirror preview warps a
@@ -111,7 +111,6 @@ export function previewAvatar({
     auraStyle: resolved.auraStyle!,
     auraColor: resolved.auraColor!,
     baseArt: baseArt ?? '',
-    baseFallbackArt: variant?.fallback ?? catalog.bases[speciesId]?.[bodyShape] ?? '',
     skinMask: variant?.skinMask ?? null,
     hairAnchor: catalog.hairAnchors?.[speciesId]?.[presentation] ?? { dx: 0, dy: 0, scale: 1 },
     faceAnchor:

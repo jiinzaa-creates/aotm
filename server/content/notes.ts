@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-celestial-faces-blank-bases',
+    date: '2026-12-14',
+    title: 'Faces land where they should',
+    body: 'Celestial faces now sit on their own measured heads, so eyes, smile and hair land in place instead of on a blank base. Every species base now ships blank, so your chosen features are the only face you see. Equipment that fails to warp now shows its plain file instead of vanishing.',
+    tags: ['character'],
+  },
+  {
     id: '2026-12-every-name-you-carried',
     date: '2026-12-14',
     title: 'Every name you carried',
