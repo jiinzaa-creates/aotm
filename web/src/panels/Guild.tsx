@@ -22,6 +22,8 @@ import { http } from '../api.ts';
 import { localText, relativeText, resetText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
 import type {
+  ExpeditionHistoryPage,
+  ExpeditionHistoryView,
   ExpeditionView,
   GuildBankLogPage,
   GuildBankLogView,
@@ -89,16 +91,47 @@ export default function GuildPanel({ game }: PanelProps) {
   const [olderLog, setOlderLog] = useState<GuildBankLogView[]>([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState('');
+  // Settled weeks older than the newest page, read by cursor as the leader asks.
+  const [olderHistory, setOlderHistory] = useState<ExpeditionHistoryView[]>([]);
+  const [loadingOlderHistory, setLoadingOlderHistory] = useState(false);
+  const [olderHistoryError, setOlderHistoryError] = useState('');
+  const [historyDone, setHistoryDone] = useState(false);
 
   const loadExpedition = useCallback(async () => {
     try {
       const data = await http<{ expedition: ExpeditionView | null }>('/api/guild/expedition');
       setExpedition(data.expedition);
+      // A fresh week or a pushed change starts again from the newest page.
+      setOlderHistory([]);
+      setOlderHistoryError('');
+      setHistoryDone(false);
     } catch {
       // No guild, or the week is still rolling over: the tab says so.
       setExpedition(null);
     }
   }, []);
+
+  /** Read settled weeks older than the last one on screen. */
+  async function loadOlderHistory() {
+    const last = historyAll[historyAll.length - 1];
+    if (!last || loadingOlderHistory) return;
+    setLoadingOlderHistory(true);
+    setOlderHistoryError('');
+    try {
+      const page = await http<ExpeditionHistoryPage>(
+        `/api/guild/expedition/history?before=${encodeURIComponent(last.cursor)}`,
+      );
+      if (page.history.length === 0) setHistoryDone(true);
+      setOlderHistory((rows) => {
+        const seen = new Set([...(expedition?.history ?? []), ...rows].map((row) => row.cursor));
+        return [...rows, ...page.history.filter((row) => !seen.has(row.cursor))];
+      });
+    } catch (err) {
+      setOlderHistoryError(err instanceof Error ? err.message : 'Could not read older weeks.');
+    } finally {
+      setLoadingOlderHistory(false);
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -109,6 +142,9 @@ export default function GuildPanel({ game }: PanelProps) {
       // ledger never mixes a stale page with a fresh one.
       setOlderLog([]);
       setOlderError('');
+      setOlderHistory([]);
+      setOlderHistoryError('');
+      setHistoryDone(false);
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read your guild.');
@@ -124,6 +160,17 @@ export default function GuildPanel({ game }: PanelProps) {
     // follows the guild instead of waiting for Refresh.
     return onSocial(() => void load());
   }, [load, onSocial]);
+
+  const historyAll = useMemo(() => {
+    const seen = new Set<string>();
+    return [...(expedition?.history ?? []), ...olderHistory].filter((entry) => {
+      const key = entry.cursor || `${entry.key}-${entry.periodStart}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [expedition?.history, olderHistory]);
+  const historyTotal = expedition?.historyTotal ?? 0;
 
   const now = useServerNow();
   // The week rolls and the daily cap refills at fixed instants; reload at each.
@@ -879,26 +926,60 @@ export default function GuildPanel({ game }: PanelProps) {
                     ))}
                   </div>
                 )}
+                {expedition.contributors.length > 0 && (
+                  <p className="fineprint">
+                    Showing {expedition.contributors.length} of {expedition.contributorsTotal} contributors this week.
+                  </p>
+                )}
 
-                <p className="kicker mt">last settled weeks</p>
-                {expedition.history.length === 0 ? (
+                <p className="kicker mt">
+                  last settled weeks
+                  {historyTotal > 0 ? ` · ${historyAll.length} of ${historyTotal}` : ''}
+                </p>
+                {historyAll.length === 0 ? (
                   <Empty>No week has settled yet. The first one settles when this week ends.</Empty>
                 ) : (
-                  <ul className="plain-list">
-                    {expedition.history.map((week) => (
-                      <li key={`${week.key}-${week.periodStart}`}>
-                        <strong>{week.name}</strong> · stage {week.stage} of 3 · {week.progress}/{week.target} points ·
-                        you: {week.yourGold} gold and {week.yourPoints} points
-                        {week.yourItems.length > 0 ? `. Items: ${week.yourItems.join(', ')}` : ''}.
-                        <small className="fineprint">
-                          {' '}
-                          {week.contributors.length > 0
-                            ? `Points: ${week.contributors.map((entry) => `${entry.name} ${entry.points}`).join(' · ')}`
-                            : 'Nobody contributed.'}
-                        </small>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <ul className="plain-list">
+                      {historyAll.map((week) => (
+                        <li key={`${week.key}-${week.periodStart}`}>
+                          <strong>{week.name}</strong> · stage {week.stage} of 3 · {week.progress}/{week.target} points ·
+                          you: {week.yourGold} gold and {week.yourPoints} points
+                          {week.yourItems.length > 0 ? `. Items: ${week.yourItems.join(', ')}` : ''}.
+                          <small className="fineprint">
+                            {' '}
+                            {week.contributors.length > 0
+                              ? `Points: ${week.contributors.map((entry) => `${entry.name} ${entry.points}`).join(' · ')}`
+                              : 'Nobody contributed.'}
+                            {week.contributors.length > 0
+                              ? ` · showing ${week.contributors.length} of ${week.contributorsTotal} contributors`
+                              : ''}
+                          </small>
+                        </li>
+                      ))}
+                    </ul>
+                    {!historyDone && historyAll.length < historyTotal && (
+                      <div className="ladder-more">
+                        <button
+                          className="btn small ghost"
+                          disabled={loadingOlderHistory}
+                          onClick={() => void loadOlderHistory()}
+                        >
+                          {loadingOlderHistory
+                            ? 'Loading older weeks…'
+                            : `Show older weeks (${historyTotal - historyAll.length} more)`}
+                        </button>
+                        {olderHistoryError && <p className="fineprint ladder-error">{olderHistoryError}</p>}
+                      </div>
+                    )}
+                    {historyTotal > 0 && (
+                      <p className="fineprint ladder-note">
+                        {historyAll.length < historyTotal
+                          ? `You are looking at the newest ${historyAll.length} of ${historyTotal} settled weeks. The counts above cover only the weeks you have loaded.`
+                          : `That is all ${historyTotal} settled week${historyTotal === 1 ? '' : 's'}.`}
+                      </p>
+                    )}
+                  </>
                 )}
               </Panel>
             ) : (
