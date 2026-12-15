@@ -54,8 +54,12 @@ export function readinessReport(): ReadinessResponse {
   const checks: ReadinessResponse['checks'] = {
     database: { ok: dbHealth() },
     migrations: {
-      ok: status.pending.length === 0,
-      detail: status.pending.length === 0 ? 'up to date' : `${status.pending.length} pending`,
+      ok: status.upToDate,
+      detail: status.upToDate
+        ? 'up to date'
+        : status.pending.length > 0
+          ? `${status.pending.length} pending`
+          : 'migration ledger mismatch',
     },
     content: {
       ok: contentErrors.length === 0,

@@ -5,13 +5,15 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { run } from '../server/db.ts';
+import { all, run } from '../server/db.ts';
+import { loadMigrations } from '../server/migrate.ts';
 import {
   backupState,
   escapeHtml,
   escapeLabel,
   metricsAuthorized,
   prometheusText,
+  readinessReport,
   renderStatusPage,
   statusReport,
 } from '../server/monitoring.ts';
@@ -104,4 +106,21 @@ test('the page escapes a hostile content version', () => {
   const html = renderStatusPage(report, at);
   assert.equal(html.includes('<img src=x'), false);
   assert.match(html, /&lt;img src=x/);
+});
+
+test('readiness reports not ready while a migration is pending', () => {
+  const rows = all<{ version: string; name: string; checksum: string }>('SELECT version, name, checksum FROM schema_migrations ORDER BY version');
+  const last = rows[rows.length - 1]!;
+  run('DELETE FROM schema_migrations WHERE version = ?', last.version);
+  try {
+    const report = readinessReport();
+    assert.equal(report.checks.migrations.ok, false, 'a pending migration must fail the migration check');
+    assert.equal(report.ready, false, 'a pending migration must make the service not ready');
+    assert.equal(report.migrations.pending > 0, true);
+  } finally {
+    run('INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)', last.version, last.name, last.checksum, Date.now());
+  }
+  const restored = readinessReport();
+  assert.equal(restored.checks.migrations.ok, true);
+  assert.equal(restored.ready, true);
 });

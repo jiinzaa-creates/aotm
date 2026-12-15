@@ -472,3 +472,127 @@ test('a database created before migrations existed is adopted, then upgraded in 
   assert.ok(tables.includes('guilds') && tables.includes('leaderboard_entries'), 'new tables were created');
   legacy.close();
 });
+
+/* ------------------------------------------------ migration safety (batch 162) --- */
+
+test('a migration that fails midway is not recorded and leaves no partial table', () => {
+  const dir = mkdtempSync(join(scratch, 'mig-fail-'));
+  writeFileSync(
+    join(dir, '0001_first.sql'),
+    '-- +migrate up\nCREATE TABLE first_table (id TEXT PRIMARY KEY);\n-- +migrate down\nDROP TABLE first_table;\n',
+  );
+  writeFileSync(
+    join(dir, '0002_broken.sql'),
+    '-- +migrate up\nCREATE TABLE broken_table (id TEXT PRIMARY KEY);\nINSERT INTO broken_table (id) VALUES (1);\nINSERT INTO broken_table (id) VALUES (1);\n-- +migrate down\nDROP TABLE broken_table;\n',
+  );
+
+  const db = new DatabaseSync(':memory:');
+  let threw = false;
+  try {
+    applyMigrations(db, { dir });
+  } catch {
+    threw = true;
+  }
+  assert.equal(threw, true, 'a failing migration must throw');
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+    .all() as { name: string }[];
+  const names = tables.map((row) => row.name);
+  assert.ok(names.includes('first_table'), 'the earlier migration stays applied');
+  assert.ok(!names.includes('broken_table'), 'the failed migration is rolled back');
+  const applied = db.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as { version: string }[];
+  assert.deepEqual(
+    applied.map((row) => row.version),
+    ['0001'],
+    'only the successful migration is recorded',
+  );
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('migrations can be applied in stages from a prior version', () => {
+  const dir = mkdtempSync(join(scratch, 'mig-stage-'));
+  writeFileSync(
+    join(dir, '0001_first.sql'),
+    '-- +migrate up\nCREATE TABLE first_table (id TEXT PRIMARY KEY);\n-- +migrate down\nDROP TABLE first_table;\n',
+  );
+
+  const db = new DatabaseSync(':memory:');
+  const first = applyMigrations(db, { dir });
+  assert.deepEqual(first.applied, ['0001']);
+  assert.deepEqual(first.adopted, []);
+
+  // A later migration arrives after the database is already on 0001.
+  writeFileSync(
+    join(dir, '0002_second.sql'),
+    '-- +migrate up\nCREATE TABLE second_table (id TEXT PRIMARY KEY);\n-- +migrate down\nDROP TABLE second_table;\n',
+  );
+  const second = applyMigrations(db, { dir });
+  assert.deepEqual(second.applied, ['0002'], 'only the new migration runs');
+  assert.deepEqual(second.adopted, []);
+  assert.equal(migrationStatus(db, dir).upToDate, true);
+  assert.equal(migrationStatus(db, dir).pending.length, 0);
+
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+    .all() as { name: string }[];
+  const names = tables.map((row) => row.name);
+  assert.ok(names.includes('first_table'));
+  assert.ok(names.includes('second_table'));
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('re-running migrations is a no-op', () => {
+  const db = new DatabaseSync(':memory:');
+  const known = loadMigrations().map((migration) => migration.version);
+  const first = applyMigrations(db);
+  assert.deepEqual(first.applied, known);
+  const again = applyMigrations(db);
+  assert.deepEqual(again.applied, [], 're-running must apply nothing');
+  assert.deepEqual(again.adopted, []);
+  assert.equal(migrationStatus(db).upToDate, true);
+  db.close();
+});
+
+test('a recorded migration whose file changed is not up to date', () => {
+  const dir = mkdtempSync(join(scratch, 'mig-tamper-'));
+  writeFileSync(
+    join(dir, '0001_first.sql'),
+    '-- +migrate up\nCREATE TABLE first_table (id TEXT PRIMARY KEY);\n-- +migrate down\nDROP TABLE first_table;\n',
+  );
+
+  const db = new DatabaseSync(':memory:');
+  applyMigrations(db, { dir });
+  assert.equal(migrationStatus(db, dir).upToDate, true);
+
+  // The file changes after it has shipped: the ledger and disk now disagree.
+  writeFileSync(
+    join(dir, '0001_first.sql'),
+    '-- +migrate up\nCREATE TABLE first_table (id TEXT PRIMARY KEY, extra TEXT);\n-- +migrate down\nDROP TABLE first_table;\n',
+  );
+  const status = migrationStatus(db, dir);
+  assert.equal(status.upToDate, false, 'a checksum mismatch must not look current');
+
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('a recorded migration whose file is missing is not up to date', () => {
+  const dir = mkdtempSync(join(scratch, 'mig-missing-'));
+  writeFileSync(
+    join(dir, '0001_first.sql'),
+    '-- +migrate up\nCREATE TABLE first_table (id TEXT PRIMARY KEY);\n-- +migrate down\nDROP TABLE first_table;\n',
+  );
+
+  const db = new DatabaseSync(':memory:');
+  applyMigrations(db, { dir });
+  rmSync(join(dir, '0001_first.sql'));
+
+  const status = migrationStatus(db, dir);
+  assert.equal(status.upToDate, false, 'a missing migration file must not look current');
+  assert.equal(status.pending.length, 0);
+
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});

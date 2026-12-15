@@ -133,6 +133,21 @@ nothing does that yet, and no environment value changes it.
 | `The doors are closed`                                  | the page came from another host, with no server                                 | open the `onrender.com` URL instead                                                     |
 | The build fails at `npm ci`                             | `NODE_VERSION` is not applied                                                   | keep `NODE_VERSION: 24` in `render.yaml`; the server runs TypeScript directly           |
 
+## 4a. Rollback and restore (verified behaviour)
+
+- Roll back **code first**: redeploy the previous image or directory. The
+  database is not rolled back automatically.
+- `npm run db:rollback` undoes exactly one numbered migration, using its down
+  section. Its down section may delete data (for example rows of an event
+  channel), so roll back the schema only with a plan.
+- When a migration must be reversed with its data, restore from a verified
+  backup: `npm run restore -- <snapshot>` (SQLite) or the provider snapshot /
+  PITR (Postgres). `scripts/backup.mjs` and `scripts/restore.mjs` refuse to
+  touch a Postgres store.
+- `GET /api/health/ready` reports `ready: false` while a migration is pending
+  or the migration ledger disagrees with the files on disk, so a half-applied
+  schema can never serve traffic.
+
 ## 5. What the free plan means for players
 
 - The service **sleeps after 15 minutes without traffic** and takes about a minute to wake. A player

@@ -132,13 +132,18 @@ export function rollbackPostgresMigration(db: PostgresBackend, dir: string = POS
 
 export function postgresMigrationStatus(db: PostgresBackend, dir: string = POSTGRES_MIGRATIONS_DIR): MigrationStatus {
   const files = migrations(dir);
+  const byVersion = new Map(files.map((migration) => [migration.version, migration]));
   const applied = appliedPostgresMigrations(db);
   const appliedVersions = new Set(applied.map((row) => row.version));
   const pending = files.filter((migration) => !appliedVersions.has(migration.version)).map((m) => m.version);
+  const ledgerDisagrees = applied.some((row) => {
+    const file = byVersion.get(row.version);
+    return !file || file.checksum !== row.checksum;
+  });
   return {
     applied,
     pending,
     current: applied[applied.length - 1]?.version ?? null,
-    upToDate: pending.length === 0,
+    upToDate: pending.length === 0 && !ledgerDisagrees,
   };
 }

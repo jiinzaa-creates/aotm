@@ -225,13 +225,22 @@ export function rollbackMigration(db: MigrationDb, dir: string = MIGRATIONS_DIR)
 
 export function migrationStatus(db: MigrationDb, dir: string = MIGRATIONS_DIR): MigrationStatus {
   const migrations = loadMigrations(dir);
+  const byVersion = new Map(migrations.map((migration) => [migration.version, migration]));
   const applied = appliedMigrations(db);
   const appliedVersions = new Set(applied.map((row) => row.version));
   const pending = migrations.filter((migration) => !appliedVersions.has(migration.version)).map((m) => m.version);
+  // A recorded migration whose file is missing or changed since it ran is not a
+  // healthy, up-to-date schema: the ledger and the disk disagree, and running
+  // the runner again would refuse or fail. Treat that as not up to date so
+  // readiness can never report ready over it.
+  const ledgerDisagrees = applied.some((row) => {
+    const file = byVersion.get(row.version);
+    return !file || file.checksum !== row.checksum;
+  });
   return {
     applied,
     pending,
     current: applied[applied.length - 1]?.version ?? null,
-    upToDate: pending.length === 0,
+    upToDate: pending.length === 0 && !ledgerDisagrees,
   };
 }
