@@ -38,7 +38,7 @@ function AgeGate({ onConfirmed, onLogout }: { onConfirmed: () => void; onLogout:
     setBusy(true);
     setError('');
     try {
-      await http('/api/auth/confirm-age', {});
+      await http('/api/auth/confirm-age', { ageConfirmed: true });
       onConfirmed();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save that answer.');

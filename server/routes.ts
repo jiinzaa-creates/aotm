@@ -298,6 +298,11 @@ const registerSchema = schema.object({
   ageConfirmed: schema.boolean().optional(),
 });
 
+/* The legacy-account attestation uses the same checkbox, asked once. */
+const ageConfirmSchema = schema.object({
+  ageConfirmed: schema.boolean().optional(),
+});
+
 /* Account security: the current password proves the owner, the new one is
  * checked by the same rule as registration. Recovery codes and the reset carry
  * no username from the session: the reset is public and names its own account. */
@@ -1207,11 +1212,21 @@ export const routes: RouteDef[] = [
   },
   {
     // Accounts made before the gate existed have no stamp. They are asked once,
-    // on the next sign-in, and this is the call that records their answer.
+    // on the next sign-in, and this is the call that records their answer. The
+    // attestation is required in the body, so the call cannot pass without the
+    // same checkbox the screen demands.
     method: 'POST',
     path: '/api/auth/confirm-age',
     handler: (ctx) => {
       rateLimit(`age:${ctx.ip}`, 20, 60_000);
+      const body = validateBody(ageConfirmSchema, ctx.body);
+      if (body.ageConfirmed !== true) {
+        throw new HttpError(
+          400,
+          'You must confirm you are 13 or older to continue.',
+          'age_confirmation_required',
+        );
+      }
       const userId = ctx.session!.userId;
       confirmAge(userId);
       audit(userId, 'auth.age_confirmed', {});

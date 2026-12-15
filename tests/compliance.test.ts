@@ -229,7 +229,7 @@ test('the age gate and the legal pages', { timeout: 90_000 }, async (t) => {
     const before = await api('/api/me');
     assert.equal(before.body.user.ageConfirmed, false, 'an unconfirmed account is flagged');
 
-    const first = await api('/api/auth/confirm-age', {});
+    const first = await api('/api/auth/confirm-age', { ageConfirmed: true });
     assert.equal(first.status, 200, JSON.stringify(first.body));
     assert.equal(first.body.ageConfirmed, true);
 
@@ -244,7 +244,7 @@ test('the age gate and the legal pages', { timeout: 90_000 }, async (t) => {
     ).age_confirmed_at;
     stamp.close();
 
-    const second = await api('/api/auth/confirm-age', {});
+    const second = await api('/api/auth/confirm-age', { ageConfirmed: true });
     assert.equal(second.status, 200);
 
     const again = db();
@@ -255,6 +255,16 @@ test('the age gate and the legal pages', { timeout: 90_000 }, async (t) => {
     ).age_confirmed_at;
     again.close();
     assert.equal(secondStamp, firstStamp, 'a second answer does not rewrite when the player agreed');
+  });
+
+  await t.test('the legacy attestation cannot be bypassed without the checkbox', async () => {
+    const refused = await api('/api/auth/confirm-age', {});
+    assert.equal(refused.status, 400, JSON.stringify(refused.body));
+    assert.equal(refused.body.error.code, 'age_confirmation_required');
+
+    const falseAnswer = await api('/api/auth/confirm-age', { ageConfirmed: false });
+    assert.equal(falseAnswer.status, 400, JSON.stringify(falseAnswer.body));
+    assert.equal(falseAnswer.body.error.code, 'age_confirmation_required');
   });
 
   await t.test('the age prompt is not a way to read a date of birth', async () => {
