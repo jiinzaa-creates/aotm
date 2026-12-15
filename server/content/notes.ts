@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-every-word-tells-the-truth',
+    date: '2026-12-15',
+    title: 'Every word tells the truth',
+    body: 'A closing sweep of every guild and party surface, and the roads walked beside another player. A mentorship that ended because of a block no longer leaves the other name in your history, on either side, and the same quiet rule now holds wherever a name, a count or a shared total could still name someone you have refused or who has refused you. Nothing is added, nothing is taken away; what you are shown is what the world actually holds.',
+    tags: ['social', 'mentorship'],
+  },
+  {
     id: '2026-12-hall-roster-tells-the-truth',
     date: '2026-12-15',
     title: 'The hall roster tells the truth',

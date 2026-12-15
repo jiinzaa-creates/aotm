@@ -48,7 +48,7 @@ import {
   saveCharacter,
 } from './character.ts';
 import { generateItem } from './loot.ts';
-import { pairBlocked } from './blocks.ts';
+import { blockedPeerIds, pairBlocked } from './blocks.ts';
 import { sendSystemMail } from './mail.ts';
 import { sendToChar } from '../hub.ts';
 
@@ -323,13 +323,21 @@ function rowFor(id: string): MentorshipRow | undefined {
 
 function pairRows(charId: string, statuses: MentorshipStatus[]): MentorshipRow[] {
   const placeholders = statuses.map(() => '?').join(', ');
+  const blocked = [...blockedPeerIds(charId)];
+  const blockedClause =
+    blocked.length === 0
+      ? ''
+      : ` AND NOT ((mentor_char_id = ? AND mentee_char_id IN (${blocked.map(() => '?').join(', ')}))
+            OR (mentee_char_id = ? AND mentor_char_id IN (${blocked.map(() => '?').join(', ')})))`;
+  const params: any[] = [charId, charId, ...statuses];
+  if (blocked.length > 0) {
+    params.push(charId, ...blocked, charId, ...blocked);
+  }
   return all<MentorshipRow>(
     `SELECT * FROM mentorships
-      WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status IN (${placeholders})
+      WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status IN (${placeholders})${blockedClause}
       ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC`,
-    charId,
-    charId,
-    ...statuses,
+    ...params,
   );
 }
 
@@ -452,13 +460,23 @@ function mentorshipHistoryCursorOf(before: string | null | undefined): { at: num
   return { at, id };
 }
 
+
 function mentorshipHistoryTotalFor(charId: string): number {
+  const blocked = [...blockedPeerIds(charId)];
+  const blockedClause =
+    blocked.length === 0
+      ? ''
+      : ` AND NOT ((mentor_char_id = ? AND mentee_char_id IN (${blocked.map(() => '?').join(', ')}))
+            OR (mentee_char_id = ? AND mentor_char_id IN (${blocked.map(() => '?').join(', ')})))`;
+  const params: any[] = [charId, charId];
+  if (blocked.length > 0) {
+    params.push(charId, ...blocked, charId, ...blocked);
+  }
   return (
     one<{ n: number }>(
       `SELECT COUNT(*) AS n FROM mentorships
-        WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status IN ('ended', 'graduated', 'expired')`,
-      charId,
-      charId,
+        WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status IN ('ended', 'graduated', 'expired')${blockedClause}`,
+      ...params,
     )?.n ?? 0
   );
 }
@@ -466,16 +484,24 @@ function mentorshipHistoryTotalFor(charId: string): number {
 function mentorshipHistoryRows(charId: string, cursor: { at: number; id: string } | null): MentorshipRow[] {
   const statuses = ['ended', 'graduated', 'expired'];
   const placeholders = statuses.map(() => '?').join(', ');
+  const blocked = [...blockedPeerIds(charId)];
+  const blockedClause =
+    blocked.length === 0
+      ? ''
+      : ` AND NOT ((mentor_char_id = ? AND mentee_char_id IN (${blocked.map(() => '?').join(', ')}))
+            OR (mentee_char_id = ? AND mentor_char_id IN (${blocked.map(() => '?').join(', ')})))`;
+  const params: any[] = [charId, charId, ...statuses];
+  if (blocked.length > 0) {
+    params.push(charId, ...blocked, charId, ...blocked);
+  }
   return all<MentorshipRow>(
     `SELECT * FROM mentorships
-      WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status IN (${placeholders})` +
+      WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status IN (${placeholders})${blockedClause}` +
       (cursor
         ? ' AND (COALESCE(accepted_at, created_at) < ? OR (COALESCE(accepted_at, created_at) = ? AND id < ?))'
         : '') +
       ' ORDER BY COALESCE(accepted_at, created_at) DESC, id DESC LIMIT ?',
-    charId,
-    charId,
-    ...statuses,
+    ...params,
     ...(cursor ? [cursor.at, cursor.at, cursor.id] : []),
     MENTORSHIP_HISTORY_PAGE_SIZE,
   );
