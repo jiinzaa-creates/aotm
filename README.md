@@ -1,6 +1,6 @@
 # Age of the Multiverse
 
-A persistent, browser-based text MMORPG with graphics: eleven original worlds, server-authoritative
+A persistent, browser-based text MMORPG with graphics: thirteen original worlds, server-authoritative
 turn-based combat, progression, loot, quests, factions, a player market, world bosses and real
 WebSocket multiplayer. The database is the only source of truth — the browser never decides damage,
 loot, currency, experience or position.

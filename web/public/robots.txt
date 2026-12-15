@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /api/
+Disallow: /ws
+Disallow: /metrics
+
+Sitemap: https://aotm.onrender.com/sitemap.xml
