@@ -402,7 +402,7 @@ export function handleClientMessage(charId: string, sessionUserId: string, msg: 
   return [];
 }
 
-function attach(ws: WebSocket, sessionUserId: string): void {
+function attach(ws: WebSocket, sessionUserId: string, token: string): void {
   const char = loadCharacterByUser(sessionUserId);
   if (!char) {
     send(ws, { type: 'error', message: 'No active character. Create or select one.' });
@@ -452,6 +452,13 @@ function attach(ws: WebSocket, sessionUserId: string): void {
     } catch {
       return;
     }
+    // A socket must not outlive its session: logout from another tab, a
+    // password reset or natural expiry closes it on the next frame.
+    const fresh = readSession(token);
+    if (!fresh || fresh.userId !== sessionUserId) {
+      ws.close(4002, 'session ended');
+      return;
+    }
     for (const reply of handleClientMessage(char.id, sessionUserId, msg)) send(ws, reply);
   });
 
@@ -497,7 +504,7 @@ export function attachHub(server: Server): void {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      attach(ws as WebSocket, session.userId);
+      attach(ws as WebSocket, session.userId, token!);
     });
   });
 

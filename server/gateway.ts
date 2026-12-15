@@ -27,6 +27,7 @@ interface Client {
   ws: WebSocket;
   charId: string;
   userId: string;
+  token: string;
   name: string;
   level: number;
   power: number;
@@ -133,7 +134,7 @@ function removeClient(ws: WebSocket, reportOffline = true): void {
   }
 }
 
-async function register(ws: WebSocket, userId: string, characterId: string): Promise<void> {
+async function register(ws: WebSocket, userId: string, characterId: string, token: string): Promise<void> {
   const char = loadCharacterByUser(userId);
   if (!char || char.id !== characterId) {
     ws.close(4001, 'no character');
@@ -149,6 +150,7 @@ async function register(ws: WebSocket, userId: string, characterId: string): Pro
     ws,
     charId: char.id,
     userId,
+    token,
     name: char.name,
     level: char.level,
     power: char.power,
@@ -201,6 +203,14 @@ async function handleMessage(client: Client, raw: string): Promise<void> {
 
   if (message.type === 'ping') {
     send(client.ws, { type: 'pong', at: Date.now() });
+    return;
+  }
+
+  // Revalidate the session on every real frame: a socket must not outlive
+  // logout, a password reset or expiry.
+  const freshSession = readSession(client.token);
+  if (!freshSession || freshSession.userId !== client.userId) {
+    client.ws.close(4002, 'session ended');
     return;
   }
 
@@ -324,7 +334,7 @@ function start(): void {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      void register(ws as WebSocket, session.userId, char.id);
+      void register(ws as WebSocket, session.userId, char.id, token!);
     });
   });
 
