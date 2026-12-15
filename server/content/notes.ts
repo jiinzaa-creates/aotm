@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-hall-roster-tells-the-truth',
+    date: '2026-12-15',
+    title: 'The hall roster tells the truth',
+    body: 'Guild and party invitations you receive no longer count or show a member you have blocked, or who has blocked you, in either direction. An invitation whose guild or party holds such a member is withdrawn from your list the same way an unjoinable one is, and the member count on a visible invitation matches the people you can actually see. Rosters, ranks, permissions, treasury, vault, missions, expeditions and every other rule work as before, and lifting the block brings the invitation back. Nobody is told a block was the reason.',
+    tags: ['social', 'guild', 'party'],
+  },
+  {
     id: '2026-12-presence-tells-the-truth',
     date: '2026-12-15',
     title: 'Presence tells the truth',

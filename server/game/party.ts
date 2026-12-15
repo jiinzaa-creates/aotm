@@ -573,6 +573,15 @@ const INVITE_ACK = 'If that adventurer is in this world and free to group, the i
 
 export function invitesFor(charId: string): PartyInviteView[] {
   run('DELETE FROM party_invites WHERE expires_at <= ?', Date.now());
+  const blocked = [...blockedPeerIds(charId)];
+  const blockedMemberSql =
+    blocked.length === 0
+      ? ''
+      : ` AND m.char_id NOT IN (${blocked.map(() => '?').join(', ')})`;
+  const blockedPartySql =
+    blocked.length === 0
+      ? ''
+      : ` AND NOT EXISTS (SELECT 1 FROM party_members m2 WHERE m2.party_id = p.id AND m2.char_id IN (${blocked.map(() => '?').join(', ')}))`;
   const rows = all<{
     id: string;
     party_id: string;
@@ -589,13 +598,15 @@ export function invitesFor(charId: string): PartyInviteView[] {
   }>(
     `SELECT i.id, i.party_id, i.inviter_char_id, c.name AS inviter_name, c.level AS inviter_level,
             p.world_id, p.location_id, p.max_size, p.loot_rule, i.created_at, i.expires_at,
-            (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id) AS members
+            (SELECT COUNT(*) FROM party_members m WHERE m.party_id = p.id${blockedMemberSql}) AS members
        FROM party_invites i
        JOIN characters c ON c.id = i.inviter_char_id
        JOIN parties p ON p.id = i.party_id
-      WHERE i.invitee_char_id = ?
+      WHERE i.invitee_char_id = ?${blockedPartySql}
       ORDER BY i.created_at DESC`,
+    ...(blocked.length > 0 ? [...blocked] : []),
     charId,
+    ...(blocked.length > 0 ? [...blocked] : []),
   ).filter((row) => !pairBlocked(row.inviter_char_id, charId));
   const avatars = avatarsFor(rows.map((row) => row.inviter_char_id));
   return rows.map((row) => ({

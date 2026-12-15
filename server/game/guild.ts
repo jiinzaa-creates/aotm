@@ -715,6 +715,15 @@ export function guildForChar(charId: string): GuildView | null {
 /** Invitations waiting for this character, swept of anything expired. */
 export function guildInvitesFor(charId: string): GuildInviteView[] {
   run('DELETE FROM guild_invites WHERE expires_at <= ?', Date.now());
+  const blocked = [...blockedPeerIds(charId)];
+  const blockedMemberSql =
+    blocked.length === 0
+      ? ''
+      : ` AND m.char_id NOT IN (${blocked.map(() => '?').join(', ')})`;
+  const blockedGuildSql =
+    blocked.length === 0
+      ? ''
+      : ` AND NOT EXISTS (SELECT 1 FROM guild_members m2 WHERE m2.guild_id = g.id AND m2.char_id IN (${blocked.map(() => '?').join(', ')}))`;
   return all<{
     id: string;
     guild_id: string;
@@ -729,24 +738,28 @@ export function guildInvitesFor(charId: string): GuildInviteView[] {
   }>(
     `SELECT i.id, g.id AS guild_id, g.name AS guild_name, g.tag AS guild_tag,
             i.inviter_char_id, c.name AS inviter_name, g.member_limit, i.created_at, i.expires_at,
-            (SELECT COUNT(*) FROM guild_members m WHERE m.guild_id = g.id) AS members
+            (SELECT COUNT(*) FROM guild_members m WHERE m.guild_id = g.id${blockedMemberSql}) AS members
        FROM guild_invites i
        JOIN guilds g ON g.id = i.guild_id
        JOIN characters c ON c.id = i.inviter_char_id
-      WHERE i.invitee_char_id = ?
+      WHERE i.invitee_char_id = ?${blockedGuildSql}
       ORDER BY i.created_at DESC`,
+    ...(blocked.length > 0 ? [...blocked] : []),
     charId,
-  ).filter((row) => !pairBlocked(row.inviter_char_id, charId)).map((row) => ({
-    id: row.id,
-    guildId: row.guild_id,
-    guildName: row.guild_name,
-    guildTag: row.guild_tag,
-    inviterName: row.inviter_name,
-    members: row.members,
-    memberLimit: row.member_limit,
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
-  }));
+    ...(blocked.length > 0 ? [...blocked] : []),
+  )
+    .filter((row) => !pairBlocked(row.inviter_char_id, charId))
+    .map((row) => ({
+      id: row.id,
+      guildId: row.guild_id,
+      guildName: row.guild_name,
+      guildTag: row.guild_tag,
+      inviterName: row.inviter_name,
+      members: row.members,
+      memberLimit: row.member_limit,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+    }));
 }
 
 /* --------------------------------------------------------------- creation -- */
