@@ -19,9 +19,10 @@ process.env.NODE_ENV = 'test';
 process.env.MULTIVERSE_DB = join(workDir, 'loot.db');
 
 const { one, run, closeDb } = await import('../server/db.ts');
-const { LOOT_ROLL_TTL_MS, enqueueRolls, settleOverdueRolls, spoilsFor, voteOnRoll } = await import(
+const { LOOT_ROLL_TTL_MS, enqueueRolls, lootFor, settleOverdueRolls, spoilsFor, voteOnRoll } = await import(
   '../server/game/lootroll.ts'
 );
+const { blockPlayer, unblockPlayer } = await import('../server/game/blocks.ts');
 const { partyView } = await import('../server/game/party.ts');
 
 const NOW = Date.now();
@@ -222,5 +223,118 @@ test('party loot rules are decided by the server', async (t) => {
     assert.equal(partyView('p-turn')!.nextSpoilsName, 'Echo', 'the first turn is the first member');
     enqueueRolls('p-turn', null, 'round_robin', [item('Turn Blade')], ['c-e', 'c-f'], 'c-e');
     assert.equal(partyView('p-turn')!.nextSpoilsName, 'Foxtrot', 'the cursor moves on after an award');
+  });
+
+  await t.test('a block keeps the refused choice and roll out of live and settled spoils', () => {
+    seedCharacter('c-g', 'Golf');
+    seedCharacter('c-h', 'Hotel');
+    seedCharacter('c-i', 'India');
+    seedParty('p-block', 'c-g', ['c-g', 'c-h', 'c-i']);
+
+    // Live roll: Hotel answers first, then blocks Golf. The blocker leaves the
+    // party, and Golf still sees the open roll without Hotel's answer.
+    const live = enqueueRolls('p-block', null, 'need_greed', [item('Hidden Live Blade')], ['c-g', 'c-h'], 'c-g')[0]!;
+    const both = enqueueRolls('p-block', null, 'need_greed', [item('Tied Choice Blade')], ['c-g', 'c-h'], 'c-g')[0]!;
+    const third = enqueueRolls('p-block', null, 'need_greed', [item('Open Ledger Blade')], ['c-g', 'c-h', 'c-i'], 'c-g')[0]!;
+    voteOnRoll(asChar('c-h'), live.id, 'need');
+    blockPlayer('c-h', 'Golf');
+    const golfLive = lootFor(asChar('c-g')).find((entry) => entry.id === live.id)!;
+    assert.equal(golfLive.eligible, 1, 'the hidden contender is not counted');
+    assert.equal(golfLive.votes.length, 0, 'the hidden answer is not listed');
+    assert.equal(JSON.stringify(golfLive).includes('Hotel'), false, 'the hidden name is not present');
+    assert.equal(golfLive.votes.some((vote) => vote.choice === 'need'), false, 'the hidden choice is not present');
+
+    const result = voteOnRoll(asChar('c-g'), live.id, 'greed');
+    assert.equal(result.message, 'Someone won Hidden Live Blade.', 'the last voter learns the outcome without the refused name');
+    assert.equal(result.message.includes('Hotel'), false);
+
+    const hotelLiveSpoil = spoilsFor(asChar('c-h')).find((entry) => entry.id === live.id)!;
+    assert.equal(hotelLiveSpoil.winner, 'Hotel');
+    assert.equal(hotelLiveSpoil.winnerCharId, 'c-h');
+    assert.equal(hotelLiveSpoil.eligible, 1);
+    assert.deepEqual(hotelLiveSpoil.need, ['Hotel'], 'the viewer own need stays');
+    assert.deepEqual(hotelLiveSpoil.greed, [], 'the refused greed choice is withheld');
+    assert.equal(hotelLiveSpoil.rolls.length, 1, 'only the viewer own roll remains');
+    assert.equal(hotelLiveSpoil.rolls[0]!.name, 'Hotel');
+    assert.equal(hotelLiveSpoil.callerOutcome, 'won');
+    assert.equal(hotelLiveSpoil.callerChoice, 'need');
+    assert.equal(JSON.stringify(hotelLiveSpoil).includes('Golf'), false);
+
+    const golfLiveSpoil = spoilsFor(asChar('c-g')).find((entry) => entry.id === live.id)!;
+    assert.equal(golfLiveSpoil.winner, 'Someone');
+    assert.equal(golfLiveSpoil.winnerCharId, null);
+    assert.equal(golfLiveSpoil.eligible, 1);
+    assert.deepEqual(golfLiveSpoil.need, [], 'the refused need choice is withheld');
+    assert.deepEqual(golfLiveSpoil.greed, ['Golf'], 'the viewer own choice stays');
+    assert.deepEqual(golfLiveSpoil.rolls, [], 'the refused roll value is withheld');
+    assert.equal(golfLiveSpoil.callerOutcome, 'lost');
+    assert.equal(golfLiveSpoil.callerChoice, 'greed');
+    assert.equal(JSON.stringify(golfLiveSpoil).includes('Hotel'), false);
+
+    // Two contenders, both need: the loser cannot infer the winner's exact
+    // choice or value by elimination; counts and groups close cleanly.
+    voteOnRoll(asChar('c-g'), both.id, 'need');
+    voteOnRoll(asChar('c-h'), both.id, 'need');
+    const stored = one<{ winner_char_id: string; roll_values_json: string }>(
+      'SELECT winner_char_id, roll_values_json FROM loot_rolls WHERE id = ?',
+      both.id,
+    )!;
+    const rawValues = JSON.parse(stored.roll_values_json) as Record<string, number>;
+    const winnerId = stored.winner_char_id;
+    const loserId = winnerId === 'c-g' ? 'c-h' : 'c-g';
+    const winnerName = winnerId === 'c-g' ? 'Golf' : 'Hotel';
+    const loserName = loserId === 'c-g' ? 'Golf' : 'Hotel';
+
+    const loser = spoilsFor(asChar(loserId)).find((entry) => entry.id === both.id)!;
+    assert.equal(loser.eligible, 1, 'count matches the one visible eligible');
+    assert.equal(loser.need.length + loser.greed.length + loser.pass.length + loser.noAnswer.length, 1);
+    assert.deepEqual(loser.need, [loserName]);
+    assert.equal(loser.winner, 'Someone');
+    assert.equal(loser.winnerCharId, null);
+    assert.equal(loser.callerChoice, 'need');
+    assert.equal(loser.callerOutcome, 'lost', 'the viewer own loss truth is unchanged');
+    assert.deepEqual(loser.rolls.map((roll) => [roll.name, roll.value]), [[loserName, rawValues[loserId]]]);
+    assert.equal(loser.rolls.some((roll) => roll.value === rawValues[winnerId]), false, 'the winner roll is withheld');
+    assert.equal(JSON.stringify(loser).includes(winnerName), false);
+
+    const winner = spoilsFor(asChar(winnerId)).find((entry) => entry.id === both.id)!;
+    assert.equal(winner.eligible, 1);
+    assert.deepEqual(winner.need, [winnerName]);
+    assert.equal(winner.winner, winnerName);
+    assert.equal(winner.callerOutcome, 'won');
+    assert.deepEqual(winner.rolls.map((roll) => [roll.name, roll.value]), [[winnerName, rawValues[winnerId]]]);
+    assert.equal(winner.rolls.some((roll) => roll.value === rawValues[loserId]), false);
+    assert.equal(JSON.stringify(winner).includes(loserName), false);
+
+    // A third party in the same roll still sees the full ledger.
+    voteOnRoll(asChar('c-g'), third.id, 'need');
+    voteOnRoll(asChar('c-h'), third.id, 'greed');
+    voteOnRoll(asChar('c-i'), third.id, 'pass');
+    const india = spoilsFor(asChar('c-i')).find((entry) => entry.id === third.id)!;
+    assert.equal(india.eligible, 3);
+    assert.deepEqual(india.need, ['Golf']);
+    assert.deepEqual(india.greed, ['Hotel']);
+    assert.deepEqual(india.pass, ['India']);
+    assert.equal(india.rolls.length, 1);
+    assert.equal(india.rolls[0]!.name, 'Golf');
+    assert.equal(india.winner, 'Golf');
+
+    // Lifting the block restores the ordinary ledger exactly.
+    unblockPlayer('c-h', 'Golf');
+    const restored = spoilsFor(asChar('c-h')).find((entry) => entry.id === both.id)!;
+    assert.equal(restored.eligible, 2);
+    assert.equal(restored.need.length, 2);
+    assert.equal(restored.winner, winnerName);
+    assert.equal(restored.winnerCharId, winnerId);
+    assert.equal(restored.rolls.length, 2);
+    assert.deepEqual(
+      restored.rolls.map((roll) => [roll.name, roll.value]).sort(),
+      [
+        ['Golf', rawValues['c-g']],
+        ['Hotel', rawValues['c-h']],
+      ].sort(),
+    );
+    assert.equal(restored.callerChoice, 'need');
+    assert.equal(restored.callerOutcome, loserId === 'c-h' ? 'lost' : 'won');
   });
 });

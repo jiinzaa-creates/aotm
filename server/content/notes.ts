@@ -65,7 +65,7 @@ export const NOTES: readonly NoteEntry[] = [
     id: '2026-12-no-ledger-of-the-refused',
     date: '2026-12-14',
     title: 'No ledger of the refused',
-    body: 'A player you have blocked, or who has blocked you, no longer reads your name, choice or roll on a shared spoil, in either direction, live or in the thirty-day record. The item, the count, the outcome and the thirty-day retention work as before, and you still learn whether you won or lost without learning who took it when it was a refused name. Lifting the block brings the full ledger back. Nobody is told a block was the reason.',
+    body: 'A player you have blocked, or who has blocked you, no longer reads your name, choice or roll on a shared spoil, in either direction, live or in the thirty-day record. The visible count, choice groups and roll list leave them out consistently, so they cannot be found by counting or by elimination. Your own choice, outcome and win or loss truth stay the same, the item and thirty-day retention work as before, and lifting the block brings the full ledger back. Nobody is told a block was the reason.',
     tags: ['social', 'play'],
   },
   {

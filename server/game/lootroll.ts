@@ -66,18 +66,20 @@ function rollView(roll: RollRow, viewerCharId: string): LootRollView {
     'SELECT char_id, choice FROM loot_roll_votes WHERE roll_id = ?',
     roll.id,
   );
-  const nameOf = (charId: string, fallback: string) => (blocked.has(charId) ? 'Someone' : fallback);
+  const visible = eligible.filter((entry) => !blocked.has(entry.char_id));
   return {
     id: roll.id,
     item: { name: item.name, rarity: item.rarity, slot: item.slot, icon: item.icon, power: item.power },
     rule: roll.rule,
     createdAt: roll.created_at,
     expiresAt: roll.created_at + LOOT_ROLL_TTL_MS,
-    eligible: eligible.length,
-    votes: votes.map((vote) => ({
-      name: nameOf(vote.char_id, eligible.find((entry) => entry.char_id === vote.char_id)?.name ?? 'Someone'),
-      choice: vote.choice,
-    })),
+    eligible: visible.length,
+    votes: votes
+      .filter((vote) => !blocked.has(vote.char_id))
+      .map((vote) => ({
+        name: visible.find((entry) => entry.char_id === vote.char_id)?.name ?? 'Someone',
+        choice: vote.choice,
+      })),
     myChoice: votes.find((vote) => vote.char_id === viewerCharId)?.choice ?? null,
   };
 }
@@ -128,7 +130,10 @@ function distinctRollValues(contenderIds: string[]): Record<string, number> {
   return values;
 }
 
-function resolveRoll(roll: RollRow, exceptCharId?: string): { winnerName: string | null; itemName: string } {
+function resolveRoll(
+  roll: RollRow,
+  exceptCharId?: string,
+): { winnerName: string | null; winnerId: string | null; itemName: string } {
   const item = parseItem(roll.item_json);
   // Resolution is final: a roll that has already settled never rolls again, even
   // if a reader or a duplicate request asks for it a second time.
@@ -137,7 +142,7 @@ function resolveRoll(roll: RollRow, exceptCharId?: string): { winnerName: string
       roll.winner_char_id === null
         ? null
         : (one<{ name: string }>('SELECT name FROM characters WHERE id = ?', roll.winner_char_id)?.name ?? 'Someone');
-    return { winnerName, itemName: item.name };
+    return { winnerName, winnerId: roll.winner_char_id, itemName: item.name };
   }
   const eligible = all<{ char_id: string; name: string }>(
     `SELECT e.char_id, c.name FROM loot_roll_eligible e
@@ -156,7 +161,7 @@ function resolveRoll(roll: RollRow, exceptCharId?: string): { winnerName: string
   if (contenders.length === 0) {
     run('UPDATE loot_rolls SET status = ?, resolved_at = ?, roll_values_json = NULL WHERE id = ?', 'unclaimed', Date.now(), roll.id);
     notifyVoters(roll.id, `${item.name} went unclaimed.`, exceptCharId);
-    return { winnerName: null, itemName: item.name };
+    return { winnerName: null, winnerId: null, itemName: item.name };
   }
 
   // Every contender in the winning tier rolls 1-100 on the server. Ties are
@@ -176,7 +181,7 @@ function resolveRoll(roll: RollRow, exceptCharId?: string): { winnerName: string
     (recipient) => `${pairBlocked(recipient, winnerId) ? 'Someone' : (eligible.find((entry) => entry.char_id === winnerId)?.name ?? 'Someone')} won ${item.name}.`,
     exceptCharId,
   );
-  return { winnerName, itemName: item.name };
+  return { winnerName, winnerId, itemName: item.name };
 }
 
 /** Every open roll of a party, settled first if its window has passed. */
@@ -409,14 +414,13 @@ function spoilRows(charId: string, cursor: { resolvedAt: number; id: string } | 
 
 function spoilView(row: RollRow, charId: string): SpoilView {
   const blocked = blockedPeerIds(charId);
-  const degrade = (id: string, name: string) => (blocked.has(id) ? 'Someone' : name);
   const item = parseItem(row.item_json);
   const eligible = all<{ char_id: string; name: string }>(
     `SELECT e.char_id, c.name FROM loot_roll_eligible e
        JOIN characters c ON c.id = e.char_id
       WHERE e.roll_id = ?`,
     row.id,
-  );
+  ).filter((entry) => !blocked.has(entry.char_id));
   const votes = all<{ char_id: string; choice: LootChoice }>(
     'SELECT char_id, choice FROM loot_roll_votes WHERE roll_id = ?',
     row.id,
@@ -425,11 +429,10 @@ function spoilView(row: RollRow, charId: string): SpoilView {
   const groups: SpoilChoiceGroups = { need: [], greed: [], pass: [], noAnswer: [] };
   for (const entry of eligible) {
     const choice = voteByChar.get(entry.char_id) ?? null;
-    const shown = degrade(entry.char_id, entry.name);
-    if (choice === 'need') groups.need.push(shown);
-    else if (choice === 'greed') groups.greed.push(shown);
-    else if (choice === 'pass') groups.pass.push(shown);
-    else groups.noAnswer.push(shown);
+    if (choice === 'need') groups.need.push(entry.name);
+    else if (choice === 'greed') groups.greed.push(entry.name);
+    else if (choice === 'pass') groups.pass.push(entry.name);
+    else groups.noAnswer.push(entry.name);
   }
   // Counts must stay honest: degrading a blocked contender to 'Someone' must not
   // collapse two hidden contenders into one visible name, so the group lists
@@ -450,7 +453,7 @@ function spoilView(row: RollRow, charId: string): SpoilView {
   const rollValues = readRollValues(row.roll_values_json);
   const rolls = eligible
     .filter((entry) => rollValues[entry.char_id] !== undefined)
-    .map((entry) => ({ name: degrade(entry.char_id, entry.name), value: rollValues[entry.char_id]! }))
+    .map((entry) => ({ name: entry.name, value: rollValues[entry.char_id]! }))
     .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
   const callerChoice = voteByChar.get(charId) ?? null;
   let callerOutcome = 'lost';
@@ -550,15 +553,18 @@ export function voteOnRoll(char: Character, rollId: string, choice: LootChoice):
     const item = parseItem(roll.item_json);
     notifyVoters(
       rollId,
-      (recipient) => `${pairBlocked(recipient, char.id) ? 'Someone' : char.name} rolled ${choice} for ${item.name}.`,
+      (recipient) =>
+        pairBlocked(recipient, char.id)
+          ? `${item.name} has a new roll answer.`
+          : `${char.name} rolled ${choice} for ${item.name}.`,
       char.id,
     );
     if (votes.length >= eligible.length) {
       const outcome = resolveRoll(roll, char.id);
+      const winnerName =
+        outcome.winnerId && pairBlocked(char.id, outcome.winnerId) ? 'Someone' : outcome.winnerName;
       return {
-        message: outcome.winnerName
-          ? `${outcome.winnerName} won ${outcome.itemName}.`
-          : `${outcome.itemName} went unclaimed.`,
+        message: winnerName ? `${winnerName} won ${outcome.itemName}.` : `${outcome.itemName} went unclaimed.`,
         loot: lootFor(char),
       };
     }
