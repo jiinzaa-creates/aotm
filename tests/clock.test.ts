@@ -178,7 +178,7 @@ test('every time-bearing payload carries the server clock', () => {
   const pass = passFor(char);
   near(pass.serverNow);
   assert.ok(pass.season.endsAt > pass.serverNow);
-  assert.equal(pass.nextResetAt, Date.UTC(2026, 11, 15), 'the cap refills at the next UTC midnight');
+  assert.equal(pass.nextResetAt, Math.floor(Date.now() / DAY) * DAY + DAY, 'the cap refills at the next UTC midnight');
 
   const rifts = crossBossViews(char);
   near(rifts.serverNow);

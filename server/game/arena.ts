@@ -352,10 +352,9 @@ function seasonNow(): string {
   return seasonIdFor(Date.now());
 }
 
-function dayStart(now = Date.now()): number {
+export function dayStart(now = Date.now()): number {
   const d = new Date(now);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
 
 function pairKey(a: string, b: string): [string, string] {
