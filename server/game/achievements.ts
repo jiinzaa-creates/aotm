@@ -515,7 +515,7 @@ export function awardFor(charId: string, events: AchievementEvent[] = [], now = 
   const char = loadCharacterOrThrow(charId);
   const ctx = contextFor(char, now);
   const earned = ACHIEVEMENTS.filter((def) => !ctx.unlocked.has(def.id) && earnedFor(def, ctx, events));
-  const owed = earned.length === 0 ? pendingRewards(char.id) : new Set<string>();
+  const owed = pendingRewards(char.id);
   if (earned.length === 0 && owed.size === 0) return [];
 
   const unlocks: AchievementUnlock[] = [];

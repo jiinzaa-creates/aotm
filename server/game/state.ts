@@ -54,6 +54,7 @@ import { blockedPeerIds } from './blocks.ts';
 import { equippedCosmetics } from './cosmetics.ts';
 import { dailySummary, type DailySummary } from './daily.ts';
 import { goalCue } from './goals.ts';
+import { syncAchievementRewards } from './achievements.ts';
 import { professionViewsFor, type ProfessionView } from '../content/professions.ts';
 import { prestigeSummary, type PrestigeSummary } from './prestige.ts';
 import { mailUnread } from './mail.ts';
@@ -431,6 +432,9 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
 }
 
 export function buildState(charId: string): GameState {
+  // Settle any achievement reward an older unlock still owes on every read, so a
+  // reward can never stay stranded behind a screen that never reloads.
+  syncAchievementRewards(charId);
   const char = loadCharacterOrThrow(charId);
   // A rank earned before its title shipped still keeps its word on the next
   // read: the title is granted here and saved once, and never revoked.
