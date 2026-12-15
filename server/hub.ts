@@ -267,7 +267,12 @@ export function applyPresenceUpdate(update: RemotePresenceUpdate): {
     presence.delete(update.charId);
     broadcastPresence();
     const worldId = update.worldId ?? entry?.worldId;
-    return { players: worldId ? presenceInWorld(worldId) : [], online: presence.size };
+    const blocked = blockedPeerIds(update.charId);
+    const visiblePlayers = worldId
+      ? presenceInWorld(worldId).filter((player) => player.charId === update.charId || !blocked.has(player.charId))
+      : [];
+    const visibleOnline = [...presence.keys()].filter((id) => id === update.charId || !blocked.has(id)).length;
+    return { players: visiblePlayers, online: visibleOnline };
   }
   if (!update.worldId || !update.locationId) {
     throw new HttpError(400, 'Presence needs a world and a location.', 'invalid_presence');
@@ -294,7 +299,12 @@ export function applyPresenceUpdate(update: RemotePresenceUpdate): {
     });
   }
   broadcastPresence();
-  return { players: presenceInWorld(update.worldId), online: presence.size };
+  const blocked = blockedPeerIds(update.charId);
+  const visiblePlayers = presenceInWorld(update.worldId).filter(
+    (player) => player.charId === update.charId || !blocked.has(player.charId),
+  );
+  const visibleOnline = [...presence.keys()].filter((id) => id === update.charId || !blocked.has(id)).length;
+  return { players: visiblePlayers, online: visibleOnline };
 }
 
 /**
@@ -427,8 +437,10 @@ function attach(ws: WebSocket, sessionUserId: string): void {
     type: 'hello',
     character: char.name,
     worldId: char.worldId,
-    online: presence.size,
-    players: presenceInWorld(char.worldId),
+    online: [...presence.keys()].filter((id) => id === char.id || !blockedPeerIds(char.id).has(id)).length,
+    players: presenceInWorld(char.worldId).filter(
+      (player) => player.charId === char.id || !blockedPeerIds(char.id).has(player.charId),
+    ),
     serverTime: Date.now(),
   });
   broadcastPresence();

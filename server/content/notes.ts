@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-presence-tells-the-truth',
+    date: '2026-12-15',
+    title: 'Presence tells the truth',
+    body: 'When you arrive in a world, the nearby list and the online count no longer include anyone you have blocked or who has blocked you, from the first moment. Blocked pairs leave no name or residue in rosters, chat, guestbooks or presence. Your connections, progress and earned rewards are unchanged.',
+    tags: ['social', 'presence'],
+  },
+  {
     id: '2026-12-ledger-tells-the-truth',
     date: '2026-12-15',
     title: 'The ledger tells the truth',
