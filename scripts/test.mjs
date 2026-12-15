@@ -23,7 +23,16 @@ if (files.length === 0) {
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'aotm-tests-'));
-const env = { ...process.env, NODE_ENV: 'test', MULTIVERSE_DB: join(dir, 'suite.db') };
+const env = {
+  ...process.env,
+  NODE_ENV: 'test',
+  MULTIVERSE_DB: join(dir, 'suite.db'),
+  // The full suite registers many accounts from one IP; the auth limiter is not
+  // what these tests measure, and account-security.test.ts sets its own limits.
+  RATE_LIMIT_AUTH: '10000',
+  RATE_LIMIT_IP: '100000',
+  RATE_LIMIT_USER: '100000',
+};
 // A developer shell may have DATABASE_URL set for a real database. The SQLite
 // suites must never inherit it; the Postgres suite supplies its own URLs to the
 // child server it starts.

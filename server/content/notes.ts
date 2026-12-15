@@ -352,7 +352,7 @@ export const NOTES: readonly NoteEntry[] = [
     id: '2026-12-the-other-side-of-asking',
     date: '2026-12-14',
     title: 'The other side of asking',
-    body: 'Requests you have sent now have their own list in the Social panel: who you asked, their level, and how long ago you asked, newest first. You can withdraw a request you sent, and withdrawing clears it so you may ask again later. The list shows only your own requests, and a block removes a pending request from it the same way a decline does. Searching a player still says \"Request sent\" until you withdraw, after which \"Add friend\" returns.',
+    body: 'Requests you have sent now have their own list in the Social panel: who you asked, their level, and how long ago you asked, newest first. You can withdraw a request you sent, and withdrawing clears it so you may ask again later. The list shows only your own requests, and a block removes a pending request from it the same way a decline does. Searching a player still says "Request sent" until you withdraw, after which "Add friend" returns.',
     tags: ['social'],
   },
   {
