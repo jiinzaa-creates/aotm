@@ -667,7 +667,7 @@ export default function InventoryPanel({ game }: PanelProps) {
           <p className="kicker">what you carry</p>
           <h1 className="display">Inventory</h1>
           <p className="lede">
-            {items.length} of {state.inventory.capacity} carried · {items.filter((item) => item.equipped).length}{' '}
+            {items.filter((item) => !item.equipped).length} of {state.inventory.capacity} in your bag · {items.filter((item) => item.equipped).length}{' '}
             equipped. Every row is one item instance with its own id.
           </p>
         </div>

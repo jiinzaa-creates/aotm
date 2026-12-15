@@ -23,8 +23,10 @@ import {
   addItem,
   countMaterials,
   countUnkeptMaterials,
+  bagUsedSlots,
   derivedFor,
   grantGold,
+  hasBagRoom,
   loadCharacterOrThrow,
   parseItem,
   removeItem,
@@ -340,21 +342,6 @@ function pruneBuyback(charId: string, now = Date.now()): void {
   for (const row of rows.slice(BUYBACK_LIMIT)) {
     run('DELETE FROM buyback WHERE id = ?', row.id);
   }
-}
-
-function bagUsedSlots(charId: string): number {
-  const row = one<{ n: number }>(
-    'SELECT COUNT(*) AS n FROM inventory WHERE char_id = ? AND listed = 0 AND slot IS NULL',
-    charId,
-  );
-  return row?.n ?? 0;
-}
-
-function hasBagRoom(charId: string, item: ItemInstance, qty: number): boolean {
-  if (item.kind === 'material' || item.kind === 'consumable') {
-    return bagUsedSlots(charId) + 1 <= 60;
-  }
-  return bagUsedSlots(charId) + Math.max(1, qty) <= 60;
 }
 
 export function buybackShelf(charId: string): BuybackView[] {
@@ -1197,3 +1184,5 @@ export const buybackRows = buybackShelf;
 export const buybackItems = buybackShelf;
 export const soldRecently = buybackShelf;
 export const buybackShelfView = buybackShelf;
+
+export { hasBagRoom } from './character.ts';

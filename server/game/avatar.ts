@@ -261,8 +261,14 @@ function layersFor(
           candidates: avatarCandidates(override.art, fit.build, fit.presentation),
           ...stationFor(override.templateId),
         });
+        continue;
       }
-      continue;
+      if (override.source === 'item') {
+        // The item the override pointed at is gone: draw the truly worn item
+        // instead of hiding the slot. Stats never changed, so nothing else moves.
+      } else {
+        continue;
+      }
     }
     if (!template?.appearance) continue;
     put(item.slot, {
@@ -393,7 +399,7 @@ function overridesFor(charIds: string[]): Map<string, Map<string, ResolvedWardro
     if (row.source === 'item') {
       const template = row.template_id ? ITEM_BY_ID.get(row.template_id) : undefined;
       templateId = template?.id ?? null;
-      label = template?.name ?? row.source_id;
+      label = template?.name ?? 'Missing item';
       art = template?.appearance?.art ?? null;
     } else {
       const cosmetic = COSMETIC_BY_ID.get(row.source_id);

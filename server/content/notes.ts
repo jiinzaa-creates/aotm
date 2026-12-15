@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-pack-tells-the-truth',
+    date: '2026-12-15',
+    title: 'The pack tells the truth',
+    body: 'A full bag now refuses a pickup or purchase before it happens, instead of letting items pile past the space shown. Gear you show through a wardrobe override keeps the stats of what you actually wear, and a look whose source item is gone falls back to the real item. Your rewards, stats and earned items are unchanged.',
+    tags: ['inventory'],
+  },
+  {
     id: '2026-12-quest-tells-the-truth',
     date: '2026-12-15',
     title: 'Quests tell the truth',

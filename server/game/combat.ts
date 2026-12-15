@@ -29,6 +29,7 @@ import {
   derivedFor,
   grantGold,
   grantTitle,
+  hasBagRoom,
   loadCharacterOrThrow,
   loadItemBonuses,
   masteryBonus,
@@ -1122,15 +1123,23 @@ function settleVictory(
 
   if (def) {
     for (const item of rollLootTable(def.loot, lootLuck, modifiers.drops)) {
-      addItem(char.id, item, 1);
-      items.push(item);
+      if (hasBagRoom(char.id, item, 1)) {
+        addItem(char.id, item, 1);
+        items.push(item);
+      } else {
+        logs.push({ text: `Bag full; ${item.name} was left behind.`, kind: 'system' });
+      }
     }
     const boss = BOSS_BY_ID.get(def.id);
     if (boss) {
       for (const guaranteed of boss.guaranteedLoot) {
         const item = generateItem(guaranteed, rollRarity(lootLuck, 0.35));
-        addItem(char.id, item, 1);
-        items.push(item);
+        if (hasBagRoom(char.id, item, 1)) {
+          addItem(char.id, item, 1);
+          items.push(item);
+        } else {
+          logs.push({ text: `Bag full; ${item.name} was left behind.`, kind: 'system' });
+        }
       }
     }
   }

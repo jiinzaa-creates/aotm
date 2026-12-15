@@ -289,6 +289,9 @@ export function refreshDerived(char: Character): DerivedStats {
  */
 export function addItem(charId: string, item: ItemInstance, qty = 1): void {
   const units = Math.max(1, Math.floor(qty));
+  if (!hasBagRoom(charId, item, units)) {
+    throw new HttpError(409, 'Your bag is full.', 'inventory_full');
+  }
   const insert = (instance: ItemInstance, quantity: number) =>
     run(
       'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, ?)',
@@ -317,6 +320,22 @@ export function addItem(charId: string, item: ItemInstance, qty = 1): void {
   for (let index = 0; index < units; index++) {
     insert(index === 0 ? item : { ...item, id: uid() }, 1);
   }
+}
+
+export function bagUsedSlots(charId: string): number {
+  const row = one<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM inventory WHERE char_id = ? AND listed = 0 AND slot IS NULL',
+    charId,
+  );
+  return row?.n ?? 0;
+}
+
+export function hasBagRoom(charId: string, item: ItemInstance, qty: number): boolean {
+  const units = Math.max(1, Math.floor(qty));
+  if (item.kind === 'material' || item.kind === 'consumable') {
+    return bagUsedSlots(charId) + 1 <= 60;
+  }
+  return bagUsedSlots(charId) + units <= 60;
 }
 
 export function removeItem(charId: string, itemId: string, qty = 1): boolean {

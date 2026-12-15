@@ -4,7 +4,7 @@ import { BOSS_BY_ID, WORLD_BOSSES, WORLD_BOSS_BY_BOSS_ID, type WorldBossDef } fr
 import { CROSS_BOSS_BY_ID, type CrossBossDef } from '../content/crossboss.ts';
 import { bossBoardPage, type BossBoardEntry } from './bossboard.ts';
 import { crossBossAtLocation, crossBossBoard } from './crossboss.ts';
-import { addItem, loadCharacter, parseItem } from './character.ts';
+import { addItem, hasBagRoom, loadCharacter, parseItem } from './character.ts';
 import { dropLuckBonus, eventModifiers } from './events.ts';
 import { generateItem, rollRarity } from './loot.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
@@ -153,7 +153,9 @@ export function settleWorldBoss(row: WorldBossRow): {
       const template = ['star-metal', 'void-shard', 'spirit-ember', 'aether-dust'].find((id) => ITEM_BY_ID.has(id))!;
       items.push(generateItem(template, rarity));
     }
-    for (const item of items) addItem(char.id, item, 1);
+    for (const item of items) {
+      if (hasBagRoom(char.id, item, 1)) addItem(char.id, item, 1);
+    }
     run('UPDATE characters SET gold = gold + ? WHERE id = ?', gold, char.id);
     payouts.push({
       charId: char.id,
