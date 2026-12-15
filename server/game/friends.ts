@@ -248,12 +248,14 @@ export function respondToFriendRequest(char: Character, requestId: string, accep
   if (row.status !== 'pending') {
     throw new HttpError(409, 'That request was already answered.', 'request_answered');
   }
-  run(
-    'UPDATE friendships SET status = ?, responded_at = ? WHERE id = ?',
+  const updated = run(
+    'UPDATE friendships SET status = ?, responded_at = ? WHERE id = ? AND status = ?',
     accept ? 'accepted' : 'declined',
     Date.now(),
     row.id,
+    'pending',
   );
+  if (updated.changes === 0) throw new HttpError(409, 'That request was already answered.', 'request_answered');
   resolveNotice(char.id, `friend-request:${row.id}`);
   // Accepting changes both lists. Declining is private to the addressee, whose
   // inbox shrinks — announcing it would turn a silent "no" into an answer.
@@ -286,12 +288,14 @@ export function withdrawFriendRequest(
     throw new HttpError(409, 'That request was already answered.', 'request_answered');
   }
   const addresseeId = row.addressee_char_id;
-  run(
-    'UPDATE friendships SET status = ?, responded_at = ? WHERE id = ?',
+  const withdrawn = run(
+    'UPDATE friendships SET status = ?, responded_at = ? WHERE id = ? AND status = ?',
     'declined',
     Date.now(),
     row.id,
+    'pending',
   );
+  if (withdrawn.changes === 0) throw new HttpError(409, 'That request was already answered.', 'request_answered');
   resolveNotice(addresseeId, `friend-request:${row.id}`);
   notifyFriends([char.id], 'declined');
   return friendsView(char);

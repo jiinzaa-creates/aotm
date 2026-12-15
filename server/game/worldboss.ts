@@ -92,8 +92,10 @@ export function recordContribution(
     return { worldHp: 0, worldMax: row?.max_hp ?? 1, defeated: true, totalDamage: 0 };
   }
   const applied = Math.max(0, Math.min(damage, row.hp));
-  const newHp = row.hp - applied;
-  run('UPDATE world_bosses SET hp = ? WHERE id = ? AND status = ?', newHp, worldBossId, 'alive');
+  // Atomic decrement: a concurrent blow must not overwrite another's damage.
+  run('UPDATE world_bosses SET hp = MAX(0, hp - ?) WHERE id = ? AND status = ?', applied, worldBossId, 'alive');
+  const fresh = one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', worldBossId);
+  const newHp = fresh?.hp ?? 0;
   // world_id is set by the first blow and never overwritten: a later trip must
   // not move damage that another world already earned.
   run(

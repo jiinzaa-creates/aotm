@@ -106,13 +106,14 @@ export function buyCosmetic(
 
     spendGold(char, def.price);
     saveCharacter(char);
-    run(
-      'INSERT INTO cosmetic_owned (user_id, cosmetic_id, acquired_at, price_paid) VALUES (?, ?, ?, ?)',
+    const inserted = run(
+      'INSERT OR IGNORE INTO cosmetic_owned (user_id, cosmetic_id, acquired_at, price_paid) VALUES (?, ?, ?, ?)',
       char.userId,
       def.id,
       Date.now(),
       def.price,
     );
+    if (inserted.changes === 0) throw new HttpError(400, 'You already own that cosmetic.', 'already_owned');
     audit(char.id, 'cosmetic.buy', { cosmeticId: def.id, price: def.price });
     // A purchase is the event: the five-item collection is counted here.
     awardFor(char.id);

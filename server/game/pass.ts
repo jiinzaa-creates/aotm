@@ -290,15 +290,17 @@ export function claimPassTier(charId: string, tier: number, now = Date.now()): {
 
     // The claim row is written first: it is the one-per-tier gate, and every
     // part of the bundle is inside the same transaction, so a failure pays none
-    // of it and a second claim finds the row and is refused.
-    run(
-      'INSERT INTO season_claim (user_id, season_id, tier, cosmetic_id, claimed_at) VALUES (?, ?, ?, ?, ?)',
+    // of it and a second claim finds the row and is refused. INSERT OR IGNORE
+    // makes the gate hold under concurrent duplicate requests.
+    const inserted = run(
+      'INSERT OR IGNORE INTO season_claim (user_id, season_id, tier, cosmetic_id, claimed_at) VALUES (?, ?, ?, ?, ?)',
       char.userId,
       season,
       tier,
       cosmetic.id,
       now,
     );
+    if (inserted.changes !== 1) throw new HttpError(400, 'You already claimed that tier.', 'already_claimed');
     const owned = one<{ ok: number }>(
       'SELECT 1 AS ok FROM cosmetic_owned WHERE user_id = ? AND cosmetic_id = ?',
       char.userId,

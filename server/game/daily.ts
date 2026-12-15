@@ -459,24 +459,42 @@ export function claimDaily(charId: string, now = Date.now()): DailyClaimResult {
     if (freezeEarned) freezes = Math.min(DAILY_FREEZE_CAP, freezes + 1);
 
     saveCharacter(char);
-    run(
-      `INSERT INTO character_daily
-         (character_id, last_day, streak, updated_at, grace_used_day, freezes, banked)
-       VALUES (?, ?, ?, ?, ?, ?, 0)
-       ON CONFLICT(character_id) DO UPDATE SET
-         last_day = excluded.last_day,
-         streak = excluded.streak,
-         updated_at = excluded.updated_at,
-         grace_used_day = excluded.grace_used_day,
-         freezes = excluded.freezes,
-         banked = 0`,
-      charId,
+    const graceDay = status.graceSpent ? status.today : (row?.grace_used_day ?? -1);
+    // Atomic claim: only the first concurrent claim for this UTC day writes the
+    // row. A loser finds the row already advanced to today and is refused,
+    // rolling back the grants above.
+    const updated = run(
+      `UPDATE character_daily
+         SET last_day = ?, streak = ?, updated_at = ?, grace_used_day = ?, freezes = ?, banked = 0
+       WHERE character_id = ? AND (last_day IS NULL OR last_day < ?)`,
       status.today,
       streak,
       now,
-      status.graceSpent ? status.today : (row?.grace_used_day ?? -1),
+      graceDay,
       freezes,
+      charId,
+      status.today,
     );
+    if (updated.changes === 0) {
+      const existing = one<{ last_day: number | null }>(
+        'SELECT last_day FROM character_daily WHERE character_id = ?',
+        charId,
+      );
+      if (existing && existing.last_day !== null && existing.last_day >= status.today) {
+        throw new HttpError(400, 'You already claimed today’s reward. Come back tomorrow.', 'already_claimed');
+      }
+      run(
+        `INSERT INTO character_daily
+           (character_id, last_day, streak, updated_at, grace_used_day, freezes, banked)
+         VALUES (?, ?, ?, ?, ?, ?, 0)`,
+        charId,
+        status.today,
+        streak,
+        now,
+        graceDay,
+        freezes,
+      );
+    }
     audit(charId, 'daily.claim', {
       day: status.today,
       streak,
@@ -540,12 +558,14 @@ export function claimWelcomeBundle(charId: string, now = Date.now()): WelcomeCla
     grantXp(char, reward.xp, { applyTalent: false, eventBoost: false, companionBoost: false });
     grantGold(char, reward.gold);
     saveCharacter(char);
-    run(
-      'UPDATE character_daily SET welcome_bundle_day = ?, updated_at = ? WHERE character_id = ?',
+    const claimed = run(
+      'UPDATE character_daily SET welcome_bundle_day = ?, updated_at = ? WHERE character_id = ? AND (welcome_bundle_day IS NULL OR welcome_bundle_day < ?)',
       status.today,
       now,
       charId,
+      status.today,
     );
+    if (claimed.changes === 0) throw new HttpError(400, 'You already claimed the welcome bundle this return.', 'already_claimed');
     audit(charId, 'daily.welcome', { day: status.today, daysAway: welcome.daysAway, ...reward });
     sendToChar(charId, { type: 'daily', kind: 'welcome', gold: reward.gold, xp: reward.xp, at: now });
 

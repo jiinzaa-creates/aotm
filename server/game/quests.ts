@@ -327,17 +327,21 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
     char.titles = [...new Set(char.titles)];
     saveCharacter(char);
 
-    if (def.repeatable) run('DELETE FROM quests WHERE id = ?', row.id);
-    else {
+    if (def.repeatable) {
+      const deleted = run('DELETE FROM quests WHERE id = ? AND status = ?', row.id, 'complete');
+      if (deleted.changes !== 1) throw new HttpError(409, 'Already claimed.', 'claimed');
+    } else {
       // claimed_journey is a high-water mark: re-accepting on a later journey
       // never erases the earlier claim, so achievements cannot regress.
-      run(
-        'UPDATE quests SET status = ?, completed_at = ?, claimed_journey = MAX(COALESCE(claimed_journey, 0), ?) WHERE id = ?',
+      const updated = run(
+        'UPDATE quests SET status = ?, completed_at = ?, claimed_journey = MAX(COALESCE(claimed_journey, 0), ?) WHERE id = ? AND status = ?',
         'claimed',
         Date.now(),
         char.prestige,
         row.id,
+        'complete',
       );
+      if (updated.changes !== 1) throw new HttpError(409, 'Already claimed.', 'claimed');
     }
   });
   track('quest_claimed', { charId: char.id, userId: char.userId, props: { questId: def.id } });
