@@ -1308,7 +1308,7 @@ function settleMatch(
           opponent: fighter.id === attacker.id ? defender.name : attacker.name,
           delta: fighter.id === attacker.id ? attackerDelta : defenderDelta,
         },
-        { dedupeKey: `arena-result:${matchId}` },
+        { dedupeKey: `arena-result:${matchId}`, actorId: fighter.id === attacker.id ? defender.id : attacker.id },
       );
     }
     return { winner: winnerCharId, state, attackerDelta, defenderDelta, rated };

@@ -679,7 +679,10 @@ function settlePlanned(trade: TradeRow): { aSummary: TradeSettlement; bSummary: 
           gaveItems: summary.gaveItems,
           gotItems: summary.receivedItems,
         },
-        { dedupeKey: `trade:${trade.id}:${charId}` },
+        {
+          dedupeKey: `trade:${trade.id}:${charId}`,
+          actorId: charId === trade.inviter_char_id ? trade.invitee_char_id : trade.inviter_char_id,
+        },
       );
     } catch (err) {
       logger.warn('trade_receipt_failed', {

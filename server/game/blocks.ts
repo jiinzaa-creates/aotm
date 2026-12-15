@@ -14,7 +14,7 @@
 import { all, one, run } from '../db.ts';
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../http.ts';
-import { resolveNotice } from '../notices.ts';
+import { clearPairNotices, resolveNotice } from '../notices.ts';
 
 type FriendshipRow = {
   id: string;
@@ -114,7 +114,11 @@ export function blockPlayer(
 
   // A block ends any pending party or guild invitation between the pair, the
   // same way it ends a live trade. The stale notices resolve quietly rather
-  // than announcing anything.
+  // than announcing anything. Any other player-naming notice already on either
+  // board is removed the same quiet way; the table has no actor column, so the
+  // closed templates' baked-in names are what identify them.
+  clearPairNotices(charId, target.id);
+  clearPairNotices(target.id, charId);
 
   // A block also separates the pair from any party they already share: the
   // blocker leaves, exactly as on an ordinary leave. The blocked player is never

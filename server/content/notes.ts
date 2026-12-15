@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-news-of-the-refused',
+    date: '2026-12-15',
+    title: 'No news of the refused',
+    body: 'Notices that name a player you have blocked, or who has blocked you, no longer show on your notice board or count in its badge while the block stands. New notices about a blocked pair are not written. Other notices, the cap, expiry, read-marking and every other board rule work as before, and neither side is told a block was the reason.',
+    tags: ['social', 'notices'],
+  },
+  {
     id: '2026-12-no-letters-from-the-refused',
     date: '2026-12-14',
     title: 'No letters from the refused',

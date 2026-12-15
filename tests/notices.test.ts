@@ -35,7 +35,7 @@ import { addItem, loadCharacterOrThrow } from '../server/game/character.ts';
 import { createParty, inviteToParty } from '../server/game/party.ts';
 import { createGuild, inviteToGuild } from '../server/game/guild.ts';
 import { sendFriendRequest } from '../server/game/friends.ts';
-import { blockPlayer } from '../server/game/blocks.ts';
+import { blockPlayer, unblockPlayer } from '../server/game/blocks.ts';
 import { buyFromMarket, listOnMarket } from '../server/game/inventory.ts';
 import { generateItem } from '../server/game/loot.ts';
 import { awardFor } from '../server/game/achievements.ts';
@@ -344,4 +344,111 @@ test('a notice older than 30 days is gone', () => {
     'the old row is deleted',
   );
   assert.equal(rows.length, 1, 'the fresh row stays');
+});
+
+
+test('a block removes player-naming notices in both directions, and their keys can be written again after unblock', () => {
+  const alice = seedCharacter();
+  const brin = seedCharacter();
+  const cass = seedCharacter();
+
+  notify(
+    alice.charId,
+    'arena_result',
+    { result: 'win', opponent: brin.name, delta: 12 },
+    { dedupeKey: `arena-result:pair-${RUN}` },
+  );
+  notify(
+    alice.charId,
+    'party_invite',
+    { inviter: brin.name, members: 1, maxSize: 5 },
+    { dedupeKey: `party-invite:pair-${RUN}` },
+  );
+  notify(alice.charId, 'world_rotation', { world: 'Crossroads' }, { dedupeKey: `rotation:pair-${RUN}` });
+  notify(
+    brin.charId,
+    'trade_settled',
+    { partner: alice.name, gaveGold: 1, gotGold: 0, gaveItems: 0, gotItems: 1 },
+    { dedupeKey: `trade:pair-${RUN}:${brin.charId}` },
+  );
+  notify(
+    brin.charId,
+    'market_sold',
+    { item: 'Aether Dust', buyer: alice.name, price: 5, payout: 4 },
+    { dedupeKey: `market-sold:pair-${RUN}` },
+  );
+  notify(
+    cass.charId,
+    'friend_request',
+    { name: alice.name },
+    { dedupeKey: `friend-request:pair-${RUN}` },
+  );
+
+  const beforeA = noticesFor(alice.charId);
+  const beforeB = noticesFor(brin.charId);
+  assert.equal(beforeA.total, 3);
+  assert.equal(beforeA.unread, 2, 'the stale party invite is already read but still on the board');
+  assert.equal(beforeB.unread, 2);
+  const hiddenA = beforeA.notices.find((notice) => notice.kind === 'arena_result')!;
+  const hiddenB = beforeB.notices.find((notice) => notice.kind === 'trade_settled')!;
+
+  blockPlayer(alice.charId, brin.name);
+
+  const afterA = noticesFor(alice.charId);
+  assert.deepEqual(
+    afterA.notices.map((notice) => notice.kind),
+    ['world_rotation'],
+    'only the world notice remains on the blocker board',
+  );
+  assert.equal(afterA.unread, 1);
+  assert.equal(afterA.total, 1);
+  assert.equal(noticesUnread(alice.charId), 1);
+  assert.equal(afterA.notices.some((notice) => notice.id === hiddenA.id), false);
+
+  const afterB = noticesFor(brin.charId);
+  assert.equal(afterB.total, 0, 'the other direction is removed too');
+  assert.equal(afterB.unread, 0);
+  assert.equal(noticesUnread(brin.charId), 0);
+  assert.equal(afterB.notices.some((notice) => notice.id === hiddenB.id), false);
+
+  const cassBoard = noticesFor(cass.charId);
+  assert.equal(cassBoard.total, 1, 'a third-party notice naming alice is unaffected');
+  assert.equal(cassBoard.notices[0]!.kind, 'friend_request');
+
+  const refused = markNoticesRead(alice.charId, { ids: [hiddenA.id] });
+  const unknown = markNoticesRead(alice.charId, { ids: ['no-such-notice'] });
+  assert.equal(refused.updated, 0, 'marking a hidden notice read is a no-op');
+  assert.equal(unknown.updated, 0);
+  assert.deepEqual(refused.notices.map((notice) => notice.id), afterA.notices.map((notice) => notice.id));
+  assert.deepEqual(unknown.notices.map((notice) => notice.id), afterA.notices.map((notice) => notice.id));
+
+  // While blocked, a new notice from either side is not written, even for the
+  // kinds that now pass an actor.
+  notify(
+    brin.charId,
+    'arena_result',
+    { result: 'loss', opponent: alice.name, delta: -5 },
+    { dedupeKey: `arena-result:blocked-${RUN}`, actorId: alice.charId },
+  );
+  notify(
+    alice.charId,
+    'trade_settled',
+    { partner: brin.name, gaveGold: 0, gotGold: 0, gaveItems: 0, gotItems: 0 },
+    { dedupeKey: `trade:blocked-${RUN}:${alice.charId}`, actorId: brin.charId },
+  );
+  assert.equal(noticesFor(brin.charId).total, 0);
+  assert.equal(noticesFor(alice.charId).total, 1);
+
+  unblockPlayer(alice.charId, brin.name);
+  assert.equal(noticesFor(alice.charId).total, 1, 'a notice removed by the block does not come back');
+  assert.equal(noticesFor(brin.charId).total, 0);
+
+  // Deleting the row on block frees its dedupe key for a fresh notice later.
+  notify(
+    alice.charId,
+    'arena_result',
+    { result: 'loss', opponent: brin.name, delta: -4 },
+    { dedupeKey: `arena-result:pair-${RUN}` },
+  );
+  assert.equal(noticesFor(alice.charId).total, 2, 'a fresh notice with the old key writes after unblocking');
 });

@@ -59,7 +59,10 @@ and Factions.
   party or guild invitation clears the notice for the row it replaced, so one
   waiting invitation is one row.
 - **Blocked.** A notice caused by a person (`actorId` on the write) is skipped when
-  either side blocked the other.
+  either side blocked the other. A block also removes existing notices that name
+  the other side from both boards. The table has no actor column, so the closed
+  player-naming templates' baked-in names identify those rows; removal frees the
+  dedupe key, and unblocking does not bring the old notice back.
 - **Resolved invitations stop reading as unread.** The unread count asks whether
   the invitation, request or friendship is still there; the list marks the row
   read the next time it is loaded.

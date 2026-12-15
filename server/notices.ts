@@ -165,6 +165,55 @@ export function clearNotice(characterId: string, dedupeKey: string): void {
   run('DELETE FROM notices WHERE character_id = ? AND dedupe_key = ?', characterId, dedupeKey);
 }
 
+/** Kinds whose text can name another character. */
+const PLAYER_NOTICE_KINDS: NoticeKind[] = [
+  'party_invite',
+  'guild_invite',
+  'friend_request',
+  'market_sold',
+  'arena_result',
+  'trade_settled',
+];
+
+/** Reads back the one name a player-naming template puts in its body. */
+function namedCharacter(kind: NoticeKind, body: string, name: string): boolean {
+  const expected = name.slice(0, 40);
+  let found: string | null = null;
+  if (kind === 'party_invite') found = /^(.+) invites you to a party \(/.exec(body)?.[1] ?? null;
+  else if (kind === 'guild_invite') found = /^(.+) invites you to \[/.exec(body)?.[1] ?? null;
+  else if (kind === 'friend_request') found = /^(.+) asks to be your friend\.$/.exec(body)?.[1] ?? null;
+  else if (kind === 'market_sold') found = / sold to (.+?) for \d+ gold\./.exec(body)?.[1] ?? null;
+  else if (kind === 'arena_result') {
+    found =
+      /^You (?:beat|lost to) (.+?)\.(?: [+-]\d+ rating\.)?$/.exec(body)?.[1] ??
+      /^The bout with (.+?) ended with no winner\.$/.exec(body)?.[1] ??
+      null;
+  } else if (kind === 'trade_settled') found = /^You traded with (.+?)\. You gave /.exec(body)?.[1] ?? null;
+  return found === expected;
+}
+
+/**
+ * Deletes every notice this character has that names the other one, in either
+ * direction. The notices table has no actor column, so the name baked into the
+ * body is the only link; only the closed player-naming kinds are inspected.
+ */
+export function clearPairNotices(characterId: string, otherCharId: string): number {
+  const other = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', otherCharId);
+  if (!other) return 0;
+  const placeholders = PLAYER_NOTICE_KINDS.map(() => '?').join(', ');
+  const rows = all<Pick<NoticeRow, 'id' | 'kind' | 'body'>>(
+    `SELECT id, kind, body FROM notices WHERE character_id = ? AND kind IN (${placeholders})`,
+    characterId,
+    ...PLAYER_NOTICE_KINDS,
+  );
+  let removed = 0;
+  for (const row of rows) {
+    if (!isNoticeKind(row.kind) || !namedCharacter(row.kind, row.body, other.name)) continue;
+    removed += run('DELETE FROM notices WHERE id = ?', row.id).changes;
+  }
+  return removed;
+}
+
 /* ------------------------------------------------------------------- prune -- */
 
 const INVITE_PLACEHOLDERS = INVITE_NOTICE_KINDS.map(() => '?').join(', ');
