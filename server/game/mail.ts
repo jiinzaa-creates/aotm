@@ -140,12 +140,22 @@ function entryFromRow(row: MailRow, avatars: Map<string, AvatarView>, now = Date
   };
 }
 
-export function mailUnread(charId: string): number {
+export function mailUnread(charId: string, now?: number): number {
   const { sql: blockedSql, params: blockedParams } = blockedSenderClause(charId);
+  if (now === undefined) {
+    return (
+      one<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM mail WHERE recipient_char_id = ? AND read_at IS NULL' + blockedSql,
+        charId,
+        ...blockedParams,
+      )?.n ?? 0
+    );
+  }
   return (
     one<{ n: number }>(
-      'SELECT COUNT(*) AS n FROM mail WHERE recipient_char_id = ? AND read_at IS NULL' + blockedSql,
+      'SELECT COUNT(*) AS n FROM mail WHERE recipient_char_id = ? AND read_at IS NULL AND expires_at > ?' + blockedSql,
       charId,
+      now,
       ...blockedParams,
     )?.n ?? 0
   );

@@ -567,7 +567,7 @@ export function buildState(charId: string): GameState {
     onlineCount: globalOnlineCount,
     worldOnlineCount,
     hereCount,
-    mailUnread: mailUnread(charId),
+    mailUnread: mailUnread(charId, Date.now()),
     noticesUnread: noticesUnread(charId),
     notesUnread: notesUnread(char.userId),
     bountyClaimable: bountyBoard(char).claimable,

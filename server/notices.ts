@@ -339,10 +339,11 @@ export function noticesFor(characterId: string): NoticeList {
  * The one number the state payload carries: unread notices whose subject is
  * still true. Read-only, so a page load never writes the board.
  */
-export function noticesUnread(characterId: string): number {
+export function noticesUnread(characterId: string, now = Date.now()): number {
   const row = one<{ n: number }>(
     `SELECT COUNT(*) AS n FROM notices notice
       WHERE notice.character_id = ?
+        AND notice.created_at >= ?
         AND notice.read_at IS NULL
         AND (
           notice.kind NOT IN (${INVITE_PLACEHOLDERS})
@@ -357,6 +358,7 @@ export function noticesUnread(characterId: string): number {
                  WHERE f.id = replace(notice.dedupe_key, 'friend-request:', '') AND f.status = 'pending'))
         )`,
     characterId,
+    now - NOTICE_TTL_MS,
     ...INVITE_NOTICE_KINDS,
   );
   return row?.n ?? 0;

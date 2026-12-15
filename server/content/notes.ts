@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-return-tells-the-truth',
+    date: '2026-12-15',
+    title: 'Return counts tell the truth',
+    body: 'After time away, unread counts for mail and notices no longer include letters and notices that have expired, and an expired notice no longer counts in the badge before the board is opened. Blocked pairs leave no name, count or residue on any return surface. Your streak, rewards, progress and earned items are unchanged.',
+    tags: ['daily', 'social'],
+  },
+  {
     id: '2026-12-first-steps-tell-the-truth',
     date: '2026-12-15',
     title: 'First Steps tell the truth',
