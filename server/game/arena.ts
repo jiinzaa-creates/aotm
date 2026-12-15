@@ -50,7 +50,7 @@ import { prestigePips } from '../content/prestige.ts';
 import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { awardFor } from './achievements.ts';
-import { pairBlocked } from './blocks.ts';
+import { blockedPeerIds, pairBlocked } from './blocks.ts';
 
 /* ------------------------------------------------------------------ types -- */
 
@@ -144,6 +144,7 @@ interface HistoryRow {
   status: string;
   winner_char_id: string | null;
   attacker_char_id: string;
+  defender_char_id: string;
   attacker_delta: number;
   defender_delta: number;
   rated: number;
@@ -1721,27 +1722,47 @@ const LADDER_NEWEST = ' ORDER BY r.rating DESC, r.peak DESC, r.char_id ASC LIMIT
 const LADDER_OLDER =
   ' AND (r.rating < ? OR (r.rating = ? AND (r.peak < ? OR (r.peak = ? AND r.char_id > ?))))';
 
+function ladderBlockedClause(blocked: Set<string>): { sql: string; params: string[] } {
+  if (blocked.size === 0) return { sql: '', params: [] };
+  return {
+    sql: ` AND r.char_id NOT IN (${[...blocked].map(() => '?').join(', ')})`,
+    params: [...blocked],
+  };
+}
+
 /** Rows that sort ahead of this place: the count is its rank minus one. */
-function ladderRankBase(season: string, place: { rating: number; peak: number; charId: string }): number {
+function ladderRankBase(
+  season: string,
+  place: { rating: number; peak: number; charId: string },
+  viewerCharId?: string | null,
+): number {
+  const blocked = viewerCharId ? blockedPeerIds(viewerCharId) : new Set<string>();
+  const block = ladderBlockedClause(blocked);
   return (
     one<{ n: number }>(
       `SELECT COUNT(*) AS n FROM pvp_ratings r
         WHERE r.season = ? AND r.rated_matches > 0
-          AND (r.rating > ? OR (r.rating = ? AND (r.peak > ? OR (r.peak = ? AND r.char_id < ?))))`,
+          AND (r.rating > ? OR (r.rating = ? AND (r.peak > ? OR (r.peak = ? AND r.char_id < ?))))${block.sql}`,
       season,
       place.rating,
       place.rating,
       place.peak,
       place.peak,
       place.charId,
+      ...block.params,
     )?.n ?? 0
   );
 }
 
-function ladderCount(): number {
+function ladderCount(season: string, viewerCharId?: string | null): number {
+  const blocked = viewerCharId ? blockedPeerIds(viewerCharId) : new Set<string>();
+  const block = ladderBlockedClause(blocked);
   return (
-    one<{ n: number }>('SELECT COUNT(*) AS n FROM pvp_ratings WHERE season = ? AND rated_matches > 0', seasonNow())
-      ?.n ?? 0
+    one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM pvp_ratings r WHERE r.season = ? AND r.rated_matches > 0${block.sql}`,
+      season,
+      ...block.params,
+    )?.n ?? 0
   );
 }
 
@@ -1785,7 +1806,7 @@ function historyCursorOf(before: string | null | undefined): { at: number; id: s
   return { at, id };
 }
 
-const HISTORY_SELECT = `SELECT m.id, m.mode, m.status, m.winner_char_id, m.attacker_char_id, m.attacker_delta,
+const HISTORY_SELECT = `SELECT m.id, m.mode, m.status, m.winner_char_id, m.attacker_char_id, m.defender_char_id, m.attacker_delta,
           m.defender_delta, m.rated, m.finished_at, a.name AS attacker_name, d.name AS defender_name
    FROM pvp_matches m
    JOIN characters a ON a.id = m.attacker_char_id
@@ -1802,12 +1823,16 @@ function historyEntries(charId: string, cursor: { at: number; id: string } | nul
       ? [charId, charId, cursor.at, cursor.at, cursor.id, ARENA_HISTORY_LIMIT]
       : [charId, charId, ARENA_HISTORY_LIMIT]),
   );
+  const blocked = blockedPeerIds(charId);
   return rows.map((entry) => {
     const mine = entry.attacker_char_id === charId;
+    const opponentId = mine ? entry.defender_char_id : entry.attacker_char_id;
     return {
       id: entry.id,
       mode: entry.mode,
-      opponentName: mine ? entry.defender_name : entry.attacker_name,
+      // A blocked former opponent is not named, like any other unavailable
+      // opponent; the row stays because the result and rating change are ours.
+      opponentName: blocked.has(opponentId) ? 'Someone' : mine ? entry.defender_name : entry.attacker_name,
       result: entry.status === 'expired' ? 'expired' : entry.winner_char_id === charId ? 'win' : 'loss',
       ratingDelta: mine ? entry.attacker_delta : entry.defender_delta,
       rated: entry.rated === 1,
@@ -1832,11 +1857,21 @@ export function arenaView(char: Character): ArenaView {
   const row = ratingRow(char.id, season);
   const bracket = bracketFor(row.rating);
   const next = ARENA_BRACKETS.find((entry) => entry.min > row.rating) ?? null;
-  const ladderRows = all<LadderRow>(LADDER_SELECT + LADDER_NEWEST, season, ARENA_LADDER_LIMIT);
-  const ladderTotal = ladderCount();
+  const blocked = blockedPeerIds(char.id);
+  const ladderBlock = ladderBlockedClause(blocked);
+  const ladderRows = all<LadderRow>(
+    LADDER_SELECT + ladderBlock.sql + LADDER_NEWEST,
+    season,
+    ...ladderBlock.params,
+    ARENA_LADDER_LIMIT,
+  );
+  const ladderTotal = ladderCount(season, char.id);
   // A rated fighter always has a place, even below the newest page: the count is
   // taken over the whole season, not over the fifty rows on screen.
-  const standingRank = row.rated_matches > 0 ? ladderRankBase(season, { rating: row.rating, peak: row.peak, charId: char.id }) + 1 : null;
+  const standingRank =
+    row.rated_matches > 0
+      ? ladderRankBase(season, { rating: row.rating, peak: row.peak, charId: char.id }, char.id) + 1
+      : null;
   const history = historyEntries(char.id, null);
   const historyTotal = historyCount(char.id);
   const active = activeMatchFor(char.id);
@@ -1900,28 +1935,62 @@ export function arenaView(char: Character): ArenaView {
  * read walks lower, so a fighter ranked below it can still be found by name
  * instead of vanishing from the ladder. Only public rows are read.
  */
-export function arenaLadderPage(before?: string | null, limit = ARENA_LADDER_LIMIT): ArenaLadderPage {
-  const cursor = ladderCursorOf(before);
+export function arenaLadderPage(
+  before?: string | null,
+  limit = ARENA_LADDER_LIMIT,
+  viewerCharId?: string | null,
+): ArenaLadderPage {
+  const season = seasonNow();
+  const parsedCursor = ladderCursorOf(before);
   const size = clamp(limit, 1, ARENA_LADDER_LIMIT);
+  const blocked = viewerCharId ? blockedPeerIds(viewerCharId) : new Set<string>();
+  const block = ladderBlockedClause(blocked);
+  // A cursor is honoured only when it names a row this reader may see. A hidden
+  // or missing fighter makes it fall back to the newest page, the same as a
+  // cursor that does not parse, so probing cannot reveal a hidden row.
+  let cursor: { rating: number; peak: number; charId: string } | null = null;
+  if (parsedCursor) {
+    const visible = readAll<{ ok: number }>(
+      LADDER_SELECT + block.sql + ' AND r.rating = ? AND r.peak = ? AND r.char_id = ?',
+      season,
+      ...block.params,
+      parsedCursor.rating,
+      parsedCursor.peak,
+      parsedCursor.charId,
+    );
+    if (visible.length > 0) cursor = parsedCursor;
+  }
   // A cursor names the last row already read, so the page starts one rank later.
-  const base = cursor ? ladderRankBase(seasonNow(), cursor) + 1 : 0;
+  const base = cursor ? ladderRankBase(season, cursor, viewerCharId) + 1 : 0;
   const rows = readAll<LadderRow>(
-    LADDER_SELECT + (cursor ? LADDER_OLDER : '') + LADDER_NEWEST,
+    LADDER_SELECT + block.sql + (cursor ? LADDER_OLDER : '') + LADDER_NEWEST,
     ...(cursor
-      ? [seasonNow(), cursor.rating, cursor.rating, cursor.peak, cursor.peak, cursor.charId, size]
-      : [seasonNow(), size]),
+      ? [
+          season,
+          ...block.params,
+          cursor.rating,
+          cursor.rating,
+          cursor.peak,
+          cursor.peak,
+          cursor.charId,
+          size,
+        ]
+      : [season, ...block.params, size]),
   );
   const avatars = avatarsFor(rows.map((entry) => entry.char_id));
   return {
     entries: rows.map((row, index) => ladderEntry(row, base + index + 1, avatars.get(row.char_id)!)),
-    total: ladderCount(),
+    total: ladderCount(season, viewerCharId),
     pageSize: ARENA_LADDER_LIMIT,
   };
 }
 
-export function arenaLadder(limit = ARENA_LADDER_LIMIT): ArenaLadderEntry[] {
+export function arenaLadder(
+  limit = ARENA_LADDER_LIMIT,
+  viewerCharId?: string | null,
+): ArenaLadderEntry[] {
   // Public ladder only; personal arena state stays on the primary.
-  return arenaLadderPage(null, limit).entries;
+  return arenaLadderPage(null, limit, viewerCharId).entries;
 }
 
 /** One page of finished bouts, newest first, with the whole count beside it. */

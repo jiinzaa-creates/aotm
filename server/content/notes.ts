@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-arena-name-of-the-refused',
+    date: '2026-12-15',
+    title: 'No arena name of the refused',
+    body: 'A player you have blocked, or who has blocked you, no longer appears on your arena ladder: their name, portrait, rating, record and place are left out of newest ranks, older pages, totals and your place. Counts and ranks agree with the rows you see. A bout against them keeps your result, rating change, mode and time, and their name reads as Someone, like an unnamed opponent; every bout stays in your history and count. Ratings, matchmaking, active bouts, season payout and settlement work as before, and lifting the block restores the full ladder and names. Nobody is told a block was the reason.',
+    tags: ['social', 'compete'],
+  },
+  {
     id: '2026-12-no-vault-ledger-of-the-refused',
     date: '2026-12-15',
     title: 'No vault ledger of the refused',

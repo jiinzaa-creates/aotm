@@ -3789,7 +3789,8 @@ export const routes: RouteDef[] = [
     path: '/api/arena/ladder',
     cacheControl: 'no-store',
     handler: (ctx) => {
-      const page = arenaLadderPage((ctx.query.get('before') ?? '').slice(0, 80));
+      const char = activeChar(ctx);
+      const page = arenaLadderPage((ctx.query.get('before') ?? '').slice(0, 80), undefined, char.id);
       return { ladder: page.entries, total: page.total, pageSize: page.pageSize };
     },
   },
