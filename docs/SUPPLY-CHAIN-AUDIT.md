@@ -41,5 +41,3 @@ proposals listed below.
 - `embedded-postgres` is a beta release used only in tests; keep it pinned and
   revisit when a stable release ships.
 - No credential rotation was performed; nothing in the repository required it.
-EOF
-echo done
