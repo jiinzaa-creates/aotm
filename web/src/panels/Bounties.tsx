@@ -59,13 +59,15 @@ export default function BountiesPanel({ game }: PanelProps) {
   const [board, setBoard] = useState<BountyBoardView | null>(null);
   const [busy, setBusy] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
       setBoard(await http<BountyBoardView>('/api/bounties'));
-    } catch {
-      /* the panel keeps the last board it saw */
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The bounty board did not answer.');
     } finally {
       setLoading(false);
     }
@@ -93,7 +95,7 @@ export default function BountiesPanel({ game }: PanelProps) {
 
   const daily = board?.daily ?? [];
   const weekly = board?.weekly ?? [];
-  const empty = !loading && daily.length === 0 && weekly.length === 0;
+  const empty = !loading && !error && daily.length === 0 && weekly.length === 0;
 
   return (
     <div className="bounties-panel">
@@ -115,9 +117,23 @@ export default function BountiesPanel({ game }: PanelProps) {
 
       {board && <p className="bounty-cue">{board.cue}</p>}
 
-      {empty ? (
+      {error && (
+        <Empty
+          action={
+            <button className="btn small" onClick={() => void load()}>
+              Try again
+            </button>
+          }
+        >
+          {error}
+        </Empty>
+      )}
+
+      {!error && loading && !board && <Empty>Reading the bounty board…</Empty>}
+
+      {!error && empty ? (
         <Empty>The board is empty this hour. Quiet hunts return with the next turn of the day.</Empty>
-      ) : (
+      ) : !error ? (
         <>
           <Panel
             title="Today"
@@ -143,7 +159,7 @@ export default function BountiesPanel({ game }: PanelProps) {
             </div>
           </Panel>
         </>
-      )}
+      ) : null}
 
       <Panel title="How the board works" kicker="no accept step">
         <ul className="bounty-rules">

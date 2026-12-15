@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-panels-say-what-happened',
+    date: '2026-12-15',
+    title: 'Panels say what happened',
+    body: 'A surface that fails to load now tells you plainly and offers a way back, instead of reading as empty. The bounty board is the first of these; its hunts and pay are unchanged.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-every-word-tells-the-truth',
     date: '2026-12-15',
     title: 'Every word tells the truth',
