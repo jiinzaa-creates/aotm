@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-everyone-can-play',
+    date: '2026-12-15',
+    title: 'Everyone can play it',
+    body: 'Dialogs now keep keyboard focus inside while open and return it on close, and reduced-motion settings stop the non-essential animation. Nothing else in the game changed.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-panels-say-what-happened',
     date: '2026-12-15',
     title: 'Panels say what happened',

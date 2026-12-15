@@ -4643,8 +4643,20 @@ html.reduce-motion .orbit-ring {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .quest-tracker.ready {
+  .quest-tracker.ready,
+  .splash-rune,
+  .socket-dot.connecting,
+  .toast {
     animation: none;
+  }
+  .bar-fill,
+  .btn,
+  .topnav-btn,
+  .topnav-item {
+    transition: none;
+  }
+  .splash-rune {
+    transform: none;
   }
 }
 

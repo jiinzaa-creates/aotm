@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import './Legal.css';
 
 /**
@@ -229,12 +229,39 @@ export function LegalDoc({ id }: { id: LegalDocId }) {
  * pages need no route of their own.
  */
 export function LegalOverlay({ id, onClose }: { id: LegalDocId; onClose: () => void }) {
+  const sheetRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const sheet = sheetRef.current;
+    const previous = document.activeElement as HTMLElement | null;
+    const focusable = sheet
+      ? Array.from(
+          sheet.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])',
+          ),
+        )
+      : [];
+    (focusable[0] ?? sheet)?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || focusable.length === 0) return;
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previous?.focus?.();
+    };
   }, [onClose]);
 
   return (
@@ -247,7 +274,7 @@ export function LegalOverlay({ id, onClose }: { id: LegalDocId; onClose: () => v
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="legal-sheet">
+      <div className="legal-sheet" ref={sheetRef} tabIndex={-1}>
         <LegalDoc id={id} />
         <div className="legal-foot">
           <span className="fineprint">Written from how this game actually works.</span>
