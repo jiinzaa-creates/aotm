@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-totals-beside-the-refused',
+    date: '2026-12-15',
+    title: 'No totals beside the refused',
+    body: 'The fighter count, total damage and damage-by-world list beside a shared boss board now leave out a player you have blocked, or who has blocked you, in either direction. They match the board you can read and agree with each other. Your own damage and place, the boss health and status, striking the boss, rewards and every unblocked view work as before; lifting the block restores the full totals and world list, and nobody is told a block was the reason.',
+    tags: ['social', 'compete'],
+  },
+  {
     id: '2026-12-no-visit-from-the-refused',
     date: '2026-12-15',
     title: 'No visit from the refused',

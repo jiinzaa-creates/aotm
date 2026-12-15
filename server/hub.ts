@@ -95,6 +95,20 @@ export function broadcastAll(payload: unknown): void {
   }
 }
 
+/** One payload per online character, for views that depend on the viewer. */
+export function broadcastPerChar(build: (charId: string) => unknown): void {
+  if (hubRemote()) {
+    for (const charId of presence.keys()) {
+      publishBus(busChannel.char(charId), build(charId));
+    }
+    return;
+  }
+  for (const p of presence.values()) {
+    const raw = JSON.stringify(build(p.charId));
+    for (const socket of p.sockets) if (socket.readyState === socket.OPEN) socket.send(raw);
+  }
+}
+
 /**
  * Deliver one event to every live socket of a single character. Domain modules
  * call this after they have committed, so a tab hears about the change it caused

@@ -272,7 +272,7 @@ import { bossStateFor, worldBossAtLocation } from './game/worldboss.ts';
 import { bossBoardPage } from './game/bossboard.ts';
 import { crossBossAtLocation, crossBossViews, crossBossWorldNames } from './game/crossboss.ts';
 import { cadenceView, holdWorld, openWorldNow, resetWorldWindow } from './game/cadence.ts';
-import { announce, characterIdsInWorld, forceDisconnect, onlineCharacterIds, onlineCount, broadcastAll, sendToChar } from './hub.ts';
+import { announce, broadcastPerChar, characterIdsInWorld, forceDisconnect, onlineCharacterIds, onlineCount, broadcastAll, sendToChar } from './hub.ts';
 import { sendChatLine, chatHistoryPage, isChatChannel, type ChatDelivery } from './game/chat.ts';
 import { applyPresenceUpdate, handleClientMessage } from './hub.ts';
 import { requireInternal } from './internal.ts';
@@ -2244,8 +2244,12 @@ export const routes: RouteDef[] = [
       if (result.outcome === 'victory' && result.rewards?.bossDefeated) {
         const cross = crossBossAtLocation(char.locationId);
         if (cross) {
-          const worlds = crossBossWorldNames(cross.def.id);
-          announce(`${char.name} landed the final blow on ${cross.def.name}. ${worlds.join(', ')} brought it down.`);
+          const at = Date.now();
+          broadcastPerChar((viewerId) => ({
+            type: 'system',
+            text: `${char.name} landed the final blow on ${cross.def.name}. ${crossBossWorldNames(cross.def.id, viewerId).join(', ')} brought it down.`,
+            at,
+          }));
         } else {
           announce(`${char.name} landed the final blow on a world boss.`);
         }
@@ -2253,7 +2257,14 @@ export const routes: RouteDef[] = [
         announce(`${char.name} defeated ${result.view.enemy.name}.`);
       }
       const wb = worldBossAtLocation(char.locationId);
-      if (wb) broadcastAll({ type: 'worldboss', boss: bossStateFor(wb.row) });
+      if (wb) {
+        broadcastPerChar((viewerId) => {
+          const boss = bossStateFor(wb.row, viewerId);
+          // The live push never carried the reader's own row; keep that shape
+          // while each viewer reads totals for the fighters they may see.
+          return { type: 'worldboss', boss: { ...boss, standing: null } };
+        });
+      }
       return {
         state: buildState(char.id),
         outcome: result.outcome,

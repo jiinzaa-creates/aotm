@@ -16,6 +16,7 @@ import {
   crossBossBoard,
   crossBossView,
   crossBossViews,
+  crossBossWorldNames,
   ensureCrossBoss,
 } from '../server/game/crossboss.ts';
 import {
@@ -28,6 +29,7 @@ import {
 } from '../server/game/worldboss.ts';
 import { startWorldBossFight } from '../server/game/combat.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
+import { blockPlayer, unblockPlayer } from '../server/game/blocks.ts';
 import { HttpError } from '../server/errors.ts';
 
 const NOW = Date.UTC(2026, 0, 10, 12);
@@ -234,4 +236,224 @@ test('a world boss is unchanged and keeps its own door', () => {
   assert.equal(bossStateFor(found!.row).kind, 'world');
   assert.deepEqual(bossStateFor(found!.row).worlds, []);
   assert.equal(crossBossAtLocation('peak-nine-echoes'), null);
+});
+
+
+function assertTotalsAgree(
+  label: string,
+  totalDamage: number,
+  board: {
+    contributors: number;
+    topTotal: number;
+    topPageSize: number;
+    worlds: { damage: number; share: number; contributors: number }[];
+    top: { damage: number }[];
+  },
+): void {
+  assert.equal(board.contributors, board.topTotal, `${label}: contributor count matches board total`);
+  const worldDamage = board.worlds.reduce((sum, world) => sum + world.damage, 0);
+  const worldContributors = board.worlds.reduce((sum, world) => sum + world.contributors, 0);
+  const worldShares = board.worlds.reduce((sum, world) => sum + world.share, 0);
+  assert.equal(worldDamage, totalDamage, `${label}: world damage sums to total damage`);
+  assert.equal(worldContributors, board.contributors, `${label}: world contributor counts sum to the board count`);
+  if (totalDamage > 0) {
+    assert.ok(Math.abs(worldShares - 1) < 1e-9, `${label}: world shares sum to one`);
+    for (const world of board.worlds) {
+      assert.ok(
+        Math.abs(world.share - world.damage / totalDamage) < 1e-9,
+        `${label}: each world share matches its damage`,
+      );
+    }
+  } else {
+    assert.equal(worldShares, 0, `${label}: no damage means no shares`);
+  }
+  if (board.topTotal <= board.topPageSize) {
+    assert.equal(
+      board.top.reduce((sum, row) => sum + row.damage, 0),
+      totalDamage,
+      `${label}: the visible page accounts for the whole total`,
+    );
+  }
+}
+
+test('a block keeps a refused fighter out of every total beside a cross boss board', () => {
+  const boss = CROSS_BOSSES[0]!;
+  resetBoss(boss.id);
+  ensureCrossBoss(boss);
+  const west = seedCharacter('ashen-crown', 'broken-keep');
+  const east = seedCharacter('aegis-metro', 'subway-depths');
+  const third = seedCharacter('verdant-frontier', 'hedgegate');
+
+  recordContribution(boss.id, west.charId, 1200, 'ashen-crown');
+  recordContribution(boss.id, east.charId, 800, 'aegis-metro');
+  const row = one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', boss.id)!;
+  const hpAfterBoth = boss.maxHp - 2000;
+  assert.equal(row.hp, hpAfterBoth, 'the shared pool took both blows');
+
+  const fullBoard = crossBossBoard(boss.id);
+  const fullState = bossStateFor(row);
+  const fullWest = crossBossView(loadCharacterOrThrow(west.charId), boss);
+  const fullEast = crossBossView(loadCharacterOrThrow(east.charId), boss);
+  const fullThird = crossBossView(loadCharacterOrThrow(third.charId), boss);
+  const fullWestState = bossStateFor(row, west.charId);
+  const fullEastState = bossStateFor(row, east.charId);
+  const fullThirdState = bossStateFor(row, third.charId);
+  const fullWorldNames = crossBossWorldNames(boss.id);
+  assert.equal(fullBoard.totalDamage, 2000);
+  assert.equal(fullBoard.contributors, 2);
+  assert.equal(fullWorldNames.length, 2);
+  assertTotalsAgree('full west view', fullWest.totalDamage, fullWest);
+  assertTotalsAgree('full state', 2000, fullState);
+
+  // West blocks East. The pair is blocked in both directions.
+  blockPlayer(west.charId, east.name);
+
+  const blockedWest = crossBossView(loadCharacterOrThrow(west.charId), boss);
+  const blockedEast = crossBossView(loadCharacterOrThrow(east.charId), boss);
+  const blockedThird = crossBossView(loadCharacterOrThrow(third.charId), boss);
+  const blockedWestState = bossStateFor(row, west.charId);
+  const blockedEastState = bossStateFor(row, east.charId);
+  const blockedThirdState = bossStateFor(row, third.charId);
+
+  // West sees only their own row, damage and world, with no hidden remainder.
+  assert.equal(blockedWest.mine, 1200);
+  assert.equal(blockedWest.totalDamage, 1200);
+  assert.equal(blockedWest.contributors, 1);
+  assert.equal(blockedWest.topTotal, 1);
+  assert.equal(blockedWest.top.length, 1);
+  assert.equal(blockedWest.top[0]!.name, west.name);
+  assert.deepEqual(blockedWest.standing, fullWest.standing, 'the blocker keeps their own place and damage');
+  assert.equal(blockedWest.totalDamage - blockedWest.mine, 0, 'no hidden remainder in a two-fighter fight');
+  assert.deepEqual(
+    blockedWest.worlds.map((world) => [world.worldId, world.damage, world.contributors]),
+    [['ashen-crown', 1200, 1]],
+  );
+  assert.equal(blockedWest.worlds[0]!.share, 1);
+  assert.equal(blockedWest.top.some((entry) => entry.name === east.name), false);
+  assert.equal(blockedWest.worlds.some((world) => world.worldId === 'aegis-metro'), false);
+  assert.equal(blockedWest.hp, hpAfterBoth, 'the shared health bar keeps the truth');
+  assert.equal(blockedWest.status, fullWest.status);
+  assert.equal(blockedWest.respawnAt, fullWest.respawnAt);
+  assertTotalsAgree('west blocked view', blockedWest.totalDamage, blockedWest);
+  assert.equal(blockedWestState.contributors, 1);
+  assert.equal(blockedWestState.topTotal, 1);
+  assert.deepEqual(blockedWestState.worlds, blockedWest.worlds);
+  assert.deepEqual(blockedWestState.standing, blockedWest.standing);
+  assert.equal(blockedWestState.hp, hpAfterBoth);
+  assertTotalsAgree('west blocked state', 1200, blockedWestState);
+
+  // East sees only their own row, damage and world, with no hidden remainder.
+  assert.equal(blockedEast.mine, 800);
+  assert.equal(blockedEast.totalDamage, 800);
+  assert.equal(blockedEast.contributors, 1);
+  assert.equal(blockedEast.topTotal, 1);
+  assert.equal(blockedEast.top.length, 1);
+  assert.equal(blockedEast.top[0]!.name, east.name);
+  assert.equal(blockedEast.standing?.rank, 1, 'their place counts only the board they can see');
+  assert.equal(blockedEast.standing?.damage, 800, 'their own damage is unchanged');
+  assert.equal(blockedEast.totalDamage - blockedEast.mine, 0, 'no hidden remainder in a two-fighter fight');
+  assert.deepEqual(
+    blockedEast.worlds.map((world) => [world.worldId, world.damage, world.contributors]),
+    [['aegis-metro', 800, 1]],
+  );
+  assert.equal(blockedEast.worlds[0]!.share, 1);
+  assert.equal(blockedEast.top.some((entry) => entry.name === west.name), false);
+  assert.equal(blockedEast.worlds.some((world) => world.worldId === 'ashen-crown'), false);
+  assert.equal(blockedEast.hp, hpAfterBoth, 'the shared health bar keeps the truth');
+  assertTotalsAgree('east blocked view', blockedEast.totalDamage, blockedEast);
+  assert.equal(blockedEastState.contributors, 1);
+  assert.equal(blockedEastState.topTotal, 1);
+  assert.deepEqual(blockedEastState.worlds, blockedEast.worlds);
+  assert.deepEqual(blockedEastState.standing, blockedEast.standing);
+  assert.equal(blockedEastState.hp, hpAfterBoth);
+  assertTotalsAgree('east blocked state', 800, blockedEastState);
+
+  // The board totals themselves agree for each side.
+  assert.deepEqual(crossBossBoard(boss.id, west.charId), {
+    totalDamage: 1200,
+    contributors: 1,
+    worlds: blockedWest.worlds,
+  });
+  assert.deepEqual(crossBossBoard(boss.id, east.charId), {
+    totalDamage: 800,
+    contributors: 1,
+    worlds: blockedEast.worlds,
+  });
+  assert.deepEqual(crossBossWorldNames(boss.id, west.charId), ['Ashen Crown']);
+  assert.deepEqual(crossBossWorldNames(boss.id, east.charId), ['Aegis Metropolitan']);
+
+  // A third party and an unblocked reader see exactly what they saw before.
+  assert.deepEqual(blockedThird, fullThird);
+  assert.deepEqual(blockedThirdState, fullThirdState);
+  assert.deepEqual(crossBossBoard(boss.id, third.charId), fullBoard);
+  assert.deepEqual(crossBossWorldNames(boss.id, third.charId), fullWorldNames);
+  assert.deepEqual(bossStateFor(row, third.charId), fullState);
+  assertTotalsAgree('third-party state', 2000, blockedThirdState);
+
+  // A blocked view is indistinguishable from a view where the other fighter never struck.
+  const eastRow = one<{ damage: number; world_id: string }>(
+    'SELECT damage, world_id FROM boss_damage WHERE boss_instance = ? AND char_id = ?',
+    boss.id,
+    east.charId,
+  )!;
+  run('DELETE FROM boss_damage WHERE boss_instance = ? AND char_id = ?', boss.id, east.charId);
+  const westWithEastAbsent = crossBossView(loadCharacterOrThrow(west.charId), boss);
+  const westStateWithEastAbsent = bossStateFor(
+    one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', boss.id)!,
+    west.charId,
+  );
+  assert.deepEqual(westWithEastAbsent, blockedWest, 'no response shape or value reveals the blocked row');
+  assert.deepEqual(westStateWithEastAbsent, blockedWestState, 'the state shape matches an absent fighter too');
+  run(
+    'INSERT INTO boss_damage (boss_instance, char_id, damage, world_id, updated_at) VALUES (?, ?, ?, ?, ?)',
+    boss.id,
+    east.charId,
+    eastRow.damage,
+    eastRow.world_id,
+    NOW,
+  );
+
+  const westRow = one<{ damage: number; world_id: string }>(
+    'SELECT damage, world_id FROM boss_damage WHERE boss_instance = ? AND char_id = ?',
+    boss.id,
+    west.charId,
+  )!;
+  run('DELETE FROM boss_damage WHERE boss_instance = ? AND char_id = ?', boss.id, west.charId);
+  const eastWithWestAbsent = crossBossView(loadCharacterOrThrow(east.charId), boss);
+  const eastStateWithWestAbsent = bossStateFor(
+    one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', boss.id)!,
+    east.charId,
+  );
+  assert.deepEqual(eastWithWestAbsent, blockedEast, 'the other side sees no difference either');
+  assert.deepEqual(eastStateWithWestAbsent, blockedEastState, 'the other state shape matches an absent fighter too');
+  run(
+    'INSERT INTO boss_damage (boss_instance, char_id, damage, world_id, updated_at) VALUES (?, ?, ?, ?, ?)',
+    boss.id,
+    west.charId,
+    westRow.damage,
+    westRow.world_id,
+    NOW,
+  );
+
+  // Lifting the block restores the ordinary totals exactly.
+  unblockPlayer(west.charId, east.name);
+  assert.deepEqual(crossBossView(loadCharacterOrThrow(west.charId), boss), fullWest);
+  assert.deepEqual(crossBossView(loadCharacterOrThrow(east.charId), boss), fullEast);
+  assert.deepEqual(bossStateFor(row, west.charId), fullWestState);
+  assert.deepEqual(bossStateFor(row, east.charId), fullEastState);
+  assert.deepEqual(crossBossBoard(boss.id, west.charId), fullBoard);
+  assert.deepEqual(crossBossBoard(boss.id), fullBoard);
+  assert.deepEqual(crossBossWorldNames(boss.id), fullWorldNames);
+
+  // A block the other way hides the same totals in both directions.
+  blockPlayer(east.charId, west.name);
+  assert.deepEqual(crossBossView(loadCharacterOrThrow(west.charId), boss), blockedWest);
+  assert.deepEqual(crossBossView(loadCharacterOrThrow(east.charId), boss), blockedEast);
+  assert.deepEqual(bossStateFor(row, west.charId), blockedWestState);
+  assert.deepEqual(bossStateFor(row, east.charId), blockedEastState);
+  assert.deepEqual(crossBossWorldNames(boss.id, west.charId), ['Ashen Crown']);
+  assert.deepEqual(crossBossWorldNames(boss.id, east.charId), ['Aegis Metropolitan']);
+  unblockPlayer(east.charId, west.name);
+  assert.deepEqual(crossBossView(loadCharacterOrThrow(west.charId), boss), fullWest);
+  resetBoss(boss.id);
 });

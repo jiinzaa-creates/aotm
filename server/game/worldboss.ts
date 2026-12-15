@@ -197,7 +197,7 @@ export function bossStateFor(row: WorldBossRow, viewerCharId?: string | null): {
     respawnAt: row.respawn_at,
     contributors: board.total,
     kind: cross ? 'cross' : 'world',
-    worlds: cross ? crossBossBoard(row.id).worlds : [],
+    worlds: cross ? crossBossBoard(row.id, viewerCharId).worlds : [],
     top: board.entries,
     topTotal: board.total,
     topPageSize: board.pageSize,

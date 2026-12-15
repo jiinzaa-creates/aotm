@@ -17,6 +17,7 @@ import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
 import type { Character } from '../core.ts';
 import type { WorldBossRow } from './worldboss.ts';
 import { bossBoardPage, type BossBoardEntry } from './bossboard.ts';
+import { blockedPeerIds } from './blocks.ts';
 
 export interface CrossWorldShare {
   worldId: string;
@@ -110,19 +111,26 @@ export function crossBossAtLocation(
   return { def, row: ensureCrossBoss(def), boss };
 }
 
-function damageRows(instanceId: string): DamageRow[] {
-  return all<DamageRow>(
+function damageRows(instanceId: string, viewerCharId?: string | null): DamageRow[] {
+  const rows = all<DamageRow>(
     'SELECT char_id, damage, world_id FROM boss_damage WHERE boss_instance = ? ORDER BY damage DESC, char_id ASC',
     instanceId,
   );
+  if (!viewerCharId) return rows;
+  const blocked = blockedPeerIds(viewerCharId);
+  if (blocked.size === 0) return rows;
+  return rows.filter((entry) => !blocked.has(entry.char_id));
 }
 
-export function crossBossBoard(instanceId: string): {
+export function crossBossBoard(
+  instanceId: string,
+  viewerCharId?: string | null,
+): {
   totalDamage: number;
   contributors: number;
   worlds: CrossWorldShare[];
 } {
-  const rows = damageRows(instanceId);
+  const rows = damageRows(instanceId, viewerCharId);
   const totalDamage = rows.reduce((sum, entry) => sum + entry.damage, 0);
   return { totalDamage, contributors: rows.length, worlds: worldShares(rows, totalDamage) };
 }
@@ -151,8 +159,8 @@ function worldShares(rows: DamageRow[], total: number): CrossWorldShare[] {
 export function crossBossView(char: Character, def: CrossBossDef, now = Date.now()): CrossBossView {
   const row = ensureCrossBoss(def, now);
   const boss = BOSS_BY_ID.get(def.bossId);
-  const rows = damageRows(def.id);
-  const board = crossBossBoard(def.id);
+  const rows = damageRows(def.id, char.id);
+  const board = crossBossBoard(def.id, char.id);
   const totalDamage = board.totalDamage;
   const page = bossBoardPage(def.id, char.id);
   const mine = rows.find((entry) => entry.char_id === char.id)?.damage ?? 0;
@@ -171,7 +179,7 @@ export function crossBossView(char: Character, def: CrossBossDef, now = Date.now
     status: row.status,
     respawnAt: row.respawn_at,
     totalDamage,
-    contributors: rows.length,
+    contributors: board.contributors,
     mine,
     worlds: board.worlds,
     top: page.entries,
@@ -197,10 +205,15 @@ export function crossBossViews(
 }
 
 /** Names of the worlds that struck this instance, for the kill announcement. */
-export function crossBossWorldNames(instanceId: string): string[] {
-  const rows = all<{ world_id: string }>(
-    'SELECT DISTINCT world_id FROM boss_damage WHERE boss_instance = ? ORDER BY world_id',
+export function crossBossWorldNames(instanceId: string, viewerCharId?: string | null): string[] {
+  const blocked = viewerCharId ? blockedPeerIds(viewerCharId) : new Set<string>();
+  const rows = all<{ char_id: string; world_id: string }>(
+    'SELECT DISTINCT char_id, world_id FROM boss_damage WHERE boss_instance = ? ORDER BY world_id, char_id',
     instanceId,
   );
-  return rows.map((row) => WORLD_BY_ID.get(row.world_id)?.name ?? row.world_id).filter(Boolean);
+  const worlds = new Set<string>();
+  for (const row of rows) {
+    if (!blocked.has(row.char_id)) worlds.add(row.world_id);
+  }
+  return [...worlds].map((worldId) => WORLD_BY_ID.get(worldId)?.name ?? worldId).filter(Boolean);
 }
