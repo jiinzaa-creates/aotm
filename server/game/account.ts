@@ -282,7 +282,10 @@ export function cleanupCharacters(charIds: string[]): { listings: number; chat: 
   // Party membership and mail/notices/guestbook/mentorship rows must not outlive
   // the character they point at.
   run(`DELETE FROM party_members WHERE char_id IN (${list})`, ...charIds);
-  run(`DELETE FROM mail WHERE recipient_char_id IN (${list}) OR sender_char_id IN (${list})`, ...charIds, ...charIds);
+  run(`DELETE FROM mail WHERE recipient_char_id IN (${list})`, ...charIds);
+  // Mail from a deleted sender survives: the sender id is nulled and the
+  // sender_name snapshot is kept, so the counterparty still reads their letter.
+  run(`UPDATE mail SET sender_char_id = NULL WHERE sender_char_id IN (${list})`, ...charIds);
   run(`DELETE FROM notices WHERE character_id IN (${list})`, ...charIds);
   run(`DELETE FROM house_guestbook WHERE visitor_char_id IN (${list}) OR house_char_id IN (${list})`, ...charIds, ...charIds);
   run(`DELETE FROM mentorships WHERE mentor_char_id IN (${list}) OR mentee_char_id IN (${list})`, ...charIds, ...charIds);
