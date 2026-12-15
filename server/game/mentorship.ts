@@ -605,8 +605,16 @@ export function mentorshipView(charId: string, now = Date.now()): MentorshipView
   };
 }
 
-/** The chip a profile shows: role and name only, no location or presence. */
-export function mentorshipChip(charId: string): MentorshipChipView | null {
+/**
+ * The chip a profile shows: role and name only, no location or presence. A
+ * viewer who is pair-blocked with the partner sees no chip at all, exactly as
+ * when the profile owner has no active mentorship. The no-viewer form keeps its
+ * old behavior for legacy callers.
+ */
+export function mentorshipChip(
+  charId: string,
+  viewerCharId?: string | null,
+): MentorshipChipView | null {
   const row = one<MentorshipRow>(
     `SELECT * FROM mentorships
       WHERE (mentor_char_id = ? OR mentee_char_id = ?) AND status = 'active'
@@ -615,9 +623,11 @@ export function mentorshipChip(charId: string): MentorshipChipView | null {
     charId,
   );
   if (!row) return null;
-  const other = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', otherId(row, charId));
-  if (!other) return null;
-  return { role: roleOf(row, charId), name: other.name };
+  const partnerId = otherId(row, charId);
+  if (viewerCharId && pairBlocked(viewerCharId, partnerId)) return null;
+  const partner = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', partnerId);
+  if (!partner) return null;
+  return { role: roleOf(row, charId), name: partner.name };
 }
 
 export const MENTORSHIP_REQUEST_ACK = 'If that character can walk with you, the request is waiting.';

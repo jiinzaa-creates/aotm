@@ -30,7 +30,7 @@ import {
   requestMentorship,
   respondMentorship,
 } from '../server/game/mentorship.ts';
-import { blockPlayer } from '../server/game/blocks.ts';
+import { blockPlayer, unblockPlayer } from '../server/game/blocks.ts';
 import { derivedFor, loadCharacterOrThrow } from '../server/game/character.ts';
 import { MAIL_SYSTEM_SENDER } from '../server/game/mail.ts';
 import { profileByName } from '../server/game/social.ts';
@@ -229,6 +229,73 @@ test('roles follow level and prestige, and a pair shows a name-and-role chip', (
   const profile = profileByName(low.name);
   assert.deepEqual(profile.mentorship, { role: 'mentee', name: high.name });
   assert.deepEqual(Object.keys(profile.mentorship!).sort(), ['name', 'role'], 'the chip leaks no location or presence');
+});
+
+test('a blocked mentorship partner leaves no chip and no name on a profile', () => {
+  const owner = seed({ level: 1 });
+  const partner = seed({ level: 30 });
+  const viewerA = seed({ level: 1 });
+  const viewerB = seed({ level: 1 });
+  const noPairOwner = seed({ level: 1 });
+  acceptPair(partner, owner);
+
+  const baseline = profileByName(owner.name);
+  assert.deepEqual(baseline.mentorship, { role: 'mentee', name: partner.name });
+  const thirdBefore = profileByName(viewerA.id, owner.name);
+  assert.deepEqual(thirdBefore.mentorship, baseline.mentorship, 'an unblocked third party sees the chip');
+  assert.deepEqual(profileByName(partner.id, owner.name).mentorship, baseline.mentorship, 'the partner sees the chip');
+  assert.deepEqual(profileByName(owner.id, owner.name).mentorship, baseline.mentorship, 'the owner sees the chip');
+  const pairBefore = mentorshipView(owner.id).pairs[0]!;
+  const historyBefore = mentorshipView(owner.id).historyTotal;
+
+  // The viewer blocks the partner. The profile owner is not blocked, so every
+  // public fact stays; only the chip that would name the partner disappears.
+  blockPlayer(viewerA.id, partner.name);
+  const blockedA = profileByName(viewerA.id, owner.name);
+  assert.equal(blockedA.mentorship, null, 'no chip names the blocked partner');
+  assert.equal(JSON.stringify(blockedA).includes(partner.name), false, 'no partner name anywhere in the payload');
+  const { mentorship: _blockedChip, ...blockedRest } = blockedA;
+  const { mentorship: _baselineChip, ...baselineRest } = baseline;
+  assert.deepEqual(blockedRest, baselineRest, 'the owner\'s public facts are unchanged');
+
+  // The null chip has the same shape as a profile with no active mentorship.
+  const noPair = profileByName(viewerA.id, noPairOwner.name);
+  assert.equal(noPair.mentorship, null);
+  assert.deepEqual(blockedA.mentorship, noPair.mentorship);
+  assert.deepEqual(Object.keys(blockedA).sort(), Object.keys(noPair).sort());
+
+  // Legacy no-viewer callers and the partner themselves keep the ordinary chip.
+  assert.deepEqual(profileByName(owner.name).mentorship, baseline.mentorship);
+  assert.deepEqual(profileByName(partner.id, owner.name).mentorship, baseline.mentorship);
+  assert.deepEqual(profileByName(owner.id, owner.name).mentorship, baseline.mentorship);
+
+  // The pair, its milestones and its history did not move.
+  assert.deepEqual(mentorshipView(owner.id).pairs[0], pairBefore);
+  assert.equal(mentorshipView(owner.id).historyTotal, historyBefore);
+
+  unblockPlayer(viewerA.id, partner.name);
+  assert.deepEqual(profileByName(viewerA.id, owner.name).mentorship, baseline.mentorship, 'unblock restores the chip');
+
+  // The other direction: the partner blocks the viewer.
+  blockPlayer(partner.id, viewerB.name);
+  const blockedB = profileByName(viewerB.id, owner.name);
+  assert.equal(blockedB.mentorship, null);
+  assert.equal(JSON.stringify(blockedB).includes(partner.name), false);
+  unblockPlayer(partner.id, viewerB.name);
+  assert.deepEqual(profileByName(viewerB.id, owner.name).mentorship, baseline.mentorship);
+
+  // A direct block with the profile owner still withholds world and location,
+  // and leaves the chip because the viewer has no block with the partner.
+  blockPlayer(viewerA.id, owner.name);
+  const direct = profileByName(viewerA.id, owner.name);
+  assert.equal(direct.world, '');
+  assert.equal(direct.location, '');
+  assert.deepEqual(direct.mentorship, baseline.mentorship);
+  const { world: _world, location: _location, mentorship: _directChip, ...directRest } = direct;
+  const { world: _baseWorld, location: _baseLocation, mentorship: _baseChip, ...baseRest } = baseline;
+  assert.deepEqual(directRest, baseRest, 'the rest of the profile still reads as before');
+  unblockPlayer(viewerA.id, owner.name);
+  assert.deepEqual(profileByName(viewerA.id, owner.name), thirdBefore, 'unblock restores the whole profile');
 });
 
 test('same account, a blocked pair and an unknown name all get the same generic answer', () => {

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-mentor-name-of-the-refused',
+    date: '2026-12-15',
+    title: 'No mentor name of the refused',
+    body: 'A player you have blocked, or who has blocked you, no longer shows as the mentor or mentee on another player\'s profile, in either direction. The profile reads as if that player had no active mentorship: no name, no role, no empty chip. The owner\'s other public facts read as before, and a directly blocked pair still hides world and location. A viewer with no block against the mentor or mentee sees the same chip as before. Pairing, requests, milestones, points, gold and history work as before, and lifting the block restores the chip. Nobody is told a block was the reason.',
+    tags: ['social', 'mentorship'],
+  },
+  {
     id: '2026-12-no-arena-name-of-the-refused',
     date: '2026-12-15',
     title: 'No arena name of the refused',

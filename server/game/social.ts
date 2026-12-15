@@ -593,7 +593,7 @@ export function profileByName(a: any, b?: any): ProfileView {
     bossDamage: damage?.total ?? 0,
     createdAt: created?.created_at ?? 0,
     avatar: avatarFor(char.id)!,
-    mentorship: mentorshipChip(char.id),
+    mentorship: mentorshipChip(char.id, viewerId),
     formerName: publicFormerName(char.id),
   };
 }
