@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-quest-tells-the-truth',
+    date: '2026-12-15',
+    title: 'Quests tell the truth',
+    body: 'A shared boss kill now marks the quest for every contributor, not only the one who struck last. Turn-ins, abandon, re-accept and mid-quest progress keep the same state the server holds. Your rewards, progress and earned items are unchanged.',
+    tags: ['quests'],
+  },
+  {
     id: '2026-12-return-tells-the-truth',
     date: '2026-12-15',
     title: 'Return counts tell the truth',

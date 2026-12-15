@@ -1255,8 +1255,12 @@ function settleWorldBossVictory(char: Character, state: EncounterState, logs: Lo
   }
   const bossDef = BOSS_BY_ID.get(state.enemy.contentId);
   if (bossDef) {
-    for (const p of progressQuestObjectives(char.id, 'boss', bossDef.id, 1)) {
-      logs.push({ text: `Quest updated: ${p.questName} (${p.done}/${p.total})`, kind: 'system' });
+    for (const participant of settled.payouts) {
+      for (const p of progressQuestObjectives(participant.charId, 'boss', bossDef.id, 1)) {
+        if (participant.charId === char.id) {
+          logs.push({ text: `Quest updated: ${p.questName} (${p.done}/${p.total})`, kind: 'system' });
+        }
+      }
     }
   }
   logs.push({ text: `${state.enemy.name} falls. Every contribution is being counted.`, kind: 'system' });
