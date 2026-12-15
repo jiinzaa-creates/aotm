@@ -1225,6 +1225,7 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       rateLimit(`auth:${ctx.ip}`, config.limits.authAttempts.limit, config.limits.authAttempts.windowMs);
       const body = validateBody(credentialsSchema, ctx.body);
+      rateLimit(`auth:user:${body.username.trim().toLowerCase()}`, config.limits.authAttempts.limit, config.limits.authAttempts.windowMs);
       const user = findUserByName(body.username);
       const password = body.password;
       if (!user || !verifyPassword(password, user.pass_hash)) {
