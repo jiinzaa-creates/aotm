@@ -342,8 +342,8 @@ function start(): void {
   // sockets connected. The gateway is the source of truth for who is online.
   const heartbeat = setInterval(() => {
     for (const client of clients.values()) {
-      void reportPresence(client, true).catch(() => {
-        /* the next beat retries */
+      void reportPresence(client, true).catch((err: Error) => {
+        logger.warn('gateway_presence_heartbeat_failed', { message: err.message });
       });
     }
   }, 30_000);
