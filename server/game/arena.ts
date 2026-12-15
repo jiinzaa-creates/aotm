@@ -348,8 +348,8 @@ export interface ArenaView {
 
 const queue = new Map<string, QueueEntry>();
 
-function seasonNow(): string {
-  return seasonIdFor(Date.now());
+function seasonNow(now = Date.now()): string {
+  return seasonIdFor(now);
 }
 
 export function dayStart(now = Date.now()): number {
@@ -459,12 +459,12 @@ function sameGuild(a: string, b: string): boolean {
   return (row?.n ?? 0) > 0;
 }
 
-function defenseCountToday(charId: string): number {
+function defenseCountToday(charId: string, now = Date.now()): number {
   const row = one<{ n: number }>(
     `SELECT COUNT(*) AS n FROM pvp_matches
      WHERE defender_char_id = ? AND mode = 'async' AND rated = 1 AND finished_at >= ?`,
     charId,
-    dayStart(),
+    dayStart(now),
   );
   return row?.n ?? 0;
 }
@@ -1126,12 +1126,12 @@ function rewardFor(level: number, won: boolean): { gold: number; xp: number } {
   };
 }
 
-function firstWinToday(charId: string): boolean {
+function firstWinToday(charId: string, now = Date.now()): boolean {
   const row = one<{ n: number }>(
     `SELECT COUNT(*) AS n FROM pvp_matches
      WHERE winner_char_id = ? AND status = 'finished' AND finished_at >= ?`,
     charId,
-    dayStart(),
+    dayStart(now),
   );
   return (row?.n ?? 0) === 0;
 }
@@ -1190,7 +1190,7 @@ function settleMatch(
     const defenseCapHit =
       match.mode === 'async' &&
       winnerCharId !== defender.id &&
-      defenseCountToday(defender.id) >= ARENA_ANTI_FARM.ratedDefensesPerDay;
+      defenseCountToday(defender.id, now) >= ARENA_ANTI_FARM.ratedDefensesPerDay;
     const rated = match.rated === 1 && pair > 0 && !defenseCapHit;
 
     let attackerDelta = 0;
@@ -1261,7 +1261,7 @@ function settleMatch(
       winnerGold = Math.round(winnerGold * ARENA_REWARDS.defenseRewardMultiplier);
       winnerXp = Math.round(winnerXp * ARENA_REWARDS.defenseRewardMultiplier);
     }
-    if (rated && pair > 0 && winnerCharId === attacker.id && firstWinToday(attacker.id)) {
+    if (rated && pair > 0 && winnerCharId === attacker.id && firstWinToday(attacker.id, now)) {
       winnerGold += ARENA_REWARDS.firstWinGold;
     }
     credit(winner, matchId, 'match', winnerGold, winnerXp);
@@ -1850,9 +1850,8 @@ function historyCount(charId: string): number {
   );
 }
 
-export function arenaView(char: Character): ArenaView {
-  const now = Date.now();
-  const season = seasonNow();
+export function arenaView(char: Character, now = Date.now()): ArenaView {
+  const season = seasonNow(now);
   const row = ratingRow(char.id, season);
   const bracket = bracketFor(row.rating);
   const next = ARENA_BRACKETS.find((entry) => entry.min > row.rating) ?? null;
@@ -1915,7 +1914,7 @@ export function arenaView(char: Character): ArenaView {
           abilities: (JSON.parse(defense.snapshot_json) as DefenseSnapshot).abilities.length,
         }
       : null,
-    defensesToday: defenseCountToday(char.id),
+    defensesToday: defenseCountToday(char.id, now),
     defenseCap: ARENA_ANTI_FARM.ratedDefensesPerDay,
     activeMatch: active ? matchView(active, char.id, JSON.parse(active.state_json) as MatchState) : null,
     queue: queueView(char.id),
