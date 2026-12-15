@@ -1,0 +1,2090 @@
+[
+  {
+    "path": "web/public/art/avatar/bases/beastkin-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/beastkin-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/celestial-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/deepstone-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/demonborn-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/human-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/moonhowl-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/nightblood-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/revenant-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/seraphim-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/sylvan-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/synthetic-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/umbral-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/vaelin-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-athletic-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-athletic-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-athletic-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-athletic-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-athletic-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-athletic-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-athletic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-broad-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-broad-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-broad-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-broad-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-broad-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-broad-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-broad.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-slim-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-slim-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-slim-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-slim-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-slim-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-slim-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-slim.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-stocky-androgynous-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-stocky-androgynous.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-stocky-feminine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-stocky-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-stocky-masculine-skinmask.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-stocky-masculine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/bases/veyra-stocky.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/ears-human.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/ears-long.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/ears-pointed.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/ears-small.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/eyes-glowing.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/eyes-heterochromia.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/eyes-narrow.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/eyes-round.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/eyes-sharp.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/eyes-wide.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/hair-braided.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/hair-long.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/hair-shaved.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/hair-short.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/hair-spiked.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/hair-tied.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/hair-topknot.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/hair-wild.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/smile-grin.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/smile-neutral.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/smile-open.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/smile-serious.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/smile-smile.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/custom/smile-smirk.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-aegis-plate-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-aegis-plate.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-cinder-fox-mantle-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-cinder-fox-mantle.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-eternity-plate-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-eternity-plate.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-frontier-vest-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-frontier-vest.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-spirit-weave-robe-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-spirit-weave-robe.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-void-mantle-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chest-void-mantle.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-aether-pendant.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-archivists-oath.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-ashen-heart.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-copper-band.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-echo-relic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-eternity-relic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-hollow-bell.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-hunter-tag.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-ledger-lantern.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-null-relic.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-sage-beads.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-solar-eclipse-signet.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/chip-void-signet.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-aegis-boots-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-aegis-boots.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-eternity-sabatons-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-eternity-sabatons.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-frontier-boots-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-frontier-boots.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-spirit-weave-sandals-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-spirit-weave-sandals.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-void-treads-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/feet-void-treads.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-aegis-gauntlets-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-aegis-gauntlets.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-eternity-gauntlets-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-eternity-gauntlets.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-frontier-gloves-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-frontier-gloves.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-spirit-weave-wraps-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-spirit-weave-wraps.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-void-gauntlets-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/hands-void-gauntlets.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-aegis-helm-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-aegis-helm.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-eternity-halo-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-eternity-halo.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-frontier-cap-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-frontier-cap.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-spirit-weave-hood-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-spirit-weave-hood.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-void-crown-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/head-void-crown.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-aegis-greaves-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-aegis-greaves.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-eternity-greaves-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-eternity-greaves.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-frontier-greaves-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-frontier-greaves.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-spirit-weave-leggings-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-spirit-weave-leggings.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-void-leggings-feminine.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/legs-void-leggings.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-apprentice-staff.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-arc-runner-rifle.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-bamboo-spear.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-chakra-kunai.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-ember-archive-blade.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-eternity-edge.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-grafting-lancet.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-hunter-knife.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-iron-gauntlet.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-pulse-pistol.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-scrap-sword.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-singularity-orb.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-spirit-katana.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-starfall-glaive.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-thunder-wraps.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-vibro-blade.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-void-scythe.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/equipment/weapon-wrecker-hook.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/features/vaelin-war-markings.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/avatar/features/veyra-mind-wisps.png",
+    "source": "AI-generated; provenance recorded in web/public/art/avatar/README.md"
+  },
+  {
+    "path": "web/public/art/companions/anvil.png",
+    "source": "AI-generated; provenance recorded in web/public/art/companions/README.md"
+  },
+  {
+    "path": "web/public/art/companions/bracken.png",
+    "source": "AI-generated; provenance recorded in web/public/art/companions/README.md"
+  },
+  {
+    "path": "web/public/art/companions/cinder.png",
+    "source": "AI-generated; provenance recorded in web/public/art/companions/README.md"
+  },
+  {
+    "path": "web/public/art/companions/echo.png",
+    "source": "AI-generated; provenance recorded in web/public/art/companions/README.md"
+  },
+  {
+    "path": "web/public/art/companions/gull.png",
+    "source": "AI-generated; provenance recorded in web/public/art/companions/README.md"
+  },
+  {
+    "path": "web/public/art/companions/tallow.png",
+    "source": "AI-generated; provenance recorded in web/public/art/companions/README.md"
+  },
+  {
+    "path": "web/public/art/hero.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-aegis.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-ashen.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-bells.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-chakra.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-crossroads.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-glass.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-hollowmoon.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-ironhold.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-lantern.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-ninefold.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-null.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-throne.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/art/world-verdant.jpg",
+    "source": "AI-generated world/hero illustration (roadmap M4); provenance recorded here"
+  },
+  {
+    "path": "web/public/favicon.svg",
+    "source": "Original hand-made SVG"
+  }
+]

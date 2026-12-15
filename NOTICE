@@ -1,0 +1,23 @@
+Age of the Multiverse
+Copyright (c) 2026 Jawanza (jiinzaa-creates).
+
+This project uses the following third-party software:
+
+Runtime dependencies:
+- pg (node-postgres) — MIT — https://github.com/brianc/node-postgres
+- react — MIT — https://github.com/facebook/react
+- react-dom — MIT — https://github.com/facebook/react
+- ws — MIT — https://github.com/websockets/ws
+
+Build and test dependencies:
+- vite — MIT — https://github.com/vitejs/vite
+- @vitejs/plugin-react — MIT — https://github.com/vitejs/vite-plugin-react
+- typescript — Apache-2.0 — https://github.com/microsoft/TypeScript
+- eslint — MIT — https://github.com/eslint/eslint
+- embedded-postgres — MIT — https://github.com/leinelissen/embedded-postgres
+
+Full license texts are available in node_modules/<package>/LICENSE (or LICENSE.md)
+for each package. No copyleft (GPL/AGPL/LGPL) dependency is used.
+
+Artwork provenance is recorded in web/public/art/avatar/README.md,
+web/public/art/companions/README.md and docs/ASSET-PROVENANCE.json.

@@ -159,6 +159,13 @@ export const TERMS: LegalDocView = {
       ],
     },
     {
+      heading: 'Open-source software',
+      body: [
+        'The game is built with open-source software, including React, Vite, TypeScript, PostgreSQL client libraries and the WebSocket library. ' +
+          'Their licenses and project links are listed in the NOTICE file in the repository.',
+      ],
+    },
+    {
       heading: 'The service as it is',
       body: [
         'The game is provided as is. It may go offline for maintenance, change, or lose progress in a failure despite backups. ' +
