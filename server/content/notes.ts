@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-visit-from-the-refused',
+    date: '2026-12-15',
+    title: 'No visit from the refused',
+    body: 'A player you have blocked, or who has blocked you, can no longer open your house or page through its guestbook, in either direction; they get the same answer a character without a house gives. Your own house view, unblocked visitors and third parties read the same room, furniture, chest size, notes and counts as before. Buying, decorating, storage, naming, signing and retention work as before. Lifting the block restores the ordinary visit and book, and nobody is told a block was the reason.',
+    tags: ['social', 'housing'],
+  },
+  {
     id: '2026-12-no-news-of-the-refused',
     date: '2026-12-15',
     title: 'No news of the refused',
@@ -637,7 +644,7 @@ export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
 /** The seed for accounts that existed before this screen: they see one badge. */
 export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
 /** UTC day of the newest player-visible change this batch ships; the freshness guard fails if the newest note is older. */
-export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-14';
+export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-15';
 
 export function isNoteId(value: unknown): value is string {
   return typeof value === 'string' && NOTE_BY_ID.has(value);

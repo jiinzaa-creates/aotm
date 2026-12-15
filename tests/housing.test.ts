@@ -25,6 +25,8 @@ import {
   visitHouse,
 } from '../server/game/housing.ts';
 import { addItem, derivedFor, loadCharacterOrThrow } from '../server/game/character.ts';
+import { blockPlayer, unblockPlayer } from '../server/game/blocks.ts';
+import { guestbookPage } from '../server/game/guestbook.ts';
 import { HttpError } from '../server/errors.ts';
 import type { ItemInstance } from '../server/core.ts';
 
@@ -89,6 +91,16 @@ function codeOf(fn: () => unknown): string {
     throw err;
   }
   return 'no_error';
+}
+
+function refusal(fn: () => unknown): { status: number; code: string; message: string } {
+  try {
+    fn();
+  } catch (err) {
+    if (err instanceof HttpError) return { status: err.status, code: err.code, message: err.message };
+    throw err;
+  }
+  throw new Error('expected a refusal');
 }
 
 test('the housing catalog is valid', () => {
@@ -647,6 +659,81 @@ test('one upgrade writes one audit row and a refusal writes none', () => {
     other,
   );
   assert.equal(count?.n, 0, 'a refusal leaves no audit row');
+});
+
+test('a block shuts the house door and guestbook page in both directions', () => {
+  const owner = seedCharacter(20_000);
+  buyHouse(owner.charId, 'townhouse');
+  renameHouse(owner.charId, 'The Shut Door');
+  buyFurniture(owner.charId, 'oak-bench');
+  placeFurniture(owner.charId, 'oak-bench', 1);
+  const item = makeItem(`behind-${++seq}`, 'Chest Secret');
+  addItem(owner.charId, item);
+  storeItem(owner.charId, item.id);
+  const visitor = seedCharacter(0);
+  const third = seedCharacter(0);
+  const homeless = seedCharacter(0);
+  signGuestbook(owner.name, third.charId, 'Still welcome.');
+
+  const ordinaryVisit = visitHouse(owner.name);
+  const ordinaryPage = guestbookPage(owner.name);
+  const thirdVisit = visitHouse(owner.name, third.charId);
+  const thirdPage = guestbookPage(owner.name, null, third.charId);
+  const ownerVisit = visitHouse(owner.name, owner.charId);
+  const noHouseVisit = refusal(() => visitHouse(homeless.name));
+  const noHousePage = refusal(() => guestbookPage(homeless.name));
+  const cursor = ordinaryPage.entries[0]!.cursor;
+  const noHousePageCursor = refusal(() => guestbookPage(homeless.name, cursor));
+  assert.equal(noHouseVisit.code, 'no_house');
+  assert.equal(noHousePage.code, 'no_house');
+
+  blockPlayer(owner.charId, visitor.name);
+
+  assert.deepEqual(
+    refusal(() => visitHouse(owner.name, visitor.charId)),
+    noHouseVisit,
+    'a blocked visit matches the no-house answer',
+  );
+  assert.deepEqual(
+    refusal(() => guestbookPage(owner.name, null, visitor.charId)),
+    noHousePage,
+    'a blocked page matches the no-house answer',
+  );
+  assert.deepEqual(
+    refusal(() => guestbookPage(owner.name, cursor, visitor.charId)),
+    noHousePageCursor,
+    'a real cursor reveals nothing while blocked',
+  );
+  const blockedSign = refusal(() => signGuestbook(owner.name, visitor.charId, 'Let me in.'));
+  assert.equal(blockedSign.code, noHouseVisit.code);
+  assert.equal(blockedSign.message, noHouseVisit.message);
+
+  // The owner's own view and unblocked readers are unchanged.
+  assert.deepEqual(visitHouse(owner.name, owner.charId), ownerVisit);
+  assert.deepEqual(visitHouse(owner.name, owner.charId), visitHouse(owner.name));
+  assert.deepEqual(guestbookPage(owner.name, null, owner.charId), ordinaryPage);
+  assert.deepEqual(visitHouse(owner.name, third.charId), thirdVisit);
+  assert.deepEqual(guestbookPage(owner.name, null, third.charId), thirdPage);
+  assert.deepEqual(visitHouse(owner.name), ordinaryVisit);
+  assert.equal(JSON.stringify(ordinaryVisit).includes('Chest Secret'), false);
+
+  unblockPlayer(owner.charId, visitor.name);
+  assert.deepEqual(visitHouse(owner.name, visitor.charId), ordinaryVisit, 'unblock restores the visit');
+  assert.deepEqual(guestbookPage(owner.name, null, visitor.charId), ordinaryPage, 'unblock restores the book');
+  signGuestbook(owner.name, visitor.charId, 'Back again.');
+  assert.equal(visitHouse(owner.name, visitor.charId).guestbookCount, 2);
+
+  // The other direction closes the same door.
+  blockPlayer(visitor.charId, owner.name);
+  assert.deepEqual(
+    refusal(() => visitHouse(owner.name, visitor.charId)),
+    noHouseVisit,
+    'blocking the owner shuts the same door',
+  );
+  assert.deepEqual(refusal(() => guestbookPage(owner.name, null, visitor.charId)), noHousePage);
+  assert.deepEqual(refusal(() => guestbookPage(owner.name, cursor, visitor.charId)), noHousePageCursor);
+  unblockPlayer(visitor.charId, owner.name);
+  assert.deepEqual(visitHouse(owner.name, visitor.charId), visitHouse(owner.name));
 });
 
 test('a house and its furniture change no stat', () => {

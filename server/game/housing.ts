@@ -517,12 +517,17 @@ export function takeItem(charId: string, inventoryId: string): { view: HouseView
   });
 }
 
-export function visitHouse(name: string): HouseVisitView {
+export function visitHouse(name: string, viewerId?: string | null): HouseVisitView {
   const owner = one<{ id: string; name: string; level: number }>(
     'SELECT id, name, level FROM characters WHERE name_lower = ?',
     name.trim().toLowerCase(),
   );
   if (!owner) throw new HttpError(404, 'No such character.', 'no_character');
+  // A pair-blocked visitor reads the same answer a character without a house
+  // gives, before any house detail or count is built.
+  if (viewerId && pairBlocked(viewerId, owner.id)) {
+    throw new HttpError(404, 'That character has no house yet.', 'no_house');
+  }
   const house = houseRow(owner.id);
   const type = house ? HOUSE_BY_ID.get(house.house_type) : undefined;
   if (!house || !type) throw new HttpError(404, 'That character has no house yet.', 'no_house');
@@ -586,6 +591,6 @@ export function signGuestbook(
       Date.now(),
     );
     audit(visitor.id, 'house.guestbook.sign', { ownerCharId: owner.id, noteLength: clean.length });
-    return { view: visitHouse(owner.name), message: 'Your note is in the guestbook.' };
+    return { view: visitHouse(owner.name, visitor.id), message: 'Your note is in the guestbook.' };
   });
 }

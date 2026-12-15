@@ -12,6 +12,8 @@ import { one, run } from '../server/db.ts';
 import { buyHouse } from '../server/game/housing.ts';
 import { guestbookPage, GUESTBOOK_PAGE_SIZE } from '../server/game/guestbook.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
+import { blockPlayer, unblockPlayer } from '../server/game/blocks.ts';
+import { HttpError } from '../server/errors.ts';
 
 const NOW = Date.UTC(2026, 0, 10, 12);
 const RUN = Math.random().toString(36).slice(2, 8);
@@ -74,6 +76,16 @@ after(() => {
   run('DELETE FROM house_guestbook WHERE house_char_id = ?', owner.charId);
   run('DELETE FROM houses WHERE char_id = ?', owner.charId);
 });
+
+function refusal(fn: () => unknown): { status: number; code: string; message: string } {
+  try {
+    fn();
+  } catch (err) {
+    if (err instanceof HttpError) return { status: err.status, code: err.code, message: err.message };
+    throw err;
+  }
+  throw new Error('expected a refusal');
+}
 
 function walk(ownerName: string): { entries: { visitorName: string; note: string; at: number; cursor: string }[]; total: number; pages: number } {
   const allEntries: { visitorName: string; note: string; at: number; cursor: string }[] = [];
@@ -149,4 +161,60 @@ test('an unknown owner or a houseless owner is refused', () => {
   assert.throws(() => guestbookPage('Nobody At All'), /No such character/);
   const homeless = seedCharacter(0);
   assert.throws(() => guestbookPage(homeless.name), /no house/i);
+});
+
+test('a blocked visitor cannot page the book or learn a count, in either direction', () => {
+  const visitor = visitors[0]!;
+  const stranger = seedCharacter(0);
+  const baseline = guestbookPage(owner.name);
+  const cursor = baseline.entries[0]!.cursor;
+  const baselineCursor = guestbookPage(owner.name, cursor);
+  const noHouse = refusal(() => guestbookPage(stranger.name));
+  const noHouseCursor = refusal(() => guestbookPage(stranger.name, cursor));
+  const noHouseBadCursor = refusal(() => guestbookPage(stranger.name, 'not-a-cursor'));
+
+  blockPlayer(owner.charId, visitor.name);
+  assert.deepEqual(refusal(() => guestbookPage(owner.name, null, visitor.charId)), noHouse);
+  assert.deepEqual(refusal(() => guestbookPage(owner.name, cursor, visitor.charId)), noHouseCursor);
+  assert.deepEqual(
+    refusal(() => guestbookPage(owner.name, 'not-a-cursor', visitor.charId)),
+    noHouseBadCursor,
+    'a bad cursor gives the same no-house answer while blocked',
+  );
+
+  // The owner's book still hides the refused note and stays self-consistent.
+  const ownerView = guestbookPage(owner.name, null, owner.charId);
+  assert.deepEqual(ownerView, guestbookPage(owner.name), 'the owner sees the same page with or without a viewer');
+  assert.equal(ownerView.total, baseline.total - 1, 'the hidden note is gone from the total too');
+  assert.equal(
+    ownerView.entries.some((entry) => entry.visitorName === visitor.name),
+    false,
+  );
+  let pages = 1;
+  let before: string | null = null;
+  let seen = 0;
+  let page = ownerView;
+  while (true) {
+    seen += page.entries.length;
+    if (page.entries.length < page.pageSize) break;
+    before = page.entries[page.entries.length - 1]!.cursor;
+    page = guestbookPage(owner.name, before, owner.charId);
+    pages += 1;
+    assert.ok(pages < 10);
+  }
+  assert.equal(seen, ownerView.total, 'pages cover the visible total with no gap');
+
+  unblockPlayer(owner.charId, visitor.name);
+  assert.deepEqual(guestbookPage(owner.name, null, visitor.charId), baseline, 'unblock restores the full page');
+  assert.deepEqual(guestbookPage(owner.name, cursor, visitor.charId), baselineCursor);
+
+  blockPlayer(visitor.charId, owner.name);
+  assert.deepEqual(
+    refusal(() => guestbookPage(owner.name, null, visitor.charId)),
+    noHouse,
+    'blocking the owner closes the same door',
+  );
+  assert.deepEqual(refusal(() => guestbookPage(owner.name, cursor, visitor.charId)), noHouseCursor);
+  unblockPlayer(visitor.charId, owner.name);
+  assert.deepEqual(guestbookPage(owner.name, null, visitor.charId), baseline);
 });

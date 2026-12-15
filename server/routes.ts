@@ -2938,14 +2938,19 @@ export const routes: RouteDef[] = [
   {
     method: 'GET',
     path: '/api/house/visit/:name',
-    handler: (ctx) => visitHouse(ctx.params.name!),
+    handler: (ctx) => {
+      const char = ctx.session ? loadCharacterByUser(ctx.session.userId) : null;
+      return visitHouse(ctx.params.name!, char?.id ?? null);
+    },
   },
   {
     method: 'GET',
     path: '/api/house/visit/:name/guestbook',
     cacheControl: 'no-store',
-    handler: (ctx) =>
-      guestbookPage(ctx.params.name!, (ctx.query.get('before') ?? '').slice(0, 80)),
+    handler: (ctx) => {
+      const char = ctx.session ? loadCharacterByUser(ctx.session.userId) : null;
+      return guestbookPage(ctx.params.name!, (ctx.query.get('before') ?? '').slice(0, 80), char?.id ?? null);
+    },
   },
   {
     method: 'POST',

@@ -9,7 +9,7 @@
 import { all, one } from '../db.ts';
 import { GUESTBOOK_VIEW_LIMIT } from '../content/housing.ts';
 import { HttpError } from '../http.ts';
-import { blockedPeerIds } from './blocks.ts';
+import { blockedPeerIds, pairBlocked } from './blocks.ts';
 
 /** The notes the book shows at once; older notes are read by cursor. */
 export const GUESTBOOK_PAGE_SIZE = GUESTBOOK_VIEW_LIMIT;
@@ -83,12 +83,21 @@ export function guestbookTop(houseCharId: string): GuestbookEntry[] {
 }
 
 /** One house's guestbook, a page at a time. The same book every visitor reads. */
-export function guestbookPage(ownerName: string, before?: string | null): GuestbookPage {
+export function guestbookPage(
+  ownerName: string,
+  before?: string | null,
+  viewerId?: string | null,
+): GuestbookPage {
   const owner = one<{ id: string }>(
     'SELECT id FROM characters WHERE name_lower = ?',
     ownerName.trim().toLowerCase(),
   );
   if (!owner) throw new HttpError(404, 'No such character.', 'no_character');
+  // The blocked door is already shut before the house, the cursor or any count
+  // is read, so every cursor gets the same no-house answer.
+  if (viewerId && pairBlocked(viewerId, owner.id)) {
+    throw new HttpError(404, 'That character has no house yet.', 'no_house');
+  }
   const house = one<{ char_id: string }>('SELECT char_id FROM houses WHERE char_id = ?', owner.id);
   if (!house) throw new HttpError(404, 'That character has no house yet.', 'no_house');
 
