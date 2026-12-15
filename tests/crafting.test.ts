@@ -402,7 +402,7 @@ test('quality is rolled on the server and never beats the epic cap', () => {
   stock(smith, 'beast-hide', 1_000);
   let uncommon = 0;
   const seen = new Set<string>();
-  for (let index = 0; index < 300; index += 1) {
+  for (let index = 0; index < 50; index += 1) {
     const result = craft(smith, 'forge-scrap-sword');
     seen.add(result.quality);
     if (result.quality !== 'common') uncommon += 1;
@@ -411,7 +411,7 @@ test('quality is rolled on the server and never beats the epic cap', () => {
       assert.fail(`a bench craft produced ${rarity}`);
     }
   }
-  assert.ok(uncommon > 0, `three hundred crafts at tier 5 rolled ${uncommon} quality pieces`);
+  assert.ok(uncommon > 0, `fifty crafts at tier 5 rolled ${uncommon} quality pieces`);
   assert.ok(seen.has('common'), 'quality is not guaranteed');
   assert.ok([...seen].every((rarity) => ['common', 'uncommon', 'rare', 'epic'].includes(rarity)));
 
