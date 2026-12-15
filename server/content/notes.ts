@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-name-in-search-or-war-line',
+    date: '2026-12-15',
+    title: 'No name in search or the war line',
+    body: 'A player you have blocked, or who has blocked you, no longer appears in People search results in either direction, including the one you blocked; your own block list still names them. In the result line for a shared world boss, a blocked contributor is left out of your war contribution line as if they never struck, while their rewards and war points are recorded normally. Lifting the block restores both views, and nobody is told a block was the reason.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-no-mentor-name-of-the-refused',
     date: '2026-12-15',
     title: 'No mentor name of the refused',

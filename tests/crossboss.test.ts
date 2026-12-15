@@ -27,7 +27,8 @@ import {
   worldBossAtLocation,
   type WorldBossRow,
 } from '../server/game/worldboss.ts';
-import { startWorldBossFight } from '../server/game/combat.ts';
+import { performAction, startWorldBossFight } from '../server/game/combat.ts';
+import { ensureFactionWars } from '../server/game/factionwar.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
 import { blockPlayer, unblockPlayer } from '../server/game/blocks.ts';
 import { HttpError } from '../server/errors.ts';
@@ -226,6 +227,39 @@ test('a kill pays every world, stops the boss and resets on the timer', () => {
     'the new spawn starts with a clean board',
   );
   assert.equal(crossBossBoard(boss.id).totalDamage, 0);
+});
+
+test('a blocked contributor is absent from the killer war contribution line', () => {
+  const boss = CROSS_BOSSES[0]!;
+  const door = boss.rendezvous[0]!;
+  resetBoss(boss.id);
+  ensureCrossBoss(boss);
+  const killer = seedCharacter(door.worldId, door.locationId);
+  const blocked = seedCharacter('ashen-crown', 'broken-keep');
+  run(
+    "UPDATE characters SET faction = ?, level = 100, attr_json = ? WHERE id IN (?, ?)",
+    'wardens-of-the-hedge',
+    JSON.stringify({ str: 10000, dex: 10000, vit: 10000 }),
+    killer.charId,
+    blocked.charId,
+  );
+  ensureFactionWars();
+  run(
+    "UPDATE faction_wars SET status = 'active', starts_at = ?, ends_at = ?, settled_at = NULL WHERE world_id = ?",
+    Date.now() - 60_000,
+    Date.now() + 600_000,
+    door.worldId,
+  );
+  blockPlayer(killer.charId, blocked.name);
+  recordContribution(boss.id, blocked.charId, 100, 'ashen-crown');
+  run('UPDATE world_bosses SET hp = 1 WHERE id = ?', boss.id);
+  startWorldBossFight(killer.charId);
+  const result = performAction(killer.charId, { action: 'attack' });
+  assert.equal(result.outcome, 'victory');
+  const line = result.view.logs.find((entry) => entry.startsWith('[WAR]')) ?? '';
+  assert.ok(line.includes(killer.name), 'the killer is still named for their own contribution');
+  assert.equal(line.includes(blocked.name), false, 'a blocked contributor is absent, not a placeholder');
+  unblockPlayer(killer.charId, blocked.name);
 });
 
 test('a world boss is unchanged and keeps its own door', () => {

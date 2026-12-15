@@ -467,3 +467,62 @@ test('search and reports are rate limited per character', { timeout: 90_000 }, a
   assert.deepEqual(statuses.slice(0, 5), [200, 200, 200, 200, 200]);
   assert.equal(statuses[5], 429);
 });
+
+test('a block hides a pair from search in both directions and unblock restores it', { timeout: 90_000 }, async (t) => {
+  await startServer();
+  t.after(stopServer);
+
+  const viewer = await registerCharacter('Pair Viewer');
+  const hidden = await registerCharacter('Pair Hidden');
+  const bystander = await registerCharacter('Pair Bystander');
+
+  const before = await api(viewer, '/api/players/search?q=pair');
+  assert.equal(before.body.total, 3, 'all three names match before the block');
+
+  const block = await api(viewer, '/api/friends/block', { name: 'Pair Hidden' });
+  assert.equal(block.status, 200);
+
+  // The blocker no longer sees the blocked character, and the count and note
+  // agree with the rows: no hidden slot, no extra match.
+  const afterViewer = await api(viewer, '/api/players/search?q=pair');
+  assert.equal(afterViewer.body.total, 2);
+  assert.deepEqual(
+    afterViewer.body.results.map((row: any) => row.name).sort(),
+    ['Pair Bystander', 'Pair Viewer'],
+  );
+  assert.equal(afterViewer.body.note, '2 matches.');
+
+  // The blocked character no longer sees the blocker either: both directions
+  // read the same absence.
+  const afterHidden = await api(hidden, '/api/players/search?q=pair');
+  assert.equal(afterHidden.body.total, 2);
+  assert.deepEqual(
+    afterHidden.body.results.map((row: any) => row.name).sort(),
+    ['Pair Bystander', 'Pair Hidden'],
+  );
+  assert.equal(afterHidden.body.note, '2 matches.');
+
+  // A third party still reads the unchanged surface.
+  const afterBystander = await api(bystander, '/api/players/search?q=pair');
+  assert.equal(afterBystander.body.total, 3);
+  assert.deepEqual(
+    afterBystander.body.results.map((row: any) => row.name).sort(),
+    ['Pair Bystander', 'Pair Hidden', 'Pair Viewer'],
+  );
+
+  // A smaller page cannot distinguish hidden from absent: the total and the
+  // truncation note count only the rows this viewer may see.
+  const page = await api(viewer, '/api/players/search?q=pair&limit=1');
+  assert.equal(page.body.total, 2);
+  assert.equal(page.body.results.length, 1);
+  assert.match(page.body.note, /^Showing the first 1 of 2\./);
+
+  const unblock = await api(viewer, '/api/friends/unblock', { name: 'Pair Hidden' });
+  assert.equal(unblock.status, 200);
+  const restored = await api(viewer, '/api/players/search?q=pair');
+  assert.equal(restored.body.total, 3);
+  assert.deepEqual(
+    restored.body.results.map((row: any) => row.name).sort(),
+    ['Pair Bystander', 'Pair Hidden', 'Pair Viewer'],
+  );
+});

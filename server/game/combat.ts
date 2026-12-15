@@ -45,6 +45,7 @@ import { BLOODLINES } from '../content/species.ts';
 import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
 import { partyForChar } from './party.ts';
 import { recordFactionKill, territoryXpMultiplier } from './factionwar.ts';
+import { blockedPeerIds } from './blocks.ts';
 import { dropLuckBonus, eventModifiers } from './events.ts';
 import {
   addSharedParticipant,
@@ -1220,11 +1221,16 @@ function settleWorldBossVictory(char: Character, state: EncounterState, logs: Lo
   finishWorldBoss(row);
   const settled = settleWorldBoss(row);
   const mine = settled.payouts.find((p) => p.charId === char.id);
+  const blocked = blockedPeerIds(char.id);
   const warLines: string[] = [];
   for (const participant of settled.payouts) {
     const member = participant.charId === char.id ? char : loadCharacterOrThrow(participant.charId);
     const contribution = recordFactionKill(member, state.enemy.level, row.world_id);
-    if (contribution > 0) warLines.push(`${participant.name} +${contribution}`);
+    // A blocked contributor is absent from this line, as if they never struck
+    // the boss; their payout and war points are still recorded normally.
+    if (contribution > 0 && !blocked.has(participant.charId)) {
+      warLines.push(`${participant.name} +${contribution}`);
+    }
     // Every contributor was paid, so every contributor has the event.
     awardFor(participant.charId, ['world_boss']);
     const encounterExists = one<{ ok: number }>('SELECT 1 AS ok FROM encounters WHERE char_id = ?', participant.charId);

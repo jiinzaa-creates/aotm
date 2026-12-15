@@ -9,6 +9,10 @@
  * Batch 78: a crowded search says how much of itself it is showing, and the
  * order ends in a stable tiebreaker so two identical searches can never swap
  * rows.
+ *
+ * Batch 133: a block hides the pair in both directions, not only the candidate
+ * who blocked the caller. The exclusion runs in SQL before COUNT(*) and LIMIT,
+ * so a hidden character leaves no count, page-size or cursor residue.
  */
 import { all, one } from '../db.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
@@ -118,9 +122,10 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
   const contains = `%${folded}%`;
   const prefix = `${folded}%`;
 
-  // Blocked-by-them: a candidate who blocked the caller is invisible. The
-  // exclusion runs in SQL before COUNT(*) and before LIMIT, so a hidden
-  // blocker neither leaks through the count nor consumes a result slot.
+  // A block is symmetric: a candidate who blocked the caller and a candidate
+  // the caller blocked are both invisible. The exclusion runs in SQL before
+  // COUNT(*) and before LIMIT, so a hidden character neither leaks through the
+  // count nor consumes a result slot.
   const total =
     one<{ n: number }>(
       `SELECT COUNT(*) AS n FROM characters c
@@ -128,10 +133,11 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
           AND NOT EXISTS (
             SELECT 1 FROM friendships f
              WHERE f.status = 'blocked'
-               AND f.requester_char_id = c.id
-               AND f.addressee_char_id = ?
+               AND ((f.requester_char_id = c.id AND f.addressee_char_id = ?)
+                 OR (f.requester_char_id = ? AND f.addressee_char_id = c.id))
           )`,
       contains,
+      callerCharId,
       callerCharId,
     )?.n ?? 0;
 
@@ -149,8 +155,8 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
         AND NOT EXISTS (
           SELECT 1 FROM friendships f
            WHERE f.status = 'blocked'
-             AND f.requester_char_id = c.id
-             AND f.addressee_char_id = ?
+             AND ((f.requester_char_id = c.id AND f.addressee_char_id = ?)
+               OR (f.requester_char_id = ? AND f.addressee_char_id = c.id))
         )
       ORDER BY CASE WHEN c.name_lower = ? THEN 0 WHEN c.name_lower LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END,
                power DESC,
@@ -158,6 +164,7 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
                id
       LIMIT ? OFFSET ?`,
     contains,
+    callerCharId,
     callerCharId,
     lower,
     prefix,
