@@ -274,6 +274,19 @@ export function cleanupCharacters(charIds: string[]): { listings: number; chat: 
   run(`DELETE FROM parties WHERE leader_char_id IN (${list})`, ...charIds);
   const listings = run(`DELETE FROM market WHERE seller_char_id IN (${list})`, ...charIds).changes;
   run(`UPDATE market SET buyer_char_id = NULL WHERE buyer_char_id IN (${list})`, ...charIds);
+  // Active trades that involve a deleted character can never settle; drop them
+  // so no later read tries to load a missing participant.
+  run(`DELETE FROM trade_items WHERE trade_id IN (SELECT id FROM trades WHERE inviter_char_id IN (${list}) OR invitee_char_id IN (${list}))`, ...charIds);
+  run(`DELETE FROM trade_members WHERE trade_id IN (SELECT id FROM trades WHERE inviter_char_id IN (${list}) OR invitee_char_id IN (${list}))`, ...charIds);
+  run(`DELETE FROM trades WHERE inviter_char_id IN (${list}) OR invitee_char_id IN (${list})`, ...charIds);
+  // Party membership and mail/notices/guestbook/mentorship rows must not outlive
+  // the character they point at.
+  run(`DELETE FROM party_members WHERE char_id IN (${list})`, ...charIds);
+  run(`DELETE FROM mail WHERE recipient_char_id IN (${list}) OR sender_char_id IN (${list})`, ...charIds);
+  run(`DELETE FROM notices WHERE character_id IN (${list})`, ...charIds);
+  run(`DELETE FROM house_guestbook WHERE visitor_char_id IN (${list}) OR house_char_id IN (${list})`, ...charIds);
+  run(`DELETE FROM mentorships WHERE mentor_char_id IN (${list}) OR mentee_char_id IN (${list})`, ...charIds);
+  run(`DELETE FROM guild_members WHERE char_id IN (${list})`, ...charIds);
   const chat = run(`DELETE FROM chat WHERE author_char_id IN (${list})`, ...charIds).changes;
   run(`UPDATE audit_log SET actor_char_id = NULL WHERE actor_char_id IN (${list})`, ...charIds);
   run(`UPDATE telemetry_event SET char_ref = NULL WHERE char_ref IN (${list})`, ...charIds);
