@@ -627,6 +627,13 @@ export function inviteToParty(char: Character, name: string): { message: string 
   if (target.world_id !== party.world_id) return { message: INVITE_ACK };
   if (membershipFor(target.id)) return { message: INVITE_ACK };
   if (pairBlocked(char.id, target.id)) return { message: INVITE_ACK };
+  // A traveller on the Lone Road cannot be gathered into a party, and the vow
+  // is silent about why: the invitation simply never arrives.
+  const targetConstraint = one<{ prestige_constraint: string | null }>(
+    'SELECT prestige_constraint FROM characters WHERE id = ?',
+    target.id,
+  );
+  if (targetConstraint?.prestige_constraint === 'lone-road') return { message: INVITE_ACK };
 
   const members = one<{ n: number }>('SELECT COUNT(*) AS n FROM party_members WHERE party_id = ?', party.id)!.n;
   if (members >= party.max_size) throw new HttpError(409, 'Your party is full.', 'party_full');
