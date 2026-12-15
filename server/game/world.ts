@@ -30,6 +30,7 @@ import { consumeAccess, hasAccess } from './achievements.ts';
 import { grantProfessionPoints, learnRecipe, professionTier } from './professions.ts';
 import { QUEST_BY_ID } from '../content/quests.ts';
 import { assertWorldOpen } from './cadence.ts';
+import { markSkillPointSpent } from './firstSteps.ts';
 
 export function discoveriesFor(charId: string): Set<string> {
   return new Set(
@@ -431,6 +432,7 @@ export function learnAbility(char: Character, abilityId: string, payment: 'gold'
       if (spent.changes === 0) throw new HttpError(400, 'A skill point is needed to learn this way.', 'no_skill_point');
       char.skillPoints -= 1;
       teachAbility(char.id, abilityId);
+      markSkillPointSpent(char.id);
       return { ability: def, cost: 0, gold: char.gold, payment: 'skill' as const, free: false };
     });
   }

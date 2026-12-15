@@ -18,6 +18,7 @@ import { normalizeCustomization } from '../content/customization.ts';
 import { writeCustomization } from './appearance.ts';
 import { run, one, tx } from '../db.ts';
 import { nameIsTombstoned } from './tombstones.ts';
+import { markFirstStepsRules } from './firstSteps.ts';
 import { HttpError } from '../http.ts';
 import { ATTR_KEYS, type Attributes, type Character, type CharacterRow, uid, weightedPick } from '../core.ts';
 
@@ -257,6 +258,7 @@ export function createCharacter(userId: string, input: CreateInput): Character {
     );
 
     if (look) writeCustomization(id, look, now);
+    markFirstStepsRules(id);
 
     for (const abilityId of startingAbilitiesFor(background.id)) teachAbility(id, abilityId);
 

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-first-steps-tell-the-truth',
+    date: '2026-12-15',
+    title: 'First Steps tell the truth',
+    body: 'A new character\'s First Steps no longer start with Learn a skill or Step into a second world already checked. Those steps now wait for a skill point spent in Abilities and a real trip to a different world, as their hints say. Say hello to someone can now also be done by sending a message in chat, so a solo player is never stuck. Existing characters keep every step they had already checked. Rewards, the First Door title and all game systems work as before.',
+    tags: ['play', 'social'],
+  },
+  {
     id: '2026-12-no-name-in-search-or-war-line',
     date: '2026-12-15',
     title: 'No name in search or the war line',

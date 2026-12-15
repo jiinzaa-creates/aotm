@@ -19,6 +19,7 @@ import { all, one, run } from '../db.ts';
 import { HttpError, rateLimit } from '../http.ts';
 import { blockedPeerIds } from './blocks.ts';
 import { loadCharacterOrThrow } from './character.ts';
+import { markSaidHello } from './firstSteps.ts';
 
 export const CHAT_CHANNELS = ['global', 'local', 'guild', 'party'] as const;
 export type ChatChannel = (typeof CHAT_CHANNELS)[number];
@@ -193,6 +194,7 @@ export function sendChatLine(
     at,
     target.scopeId,
   );
+  markSaidHello(sender.charId);
   prune(target);
 
   // The row id travels with the line so a client can point a report at it.

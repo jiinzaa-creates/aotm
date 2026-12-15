@@ -63,7 +63,7 @@ const STEP_DEFS: { id: FirstStepId; label: string; hint: string }[] = [
   {
     id: 'say-hello',
     label: 'Say hello to someone',
-    hint: 'Join a guild, add a friend, send a letter, or take a mentor.',
+    hint: 'Say hello in chat, join a guild, add a friend, send a letter, or take a mentor.',
   },
 ];
 
@@ -71,6 +71,9 @@ export const FIRST_STEPS_TITLE = 'First Door';
 const COMPLETED_AUDIT_KEY = (charId: string) => `firststeps.completed.${charId}`;
 const DISMISSED_KEY = (charId: string) => `firststeps.dismissed.${charId}`;
 const HINT_KEY = (charId: string) => `firststeps.hints.${charId}`;
+const CURRENT_RULES_KEY = (charId: string) => `firststeps.rules.current.${charId}`;
+const SKILL_SPENT_KEY = (charId: string) => `firststeps.skill-spent.${charId}`;
+const SAID_HELLO_KEY = (charId: string) => `firststeps.said-hello.${charId}`;
 
 function hasRow(sql: string, ...params: (string | number)[]): boolean {
   return Boolean(one<{ n: number }>(sql, ...params));
@@ -91,6 +94,25 @@ function hasSentLetter(charId: string): boolean {
   return hasRow('SELECT 1 AS n FROM mail WHERE sender_char_id = ? LIMIT 1', charId);
 }
 
+/** New characters use the conditions that match the actions the guide asks for. */
+export function markFirstStepsRules(charId: string): void {
+  if (metaGet(CURRENT_RULES_KEY(charId)) === null) metaSet(CURRENT_RULES_KEY(charId), '1');
+}
+
+function usesCurrentRules(charId: string): boolean {
+  return metaGet(CURRENT_RULES_KEY(charId)) !== null;
+}
+
+/** Durable proof that this character spent a skill point on an art. */
+export function markSkillPointSpent(charId: string): void {
+  if (metaGet(SKILL_SPENT_KEY(charId)) === null) metaSet(SKILL_SPENT_KEY(charId), String(Date.now()));
+}
+
+/** Durable proof that this character said hello in a chat channel. */
+export function markSaidHello(charId: string): void {
+  if (metaGet(SAID_HELLO_KEY(charId)) === null) metaSet(SAID_HELLO_KEY(charId), String(Date.now()));
+}
+
 /** True when this character has a mentor pair that is open or finished. */
 function hasMentor(charId: string): boolean {
   return hasRow(
@@ -107,7 +129,7 @@ function inGuild(charId: string): boolean {
 /**
  * Every world this character has stood in, read from three durable records:
  * the world they are in now, locations found, and quests taken from a giver in
- * another world. Returning to the Crossroads does not erase the trip.
+ * another world. Returning home does not erase the trip.
  */
 function worldsVisited(char: Character): Set<string> {
   const worlds = new Set<string>();
@@ -126,6 +148,19 @@ function worldsVisited(char: Character): Set<string> {
 }
 
 function doneFor(char: Character): Record<FirstStepId, boolean> {
+  const currentRules = usesCurrentRules(char.id);
+  const visited = worldsVisited(char);
+  const skillDone = currentRules
+    ? metaGet(SKILL_SPENT_KEY(char.id)) !== null
+    : hasRow('SELECT 1 AS n FROM abilities WHERE char_id = ? LIMIT 1', char.id);
+  // New characters count the world they came from as the first of the two.
+  // Existing characters keep the old signal, so no old step changes by itself.
+  const withOrigin = new Set(visited);
+  if (char.origin) withOrigin.add(char.origin);
+  const secondWorldDone = currentRules
+    ? withOrigin.size > 1
+    : [...visited].some((worldId) => worldId !== 'crossroads');
+
   return {
     'meet-oracle': hasRow(
       `SELECT 1 AS n FROM character_dialogue_visits
@@ -139,13 +174,20 @@ function doneFor(char: Character): Record<FirstStepId, boolean> {
     ),
     'first-quest': hasRow("SELECT 1 AS n FROM quests WHERE char_id = ? AND status = 'claimed' LIMIT 1", char.id),
     'level-two': char.level >= 2,
-    'first-skill': hasRow('SELECT 1 AS n FROM abilities WHERE char_id = ? LIMIT 1', char.id),
+    // New characters start with a background art for free; the guide asks for a
+    // skill point spent in Abilities. Existing characters keep the old signal.
+    'first-skill': skillDone,
     'first-equip': hasRow('SELECT 1 AS n FROM inventory WHERE char_id = ? AND slot IS NOT NULL LIMIT 1', char.id),
-    // The Crossroads is where every character starts. Standing anywhere else,
-    // having found a place elsewhere, or holding a quest from another world all
-    // prove the second door was walked through.
-    'second-world': [...worldsVisited(char)].some((worldId) => worldId !== 'crossroads'),
-    'say-hello': inGuild(char.id) || hasFriend(char.id) || hasSentLetter(char.id) || hasMentor(char.id),
+    // New characters must stand in two different worlds, counting the origin.
+    // Existing characters keep the earlier signal, which treated any world
+    // other than the Crossroads as a second world.
+    'second-world': secondWorldDone,
+    'say-hello':
+      inGuild(char.id) ||
+      hasFriend(char.id) ||
+      hasSentLetter(char.id) ||
+      hasMentor(char.id) ||
+      metaGet(SAID_HELLO_KEY(char.id)) !== null,
   };
 }
 
