@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-vault-ledger-of-the-refused',
+    date: '2026-12-15',
+    title: 'No vault ledger of the refused',
+    body: 'A player you have blocked, or who has blocked you, no longer appears in your guild\'s vault history, in either direction: their deposits, withdrawals and treasury purchases are left out of the newest movements, older pages, movement counts and page links. Counts and pages agree with the movements you can see, and your own movements, an unblocked member\'s view and third parties read as before. Deposits, withdrawals, upgrades, treasury, vault contents, ranks and permissions work as before, and lifting the block restores the full history. Nobody is told a block was the reason.',
+    tags: ['social', 'guild'],
+  },
+  {
     id: '2026-12-no-totals-beside-the-refused',
     date: '2026-12-15',
     title: 'No totals beside the refused',

@@ -31,7 +31,7 @@ function titlesOf(value: unknown): string[] {
 import { settleForDisband } from './expeditions.ts';
 import { awardFor } from './achievements.ts';
 import { clearNotice, notify, resolveNotice } from '../notices.ts';
-import { pairBlocked } from './blocks.ts';
+import { blockedPeerIds, pairBlocked } from './blocks.ts';
 import { addItem, parseItem, removeItem, spendGold } from './character.ts';
 import {
   GUILD_ACTIVE_MISSIONS,
@@ -422,10 +422,28 @@ function guildBankLogCursorOf(before: string | null | undefined): { at: number; 
   return { at, id };
 }
 
+/**
+ * Ledger rows written by a character on the other side of a block never reach
+ * this viewer, in either direction. Legacy rows with no char_id are kept: their
+ * actor can no longer be linked to a block. The same filter feeds the page and
+ * the total, so a page still fills with twelve visible rows and the count leaves
+ * no gap to subtract.
+ */
+function guildBankLogBlockFilter(viewerCharId: string): { sql: string; params: string[] } {
+  const blocked = [...blockedPeerIds(viewerCharId)];
+  if (blocked.length === 0) return { sql: '', params: [] };
+  return {
+    sql: ` AND (char_id IS NULL OR char_id NOT IN (${blocked.map(() => '?').join(', ')}))`,
+    params: blocked,
+  };
+}
+
 function guildBankLogRows(
   guildId: string,
   cursor: { at: number; id: string } | null,
+  viewerCharId: string,
 ): GuildBankLogView[] {
+  const block = guildBankLogBlockFilter(viewerCharId);
   return all<{
     id: string;
     char_name: string;
@@ -435,11 +453,12 @@ function guildBankLogRows(
     at: number;
   }>(
     'SELECT id, char_name, action, detail, amount, at FROM guild_bank_log WHERE guild_id = ?' +
+      block.sql +
       (cursor ? ' AND (at < ? OR (at = ? AND id < ?))' : '') +
       ' ORDER BY at DESC, id DESC LIMIT ?',
     ...(cursor
-      ? [guildId, cursor.at, cursor.at, cursor.id, GUILD_LOG_PAGE_SIZE]
-      : [guildId, GUILD_LOG_PAGE_SIZE]),
+      ? [guildId, ...block.params, cursor.at, cursor.at, cursor.id, GUILD_LOG_PAGE_SIZE]
+      : [guildId, ...block.params, GUILD_LOG_PAGE_SIZE]),
   ).map((row) => ({
     id: row.id,
     charName: row.char_name,
@@ -450,8 +469,15 @@ function guildBankLogRows(
   }));
 }
 
-function guildBankLogTotal(guildId: string): number {
-  return one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_bank_log WHERE guild_id = ?', guildId)?.n ?? 0;
+function guildBankLogTotal(guildId: string, viewerCharId: string): number {
+  const block = guildBankLogBlockFilter(viewerCharId);
+  return (
+    one<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM guild_bank_log WHERE guild_id = ?' + block.sql,
+      guildId,
+      ...block.params,
+    )?.n ?? 0
+  );
 }
 
 /**
@@ -464,8 +490,8 @@ function guildBankLogTotal(guildId: string): number {
 export function guildBankLogPage(char: Character, before?: string | null): GuildBankLogPage {
   const guild = requireGuild(char.id);
   return {
-    entries: guildBankLogRows(guild.id, guildBankLogCursorOf(before)),
-    total: guildBankLogTotal(guild.id),
+    entries: guildBankLogRows(guild.id, guildBankLogCursorOf(before), char.id),
+    total: guildBankLogTotal(guild.id, char.id),
     pageSize: GUILD_LOG_PAGE_SIZE,
   };
 }
@@ -599,8 +625,8 @@ function guildView(guild: GuildRow, viewerCharId: string): GuildView {
   // The newest page of the ledger. The count travels with it, so the panel can
   // say that older movements exist and offer them, instead of reading as if the
   // newest twelve were the whole history.
-  const log = guildBankLogRows(guild.id, null);
-  const logTotal = guildBankLogTotal(guild.id);
+  const log = guildBankLogRows(guild.id, null, viewerCharId);
+  const logTotal = guildBankLogTotal(guild.id, viewerCharId);
 
   // An invitation that lapsed, or one whose invitee is already in the guild, is
   // not pending: the row is swept here so a leader's window never offers to
