@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-ledger-tells-the-truth',
+    date: '2026-12-15',
+    title: 'The ledger tells the truth',
+    body: 'A trade now shows the true size of a stacked offer instead of one unit, so what you see on the table is what arrives. A market purchase and a cancelled listing now refuse cleanly when your bag is full, before any gold moves. Your balances, items and earned progress are unchanged.',
+    tags: ['inventory', 'social'],
+  },
+  {
     id: '2026-12-fights-tell-the-truth',
     date: '2026-12-15',
     title: 'Fights tell the truth',

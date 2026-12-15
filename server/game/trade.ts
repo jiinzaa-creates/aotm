@@ -210,19 +210,22 @@ function offeredItems(tradeId: string, side: Side): TradeItemView[] {
     'SELECT * FROM trade_items WHERE trade_id = ? AND side = ? ORDER BY inventory_id',
     tradeId,
     side,
-  ).map((row) =>
-    itemView({
+  ).map((row) => {
+    // The offered row still owns its quantity until the swap commits, so read
+    // it from the inventory row rather than guessing one unit per row.
+    const stored = one<{ qty: number }>('SELECT qty FROM inventory WHERE id = ?', row.inventory_id);
+    return itemView({
       id: row.inventory_id,
       char_id: '',
       item_json: row.item_json,
       template_id: '',
       slot: null,
-      qty: 1,
+      qty: stored?.qty ?? 1,
       listed: 0,
       kept: 0,
       created_at: 0,
-    }),
-  );
+    });
+  });
 }
 
 function characterCard(charId: string): { name: string; level: number; gold: number } {

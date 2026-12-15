@@ -874,6 +874,8 @@ export function buyFromMarket(charId: string, listingId: string): { character: C
 
     const itemRow = one<InventoryRow>('SELECT * FROM inventory WHERE id = ? AND listed = 1', listing.item_id);
     if (!itemRow) throw new HttpError(409, 'That item is no longer available.', 'sold');
+    const item = parseItem(itemRow.item_json);
+    if (!hasBagRoom(charId, item, itemRow.qty)) throw new HttpError(409, 'Your bag is full.', 'inventory_full');
 
     // money first (conditional), then ownership
     const paid = run(
@@ -901,7 +903,6 @@ export function buyFromMarket(charId: string, listingId: string): { character: C
     const payout = Math.floor(listing.price * (1 - MARKET_TAX));
     run('UPDATE characters SET gold = gold + ? WHERE id = ?', payout, listing.seller_char_id);
 
-    const item = parseItem(itemRow.item_json);
     buyer.gold -= listing.price;
     audit(charId, 'market_buy', {
       listing: listing.id,
@@ -944,6 +945,13 @@ export function cancelListing(charId: string, listingId: string): { message: str
     if (!listing) throw new HttpError(404, 'Listing not found.', 'no_listing');
     if (listing.seller_char_id !== charId) throw new HttpError(403, 'Not your listing.', 'not_yours');
     if (listing.status !== 'open') throw new HttpError(400, 'That listing is closed.', 'closed');
+    const itemRow = one<InventoryRow>('SELECT * FROM inventory WHERE id = ?', listing.item_id);
+    if (itemRow) {
+      const item = parseItem(itemRow.item_json);
+      if (!hasBagRoom(charId, item, itemRow.qty)) {
+        throw new HttpError(409, 'Your bag is full.', 'inventory_full');
+      }
+    }
     run('UPDATE market SET status = ?, buyer_char_id = NULL WHERE id = ?', 'cancelled', listing.id);
     run('UPDATE inventory SET listed = 0 WHERE id = ?', listing.item_id);
     return { message: 'Listing cancelled. The item is back in your inventory.' };
