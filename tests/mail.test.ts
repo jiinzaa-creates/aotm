@@ -17,11 +17,15 @@ import { generateItem } from '../server/game/loot.ts';
 import {
   MAIL_INBOX_CAP,
   MAIL_LIFETIME_MS,
+  MAIL_PAGE_SIZE,
   MAIL_SEND_PER_MINUTE,
   MAIL_SYSTEM_SENDER,
   claimMail,
   deleteMail,
+  mailCursor,
   mailInbox,
+  mailPage,
+  mailTotal,
   mailUnread,
   readMail,
   sendMail,
@@ -594,4 +598,165 @@ test('a block ends friendship and mail, stays private, and unblocking reopens th
   assert.equal(friendsView(a).blocked.length, 0);
   const sent = sendMail(a, { toName: brin.name, subject: 'After the block', body: '' });
   assert.ok(sent.mailId, 'mail flows again');
+});
+
+/* ------------------------------------------------------- block and mailbox -- */
+
+test('a block hides pre-block letters in both directions and unblocking restores them', () => {
+  const alice = seed(100);
+  const brin = seed(0);
+  const cass = seed(0);
+  const sentToBrin = sendMail(loadCharacterOrThrow(alice.id), {
+    toName: brin.name,
+    subject: 'Before the block',
+    body: 'Hidden while blocked.',
+    gold: 30,
+  });
+  const sentToAlice = sendMail(loadCharacterOrThrow(brin.id), {
+    toName: alice.name,
+    subject: 'From the other side',
+    body: 'Also hidden.',
+  });
+  sendSystemMail(brin.id, 'A system notice', 'Still visible.');
+
+  const base = Date.now() - 86_400_000;
+  const fillerIds: string[] = [];
+  for (let index = 0; index < MAIL_PAGE_SIZE + 5; index += 1) {
+    fillerIds.push(
+      insertMail({
+        sender: cass.id,
+        recipient: brin.id,
+        subject: `Third party ${index}`,
+        created: base + index,
+      }),
+    );
+  }
+
+  const brinBefore = mailInbox(loadCharacterOrThrow(brin.id));
+  const aliceBefore = mailInbox(loadCharacterOrThrow(alice.id));
+  assert.equal(brinBefore.total, fillerIds.length + 2);
+  assert.equal(brinBefore.unread, brinBefore.total);
+  assert.equal(aliceBefore.total, 1);
+
+  blockPlayer(alice.id, brin.name);
+
+  const brinAfter = mailInbox(loadCharacterOrThrow(brin.id));
+  assert.equal(brinAfter.mail.some((entry) => entry.id === sentToBrin.mailId), false, 'blocked sender is hidden');
+  assert.equal(brinAfter.mail.some((entry) => entry.fromSystem), true, 'system mail is unaffected');
+  assert.equal(brinAfter.total, brinBefore.total - 1, 'total excludes the hidden letter');
+  assert.equal(brinAfter.unread, brinAfter.total, 'unread matches the visible letters');
+  assert.equal(mailUnread(brin.id), brinAfter.unread);
+  assert.equal(mailTotal(brin.id), brinAfter.total);
+
+  const ids: string[] = [];
+  let page = brinAfter;
+  let pages = 1;
+  ids.push(...page.mail.map((entry) => entry.id));
+  while (page.mail.length === MAIL_PAGE_SIZE && pages < 10) {
+    page = mailPage(loadCharacterOrThrow(brin.id), mailCursor(page.mail[page.mail.length - 1]!));
+    ids.push(...page.mail.map((entry) => entry.id));
+    pages += 1;
+  }
+  assert.equal(ids.length, brinAfter.total, 'pages cover every visible letter once');
+  assert.equal(new Set(ids).size, brinAfter.total, 'no visible letter repeats');
+  assert.equal(ids.includes(sentToBrin.mailId), false, 'the hidden letter is on no page');
+  for (const id of fillerIds) assert.ok(ids.includes(id), 'third-party letters remain reachable');
+
+  const aliceAfter = mailInbox(loadCharacterOrThrow(alice.id));
+  assert.equal(aliceAfter.total, 0, 'the other direction is hidden too');
+  assert.equal(aliceAfter.unread, 0);
+  assert.equal(aliceAfter.mail.length, 0);
+
+  unblockPlayer(alice.id, brin.name);
+  const brinRestored = mailInbox(loadCharacterOrThrow(brin.id));
+  assert.equal(brinRestored.total, brinBefore.total, 'the hidden letter returns');
+  assert.equal(brinRestored.unread, brinBefore.unread);
+  assert.equal(brinRestored.mail.some((entry) => entry.id === sentToBrin.mailId), true);
+  const aliceRestored = mailInbox(loadCharacterOrThrow(alice.id));
+  assert.equal(aliceRestored.total, 1);
+  assert.equal(aliceRestored.mail[0]!.id, sentToAlice.mailId);
+});
+
+test('a hidden letter refuses read, claim and delete like an unknown id and moves no value', () => {
+  const alice = seed(100);
+  const brin = seed(0);
+  const dust = bag(alice.id, generateItem('aether-dust', 'common'), 3);
+  const sent = sendMail(loadCharacterOrThrow(alice.id), {
+    toName: brin.name,
+    subject: 'Held value',
+    body: '',
+    gold: 40,
+    items: [{ inventoryId: dust, qty: 2 }],
+  });
+  blockPlayer(alice.id, brin.name);
+  const missingId = 'ffffffff-0000-4000-8000-000000000000';
+
+  for (const action of [
+    (id: string) => readMail(loadCharacterOrThrow(brin.id), id),
+    (id: string) => claimMail(loadCharacterOrThrow(brin.id), id),
+    (id: string) => deleteMail(loadCharacterOrThrow(brin.id), id, true),
+  ]) {
+    const hidden = refusal(() => action(sent.mailId));
+    const missing = refusal(() => action(missingId));
+    assert.equal(hidden.status, 404);
+    assert.equal(hidden.code, 'no_mail');
+    assert.equal(hidden.status, missing.status);
+    assert.equal(hidden.code, missing.code);
+    assert.equal(hidden.message, missing.message, 'blocked and nonexistent are indistinguishable');
+  }
+
+  assert.equal(loadCharacterOrThrow(brin.id).gold, 0, 'no gold was paid');
+  assert.equal(
+    one<{ total: number }>(
+      "SELECT COALESCE(SUM(qty), 0) AS total FROM inventory WHERE char_id = ? AND template_id = 'aether-dust'",
+      brin.id,
+    )?.total,
+    0,
+    'no item was granted',
+  );
+  assert.equal(row(sent.mailId).gold, 40, 'the value stays on the hidden letter');
+  assert.equal(row(sent.mailId).claimed_at, null, 'the hidden letter was not claimed or deleted');
+
+  unblockPlayer(alice.id, brin.name);
+  const claimed = claimMail(loadCharacterOrThrow(brin.id), sent.mailId);
+  assert.equal(claimed.gold, 40, 'the value is paid once after unblocking');
+  assert.equal(loadCharacterOrThrow(brin.id).gold, 40);
+  assert.equal(
+    one<{ total: number }>(
+      "SELECT COALESCE(SUM(qty), 0) AS total FROM inventory WHERE char_id = ? AND template_id = 'aether-dust'",
+      brin.id,
+    )?.total,
+    2,
+    'the items are granted once after unblocking',
+  );
+});
+
+test('an expiry return across a block carries the value but no quoted text', () => {
+  const alice = seed(0);
+  const brin = seed(0);
+  const original = insertMail({
+    sender: alice.id,
+    senderName: alice.name,
+    recipient: brin.id,
+    subject: 'A secret subject',
+    gold: 25,
+    items: [{ templateId: 'aether-dust', qty: 1 }],
+    created: Date.now() - 40 * 86_400_000,
+    expires: Date.now() - 86_400_000,
+  });
+  run('UPDATE mail SET body = ? WHERE id = ?', 'SECRET BODY TEXT', original);
+  blockPlayer(alice.id, brin.name);
+
+  const inbox = mailInbox(loadCharacterOrThrow(brin.id));
+  const returned = inbox.mail.filter((entry) => entry.subject.startsWith('Returned: '));
+  assert.equal(returned.length, 1, 'the value came back once');
+  assert.equal(returned[0]!.gold, 25, 'gold is preserved');
+  assert.deepEqual(
+    returned[0]!.items.map((entry) => [entry.templateId, entry.qty]),
+    [['aether-dust', 1]],
+    'items are preserved',
+  );
+  assert.equal(returned[0]!.body.includes('SECRET BODY TEXT'), false, 'the refused text is not quoted');
+  assert.equal(returned[0]!.body.toLowerCase().includes('blocked'), false, 'there is no blocked marker');
+  assert.equal(row(original).claimed_at !== null, true, 'the original letter stops waiting');
 });

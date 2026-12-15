@@ -26,7 +26,7 @@ import { ITEM_BY_ID } from '../content/items.ts';
 import { isPassOnlyItem } from '../content/pass.ts';
 import { addItem, loadCharacterOrThrow, removeItem } from './character.ts';
 import { generateItem } from './loot.ts';
-import { pairBlocked } from './blocks.ts';
+import { pairBlocked, blockedPeerIds } from './blocks.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { sendToChar } from '../hub.ts';
 
@@ -141,8 +141,13 @@ function entryFromRow(row: MailRow, avatars: Map<string, AvatarView>, now = Date
 }
 
 export function mailUnread(charId: string): number {
+  const { sql: blockedSql, params: blockedParams } = blockedSenderClause(charId);
   return (
-    one<{ n: number }>('SELECT COUNT(*) AS n FROM mail WHERE recipient_char_id = ? AND read_at IS NULL', charId)?.n ?? 0
+    one<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM mail WHERE recipient_char_id = ? AND read_at IS NULL' + blockedSql,
+      charId,
+      ...blockedParams,
+    )?.n ?? 0
   );
 }
 
@@ -187,7 +192,7 @@ export function sweepMail(charId: string, now = Date.now()): void {
     if (hasValue(row)) {
       const returnedId = randomUUID();
       const subject = `Returned: ${row.subject}`.slice(0, 80);
-      const body = `This letter came back unclaimed after thirty days.\n\n${row.body}`.slice(0, 4000);
+      const body = 'This letter came back unclaimed after thirty days.'.slice(0, 4000);
       run(
         `INSERT INTO mail
            (id, sender_char_id, sender_name, recipient_char_id, subject, body, gold, items_json, created_at, expires_at)
@@ -260,16 +265,26 @@ function mailCursorOf(before: string | null | undefined): { createdAt: number; i
   return { createdAt, id };
 }
 
+function blockedSenderClause(charId: string): { sql: string; params: string[] } {
+  const blocked = blockedPeerIds(charId);
+  if (blocked.size === 0) return { sql: '', params: [] };
+  const placeholders = [...blocked].map(() => '?').join(', ');
+  return { sql: ` AND (sender_char_id IS NULL OR sender_char_id NOT IN (${placeholders}))`, params: [...blocked] };
+}
+
 function mailRows(charId: string, cursor: { createdAt: number; id: string } | null, now: number): MailEntry[] {
+  const { sql: blockedSql, params: blockedParams } = blockedSenderClause(charId);
   const rows = all<MailRow>(
     cursor
       ? `SELECT * FROM mail
-          WHERE recipient_char_id = ? AND (created_at < ? OR (created_at = ? AND id < ?))
+          WHERE recipient_char_id = ? AND (created_at < ? OR (created_at = ? AND id < ?))${blockedSql}
           ORDER BY created_at DESC, id DESC LIMIT ?`
       : `SELECT * FROM mail
-          WHERE recipient_char_id = ?
+          WHERE recipient_char_id = ?${blockedSql}
           ORDER BY created_at DESC, id DESC LIMIT ?`,
-    ...(cursor ? [charId, cursor.createdAt, cursor.createdAt, cursor.id, MAIL_PAGE_SIZE] : [charId, MAIL_PAGE_SIZE]),
+    ...(cursor
+      ? [charId, cursor.createdAt, cursor.createdAt, cursor.id, ...blockedParams, MAIL_PAGE_SIZE]
+      : [charId, ...blockedParams, MAIL_PAGE_SIZE]),
   );
   const senders = rows.map((row) => row.sender_char_id).filter((id): id is string => Boolean(id));
   const avatars = senders.length > 0 ? avatarsFor(senders) : new Map<string, AvatarView>();
@@ -278,7 +293,8 @@ function mailRows(charId: string, cursor: { createdAt: number; id: string } | nu
 
 /** Every letter in the mailbox, so the client can say how much it has not read. */
 export function mailTotal(charId: string): number {
-  return one<{ n: number }>('SELECT COUNT(*) AS n FROM mail WHERE recipient_char_id = ?', charId)?.n ?? 0;
+  const { sql: blockedSql, params: blockedParams } = blockedSenderClause(charId);
+  return one<{ n: number }>('SELECT COUNT(*) AS n FROM mail WHERE recipient_char_id = ?' + blockedSql, charId, ...blockedParams)?.n ?? 0;
 }
 
 function inboxPage(charId: string, cursor: { createdAt: number; id: string } | null, now: number): MailInbox {
@@ -485,7 +501,9 @@ export interface MailClaimResult {
 export function readMail(char: Character, mailId: string): { entry: MailEntry; unread: number } {
   sweepMail(char.id);
   const row = one<MailRow>('SELECT * FROM mail WHERE id = ? AND recipient_char_id = ?', mailId, char.id);
-  if (!row) throw new HttpError(404, 'Letter not found.', 'no_mail');
+  if (!row || (row.sender_char_id && pairBlocked(char.id, row.sender_char_id))) {
+    throw new HttpError(404, 'Letter not found.', 'no_mail');
+  }
   const now = Date.now();
   run('UPDATE mail SET read_at = COALESCE(read_at, ?) WHERE id = ?', now, row.id);
   const fresh = one<MailRow>('SELECT * FROM mail WHERE id = ?', row.id)!;
@@ -497,7 +515,9 @@ export function claimMail(char: Character, mailId: string): MailClaimResult {
   return tx(() => {
     sweepMail(char.id);
     const row = one<MailRow>('SELECT * FROM mail WHERE id = ? AND recipient_char_id = ?', mailId, char.id);
-    if (!row) throw new HttpError(404, 'Letter not found.', 'no_mail');
+    if (!row || (row.sender_char_id && pairBlocked(char.id, row.sender_char_id))) {
+      throw new HttpError(404, 'Letter not found.', 'no_mail');
+    }
     if (row.claimed_at !== null) throw new HttpError(409, 'This letter was already claimed.', 'mail_claimed');
 
     const attachments = parseAttachments(row.items_json);
@@ -560,7 +580,9 @@ export function deleteMail(
 ): { message: string; unread: number } {
   sweepMail(char.id);
   const row = one<MailRow>('SELECT * FROM mail WHERE id = ? AND recipient_char_id = ?', mailId, char.id);
-  if (!row) throw new HttpError(404, 'Letter not found.', 'no_mail');
+  if (!row || (row.sender_char_id && pairBlocked(char.id, row.sender_char_id))) {
+    throw new HttpError(404, 'Letter not found.', 'no_mail');
+  }
   if (row.claimed_at === null && hasValue(row) && !discardAttachments) {
     throw new HttpError(
       400,

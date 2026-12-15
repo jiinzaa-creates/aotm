@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-letters-from-the-refused',
+    date: '2026-12-14',
+    title: 'No letters from the refused',
+    body: 'A player you have blocked, or who has blocked you, can no longer read, count, claim or delete a letter they sent you while the block stands; the letter and everything it carries stay safe and return when the block is lifted. A letter that expires comes back without quoting what was written, for everyone. Sending, caps, lifetimes and every other mail rule work as before, and nobody is told a block was the reason.',
+    tags: ['social', 'mail'],
+  },
+  {
     id: '2026-12-no-points-beside-the-refused',
     date: '2026-12-14',
     title: 'No points beside the refused',
