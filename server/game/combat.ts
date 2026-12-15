@@ -1226,7 +1226,11 @@ function settleWorldBossVictory(char: Character, state: EncounterState, logs: Lo
   const row = state.worldBossId
     ? one<WorldBossRow>('SELECT * FROM world_bosses WHERE id = ?', state.worldBossId)
     : undefined;
-  if (!row) return { xp: 0, gold: 0, items: [], levelUps: 0, titles: [] };
+  if (!row || row.status !== 'alive') {
+    run('DELETE FROM encounters WHERE char_id = ?', char.id);
+    logs.push({ text: `${state.enemy.name} has already fallen.`, kind: 'system' });
+    return { xp: 0, gold: 0, items: [], levelUps: 0, titles: [], bossDamage: 0, bossDefeated: false };
+  }
   finishWorldBoss(row);
   const settled = settleWorldBoss(row);
   const mine = settled.payouts.find((p) => p.charId === char.id);
@@ -1272,13 +1276,21 @@ function settleWorldBossVictory(char: Character, state: EncounterState, logs: Lo
       }
     }
   }
+  if (mine?.payout.skipped?.length) {
+    for (const name of mine.payout.skipped) {
+      logs.push({ text: `Bag full; ${name} was left behind.`, kind: 'system' });
+    }
+  }
+  for (const participant of settled.payouts) {
+    run('DELETE FROM encounters WHERE char_id = ?', participant.charId);
+  }
   logs.push({ text: `${state.enemy.name} falls. Every contribution is being counted.`, kind: 'system' });
   return {
     xp: mine?.payout.xp ?? 0,
     gold: mine?.payout.gold ?? 0,
     items: mine?.payout.items ?? [],
-    levelUps: 0,
-    titles: [],
+    levelUps: mine?.payout.levelUps ?? 0,
+    titles: mine?.payout.titles ?? [],
     bossDamage: mine ? state.enemy.maxHp : 0,
     bossDefeated: true,
   };

@@ -4,9 +4,10 @@ import { BOSS_BY_ID, WORLD_BOSSES, WORLD_BOSS_BY_BOSS_ID, type WorldBossDef } fr
 import { CROSS_BOSS_BY_ID, type CrossBossDef } from '../content/crossboss.ts';
 import { bossBoardPage, type BossBoardEntry } from './bossboard.ts';
 import { crossBossAtLocation, crossBossBoard } from './crossboss.ts';
-import { addItem, hasBagRoom, loadCharacter, parseItem } from './character.ts';
+import { addItem, derivedFor, grantGold, hasBagRoom, loadCharacter, parseItem } from './character.ts';
 import { dropLuckBonus, eventModifiers } from './events.ts';
 import { generateItem, rollRarity } from './loot.ts';
+import { grantXp } from './progression.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
 import type { BossDef, ItemInstance } from '../core.ts';
 
@@ -122,6 +123,9 @@ export interface BossPayout {
   gold: number;
   items: ItemInstance[];
   tierName: string;
+  levelUps: number;
+  titles: string[];
+  skipped: string[];
 }
 
 /** Pays out every contributor, weighted by damage share, plus a finisher bonus. */
@@ -145,22 +149,42 @@ export function settleWorldBoss(row: WorldBossRow): {
     const xp = Math.round(tier.xp * (0.5 + share * 0.5));
     const gold = Math.round(tier.gold * (0.5 + share * 0.5) * modifiers.gold);
     const items: ItemInstance[] = [];
+    const skipped: string[] = [];
     const luck = 0.15 + (char ? 0.1 : 0) + dropLuckBonus(modifiers);
+    let rolled: ItemInstance;
     if (tier.item && ITEM_BY_ID.has(tier.item)) {
-      items.push(generateItem(tier.item, rollRarity(luck, tier.rarityBonus)));
+      rolled = generateItem(tier.item, rollRarity(luck, tier.rarityBonus));
     } else {
       const rarity = rollRarity(luck, tier.rarityBonus);
       const template = ['star-metal', 'void-shard', 'spirit-ember', 'aether-dust'].find((id) => ITEM_BY_ID.has(id))!;
-      items.push(generateItem(template, rarity));
+      rolled = generateItem(template, rarity);
     }
-    for (const item of items) {
-      if (hasBagRoom(char.id, item, 1)) addItem(char.id, item, 1);
+    if (hasBagRoom(char.id, rolled, 1)) {
+      addItem(char.id, rolled, 1);
+      items.push(rolled);
+    } else {
+      skipped.push(rolled.name);
     }
-    run('UPDATE characters SET gold = gold + ? WHERE id = ?', gold, char.id);
+    grantGold(char, gold);
+    const levelResult = grantXp(char, xp, { applyTalent: false, eventBoost: false, companionBoost: false });
+    if (levelResult.levelUps > 0) {
+      const stats = derivedFor(char);
+      char.hp = Math.min(stats.maxHp, char.hp + Math.round(stats.maxHp * 0.3));
+      char.energy = stats.maxEnergy;
+      char.stamina = stats.maxStamina;
+    }
     payouts.push({
       charId: char.id,
       name: char.name,
-      payout: { xp, gold, items, tierName: tierLabel(tier.minDamage) },
+      payout: {
+        xp: levelResult.xpGained,
+        gold,
+        items,
+        tierName: tierLabel(tier.minDamage),
+        levelUps: levelResult.levelUps,
+        titles: levelResult.titles,
+        skipped,
+      },
     });
   }
   return { payouts };

@@ -20,7 +20,7 @@ import type { Character, ItemInstance } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { sendToChar } from '../hub.ts';
 import { blockedPeerIds, pairBlocked } from './blocks.ts';
-import { addItem, loadCharacterOrThrow, parseItem } from './character.ts';
+import { addItem, hasBagRoom, loadCharacterOrThrow, parseItem } from './character.ts';
 import type { LootRule } from './party.ts';
 
 export const LOOT_CHOICES = ['need', 'greed', 'pass'] as const;
@@ -97,8 +97,18 @@ function notifyVoters(
   }
 }
 
-function award(roll: RollRow, charId: string, rollValuesJson: string | null = null): ItemInstance {
+function award(roll: RollRow, charId: string, rollValuesJson: string | null = null): ItemInstance | null {
   const item = parseItem(roll.item_json);
+  if (!hasBagRoom(charId, item, 1)) {
+    run(
+      'UPDATE loot_rolls SET status = ?, winner_char_id = NULL, resolved_at = ?, roll_values_json = ? WHERE id = ?',
+      'unclaimed',
+      Date.now(),
+      rollValuesJson,
+      roll.id,
+    );
+    return null;
+  }
   addItem(charId, item, 1);
   run(
     'UPDATE loot_rolls SET status = ?, winner_char_id = ?, resolved_at = ?, roll_values_json = ? WHERE id = ?',
@@ -172,7 +182,11 @@ function resolveRoll(
     values[vote.char_id]! > values[best.char_id]! ? vote : best,
   ).char_id;
 
-  award(roll, winnerId, JSON.stringify(values));
+  const awarded = award(roll, winnerId, JSON.stringify(values));
+  if (!awarded) {
+    notifyVoters(roll.id, `${item.name} went unclaimed.`, exceptCharId);
+    return { winnerName: null, winnerId: null, itemName: item.name };
+  }
   const winnerName = eligible.find((entry) => entry.char_id === winnerId)?.name ?? 'Someone';
   // The voter already gets this answer on their own request; everyone else is
   // told, so no one reads the result twice.
@@ -272,12 +286,16 @@ export function enqueueRolls(
         const winner = roster.length > 0 ? roster[startIndex]! : null;
         if (winner) {
           const itemAwarded = award(roll, winner.char_id);
-          const name = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', winner.char_id)?.name;
-          run('UPDATE parties SET loot_cursor_char_id = ?, updated_at = ? WHERE id = ?', winner.char_id, Date.now(), partyId);
-          if (name) {
-            notifyVoters(id, (recipient) =>
-              `${pairBlocked(recipient, winner.char_id) ? 'Someone' : name} takes ${itemAwarded.name} in turn.`,
-            );
+          if (itemAwarded) {
+            const name = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', winner.char_id)?.name;
+            run('UPDATE parties SET loot_cursor_char_id = ?, updated_at = ? WHERE id = ?', winner.char_id, Date.now(), partyId);
+            if (name) {
+              notifyVoters(id, (recipient) =>
+                `${pairBlocked(recipient, winner.char_id) ? 'Someone' : name} takes ${itemAwarded.name} in turn.`,
+              );
+            }
+          } else {
+            run('UPDATE loot_rolls SET status = ?, resolved_at = ? WHERE id = ?', 'unclaimed', Date.now(), id);
           }
         } else {
           run('UPDATE loot_rolls SET status = ?, resolved_at = ? WHERE id = ?', 'unclaimed', Date.now(), id);

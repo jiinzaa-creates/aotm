@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-fights-tell-the-truth',
+    date: '2026-12-15',
+    title: 'Fights tell the truth',
+    body: 'A fight now credits what the log says: a world boss pays its experience and gold to every contributor, not only the last blow, and a full bag skips a drop with an honest line instead of promising it. A party drop whose winner has no room stays unclaimed instead of failing. Leaving a fight mid-resolution no longer pays twice. Your earned rewards, progress and items are unchanged.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-pack-tells-the-truth',
     date: '2026-12-15',
     title: 'The pack tells the truth',
