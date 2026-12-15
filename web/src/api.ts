@@ -4,8 +4,10 @@ import { apiUrl, remoteServer, socketUrl } from './env.ts';
 import { RetryLoop, type SocketStatus } from './connection.ts';
 import { noteServerNow } from './time.ts';
 
-/** A page left waiting on a dead backend should say so, not spin forever. */
-const REQUEST_TIMEOUT_MS = 15_000;
+/** A page left waiting on a dead backend should say so, not spin forever.
+ * Render free tiers can take up to a minute to wake, so this must outlast a
+ * realistic cold start rather than aborting a request that was still on its way. */
+export const REQUEST_TIMEOUT_MS = 60_000;
 
 export class ApiError extends Error {
   status: number;

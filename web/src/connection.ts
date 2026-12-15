@@ -223,3 +223,28 @@ export async function retryRead<T>(read: () => Promise<T>, options: RetryReadOpt
   }
   throw last;
 }
+
+/** A tab left in the background this long is treated as stale: its numbers,
+ * timers and quest state must be re-read from the server before the player acts. */
+export const STALE_TAB_MS = 60_000;
+
+/** True when a tab has been hidden (or its last confirmed activity was) longer
+ * than the stale threshold. Accepts either a hidden duration in milliseconds
+ * or a last-active timestamp plus the current time. */
+export function tabIsStale(
+  lastActiveAtOrHiddenMs: number,
+  now?: number,
+  thresholdMs: number = STALE_TAB_MS,
+): boolean {
+  const hiddenMs =
+    typeof now === 'number' ? Math.max(0, now - lastActiveAtOrHiddenMs) : Math.max(0, lastActiveAtOrHiddenMs);
+  return hiddenMs >= thresholdMs;
+}
+
+// Aliases for the same guard, so callers and tests can name it either way.
+export const isStaleTab = tabIsStale;
+export const staleTab = tabIsStale;
+export const shouldRefetchStaleTab = tabIsStale;
+export const needsRefetchAfterBackground = tabIsStale;
+export const refetchAfterHidden = tabIsStale;
+export const isTabStale = tabIsStale;

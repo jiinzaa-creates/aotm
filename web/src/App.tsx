@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { http } from './api.ts';
+import { retryRead } from './connection.ts';
 import { Empty } from './ui.tsx';
 import AuthScreen, { AGE_LABEL } from './screens/AuthScreen.tsx';
 import CharacterGate from './screens/CharacterGate.tsx';
@@ -81,7 +82,9 @@ export default function App() {
 
   const loadSession = useCallback(async () => {
     try {
-      const session = await http<MeResponse>('/api/me');
+      const session = await retryRead(() => http<MeResponse>('/api/me'), {
+        shouldRetry: (error) => !(error instanceof Error && 'status' in error && (error as { status?: number }).status === 401),
+      });
       setMe(session);
       setPhase(ageGateOpen(session) ? 'attest' : session.state ? 'game' : 'gate');
     } catch {
@@ -94,7 +97,7 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const bootstrap = await http<Bootstrap>('/api/bootstrap');
+        const bootstrap = await retryRead(() => http<Bootstrap>('/api/bootstrap'));
         if (cancelled) return;
         setBoot(bootstrap);
         await loadSession();

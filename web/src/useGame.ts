@@ -5,6 +5,7 @@ import {
   connectionBanner,
   createReconnectGate,
   retryRead,
+  tabIsStale,
   type SocketStatus,
 } from './connection.ts';
 import { syncClock } from './time.ts';
@@ -189,6 +190,9 @@ export function useGame(initial: GameState | null): GameApi {
         }
         const message = err instanceof ApiError ? err.message : 'Something went wrong.';
         toast(message, 'bad');
+        // A 5xx may have applied before it failed: re-read the server's truth
+        // so the player never acts on a stale balance or inventory.
+        if (err instanceof ApiError && err.status >= 500) void refresh();
         return null;
       } finally {
         setBusy(false);
@@ -402,6 +406,23 @@ export function useGame(initial: GameState | null): GameApi {
     },
     [toast],
   );
+
+  // A tab that comes back after being hidden long enough cannot trust its
+  // numbers: re-read the server's state before the player acts on them.
+  useEffect(() => {
+    let hiddenSince: number | null = null;
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenSince = Date.now();
+        return;
+      }
+      const wasStale = hiddenSince !== null && tabIsStale(hiddenSince, Date.now());
+      hiddenSince = null;
+      if (wasStale) void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [refresh]);
 
   return {
     state,

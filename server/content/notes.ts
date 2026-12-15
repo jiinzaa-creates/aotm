@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-signal-drops',
+    date: '2026-12-15',
+    title: 'The signal drops, nothing is lost',
+    body: 'A slow or sleeping server is now given time to wake before a request gives up, and a tab left in the background is re-read from the server when you return, so stale gold, items or quest progress never drive an action. A request that times out or fails on the server re-checks your world before you try again, and a chat line is only cleared once it has actually left. Your progress, rewards and items are unchanged.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-everyone-can-play',
     date: '2026-12-15',
     title: 'Everyone can play it',
