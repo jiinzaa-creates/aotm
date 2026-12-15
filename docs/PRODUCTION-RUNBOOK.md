@@ -76,7 +76,9 @@ Run it from cron or a systemd timer on the host:
 counts), keeps `<database>.pre-restore-<stamp>`, removes stale WAL files, swaps the file and verifies
 the result. It refuses in production without `--force`, and refuses when `DATABASE_URL` is set.
 
-Postgres: the provider owns snapshots and PITR. For a self-managed primary:
+Postgres: on Supabase's free tier there are no automatic backups and no PITR; see
+`docs/BACKUP-AND-RESTORE.md` §1.2 and §4 before relying on this. For a
+self-managed primary:
 
 ```bash
 pg_dump --format=custom --no-owner --file=aotm-$(date +%F).dump "$DATABASE_URL"
