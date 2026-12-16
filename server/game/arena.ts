@@ -1674,12 +1674,14 @@ export function sweepArenas(now = Date.now()): void {
 
 /* ------------------------------------------------------------- season pay -- */
 
-function settleSeasonRewards(char: Character, season: string): ArenaView['seasonPayout'] {
+function settleSeasonRewards(char: Character, season: string, now = Date.now()): ArenaView['seasonPayout'] {
   const previous = previousSeasonId(season);
   const window = seasonWindow(previous);
-  if (Date.now() < window.end) return null;
+  if (now < window.end) return null;
+  // Rank only fighters who actually played a rated bout, the same set the season
+  // ladder shows; an unplayed rating row must not dilute the top-20% payout.
   const ratings = all<RatingRow>(
-    'SELECT * FROM pvp_ratings WHERE season = ? ORDER BY rating DESC, peak DESC, char_id ASC',
+    'SELECT * FROM pvp_ratings WHERE season = ? AND rated_matches > 0 ORDER BY rating DESC, peak DESC, char_id ASC',
     previous,
   );
   const mine = ratings.find((row) => row.char_id === char.id);
@@ -1874,7 +1876,7 @@ export function arenaView(char: Character, now = Date.now()): ArenaView {
   const historyTotal = historyCount(char.id);
   const active = activeMatchFor(char.id);
   const defense = defenseRow(char.id, season);
-  const seasonPayout = settleSeasonRewards(char, season);
+  const seasonPayout = settleSeasonRewards(char, season, now);
   const ladderAvatars = avatarsFor([...ladderRows.map((entry) => entry.char_id), char.id]);
   const myAvatar = ladderAvatars.get(char.id) ?? null;
 

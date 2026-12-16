@@ -186,6 +186,8 @@ export interface BountyClaimResult {
   message: string;
   gold: number;
   xp: number;
+  levelUps: number;
+  level: number;
   board: BountyBoardView;
 }
 
@@ -252,10 +254,16 @@ export function claimBounty(char: Character, bountyId: string, now = Date.now())
       xp: def.xp,
       levelUps: level.levelUps,
     });
+    const levelNote =
+      level.levelUps > 0
+        ? ` Level ${fresh.level} reached: ${level.levelUps * 3} attribute point${level.levelUps * 3 === 1 ? '' : 's'} and ${level.levelUps} skill point${level.levelUps === 1 ? '' : 's'} earned.`
+        : '';
     return {
-      message: `${def.title} claimed: ${def.gold} gold and ${def.xp} experience.`,
+      message: `${def.title} claimed: ${def.gold} gold and ${def.xp} experience.${levelNote}`,
       gold: def.gold,
       xp: def.xp,
+      levelUps: level.levelUps,
+      level: fresh.level,
       board: bountyBoard(fresh, now),
     };
   });

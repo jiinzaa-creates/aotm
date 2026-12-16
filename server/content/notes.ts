@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-daily-loop-tells-the-truth',
+    date: '2026-12-16',
+    title: 'The daily loop tells the truth',
+    body: 'Daily now names the exact rung a claim pays even when the grace day pauses your streak, and says plainly that a grace day does not bank. The welcome bundle button shows both gold and XP and says it pays three daily rewards. A bounty claim now announces any level reached and the points earned. The Pass panel says the daily cap resets at midnight UTC and that points past the cap are not banked. The Arena now explains the seasonal soft reset and rank payouts, and payout ranks count only fighters who played a rated bout. Raids, bounties and faction wars now name their UTC reset times.',
+    tags: ['daily', 'play'],
+  },
+  {
     id: '2026-12-first-hour-tells-the-truth',
     date: '2026-12-16',
     title: 'The first hour tells the truth',

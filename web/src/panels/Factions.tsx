@@ -496,9 +496,10 @@ export default function FactionsPanel({ game }: PanelProps) {
           <div>
             <h4>War and territory</h4>
             <p>
-              Every faction world opens a six-hour war window each day. Kills there and supplied gold earn contribution;
-              the leading faction takes the world when the window closes. Holding a world gives its members +10%
-              experience there and 10% off their quartermaster.
+              Every faction world opens a six-hour war window each day, from 00:00 to 06:00 UTC; the card above shows
+              those moments in your own time. Kills there and supplied gold earn contribution; the leading faction takes
+              the world when the window closes. Holding a world gives its members +10% experience there and 10% off
+              their quartermaster.
             </p>
           </div>
         </div>

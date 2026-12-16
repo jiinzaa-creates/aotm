@@ -242,8 +242,11 @@ export default function PassPanel({ game, navigate }: PanelProps) {
           : 'Every tier of this season is reached.'}
         {ready.length > 0 ? ` ${ready.length} reward(s) ready to claim.` : ''}
         {view.cap.usedToday >= view.cap.limit
-          ? ` Daily cap reached (${formatCount(view.cap.limit)} points). More play counts again tomorrow, at ${localText(view.nextResetAt, now)}.`
-          : ` Today: ${formatCount(view.cap.usedToday)} of ${formatCount(view.cap.limit)} points.`}
+          ? ` Daily cap reached (${formatCount(view.cap.limit)} points). More play counts again at midnight UTC (${localText(view.nextResetAt, now)}).`
+          : ` Today (UTC): ${formatCount(view.cap.usedToday)} of ${formatCount(view.cap.limit)} points. The cap refills at midnight UTC (${localText(view.nextResetAt, now)}).`}{
+          ' '
+        }
+        Points past the daily cap are not banked for tomorrow.
       </p>
 
       {ready.length > 0 && (

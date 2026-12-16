@@ -132,8 +132,9 @@ export default function DailyPanel({ game }: PanelProps) {
       <p className="lede">
         One claim a day. Your next claim opens at {localText(view.nextResetAt, now)} — midnight UTC, the shared clock
         every player resets on — {relativeText(view.nextResetAt, now)}. One missed day keeps your run on the grace
-        day, a streak freeze holds a longer gap, and up to three unclaimed days bank for the next claim. Every reward
-        is gold, experience or a cosmetic — nothing here makes a fight easier.
+        day: the run pauses and you claim the same rung again, and that grace day does not bank. A streak freeze holds
+        a longer gap, and up to three unclaimed days bank for the next claim. Every reward is gold, experience or a
+        cosmetic — nothing here makes a fight easier.
       </p>
 
       {view.welcome && (
@@ -144,11 +145,14 @@ export default function DailyPanel({ game }: PanelProps) {
               <strong>
                 {view.welcome.daysAway} day{view.welcome.daysAway === 1 ? '' : 's'} since your last claim
               </strong>
-              <p className="fineprint">{view.welcome.streakNote}</p>
+              <p className="fineprint">
+                {view.welcome.streakNote} The bundle pays three daily rewards at the rung you hold.
+              </p>
             </div>
             {view.welcome.bundle ? (
               <button className="btn primary" disabled={busy || game.busy} onClick={() => void claimWelcome()}>
-                Claim welcome bundle · {formatCount(view.welcome.bundle.gold)} gold
+                Claim welcome bundle · {formatCount(view.welcome.bundle.gold)} gold +{' '}
+                {formatCount(view.welcome.bundle.xp)} XP
               </button>
             ) : (
               <Chip color="var(--good)">✓ bundle taken</Chip>
@@ -182,7 +186,7 @@ export default function DailyPanel({ game }: PanelProps) {
           <strong>{view.graceAvailable ? 'available' : 'used'}</strong>
           <small>
             {view.graceAvailable
-              ? 'One missed day keeps the streak instead of resetting it.'
+              ? 'One missed day keeps the streak instead of resetting it. The claim pauses at the same rung, and that day does not bank.'
               : 'A grace day was spent in the last seven days. One comes back every week.'}
           </small>
         </div>
@@ -197,7 +201,7 @@ export default function DailyPanel({ game }: PanelProps) {
           <small>
             {view.banked
               ? `${formatCount(view.banked.gold)} gold and ${formatCount(view.banked.xp)} XP pay on your next claim.`
-              : 'Up to three unclaimed days bank and pay on your next claim.'}
+              : 'Up to three unclaimed days bank and pay on your next claim. A day covered by the grace day does not bank.'}
           </small>
         </div>
       </section>
@@ -217,7 +221,7 @@ export default function DailyPanel({ game }: PanelProps) {
         </div>
         {view.canClaim ? (
           <button className="btn primary" disabled={busy || game.busy} onClick={() => void claim()}>
-            Claim day {Math.min(view.streak + 1, 7)}
+            Claim day {view.today.day}
           </button>
         ) : (
           <Chip color="var(--good)">✓ claimed</Chip>

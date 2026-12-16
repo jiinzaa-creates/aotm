@@ -575,6 +575,13 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
             Challenge a stored defense team the moment you arrive, or wait in the live queue for a fighter who is here
             now. Ratings, brackets and rewards are seasonal; the server decides every result.
           </p>
+          <p className="fineprint">
+            Each season lasts 28 days. When the next season starts, your rating begins at 1000 plus 25% of how far
+            above 1000 you finished, never below 100; wins, losses and rated bouts start again. Fighters with at least
+            5 rated bouts who finish in the top 20% of that season's ranked ladder are paid gold automatically when
+            they next open the Arena: 2,500 for first, 1,200 for second and third, 600 for the top 10%, and 300 for the
+            rest of the top 20%.
+          </p>
         </div>
         <div className="map-power">
           <span className="kicker">{arena.seasonLabel}</span>
@@ -701,8 +708,8 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
                     {timeAgo(arena.defense.updatedAt)}
                   </p>
                   <p className="fineprint">
-                    Rated defenses today: {arena.defensesToday}/{arena.defenseCap}. Later defenses still fight, but do
-                    not move your rating.
+                    Rated defenses this UTC day: {arena.defensesToday}/{arena.defenseCap}. The count resets at
+                    midnight UTC. Later defenses still fight, but do not move your rating.
                   </p>
                 </>
               ) : (

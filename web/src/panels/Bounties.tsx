@@ -168,6 +168,10 @@ export default function BountiesPanel({ game }: PanelProps) {
           <li>Progress stops at the count; extra kills never carry into the next hunt.</li>
           <li>A finished hunt keeps its pay until the board turns over. Claim it before then.</li>
           <li>The pay is fixed and shown before the hunt: gold and experience, never gear.</li>
+          <li>
+            The daily board turns over at midnight UTC; the weekly board turns over Monday at midnight UTC. The
+            countdowns above show those moments in your own time.
+          </li>
         </ul>
       </Panel>
     </div>

@@ -202,7 +202,7 @@ export default function RaidsPanel({ game, navigate }: PanelProps) {
           <h1 className="display">Raids</h1>
           <p className="lede">
             Four players, one shared health pool, and mechanics that fire on the boss&apos;s terms. A clear locks every
-            participant until the next Monday reset.
+            participant until the next Monday 00:00 UTC reset; the countdowns below show that moment in your own time.
           </p>
         </div>
         <div className="map-power">
