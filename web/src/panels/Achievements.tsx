@@ -30,11 +30,13 @@ interface AchievementRow {
   rewards: { kind: string; label: string; amount: number }[];
   unlocked: boolean;
   unlockedAt: number | null;
+  socialNeed: 'guild' | 'friend' | null;
   progress: { have: number; need: number };
 }
 
 interface AchievementsView {
   total: number;
+  soloTotal: number;
   unlocked: number;
   goldEarned: number;
   categories: { id: CategoryId; label: string; description: string }[];
@@ -137,6 +139,11 @@ export default function AchievementsPanel({ game, navigate }: PanelProps) {
         <div className="ach-meta">
           <strong>
             {entry.name}
+            {entry.socialNeed && (
+              <Chip color="#8b93a7">
+                {entry.socialNeed === 'guild' ? 'needs a guild' : 'needs a friend'}
+              </Chip>
+            )}
             {entry.title && <Chip color="var(--gold)">{entry.title}</Chip>}
           </strong>
           <small>{entry.desc}</small>
@@ -195,7 +202,8 @@ export default function AchievementsPanel({ game, navigate }: PanelProps) {
       />
       <p className="fineprint">
         {formatCount(view.goldEarned)} gold earned from {formatCount(view.unlocked)} achievement
-        {view.unlocked === 1 ? '' : 's'}.
+        {view.unlocked === 1 ? '' : 's'}. {formatCount(view.soloTotal)} of {formatCount(view.total)} records can be
+        earned alone; {formatCount(view.total - view.soloTotal)} need another player.
       </p>
 
       <Segmented value={filter} onChange={setFilter} options={options} label="Achievement filter" />

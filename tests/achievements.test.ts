@@ -345,6 +345,16 @@ test('the panel view reports progress from the same data the checks use', () => 
   const view = achievementsFor(loadCharacterOrThrow(charId), NOW);
   assert.equal(view.total, 22);
   assert.equal(view.list.length, 22);
+  assert.equal(view.soloTotal, 20, '20 of the 22 records can be earned alone');
+  const socialRows = view.list.filter((entry) => entry.socialNeed !== null);
+  assert.deepEqual(
+    socialRows.map((entry) => [entry.id, entry.socialNeed]).sort(),
+    [
+      ['first-friend', 'friend'],
+      ['guilded', 'guild'],
+    ],
+    'only the guild and friend records need another player',
+  );
   const voices = view.list.find((entry) => entry.id === 'fourteen-voices')!;
   assert.equal(voices.progress.have, 1);
   assert.equal(voices.progress.need, DIALOGUES.length);
@@ -621,5 +631,8 @@ test('the panel lede counts the live catalog instead of a fixed twenty', () => {
   const panel = readFileSync('web/src/panels/Achievements.tsx', 'utf8');
   assert.match(panel, /\{formatCount\(view\.total\)\} records of things you did/);
   assert.doesNotMatch(panel, /Twenty records/);
+  assert.match(panel, /records can be\s+earned alone/);
+  assert.match(panel, /needs a friend/);
+  assert.match(panel, /entry\.socialNeed/);
   assert.equal(ACHIEVEMENTS.length, 22, 'the live catalog is still twenty-two');
 });

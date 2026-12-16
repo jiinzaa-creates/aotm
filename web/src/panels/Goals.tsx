@@ -16,6 +16,7 @@ interface GoalRow {
   horizon: Horizon;
   gold: number;
   title: string | null;
+  needsGuild: boolean;
   progress: { have: number; need: number };
   pinned: boolean;
   completed: boolean;
@@ -31,7 +32,7 @@ interface GoalsView {
   suggested: GoalRow[];
   completed: GoalRow[];
   best: { label: string; value: string }[];
-  counts: { pinned: number; max: number; completed: number; total: number };
+  counts: { pinned: number; max: number; completed: number; total: number; soloTotal: number };
   goldEarned: number;
 }
 
@@ -146,6 +147,7 @@ export default function GoalsPanel({ game, navigate }: PanelProps) {
           <strong>
             {entry.name}
             {entry.pinned && !entry.completed && <span className="goal-pin">pinned</span>}
+            {entry.needsGuild && <Chip color="#8b93a7">needs a guild</Chip>}
             {entry.title && <Chip color="var(--gold)">{entry.title}</Chip>}
           </strong>
           <small>{entry.desc}</small>
@@ -191,7 +193,9 @@ export default function GoalsPanel({ game, navigate }: PanelProps) {
       />
       <p className="fineprint">
         {formatCount(view.goldEarned)} gold earned from {formatCount(view.counts.completed)} finished goal
-        {view.counts.completed === 1 ? '' : 's'}.
+        {view.counts.completed === 1 ? '' : 's'}. {formatCount(view.counts.soloTotal)} of{' '}
+        {formatCount(view.counts.total)} goals can be finished alone;{' '}
+        {formatCount(view.counts.total - view.counts.soloTotal)} need a guild.
       </p>
 
       {view.suggested.length > 0 && (

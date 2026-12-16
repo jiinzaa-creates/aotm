@@ -67,11 +67,15 @@ export interface AchievementView {
   rewards: { kind: string; label: string; amount: number }[];
   unlocked: boolean;
   unlockedAt: number | null;
+  /** Set when the record cannot be earned alone: it needs a guild or a friend. */
+  socialNeed: 'guild' | 'friend' | null;
   progress: AchievementProgress;
 }
 
 export interface AchievementsView {
   total: number;
+  /** Records that can be earned without another player. */
+  soloTotal: number;
   unlocked: number;
   goldEarned: number;
   categories: { id: AchievementCategory; label: string; description: string }[];
@@ -356,6 +360,12 @@ function earnedFor(def: AchievementDef, ctx: Context, events: AchievementEvent[]
 
 /* ------------------------------------------------------------------ views -- */
 
+function socialNeedFor(def: AchievementDef): 'guild' | 'friend' | null {
+  if (def.check.kind === 'guild') return 'guild';
+  if (def.check.kind === 'friends') return 'friend';
+  return null;
+}
+
 function viewOf(def: AchievementDef, ctx: Context): AchievementView {
   const unlockedAt = ctx.unlocked.get(def.id) ?? null;
   return {
@@ -369,6 +379,7 @@ function viewOf(def: AchievementDef, ctx: Context): AchievementView {
     rewards: rewardLabels(def),
     unlocked: unlockedAt !== null,
     unlockedAt,
+    socialNeed: socialNeedFor(def),
     progress: progressFor(def, ctx),
   };
 }
@@ -379,6 +390,7 @@ export function achievementsFor(char: Character, now = Date.now()): Achievements
   const unlocked = list.filter((entry) => entry.unlocked);
   return {
     total: list.length,
+    soloTotal: list.filter((entry) => entry.socialNeed === null).length,
     unlocked: unlocked.length,
     goldEarned: unlocked.reduce((sum, entry) => sum + entry.gold, 0),
     categories: ACHIEVEMENT_CATEGORIES.map((category) => ({ ...category })),

@@ -10,6 +10,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { all, one, run } from '../server/db.ts';
 import { validateContent } from '../server/content/index.ts';
 import { GOALS, GOAL_GOLD, GOAL_TOTAL_GOLD } from '../server/content/goals.ts';
@@ -161,6 +162,15 @@ test('a fresh character has every goal open and nothing pinned', () => {
   assert.equal(view.counts.pinned, 0);
   assert.equal(view.counts.completed, 0);
   assert.equal(view.counts.max, MAX_PINNED_GOALS);
+  assert.equal(view.counts.soloTotal, 24, '24 of the 28 goals can be finished without a guild');
+  const allRows = [...view.short, ...view.medium, ...view.long];
+  const guildRows = allRows.filter((row) => row.needsGuild).map((row) => row.key).sort();
+  assert.deepEqual(guildRows, ['guild-join', 'guild-level-2', 'guild-level-4', 'guild-war-chest']);
+  assert.equal(allRows.filter((row) => !row.needsGuild).length, 24);
+  const panel = readFileSync('web/src/panels/Goals.tsx', 'utf8');
+  assert.match(panel, /needs a guild/);
+  assert.match(panel, /goals can be finished alone/);
+  assert.match(panel, /view\.counts\.soloTotal/);
   assert.equal(view.pinned.length, 0);
   assert.equal(view.completed.length, 0);
   assert.equal(view.short.length + view.medium.length + view.long.length, GOALS.length);

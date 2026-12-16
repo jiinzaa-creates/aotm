@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-solo-road-is-marked',
+    date: '2026-12-16',
+    title: 'The solo road is marked',
+    body: 'The Ambitions board now marks guild goals with a needs a guild chip and says how many of the 28 goals can be finished alone: 24. The Achievements panel now marks records that need another player: Guilded needs a guild and Known by Name needs a friend. It also says how many of the 22 records can be earned alone: 20. Counts and goal rows come from the server.',
+    tags: ['solo', 'play'],
+  },
+  {
     id: '2026-12-long-road-tells-the-truth',
     date: '2026-12-16',
     title: 'The long road tells the truth',

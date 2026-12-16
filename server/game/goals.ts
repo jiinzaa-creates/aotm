@@ -50,6 +50,8 @@ export interface GoalRow {
   horizon: GoalHorizon;
   gold: number;
   title: string | null;
+  /** True when the goal reads guild state and cannot be finished without a guild. */
+  needsGuild: boolean;
   progress: GoalProgress;
   pinned: boolean;
   completed: boolean;
@@ -65,7 +67,7 @@ export interface GoalsView {
   suggested: GoalRow[];
   completed: GoalRow[];
   best: { label: string; value: string }[];
-  counts: { pinned: number; max: number; completed: number; total: number };
+  counts: { pinned: number; max: number; completed: number; total: number; soloTotal: number };
   goldEarned: number;
 }
 
@@ -190,6 +192,7 @@ function rowOf(def: GoalDef, ctx: GoalContext, char: Character, pin: PinRow | un
     horizon: def.horizon,
     gold: GOAL_GOLD[def.horizon],
     title: def.title ?? null,
+    needsGuild: def.kind === 'guild',
     progress,
     pinned: Boolean(pin) && completedAt === null,
     completed: completedAt !== null,
@@ -377,6 +380,7 @@ function buildView(char: Character, ctx: GoalContext, pins: Map<string, PinRow>)
       max: MAX_PINNED_GOALS,
       completed: completed.length,
       total: rows.length,
+      soloTotal: rows.filter((row) => !row.needsGuild).length,
     },
     goldEarned: completed.reduce((sum, row) => sum + row.gold, 0),
   };
