@@ -1161,27 +1161,33 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
     char.id,
   );
   if (!row) throw new HttpError(404, 'That item is not in your bag, ready to deposit.', 'no_item');
-  if (
-    bankSlotLimitFor(guild) <=
-    one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_bank WHERE guild_id = ?', guild.id)!.n
-  ) {
-    throw new HttpError(409, 'The guild vault is full.', 'vault_full');
-  }
   const item = parseItem(row.item_json);
 
   tx(() => {
+    const freshGuild = guildRow(guild.id);
+    if (!freshGuild) throw new HttpError(404, 'Guild not found.', 'no_guild');
+    if (
+      bankSlotLimitFor(freshGuild) <=
+      one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_bank WHERE guild_id = ?', freshGuild.id)!.n
+    ) {
+      throw new HttpError(409, 'The guild vault is full.', 'vault_full');
+    }
+    // Re-check the bag row inside the transaction so two concurrent deposits
+    // cannot move the same inventory row twice.
+    const freshRow = one<{ id: string }>('SELECT id FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL', row.id, char.id);
+    if (!freshRow) throw new HttpError(404, 'That item is not in your bag, ready to deposit.', 'no_item');
     run(
       'INSERT INTO guild_bank (id, guild_id, item_json, qty, deposited_by, deposited_at) VALUES (?, ?, ?, ?, ?, ?)',
       randomUUID(),
-      guild.id,
+      freshGuild.id,
       row.item_json,
       row.qty,
       char.id,
       Date.now(),
     );
     removeItem(char.id, row.id, row.qty);
-    bankLog(guild.id, char, 'deposit', `Deposited ${item.name} x${row.qty}`, row.qty);
-    advanceMissions(guild.id, 'items', row.qty, char.id);
+    bankLog(freshGuild.id, char, 'deposit', `Deposited ${item.name} x${row.qty}`, row.qty);
+    advanceMissions(freshGuild.id, 'items', row.qty, char.id);
   });
 
   const view = guildView(guildRow(guild.id)!, char.id);
@@ -1201,8 +1207,9 @@ export function withdrawItemFromGuild(char: Character, bankId: string): GuildVie
   const item = parseItem(row.item_json);
 
   tx(() => {
+    const deleted = run('DELETE FROM guild_bank WHERE id = ? AND guild_id = ?', row.id, guild.id);
+    if (deleted.changes !== 1) throw new HttpError(409, 'That item is no longer in the vault.', 'no_item');
     addItem(char.id, item, row.qty);
-    run('DELETE FROM guild_bank WHERE id = ?', row.id);
     bankLog(guild.id, char, 'withdraw', `Withdrew ${item.name} x${row.qty}`, row.qty);
   });
 
@@ -1218,19 +1225,28 @@ export function purchaseGuildUpgrade(char: Character, key: string): GuildView {
   requirePermission(guild, char.id, 'upgrade', 'Only the guild leader can buy upgrades.');
   const def = GUILD_UPGRADE_BY_KEY.get(key);
   if (!def) throw new HttpError(404, 'No such guild upgrade.', 'no_upgrade');
-  const owned = upgradeLevel(guild.id, key);
-  if (owned >= def.maxLevel) throw new HttpError(409, 'That upgrade is already at its highest level.', 'max_level');
-  const cost = guildUpgradeCost(def, owned);
-  if (guild.treasury < cost) {
-    throw new HttpError(400, `That upgrade costs ${cost} gold from the treasury.`, 'insufficient_treasury');
-  }
 
   tx(() => {
-    run('UPDATE guilds SET treasury = treasury - ?, updated_at = ? WHERE id = ?', cost, Date.now(), guild.id);
+    const freshGuild = guildRow(guild.id);
+    if (!freshGuild) throw new HttpError(404, 'Guild not found.', 'no_guild');
+    const owned = upgradeLevel(freshGuild.id, key);
+    if (owned >= def.maxLevel) throw new HttpError(409, 'That upgrade is already at its highest level.', 'max_level');
+    const cost = guildUpgradeCost(def, owned);
+    if (freshGuild.treasury < cost) {
+      throw new HttpError(400, `That upgrade costs ${cost} gold from the treasury.`, 'insufficient_treasury');
+    }
+    const paid = run(
+      'UPDATE guilds SET treasury = treasury - ?, updated_at = ? WHERE id = ? AND treasury >= ?',
+      cost,
+      Date.now(),
+      freshGuild.id,
+      cost,
+    );
+    if (paid.changes !== 1) throw new HttpError(400, `That upgrade costs ${cost} gold from the treasury.`, 'insufficient_treasury');
     if (owned === 0) {
       run(
         'INSERT INTO guild_upgrades (guild_id, upgrade_key, level, purchased_at) VALUES (?, ?, 1, ?)',
-        guild.id,
+        freshGuild.id,
         key,
         Date.now(),
       );
@@ -1239,12 +1255,12 @@ export function purchaseGuildUpgrade(char: Character, key: string): GuildView {
         'UPDATE guild_upgrades SET level = ?, purchased_at = ? WHERE guild_id = ? AND upgrade_key = ?',
         owned + 1,
         Date.now(),
-        guild.id,
+        freshGuild.id,
         key,
       );
     }
-    bankLog(guild.id, char, 'gold_spend', `Bought ${def.name} level ${owned + 1}`, cost);
-    syncMemberLimit(guild.id);
+    bankLog(freshGuild.id, char, 'gold_spend', `Bought ${def.name} level ${owned + 1}`, cost);
+    syncMemberLimit(freshGuild.id);
   });
 
   const view = guildView(guildRow(guild.id)!, char.id);
