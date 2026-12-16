@@ -277,7 +277,7 @@ export default function FactionsPanel({ game }: PanelProps) {
       {vendor && (
         <Panel
           title={vendor.title}
-          kicker={`${vendor.npcName} · ${vendor.location.name} · ${vendorItems.length} of ${vendor.items.length} items`}
+          kicker={`${vendor.npcName} · ${vendor.location.name} · ${vendorItems.length} of ${vendor.items.length} item${vendor.items.length === 1 ? '' : 's'}`}
           className="span-2"
         >
           <div className="vendor-head">

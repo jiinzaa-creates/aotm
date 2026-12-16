@@ -226,8 +226,8 @@ export default function PassPanel({ game, navigate }: PanelProps) {
   return (
     <Panel
       title="Pass"
-      kicker={`Season ${view.season.id.slice(1)} · ${view.season.name} · ${view.season.daysLeft} day(s) left · ends ${localText(view.season.endsAt, now)}`}
-      actions={<Chip color="var(--gold)">{formatCount(view.points)} points</Chip>}
+      kicker={`Season ${view.season.id.slice(1)} · ${view.season.name} · ${view.season.daysLeft} day${view.season.daysLeft === 1 ? '' : 's'} left · ends ${localText(view.season.endsAt, now)}`}
+      actions={<Chip color="var(--gold)">{formatCount(view.points)} point${view.points === 1 ? '' : 's'}</Chip>}
     >
       <p className="lede">
         The pass costs nothing. Win fights, claim quests, level up and enter new worlds, and the season track opens.

@@ -624,7 +624,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         if (char.stamina < HEAVY_COST) throw new HttpError(400, 'Not enough stamina for a heavy attack.', 'no_stamina');
         char.stamina -= HEAVY_COST;
         if (!chance(0.84 + stats.attrs.dex * 0.004)) {
-          logs.push({ text: 'Your heavy attack goes wide. ' + enemyStats.name + ' steps aside.', kind: 'action' });
+          logs.push({ text: `Your heavy attack goes wide. ${enemyStats.name} steps aside.`, kind: 'action' });
           break;
         }
         const res = rollDamage({
