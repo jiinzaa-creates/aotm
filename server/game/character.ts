@@ -150,7 +150,7 @@ export function refundablePoints(char: Character): number {
  * character is free, later ones cost 50 × level. Level, experience and gear are
  * not touched: only the attribute spread is unwound.
  */
-export function respec(charId: string): {
+export function respec(charId: string, expectedCost?: number | null): {
   character: Character;
   refund: number;
   cost: number;
@@ -165,6 +165,21 @@ export function respec(charId: string): {
     }
     const free = !char.respecUsed;
     const cost = free ? 0 : respecCost(char);
+    // A stale screen can show the first respec as free, or an older price after
+    // a level-up. Refuse before any gold moves when the price changed since the
+    // client rendered it.
+    if (expectedCost !== undefined && expectedCost !== null) {
+      if (!Number.isInteger(expectedCost) || expectedCost < 0) {
+        throw new HttpError(400, 'The expected respec cost must be a whole number.', 'bad_expected_cost');
+      }
+      if (expectedCost !== cost) {
+        throw new HttpError(
+          409,
+          `The respec costs ${cost} gold now. Nothing was charged. Read the sheet again.`,
+          'price_changed',
+        );
+      }
+    }
     if (cost > 0) spendGold(char, cost);
     for (const key of ATTR_KEYS) char.attrs[key] = ATTR_BASE;
     char.attributePoints += refund;

@@ -430,7 +430,9 @@ export function Modal({
           ),
         )
       : [];
-    (focusable[0] ?? dialog)?.focus();
+    // A dialog can name its safe default (a confirm's Cancel button).
+    const preferred = dialog?.querySelector<HTMLElement>('[data-autofocus]');
+    (preferred ?? focusable[0] ?? dialog)?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -509,7 +511,7 @@ export function ConfirmDialog({
           <button className={`btn ${danger ? 'danger' : 'primary'}`} disabled={busy} onClick={onConfirm}>
             {confirmLabel}
           </button>
-          <button className="btn ghost" onClick={onClose}>
+          <button className="btn ghost" data-autofocus onClick={onClose}>
             {cancelLabel}
           </button>
         </div>

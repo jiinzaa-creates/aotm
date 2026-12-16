@@ -1104,23 +1104,52 @@ export default function InventoryPanel({ game }: PanelProps) {
                   <button
                     className="btn"
                     disabled={game.busy}
-                    onClick={() => game.act('/api/inventory/enhance', { itemId: selected.inventoryId })}
+                    onClick={() => {
+                      const target = selected;
+                      if (target.upgrade >= 5) {
+                        const message =
+                          `Enhance “${target.name}” from +${target.upgrade} to +${target.upgrade + 1}? ` +
+                          `This costs ${enhanceCost} gold and ${enhanceDust} Aether Dust (${enhanceChance}% chance). ` +
+                          `You have ${formatCount(state.character.gold)} gold; ${formatCount(
+                            Math.max(0, state.character.gold - enhanceCost),
+                          )} remain after. ` +
+                          `On a failed try at +5 or above, the item can drop one level to +${target.upgrade - 1}.`;
+                        if (!window.confirm(message)) return;
+                      }
+                      void game.act('/api/inventory/enhance', { itemId: target.inventoryId });
+                    }}
                   >
                     Enhance +{selected.upgrade + 1}
                     <small>
-                      {enhanceCost} gold · {enhanceDust} dust · {enhanceChance}%
+                      {enhanceCost} gold ({formatCount(state.character.gold)} →{' '}
+                      {formatCount(Math.max(0, state.character.gold - enhanceCost))}) · {enhanceDust} dust ·{' '}
+                      {enhanceChance}%
                     </small>
                   </button>
                   <button
                     className="btn ghost"
                     disabled={game.busy || Boolean(selected.kept)}
                     title={selected.kept ? 'Kept — unmark to salvage' : 'Salvage'}
-                    onClick={() => game.act('/api/inventory/salvage', { itemId: selected.inventoryId })}
+                    onClick={() => {
+                      const target = selected;
+                      if (
+                        !window.confirm(
+                          `Salvage “${target.name}”${target.qty > 1 ? ` ×${target.qty}` : ''}? It is destroyed for Aether Dust and gold, and cannot be bought back.`,
+                        )
+                      )
+                        return;
+                      void game.act('/api/inventory/salvage', { itemId: target.inventoryId });
+                    }}
                   >
                     Salvage
                     {selected.kept && <small>Kept — unmark to salvage</small>}
                   </button>
                 </>
+              )}
+              {implemented(selected) && selected.upgrade >= 5 && (
+                <p className="fineprint">
+                  At +5 or higher, a failed enhancement can drop {selected.name} one level.
+                </p>
               )}
               <button
                 className="btn ghost"

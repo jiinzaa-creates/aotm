@@ -139,6 +139,7 @@ export default function HousingPanel({ game }: PanelProps) {
   const [note, setNote] = useState('');
   const [signing, setSigning] = useState(false);
   const [pendingUpgrade, setPendingUpgrade] = useState('');
+  const [pendingBuy, setPendingBuy] = useState('');
   const [olderBook, setOlderBook] = useState<GuestbookEntry[]>([]);
   const [olderVisit, setOlderVisit] = useState<GuestbookEntry[]>([]);
   const [loadingBook, setLoadingBook] = useState(false);
@@ -329,6 +330,7 @@ export default function HousingPanel({ game }: PanelProps) {
         <div className="shop-grid">
           {view.types.map((type) => {
             const shortfall = Math.max(0, type.price - view.gold);
+            const armed = pendingBuy === type.id;
             return (
               <div key={type.id} className="shop-entry">
                 <div
@@ -345,10 +347,26 @@ export default function HousingPanel({ game }: PanelProps) {
                 <button
                   className="btn tiny primary"
                   disabled={game.busy || shortfall > 0}
-                  onClick={() => act('/api/house/buy', { houseType: type.id })}
-                  title={shortfall > 0 ? `You need ${formatCount(shortfall)} more gold` : 'Buy this house'}
+                  onClick={() => {
+                    if (!armed) {
+                      setPendingBuy(type.id);
+                      return;
+                    }
+                    setPendingBuy('');
+                    void act('/api/house/buy', { houseType: type.id });
+                  }}
+                  title={
+                    shortfall > 0
+                      ? `You need ${formatCount(shortfall)} more gold`
+                      : armed
+                        ? `Confirm buying the ${type.name}`
+                        : `Buy the ${type.name} for ${formatCount(type.price)} gold`
+                  }
                 >
-                  {formatCount(type.price)} g{shortfall > 0 && <small>{formatCount(shortfall)} short</small>}
+                  {armed
+                    ? `Confirm ${formatCount(type.price)} g · ${formatCount(view.gold - type.price)} left`
+                    : `${formatCount(type.price)} g`}
+                  {shortfall > 0 && <small>{formatCount(shortfall)} short</small>}
                 </button>
               </div>
             );

@@ -22,6 +22,7 @@ import {
   Panel,
   ProgressRow,
   RarityChip,
+  formatCount,
   rarityColor,
   useCollapse,
   useUiPref,
@@ -906,14 +907,17 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
               onClose={() => setRespecOpen(false)}
               onConfirm={() => {
                 setRespecOpen(false);
-                void game.act('/api/character/respec', {});
+                const expectedCost = character.respec.free ? 0 : character.respec.cost;
+                void game.act('/api/character/respec', { expectedCost });
               }}
             >
               All {character.respec.refund} allocated point(s) return to the pool. Your level, experience and equipment
               stay exactly as they are.{' '}
               {character.respec.free
                 ? 'This first respec is free.'
-                : `This respec costs ${character.respec.cost} gold.`}
+                : `This respec costs ${formatCount(character.respec.cost)} gold. You have ${formatCount(
+                    character.gold,
+                  )} gold; ${formatCount(Math.max(0, character.gold - character.respec.cost))} remain after.`}
             </ConfirmDialog>
           </Panel>
 

@@ -56,6 +56,7 @@ const SORTS: SortOption<SortKey>[] = [
 export default function CosmeticsPanel({ game, navigate }: PanelProps) {
   const [view, setView] = useState<CosmeticsView | null>(null);
   const [error, setError] = useState('');
+  const [buying, setBuying] = useState('');
 
   const [search, setSearch] = useUiPref('cosmetics.search', '');
   const [slotFilter, setSlotFilter] = useUiPref<string>('cosmetics.slot', 'all');
@@ -172,6 +173,7 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
 
   function row(item: CosmeticView) {
     const shortfall = Math.max(0, item.price - gold);
+    const armed = buying === item.id;
     return (
       <div key={item.id} className="shop-entry">
         <div
@@ -211,10 +213,26 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
           <button
             className="btn tiny"
             disabled={game.busy || shortfall > 0}
-            onClick={() => act('/api/cosmetics/buy', { cosmeticId: item.id })}
-            title={shortfall > 0 ? `You need ${formatCount(shortfall)} more gold` : 'Buy this cosmetic'}
+            onClick={() => {
+              if (!armed) {
+                setBuying(item.id);
+                return;
+              }
+              setBuying('');
+              void act('/api/cosmetics/buy', { cosmeticId: item.id });
+            }}
+            title={
+              shortfall > 0
+                ? `You need ${formatCount(shortfall)} more gold`
+                : armed
+                  ? `Confirm buying ${item.name}`
+                  : 'Buy this cosmetic — click again to confirm'
+            }
           >
-            {formatCount(item.price)} g{shortfall > 0 && <small>{formatCount(shortfall)} short</small>}
+            {armed
+              ? `Confirm ${formatCount(item.price)} g · ${formatCount(gold - item.price)} left`
+              : `${formatCount(item.price)} g`}
+            {shortfall > 0 && <small>{formatCount(shortfall)} short</small>}
           </button>
         )}
       </div>

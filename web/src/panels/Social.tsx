@@ -101,6 +101,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const [mentorship, setMentorship] = useState<MentorshipView | null>(null);
   const [mentorName, setMentorName] = useState('');
   const [mentorBusy, setMentorBusy] = useState('');
+  const [endPair, setEndPair] = useState<{ id: string; otherName: string; role: string } | null>(null);
   const { isOpen, toggle } = useCollapse('social', {
     letters: true,
     requests: true,
@@ -1086,7 +1087,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                       <button
                         className="btn tiny danger"
                         disabled={Boolean(mentorBusy)}
-                        onClick={() => void mentorshipAct('/api/mentorship/end', { id: pair.id })}
+                        onClick={() => setEndPair({ id: pair.id, otherName: pair.otherName, role: pair.role })}
                       >
                         End pair
                       </button>
@@ -1680,6 +1681,27 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
         }}
       >
         They are removed from your friend list. They are not told, and you can send a new request later.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(endPair)}
+        title={endPair ? `End the mentorship with ${endPair.otherName}?` : 'End mentorship'}
+        confirmLabel="End the pair"
+        busy={Boolean(mentorBusy)}
+        onClose={() => setEndPair(null)}
+        onConfirm={() => {
+          if (!endPair) return;
+          const id = endPair.id;
+          setEndPair(null);
+          void mentorshipAct('/api/mentorship/end', { id });
+        }}
+      >
+        {endPair &&
+          (endPair.role === 'mentor'
+            ? `${endPair.otherName} stops being your mentee`
+            : `${endPair.otherName} stops being your mentor`)}{' '}
+        at once. Claimed milestones, gold, honour points and titles stay yours; anything unclaimed is forfeited. You can
+        ask again later.
       </ConfirmDialog>
     </div>
   );

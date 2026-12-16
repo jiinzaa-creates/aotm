@@ -262,6 +262,12 @@ export default function CombatStage({
                 disabled={game.busy}
                 title="As leader, leaving disbands the party."
                 onClick={async () => {
+                  if (
+                    !window.confirm(
+                      'Leave the party now? You step out of the shared fight and lose your place in any loot vote already open. If you lead the party, it disbands for every member.',
+                    )
+                  )
+                    return;
                   const res = await game.act('/api/party/leave', {});
                   if (res) await game.refresh();
                 }}

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-no-accidental-ruin',
+    date: '2026-12-16',
+    title: 'No accidental ruin',
+    body: 'Costly or lasting actions now ask first and name what is at stake. Salvaging an item, ending a mentorship, leaving a party mid-fight, buying a house or a cosmetic, and enhancing gear at +5 or above all show the item, the gold or the person before it happens. Respec refuses a stale screen instead of charging a different price, and a paid respec shows your gold before and after. Cancel is the safe default in every confirm. Nothing else changed.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-signal-drops',
     date: '2026-12-15',
     title: 'The signal drops, nothing is lost',
@@ -763,7 +770,7 @@ export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
 /** The seed for accounts that existed before this screen: they see one badge. */
 export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
 /** UTC day of the newest player-visible change this batch ships; the freshness guard fails if the newest note is older. */
-export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-15';
+export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-16';
 
 export function isNoteId(value: unknown): value is string {
   return typeof value === 'string' && NOTE_BY_ID.has(value);

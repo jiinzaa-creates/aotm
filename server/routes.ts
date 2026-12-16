@@ -2485,7 +2485,11 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       const char = activeChar(ctx);
       rateLimit(`respec:${char.id}`, 6, 60_000);
-      const result = respec(char.id);
+      const body = (ctx.body ?? {}) as { expectedCost?: unknown; expected_cost?: unknown };
+      const raw = body.expectedCost ?? body.expected_cost;
+      const expectedCost =
+        raw === undefined || raw === null || raw === '' ? undefined : typeof raw === 'number' ? raw : Number(raw);
+      const result = respec(char.id, expectedCost);
       return {
         state: buildState(char.id),
         message: result.message,
