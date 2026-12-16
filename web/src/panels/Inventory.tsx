@@ -66,7 +66,13 @@ const affixValue = (affix: { stat: string; value: number }) =>
 /** The Character sheet sends the player here with `#inventory?item=<id>`. */
 function focusFromHash(): string | null {
   const match = window.location.hash.match(/^#inventory\?item=([^&]+)/);
-  return match ? decodeURIComponent(match[1]!) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]!);
+  } catch {
+    // A malformed escape sequence is not a real item id; land on the empty bag.
+    return null;
+  }
 }
 
 function scrollToDetails(): void {

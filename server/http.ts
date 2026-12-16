@@ -127,8 +127,13 @@ function match(route: string, path: string): Record<string, string> | null {
   for (let i = 0; i < a.parts.length; i++) {
     const rp = a.parts[i]!;
     const bp = b[i]!;
-    if (rp.startsWith(':')) out[rp.slice(1)] = decodeURIComponent(bp);
-    else if (rp !== bp) return null;
+    if (rp.startsWith(':')) {
+      try {
+        out[rp.slice(1)] = decodeURIComponent(bp);
+      } catch {
+        return null;
+      }
+    } else if (rp !== bp) return null;
   }
   return out;
 }
@@ -368,7 +373,12 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, dis
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
   if (url.pathname.startsWith('/api/') || url.pathname === '/ws') return false;
 
-  const rawPath = decodeURIComponent(url.pathname);
+  let rawPath: string;
+  try {
+    rawPath = decodeURIComponent(url.pathname);
+  } catch {
+    return false;
+  }
   const safe = normalize(rawPath).replace(/^(\.\.[/\\])+/, '');
   let filePath = join(distDir, safe);
   if (rawPath === '/' || !extname(safe)) filePath = join(distDir, 'index.html');
