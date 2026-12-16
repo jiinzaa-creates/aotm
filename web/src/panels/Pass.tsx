@@ -309,6 +309,7 @@ export default function PassPanel({ game, navigate }: PanelProps) {
       )}
 
       <p className="fineprint" style={{ marginTop: 18 }}>
+        Claim a tier before the season ends: an unclaimed reward does not carry into the next season.
         A claimed reward is owned by the account, and a season item stays with it: it cannot be sold, salvaged or
         listed. Wear a cosmetic from the{' '}
         <button className="btn tiny ghost" onClick={() => navigate('cosmetics')}>

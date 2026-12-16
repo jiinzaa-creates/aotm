@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-return-is-honest',
+    date: '2026-12-16',
+    title: 'The return is honest',
+    body: 'After seven days away, the welcome bundle is now offered again on your next long return; before, it was paid only once per character. The Pass panel now says plainly that an unclaimed reward does not carry into the next season, and a live arena bout now warns that missing two rounds in a row forfeits the bout. Streaks, rewards and every other rule work as before.',
+    tags: ['daily', 'play'],
+  },
+  {
     id: '2026-12-no-accidental-ruin',
     date: '2026-12-16',
     title: 'No accidental ruin',

@@ -351,7 +351,7 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
             </h1>
             <p className="lede">
               {match.mode === 'live'
-                ? 'Both actions are hidden until the round resolves. If the timer runs out you guard.'
+                ? 'Both actions are hidden until the round resolves. If the timer runs out you guard; miss two rounds in a row and you forfeit the bout.'
                 : `You are fighting ${match.opponent.name}'s stored defense. Their tactics decide its answers.`}
             </p>
           </div>

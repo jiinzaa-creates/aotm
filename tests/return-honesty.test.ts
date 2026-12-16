@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { all, one, run } from '../server/db.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
 import { noticesUnread } from '../server/notices.ts';
@@ -37,4 +38,14 @@ test('an expired letter does not count in the badge once a clock is supplied', (
 test('the season id changes with the clock, not with stored progress', () => {
   assert.equal(passSeasonId(PASS_SEASON.epoch), 's1');
   assert.equal(passSeasonId(PASS_SEASON.epoch + 28 * 86_400_000), 's2');
+});
+
+test('the arena warns that two missed rounds forfeit a live bout', () => {
+  const source = readFileSync('web/src/panels/Arena.tsx', 'utf8');
+  assert.match(source, /miss two rounds in a row and you forfeit the bout/);
+});
+
+test('the pass panel says an unclaimed reward ends with the season', () => {
+  const source = readFileSync('web/src/panels/Pass.tsx', 'utf8');
+  assert.match(source, /an unclaimed reward does not carry into the next season/);
 });

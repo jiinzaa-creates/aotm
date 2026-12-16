@@ -311,6 +311,26 @@ test('a welcome bundle needs seven days away and pays three claims at the curren
   assert.equal(loadCharacterOrThrow(charId).gold, rewardForStreak(1).gold * 3, 'the second call paid nothing');
 });
 
+test('a welcome bundle is offered again after another seven days away', () => {
+  const { charId } = seedCharacter(0);
+  seedDaily(charId, { daysAgo: DAILY_WELCOME_AFTER_DAYS, streak: 0 });
+
+  // First return: take the bundle and claim the day's reward, which is how a
+  // normal return ends.
+  claimWelcomeBundle(charId, NOW);
+  claimDaily(charId, NOW);
+  assert.equal(dailyFor(loadCharacterOrThrow(charId), NOW + 60_000).welcome, null, 'no welcome once the daily is claimed');
+
+  // Second return, seven days later: the bundle is a fresh return, not spent forever.
+  const later = NOW + DAILY_WELCOME_AFTER_DAYS * DAY_MS;
+  const view = dailyFor(loadCharacterOrThrow(charId), later);
+  assert.ok(view.welcome, 'another long absence earns the summary again');
+  assert.equal(view.welcome!.claimed, false);
+  assert.equal(view.welcome!.bundle!.gold, rewardForStreak(1).gold * 3);
+  const second = claimWelcomeBundle(charId, later);
+  assert.equal(second.reward.gold, rewardForStreak(1).gold * 3);
+});
+
 test('a return shorter than seven days offers no bundle', () => {
   const { charId } = seedCharacter(0);
   seedDaily(charId, { daysAgo: 3, streak: 2, freezes: 1 });

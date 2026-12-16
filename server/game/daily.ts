@@ -312,8 +312,11 @@ function welcomeFor(status: DailyStatus, char: Character): WelcomeView | null {
   const row = status.row;
   if (!row || status.gap < DAILY_WELCOME_AFTER_DAYS) return null;
   const rung = rewardForStreak(status.claimStreak);
-  // Once per return: a bundle already taken after this claim is not offered twice.
-  const claimed = row.welcome_bundle_day >= row.last_day;
+  // Once per return: a bundle taken after the last claim is not offered twice.
+  // Claiming a daily reward advances last_day past the bundle day, so the next
+  // long absence offers a fresh bundle. Strictly greater keeps this true when a
+  // bundle and a daily claim land on the same UTC day.
+  const claimed = row.welcome_bundle_day > row.last_day;
   const note =
     status.state === 'paused'
       ? 'Your streak paused on the grace day instead of breaking.'
