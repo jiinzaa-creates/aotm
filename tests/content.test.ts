@@ -20,10 +20,23 @@ import {
 } from '../server/content/index.ts';
 import { STATUSES } from '../server/content/abilities.ts';
 import { shopFor, priceFor } from '../server/game/shop.ts';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 test('content validates with zero errors at boot', () => {
   const errors = validateContent();
   assert.deepEqual(errors, [], `content errors:\n${errors.join('\n')}`);
+});
+
+test('every species baseArt reference resolves to a shipped file', () => {
+  for (const species of SPECIES) {
+    if (species.baseArt) {
+      assert.ok(
+        existsSync(join(process.cwd(), 'web/public/art/avatar', species.baseArt)),
+        `${species.id}: ${species.baseArt} does not resolve`,
+      );
+    }
+  }
 });
 
 test('content version is present and semver-ish', () => {

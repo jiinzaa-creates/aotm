@@ -17,7 +17,6 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'martial',
     palette: ['#c8d4e6', '#5d7fa8'],
-    baseArt: 'bases/human.png',
     // The baseline body: no wings, no horns, nothing to draw over the base.
   },
   {
@@ -33,7 +32,6 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'ki',
     palette: ['#ffcf7a', '#b4442a'],
-    baseArt: 'bases/vaelin.png',
     // War Blood shows on the skin: gold and red paint in the Vaelin palette.
     features: [{ id: 'war-markings', label: 'War markings', art: 'features/vaelin-war-markings.png', layer: 'body' }],
   },
@@ -50,7 +48,6 @@ export const SPECIES: SpeciesDef[] = [
     },
     affinity: 'arcane',
     palette: ['#b6a7ff', '#4a3c8c'],
-    baseArt: 'bases/veyra.png',
     // Psions carry loose thought: violet wisps that drift around the head.
     features: [{ id: 'mind-wisps', label: 'Mind wisps', art: 'features/veyra-mind-wisps.png', layer: 'front' }],
   },
