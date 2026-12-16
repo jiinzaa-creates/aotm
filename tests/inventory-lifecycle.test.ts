@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { run } from '../server/db.ts';
 import { uid, type ItemInstance, type Slot } from '../server/core.ts';
 import { loadCharacterOrThrow, addItem, derivedFor } from '../server/game/character.ts';
-import { EQUIP_SLOTS, equip, inventoryView, sell, hasBagRoom, unequip } from '../server/game/inventory.ts';
+import { EQUIP_SLOTS, enhance, enhancePreview, equip, inventoryView, sell, hasBagRoom, unequip } from '../server/game/inventory.ts';
 import { saveLoadout, applyLoadout, loadoutsFor } from '../server/game/loadouts.ts';
 import { setWardrobeOverride, clearWardrobeOverride } from '../server/game/avatar.ts';
 import { buyFromMerchant } from '../server/game/shop.ts';
@@ -178,4 +179,20 @@ test('a blocked seller is absent from the market list', () => {
   blockPlayer(viewerId, seller.name);
   const listings = marketListings(viewerId);
   assert.equal(listings.some((entry) => entry.sellerName === seller.name), false);
+});
+
+test('maximum enhancement +10 is finished and refuses +11, and the panel disables it', () => {
+  const charId = seed();
+  const item = { ...gear(`${RUN}-maxed-1`, 'weapon', 10), upgrade: 10 };
+  addItem(charId, item);
+  const beforeGold = loadCharacterOrThrow(charId).gold;
+  assert.equal(enhancePreview(item).maxed, true, 'server preview marks +10 as maxed');
+  assert.equal(enhancePreview({ ...item, upgrade: 9 }).maxed, false, '+9 can still be enhanced');
+  assert.equal(codeOf(() => enhance(charId, item.id)), 'maxed', 'server refuses +11');
+  assert.equal(loadCharacterOrThrow(charId).gold, beforeGold, 'no gold is spent on the refusal');
+  const panel = readFileSync('web/src/panels/Inventory.tsx', 'utf8');
+  assert.match(panel, /selected\.upgrade >= 10/);
+  assert.match(panel, /disabled=\{game\.busy \|\| enhanceMaxed\}/);
+  assert.match(panel, /Maximum \+10/);
+  assert.match(panel, /No further enhancement/);
 });

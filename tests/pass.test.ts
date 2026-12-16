@@ -444,6 +444,28 @@ test('the whole season pays six attribute points, four items and one title', () 
   assert.equal(claims.length, 6);
 });
 
+test('season rollover starts points and claims at zero and does not carry an unclaimed tier', () => {
+  const { userId, charId } = seedCharacter();
+  const epoch = PASS_SEASON.epoch;
+  const seasonOne = epoch + 2 * DAY + 12 * 3_600_000;
+  const seasonTwo = epoch + 28 * DAY + 12 * 3_600_000;
+  assert.equal(passSeasonId(seasonOne), 's1');
+  assert.equal(passSeasonId(seasonTwo), 's2');
+  grantPoints(userId, 1500, 's1');
+  claimPassTier(charId, 1, seasonOne);
+
+  const rolled = passFor(loadCharacterOrThrow(charId), seasonTwo);
+  assert.equal(rolled.season.id, 's2');
+  assert.equal(rolled.points, 0, 'season one points do not carry into season two');
+  assert.equal(rolled.tiers[0]!.claimed, false, 'a season one claim is history, not a season two claim');
+  assert.equal(rolled.tiers[0]!.reached, false, 'the tier must be earned again in season two');
+  assert.equal(
+    codeOf(() => claimPassTier(charId, 1, seasonTwo)),
+    'tier_locked',
+    'an unclaimed or past-season tier pays nothing in the new season until earned again',
+  );
+});
+
 test('progress and claims are account-wide', () => {
   const first = seedCharacter();
   const second = seedCharacter(0, first.userId);

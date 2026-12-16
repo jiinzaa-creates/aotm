@@ -591,6 +591,7 @@ export default function InventoryPanel({ game }: PanelProps) {
   const enhanceCost = selected ? 40 * selected.tier * (selected.upgrade + 1) : 0;
   const enhanceDust = selected ? 1 + Math.floor(selected.upgrade / 2) + selected.tier : 0;
   const enhanceChance = selected ? Math.max(35, Math.round((0.95 - selected.upgrade * 0.06) * 100)) : 0;
+  const enhanceMaxed = selected ? selected.upgrade >= 10 : false;
 
   /* ------------------------------------------------------------- crafting -- */
 
@@ -1103,7 +1104,7 @@ export default function InventoryPanel({ game }: PanelProps) {
                 <>
                   <button
                     className="btn"
-                    disabled={game.busy}
+                    disabled={game.busy || enhanceMaxed}
                     onClick={() => {
                       const target = selected;
                       if (target.upgrade >= 5) {
@@ -1119,11 +1120,13 @@ export default function InventoryPanel({ game }: PanelProps) {
                       void game.act('/api/inventory/enhance', { itemId: target.inventoryId });
                     }}
                   >
-                    Enhance +{selected.upgrade + 1}
+                    {enhanceMaxed ? 'Maximum +10' : `Enhance +${selected.upgrade + 1}`}
                     <small>
-                      {enhanceCost} gold ({formatCount(state.character.gold)} →{' '}
-                      {formatCount(Math.max(0, state.character.gold - enhanceCost))}) · {enhanceDust} dust ·{' '}
-                      {enhanceChance}%
+                      {enhanceMaxed
+                        ? 'No further enhancement'
+                        : `${enhanceCost} gold (${formatCount(state.character.gold)} → ${formatCount(
+                            Math.max(0, state.character.gold - enhanceCost),
+                          )}) · ${enhanceDust} dust · ${enhanceChance}%`}
                     </small>
                   </button>
                   <button

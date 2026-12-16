@@ -179,7 +179,7 @@ export default function AchievementsPanel({ game, navigate }: PanelProps) {
       }
     >
       <p className="lede">
-        Twenty records of things you did. Each one pays gold once, some add a title to your sheet, and the hard ones
+        {formatCount(view.total)} records of things you did. Each one pays gold once, some add a title to your sheet, and the hard ones
         also pay power or access: attribute points for the build, a skill point, half-price travel, an extra housing
         slot or a free ability. Every reward is paid once and every point lands in the same pool a level-up fills —
         never an item, never anything bought with money.

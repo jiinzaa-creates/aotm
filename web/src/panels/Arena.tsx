@@ -582,6 +582,12 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
             they next open the Arena: 2,500 for first, 1,200 for second and third, 600 for the top 10%, and 300 for the
             rest of the top 20%.
           </p>
+          <p className="fineprint">
+            Against the same opponent pair, the first two rated bouts in a rolling 24 hours pay full rating and rewards,
+            the next two pay 25% of each, and later bouts pay nothing and move no rating until the pair's window
+            clears. A bout against a guildmate halves base match gold and experience and moves rating 75% as far. A
+            defense team can move rating in at most 5 rated defenses per UTC day.
+          </p>
         </div>
         <div className="map-power">
           <span className="kicker">{arena.seasonLabel}</span>

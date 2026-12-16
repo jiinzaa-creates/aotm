@@ -27,6 +27,7 @@ import { loadCharacterOrThrow } from '../server/game/character.ts';
 import { xpToNext } from '../server/game/formulas.ts';
 import { arenaView } from '../server/game/arena.ts';
 import {
+  ARENA_ANTI_FARM,
   ARENA_RATING,
   ARENA_REWARDS,
   ARENA_SEASON,
@@ -218,4 +219,17 @@ test('arena season payouts rank only rated fighters and the reset rules match th
   assert.match(arena, /paid gold automatically/);
   assert.match(arena, /Rated defenses this UTC day/);
   assert.match(arena, /resets at\s+midnight UTC/);
+  assert.equal(ARENA_ANTI_FARM.windowMs, 24 * 60 * 60 * 1000);
+  assert.equal(ARENA_ANTI_FARM.fullValueMatches, 2);
+  assert.equal(ARENA_ANTI_FARM.partialValueMatches, 4);
+  assert.equal(ARENA_ANTI_FARM.partialMultiplier, 0.25);
+  assert.equal(ARENA_ANTI_FARM.guildmateRewardMultiplier, 0.5);
+  assert.equal(ARENA_ANTI_FARM.guildmateRatingMultiplier, 0.75);
+  assert.match(
+    arena,
+    /first two rated bouts in a rolling 24 hours pay full rating and rewards,\s+the next two pay 25% of each/,
+    'the arena names the full-value and partial-value repeat limits',
+  );
+  assert.match(arena, /later bouts pay nothing and move no rating until the pair's window\s+clears/);
+  assert.match(arena, /guildmate halves base match gold and experience and moves rating 75% as far/);
 });

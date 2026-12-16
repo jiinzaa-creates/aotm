@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-long-road-tells-the-truth',
+    date: '2026-12-16',
+    title: 'The long road tells the truth',
+    body: 'The Achievements panel now counts the live catalog instead of saying twenty. An item at +10 shows Maximum +10 and cannot be offered for another enhancement. The Arena now states its repeat-bout limits: the first two rated bouts against the same opponent pair in a rolling 24 hours pay in full, the next two pay 25% of rating and rewards, and later bouts pay nothing and move no rating until the window clears. A guildmate bout halves base match gold and experience and moves rating 75% as far.',
+    tags: ['endgame', 'play'],
+  },
+  {
     id: '2026-12-daily-loop-tells-the-truth',
     date: '2026-12-16',
     title: 'The daily loop tells the truth',

@@ -10,6 +10,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { all, run } from '../server/db.ts';
 import {
   ACHIEVEMENTS,
@@ -614,4 +615,11 @@ test('the panel view lists each reward in plain words', () => {
   );
   const easy = view.list.find((entry) => entry.id === 'first-blood')!;
   assert.deepEqual(easy.rewards, [], 'an easy record has no extras to print');
+});
+
+test('the panel lede counts the live catalog instead of a fixed twenty', () => {
+  const panel = readFileSync('web/src/panels/Achievements.tsx', 'utf8');
+  assert.match(panel, /\{formatCount\(view\.total\)\} records of things you did/);
+  assert.doesNotMatch(panel, /Twenty records/);
+  assert.equal(ACHIEVEMENTS.length, 22, 'the live catalog is still twenty-two');
 });
