@@ -186,7 +186,7 @@ function OfferRow({
   );
 }
 
-export default function AbilitiesPanel({ game }: PanelProps) {
+export default function AbilitiesPanel({ game, navigate }: PanelProps) {
   const state = game.state!;
   const [search, setSearch] = useUiPref('abilities.search', '');
   const [tree, setTree] = useUiPref<string>('abilities.tree', 'all');
@@ -319,9 +319,15 @@ export default function AbilitiesPanel({ game }: PanelProps) {
         kicker={trainersHere.length ? trainersHere.join(' · ') : 'no instructors at this location'}
       >
         {trainers.length === 0 ? (
-          <Empty>
-            The Hall of Instructors in the Crossroads teaches every tree. Faction trainers and hidden masters teach the
-            rest.
+          <Empty
+            action={
+              <button className="btn small" onClick={() => navigate('map')}>
+                Open World Map
+              </button>
+            }
+          >
+            The Hall of Instructors in the Crossroads teaches every tree. Take the Return Door to the Crossroads and
+            walk there from Nexus Plaza. Faction trainers and hidden masters teach the rest.
           </Empty>
         ) : (
           <>

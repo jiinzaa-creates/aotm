@@ -922,6 +922,13 @@ textarea {
 .choice:hover {
   border-color: #34345a;
 }
+.choice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.choice:disabled:hover {
+  border-color: var(--line-soft);
+}
 .choice.active {
   border-color: #52639e;
   background: #131329;

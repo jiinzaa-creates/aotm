@@ -456,7 +456,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
           />
           <div className="sheet-stats">
             <div>
-              <span className="kicker">power rating</span>
+              <span className="kicker" title="Power counts your level, attributes, gear and mastery. World gates compare it to their number.">power rating</span>
               <strong className="mono big">{character.power}</strong>
             </div>
             <div>
@@ -474,6 +474,10 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
               </strong>
             </div>
           </div>
+          <p className="fineprint">
+            Power counts your level, attributes, gear and mastery. World gates compare their number to this one. Gear
+            score is the share that comes from what you wear.
+          </p>
         </div>
       </article>
 

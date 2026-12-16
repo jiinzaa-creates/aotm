@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-first-hour-tells-the-truth',
+    date: '2026-12-16',
+    title: 'The first hour tells the truth',
+    body: 'Character creation now marks closed worlds with the day they open, and shows what each choice gives; Verdant Frontier now says it adds two extra Minor Healing Draughts. First Steps now names the Return Door and the Hall of Instructors where needed, and a finished list shows a card naming the First Door title. Quest turn-ins now name every reward paid, including items, titles, reputation and a level gained; daily rewards do too. Global and local chat lines can be reported from the chat room, and power rating is explained on the World screen and Character sheet.',
+    tags: ['new player', 'play', 'social'],
+  },
+  {
     id: '2026-12-return-is-honest',
     date: '2026-12-16',
     title: 'The return is honest',

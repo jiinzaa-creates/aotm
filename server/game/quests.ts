@@ -246,6 +246,19 @@ export interface ClaimResult {
   title?: string;
   reputation: number;
   factionRank?: number;
+  levelUps?: number;
+  level?: number;
+}
+
+/** One line naming every reward a turn-in paid, so nothing lands silently. */
+export function claimMessage(result: ClaimResult): string {
+  const parts = [`+${result.xp} XP`, `+${result.gold} gold`];
+  for (const item of result.items) parts.push(`item: ${item}`);
+  if (result.ability) parts.push(`learned ${result.ability}`);
+  if (result.title) parts.push(`title: ${result.title}`);
+  if (result.reputation) parts.push(`+${result.reputation} reputation`);
+  if (result.levelUps && result.level) parts.push(`reached level ${result.level}`);
+  return `Quest complete. ${parts.join(', ')}.`;
 }
 
 export function abandonQuest(char: Character, questId: string): { name: string; wasComplete: boolean } {
@@ -289,6 +302,8 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
   tx(() => {
     const levelResult = grantXp(char, def.rewards.xp);
     result.xp = levelResult.xpGained;
+    result.levelUps = levelResult.levelUps;
+    result.level = char.level;
     const baseGold = def.rewards.gold ?? 0;
     const rewardGold = laterJourney ? Math.floor(baseGold / 2) : baseGold;
     if (rewardGold > 0) {

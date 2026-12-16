@@ -180,7 +180,7 @@ export default function ChatRoom({ game }: { game: GameApi }) {
             {line.channel === 'pm' && <span className="chat-channel">[pm]</span>}
             <span className="chat-author">{line.author}</span>
             <span className="chat-text">{line.text}</span>
-            {(line.channel === 'guild' || line.channel === 'party') && Number.isInteger(line.id) && line.id > 0 && (
+            {line.channel !== 'system' && line.channel !== 'pm' && Number.isInteger(line.id) && line.id > 0 && (
               <button
                 className="chat-report"
                 type="button"

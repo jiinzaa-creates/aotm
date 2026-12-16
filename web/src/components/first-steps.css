@@ -9,6 +9,14 @@
   margin-bottom: var(--sp-4);
 }
 
+.first-steps.complete {
+  border-color: var(--good);
+}
+
+.first-steps-done {
+  margin: var(--sp-3) 0 0;
+}
+
 .first-steps-head {
   display: flex;
   align-items: flex-start;

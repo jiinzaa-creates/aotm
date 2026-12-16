@@ -123,7 +123,9 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
           <p className="lede">{world.lore}</p>
         </div>
         <div className="map-power">
-          <span className="kicker">your power</span>
+          <span className="kicker" title="Power counts your level, attributes, gear and mastery. Every gate compares it to this number.">
+            your power
+          </span>
           <strong className="mono">{character.power}</strong>
         </div>
       </header>
@@ -298,7 +300,9 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
                     <Chip color={here ? 'var(--accent)' : locked ? '#ff8a5c' : closed ? '#ffb27a' : '#7ff5b0'}>
                       {here ? 'Here' : locked ? 'Locked' : closed ? 'Closed' : 'Open'}
                     </Chip>
-                    <Chip title="Power needed to enter">gate {meta.minPower} power</Chip>
+                    <Chip title="Power needed to enter. Power counts your level, attributes, gear and mastery.">
+                      gate {meta.minPower} power
+                    </Chip>
                     {needPower > 0 && <Chip color="#ff8a5c">need +{needPower}</Chip>}
                     {closed && <Chip color="#ffb27a">opens {gate?.opensOn}</Chip>}
                   </div>

@@ -22,7 +22,28 @@ const STEP_TABS: Record<FirstStepId, TabId> = {
  */
 export default function FirstStepsCard({ game, navigate }: { game: GameApi; navigate: (tab: TabId) => void }) {
   const card = game.state?.firstSteps;
-  if (!card || card.complete || card.dismissed) return null;
+  if (!card || card.dismissed) return null;
+  if (card.complete) {
+    return (
+      <section className="first-steps complete" aria-label="First Steps complete">
+        <div className="first-steps-head">
+          <div>
+            <p className="kicker">the first hour</p>
+            <h2>First Steps complete</h2>
+          </div>
+          <span className="mono first-steps-count">
+            {card.steps.length} / {card.steps.length}
+          </span>
+        </div>
+        <p className="first-steps-done">
+          Every step is done. Your title is <strong>{card.title}</strong> — wear it from the Character sheet.
+        </p>
+        <button className="btn ghost tiny first-steps-hide" onClick={() => void game.act('/api/firststeps/dismiss', {})}>
+          Hide this
+        </button>
+      </section>
+    );
+  }
   const done = card.steps.filter((step) => step.done).length;
   const next = card.steps.find((step) => step.id === card.nextId) ?? null;
 

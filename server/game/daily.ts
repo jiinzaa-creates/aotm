@@ -438,7 +438,7 @@ export function claimDaily(charId: string, now = Date.now()): DailyClaimResult {
     const gold = reward.gold * (1 + status.bankedDays);
     const xp = reward.xp * (1 + status.bankedDays);
 
-    grantXp(char, xp, { applyTalent: false, eventBoost: false, companionBoost: false });
+    const levelResult = grantXp(char, xp, { applyTalent: false, eventBoost: false, companionBoost: false });
     grantGold(char, gold);
 
     let cosmetic: string | null = null;
@@ -522,6 +522,11 @@ export function claimDaily(charId: string, now = Date.now()): DailyClaimResult {
     if (status.freezeSpent) extras.push('A streak freeze kept the streak.');
     if (status.state === 'reset' && row) extras.push('The run started again at day one.');
     if (freezeEarned) extras.push('Seven days in a row earned a streak freeze.');
+    if (levelResult.levelUps > 0) {
+      extras.push(
+        `Level ${char.level} reached: ${levelResult.levelUps * 3} attribute point${levelResult.levelUps * 3 === 1 ? '' : 's'} and ${levelResult.levelUps} skill point${levelResult.levelUps === 1 ? '' : 's'} earned.`,
+      );
+    }
 
     return {
       view: dailyFor(char, now),
@@ -558,7 +563,7 @@ export function claimWelcomeBundle(charId: string, now = Date.now()): WelcomeCla
     }
 
     const reward = welcome.bundle;
-    grantXp(char, reward.xp, { applyTalent: false, eventBoost: false, companionBoost: false });
+    const levelResult = grantXp(char, reward.xp, { applyTalent: false, eventBoost: false, companionBoost: false });
     grantGold(char, reward.gold);
     saveCharacter(char);
     const claimed = run(
@@ -574,7 +579,9 @@ export function claimWelcomeBundle(charId: string, now = Date.now()): WelcomeCla
 
     return {
       view: dailyFor(char, now),
-      message: `Welcome back: +${reward.gold} gold, +${reward.xp} XP.`,
+      message: `Welcome back: +${reward.gold} gold, +${reward.xp} XP.${
+        levelResult.levelUps > 0 ? ` Level ${char.level} reached.` : ''
+      }`,
       reward,
       character: char,
     };

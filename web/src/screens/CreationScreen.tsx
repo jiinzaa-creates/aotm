@@ -51,7 +51,12 @@ export default function CreationScreen({
 }) {
   const [name, setName] = useState('');
   const [species, setSpecies] = useState(boot.species[0]?.id ?? 'human');
-  const [origin, setOrigin] = useState('verdant-frontier');
+  // Start on an origin that can actually be entered today. A cached bootstrap
+  // from an older deploy carries no open flag, and then the old default stands.
+  const [origin, setOrigin] = useState(() => {
+    const preferred = boot.origins.find((option) => option.id === 'verdant-frontier' && option.open !== false);
+    return preferred?.id ?? boot.origins.find((option) => option.open !== false)?.id ?? 'verdant-frontier';
+  });
   const [background, setBackground] = useState(boot.backgrounds[0]?.id ?? 'street-orphan');
   const [alignment, setAlignment] = useState<'order' | 'balance' | 'chaos'>('balance');
   const [alloc, setAlloc] = useState<Record<AttrKey, number>>({ ...ZERO });
@@ -122,8 +127,9 @@ export default function CreationScreen({
           <p className="kicker">step into the collapse</p>
           <h1 className="display">Forge a legend</h1>
           <p className="lede">
-            Your origin decides where you wake up. Your species and background decide what you carry. Everything after
-            that is earned — the server rolls your rare potential, not you.
+            Your origin decides where you wake up and adds gold. Your species and background decide what you carry.
+            Every new legend also starts with 3 Minor Healing Draughts. Everything after that is earned — the server
+            rolls your rare potential, not you.
           </p>
         </div>
         {onCancel && (
@@ -168,17 +174,25 @@ export default function CreationScreen({
           <h2 className="panel-title">Origin world</h2>
           <p className="fineprint">Where the collapse deposits you. It sets your starting city and a small perk.</p>
           <div className="choice-list scroll">
-            {boot.origins.map((option) => (
-              <button
-                key={option.id}
-                className={`choice ${origin === option.id ? 'active' : ''}`}
-                onClick={() => setOrigin(option.id)}
-              >
-                <span className="choice-title">{option.name}</span>
-                <span className="choice-body">{option.description}</span>
-                <span className="choice-perk">{option.perk}</span>
-              </button>
-            ))}
+            {boot.origins.map((option) => {
+              const closed = option.open === false;
+              return (
+                <button
+                  key={option.id}
+                  className={`choice ${origin === option.id ? 'active' : ''} ${closed ? 'closed' : ''}`}
+                  disabled={closed}
+                  title={closed ? `${option.name} is closed until ${option.opensOn}.` : undefined}
+                  onClick={() => setOrigin(option.id)}
+                >
+                  <span className="choice-title">{option.name}</span>
+                  <span className="choice-body">{option.description}</span>
+                  <span className="choice-perk">
+                    {option.perk} · {option.gold} gold
+                  </span>
+                  {closed && <span className="choice-perk">Closed until {option.opensOn}</span>}
+                </button>
+              );
+            })}
           </div>
         </section>
 
@@ -265,6 +279,10 @@ export default function CreationScreen({
                     .join(' · ')}{' '}
                   · {option.gold} gold
                 </span>
+                <span className="choice-perk">
+                  Starts with {option.abilityName ?? option.ability} and an uncommon{' '}
+                  {option.itemName ?? option.itemTemplate}
+                </span>
               </button>
             ))}
           </div>
@@ -294,7 +312,8 @@ export default function CreationScreen({
             ))}
           </div>
           <p className="fineprint">
-            Base 5 in each attribute, plus species, trait and background modifiers. Ten free points to place.
+            Base 5 in each attribute, plus species, trait and background modifiers. Ten free points to place; fate adds
+            its own roll when you arrive.
           </p>
         </section>
       </div>

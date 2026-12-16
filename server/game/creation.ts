@@ -264,7 +264,7 @@ export function createCharacter(userId: string, input: CreateInput): Character {
 
     addItem(id, generateItem(background.itemTemplate, 'uncommon'));
     addItem(id, generateItem('minor-potion', 'common'), 3);
-    if (origin.perk === 'Start with a healing potion') addItem(id, generateItem('minor-potion', 'common'), 2);
+    if (origin.perk === 'Start with 2 extra Minor Healing Draughts') addItem(id, generateItem('minor-potion', 'common'), 2);
     if (origin.perk === 'Start with Iron Ore x2') addItem(id, generateItem('iron-ore', 'common'), 2);
     if (background.id === 'hunter-initiate') addItem(id, generateItem('hunter-tag', 'common'));
   });

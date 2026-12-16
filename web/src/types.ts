@@ -786,6 +786,7 @@ export interface FirstStepsView {
   nextId: FirstStepId | null;
   complete: boolean;
   dismissed: boolean;
+  title: string;
 }
 
 export interface GameState {
@@ -925,8 +926,20 @@ export interface Bootstrap {
     gold: number;
     ability: string;
     itemTemplate: string;
+    /** The names the creation card prints for the starting art and item. */
+    abilityName: string;
+    itemName: string;
   }[];
-  origins: { id: string; name: string; description: string; perk: string; gold: number }[];
+  origins: {
+    id: string;
+    name: string;
+    description: string;
+    perk: string;
+    gold: number;
+    /** False while the world's cadence window has not arrived. */
+    open: boolean;
+    opensOn: string;
+  }[];
   talents: { id: string; name: string; description: string }[];
   physiques: { id: string; name: string; description: string }[];
   bloodlines: { id: string; name: string; description: string }[];

@@ -447,14 +447,14 @@ export const ORIGINS: OriginDef[] = [
     id: 'crossroads',
     name: 'The Crossroads',
     description: 'You were already here when the doors opened. Nothing about you surprises this place.',
-    perk: '+40 starting gold, safe harbour',
+    perk: 'Safe harbour',
     gold: 40,
   },
   {
     id: 'verdant-frontier',
     name: 'Verdant Frontier',
     description: 'A hedge-country farmstead with a monster problem and no militia.',
-    perk: 'Start with a healing potion',
+    perk: 'Start with 2 extra Minor Healing Draughts',
     gold: 20,
   },
   {

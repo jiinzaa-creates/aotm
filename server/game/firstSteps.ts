@@ -46,6 +46,8 @@ export interface FirstStepsView {
   nextId: FirstStepId | null;
   complete: boolean;
   dismissed: boolean;
+  /** The one honour the checklist grants when every step is done. */
+  title: string;
 }
 
 /**
@@ -53,11 +55,19 @@ export interface FirstStepsView {
  * concrete action in one line; the client decides which tab that action opens.
  */
 const STEP_DEFS: { id: FirstStepId; label: string; hint: string }[] = [
-  { id: 'meet-oracle', label: 'Meet the Oracle', hint: 'Talk to the Oracle once. She stands in Nexus Plaza.' },
-  { id: 'first-fight', label: 'Win a fight', hint: 'Beat the training construct in the Duel Ring.' },
+  {
+    id: 'meet-oracle',
+    label: 'Meet the Oracle',
+    hint: 'Talk to the Oracle once. She stands in Nexus Plaza — take the Return Door from your hub to the Crossroads.',
+  },
+  { id: 'first-fight', label: 'Win a fight', hint: 'Beat the training construct in the Duel Ring in the Crossroads.' },
   { id: 'first-quest', label: 'Claim a quest', hint: 'Finish one quest and claim its reward.' },
   { id: 'level-two', label: 'Reach level 2', hint: 'Fight or quest until level 2.' },
-  { id: 'first-skill', label: 'Learn a skill', hint: 'Spend a skill point in Abilities.' },
+  {
+    id: 'first-skill',
+    label: 'Learn a skill',
+    hint: 'Spend a skill point at a trainer in Abilities. The Hall of Instructors in the Crossroads teaches every tree.',
+  },
   { id: 'first-equip', label: 'Wear something', hint: 'Equip any item in Inventory.' },
   { id: 'second-world', label: 'Step into a second world', hint: 'Walk through a door to another world.' },
   {
@@ -201,6 +211,7 @@ export function firstStepsFor(char: Character): FirstStepsView {
     nextId: next?.id ?? null,
     complete: steps.every((step) => step.done),
     dismissed: isFirstStepsDismissed(char.id),
+    title: FIRST_STEPS_TITLE,
   };
 }
 

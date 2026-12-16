@@ -42,7 +42,7 @@ import {
   BLOODLINES,
   speciesPercentLine,
 } from './content/species.ts';
-import { ABILITIES } from './content/abilities.ts';
+import { ABILITIES, ABILITY_BY_ID } from './content/abilities.ts';
 import { EQUIPMENT_KINDS, ITEM_BY_ID, ITEM_TEMPLATES, RARITIES, RECIPES } from './content/items.ts';
 import {
   ALCHEMY_BONUS_TIER,
@@ -180,7 +180,7 @@ import {
   unbanPlayer,
   updateCharacterProfile,
 } from './game/playermanagement.ts';
-import { abandonQuest, acceptQuest, claimQuest } from './game/quests.ts';
+import { abandonQuest, acceptQuest, claimMessage, claimQuest } from './game/quests.ts';
 import {
   buyBack,
   buybackShelf,
@@ -982,41 +982,54 @@ export const routes: RouteDef[] = [
     // minutes and every repeat read revalidates with a 304.
     cacheControl: 'public, max-age=300',
     etag: () => `"bootstrap-${CONTENT_VERSION}"`,
-    handler: () => ({
-      contentVersion: CONTENT_VERSION,
-      // Born strength travels with the species card, plus the line the card
-      // prints, so the client never formats a percentage itself.
-      species: SPECIES.map((species) => ({
-        ...species,
-        percentText: speciesPercentLine(species.percentBonus),
-      })),
-      backgrounds: BACKGROUNDS,
-      origins: ORIGINS,
-      talents: TALENTS.map(({ id, name, description }) => ({ id, name, description })),
-      physiques: PHYSIQUES.map(({ id, name, description }) => ({ id, name, description })),
-      bloodlines: BLOODLINES.map(({ id, name, description }) => ({ id, name, description })),
-      worlds: WORLDS.map((w) => ({
-        id: w.id,
-        name: w.name,
-        tier: w.tier,
-        tagline: w.tagline,
-        palette: w.palette,
-        minPower: w.minPower,
-        image: w.image,
-        hubLocation: w.hubLocation,
-        // Where the door from the Crossroads lands, which is the hub for every world but Ninefold.
-        gateLocation:
-          PORTALS.find(
-            (p) => LOCATION_BY_ID.get(p.to)?.worldId === w.id && LOCATION_BY_ID.get(p.from)?.worldId !== w.id,
-          )?.to ?? w.hubLocation,
-      })),
-      attributeKeys: ATTR_KEYS,
-      rarities: RARITIES,
-      trees: ['martial', 'ki', 'arcane', 'cursed', 'divine', 'tech'],
-      // The creation step and the Mirror read the same catalog: option ids,
-      // labels, art and tints, the species defaults and one base path per build.
-      customization: customizationCatalog(),
-    }),
+    handler: () => {
+      const windows = new Map(cadenceView().windows.map((entry) => [entry.worldId, entry]));
+      return {
+        contentVersion: CONTENT_VERSION,
+        // Born strength travels with the species card, plus the line the card
+        // prints, so the client never formats a percentage itself.
+        species: SPECIES.map((species) => ({
+          ...species,
+          percentText: speciesPercentLine(species.percentBonus),
+        })),
+        // Creation names what each choice actually grants; closed origins stay
+        // listed with their opening date so the choice is honest before submit.
+        backgrounds: BACKGROUNDS.map((background) => ({
+          ...background,
+          abilityName: ABILITY_BY_ID.get(background.ability)?.name ?? background.ability,
+          itemName: ITEM_BY_ID.get(background.itemTemplate)?.name ?? background.itemTemplate,
+        })),
+        origins: ORIGINS.map((origin) => ({
+          ...origin,
+          open: windows.get(origin.id)?.open ?? true,
+          opensOn: windows.get(origin.id)?.opensOn ?? '',
+        })),
+        talents: TALENTS.map(({ id, name, description }) => ({ id, name, description })),
+        physiques: PHYSIQUES.map(({ id, name, description }) => ({ id, name, description })),
+        bloodlines: BLOODLINES.map(({ id, name, description }) => ({ id, name, description })),
+        worlds: WORLDS.map((w) => ({
+          id: w.id,
+          name: w.name,
+          tier: w.tier,
+          tagline: w.tagline,
+          palette: w.palette,
+          minPower: w.minPower,
+          image: w.image,
+          hubLocation: w.hubLocation,
+          // Where the door from the Crossroads lands, which is the hub for every world but Ninefold.
+          gateLocation:
+            PORTALS.find(
+              (p) => LOCATION_BY_ID.get(p.to)?.worldId === w.id && LOCATION_BY_ID.get(p.from)?.worldId !== w.id,
+            )?.to ?? w.hubLocation,
+        })),
+        attributeKeys: ATTR_KEYS,
+        rarities: RARITIES,
+        trees: ['martial', 'ki', 'arcane', 'cursed', 'divine', 'tech'],
+        // The creation step and the Mirror read the same catalog: option ids,
+        // labels, art and tints, the species defaults and one base path per build.
+        customization: customizationCatalog(),
+      };
+    },
   },
   {
     method: 'GET',
@@ -2327,11 +2340,7 @@ export const routes: RouteDef[] = [
       const char = activeChar(ctx);
       const body = (ctx.body ?? {}) as { questId?: string };
       const result = claimQuest(char, str(body.questId, 'Quest', 64));
-      return {
-        state: buildState(char.id),
-        message: `Quest complete. +${result.xp} XP, +${result.gold} gold${result.ability ? `, learned ${result.ability}` : ''}.`,
-        rewards: result,
-      };
+      return { state: buildState(char.id), message: claimMessage(result), rewards: result };
     },
   },
   {

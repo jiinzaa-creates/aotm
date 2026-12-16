@@ -165,7 +165,9 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
         </div>
         <div className="location-hero-side">
           <div className="hero-stat">
-            <span className="kicker">power rating</span>
+            <span className="kicker" title="Power counts your level, attributes, gear and mastery. World gates compare it to their number.">
+              power rating
+            </span>
             <strong className="mono">{character.power}</strong>
           </div>
           <div className="hero-vitals">
