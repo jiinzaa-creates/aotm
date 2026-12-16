@@ -12,6 +12,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { all, one, run } from '../server/db.ts';
 import { COSMETICS } from '../server/content/cosmetics.ts';
 import { HttpError } from '../server/errors.ts';
@@ -329,6 +330,55 @@ test('a welcome bundle is offered again after another seven days away', () => {
   assert.equal(view.welcome!.bundle!.gold, rewardForStreak(1).gold * 3);
   const second = claimWelcomeBundle(charId, later);
   assert.equal(second.reward.gold, rewardForStreak(1).gold * 3);
+});
+
+test('claiming the day before the welcome bundle closes the welcome offer', () => {
+  const { charId } = seedCharacter(0);
+  seedDaily(charId, { daysAgo: DAILY_WELCOME_AFTER_DAYS, streak: 0 });
+  const before = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.ok(before.welcome?.bundle, 'the welcome bundle is waiting on return');
+
+  const claimed = claimDaily(charId, NOW);
+  assert.equal(claimed.view.welcome, null, 'claiming the day first closes the welcome offer');
+  assert.equal(claimed.view.streak, 1, 'the daily claim starts the new run');
+  assert.throws(
+    () => claimWelcomeBundle(charId, NOW + 60_000),
+    (err: unknown) => err instanceof HttpError && err.code === 'no_bundle',
+    'the closed bundle can no longer be claimed',
+  );
+  const goldAfter = loadCharacterOrThrow(charId).gold;
+  assert.equal(goldAfter, claimed.reward.gold, 'only the daily rung and banked days paid, not the bundle');
+
+  const daily = readFileSync('web/src/panels/Daily.tsx', 'utf8');
+  assert.match(daily, /ConfirmDialog/, 'claiming the day with a bundle waiting asks first');
+  assert.match(daily, /closes\s+this return’s welcome offer/, 'the panel warns beside the claim');
+  assert.match(daily, /Claim day without bundle/, 'the confirm names what is lost');
+  assert.match(daily, /Claim the welcome bundle first to get both/, 'the confirm names the safe order');
+});
+
+test('a thirty-day absence pays three banked days and the welcome bundle and keeps claimed rewards', () => {
+  const { charId } = seedCharacter(0);
+  seedDaily(charId, { daysAgo: 31, streak: 12, freezes: 0, graceUsedDaysAgo: 30 });
+  const view = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(view.streak, 0, 'with no grace or freeze, the old streak ends');
+  assert.equal(view.freezes, 0);
+  assert.equal(view.bankedDays, 3, 'three missed days bank at most');
+  assert.equal(view.welcome?.daysAway, 31);
+  assert.equal(view.welcome?.bundle?.gold, rewardForStreak(1).gold * 3, 'the welcome bundle pays three day-one rungs');
+  assert.equal(view.welcome?.bundle?.xp, rewardForStreak(1).xp * 3);
+
+  const welcome = claimWelcomeBundle(charId, NOW);
+  const claimed = claimDaily(charId, NOW);
+  assert.equal(welcome.reward.gold, 300);
+  assert.equal(claimed.reward.gold, 400, 'today plus three banked days at day one');
+  assert.equal(claimed.reward.xp, 200);
+  assert.equal(loadCharacterOrThrow(charId).gold, 700, 'no past reward is taken away');
+  assert.equal(claimed.view.streak, 1, 'the next claim is the first rung of a new run');
+
+  const daily = readFileSync('web/src/panels/Daily.tsx', 'utf8');
+  assert.match(daily, /starts the streak again at day one; rewards already claimed stay yours/);
+  assert.match(daily, /holds\s+one longer gap of any length/);
+  assert.match(daily, /Seven days or\s+more since your last claim also offers a welcome bundle/);
 });
 
 test('a return shorter than seven days offers no bundle', () => {

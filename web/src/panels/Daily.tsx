@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Bar, Chip, Empty, Panel, formatCount } from '../ui.tsx';
+import { Bar, Chip, ConfirmDialog, Empty, Panel, formatCount } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
 import { http } from '../api.ts';
 import { localText, relativeText } from '../time.ts';
@@ -54,6 +54,7 @@ export default function DailyPanel({ game }: PanelProps) {
   const [view, setView] = useState<DailyView | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmDaily, setConfirmDaily] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -133,8 +134,10 @@ export default function DailyPanel({ game }: PanelProps) {
         One claim a day. Your next claim opens at {localText(view.nextResetAt, now)} — midnight UTC, the shared clock
         every player resets on — {relativeText(view.nextResetAt, now)}. One missed day keeps your run on the grace
         day: the run pauses and you claim the same rung again, and that grace day does not bank. A streak freeze holds
-        a longer gap, and up to three unclaimed days bank for the next claim. Every reward is gold, experience or a
-        cosmetic — nothing here makes a fight easier.
+        one longer gap of any length, and up to three unclaimed days bank for the next claim. With no grace day and no
+        freeze, a longer gap starts the streak again at day one; rewards already claimed stay yours. Seven days or
+        more since your last claim also offers a welcome bundle of three rewards at the rung you hold. Every reward
+        is gold, experience or a cosmetic — nothing here makes a fight easier.
       </p>
 
       {view.welcome && (
@@ -187,21 +190,24 @@ export default function DailyPanel({ game }: PanelProps) {
           <small>
             {view.graceAvailable
               ? 'One missed day keeps the streak instead of resetting it. The claim pauses at the same rung, and that day does not bank.'
-              : 'A grace day was spent in the last seven days. One comes back every week.'}
+              : 'A grace day was spent in the last seven days. One comes back every week. With no grace day or freeze, a longer gap starts the run again at day one.'}
           </small>
         </div>
         <div className="daily-rule">
           <span className="kicker">streak freezes</span>
           <strong className="mono">{view.freezes} / 2</strong>
-          <small>One is earned for each seven days in a row, and it holds a longer gap for you.</small>
+          <small>
+            One is earned for each seven days in a row, up to two. Each freeze holds one gap of any length, then it is
+            spent.
+          </small>
         </div>
         <div className="daily-rule">
           <span className="kicker">banked days</span>
           <strong className="mono">{view.bankedDays}</strong>
           <small>
             {view.banked
-              ? `${formatCount(view.banked.gold)} gold and ${formatCount(view.banked.xp)} XP pay on your next claim.`
-              : 'Up to three unclaimed days bank and pay on your next claim. A day covered by the grace day does not bank.'}
+              ? `${formatCount(view.banked.gold)} gold and ${formatCount(view.banked.xp)} XP pay on your next claim at the rung you hold.`
+              : 'Up to three unclaimed days bank and pay on your next claim at that claim’s rung. A day covered by the grace day does not bank.'}
           </small>
         </div>
       </section>
@@ -220,13 +226,24 @@ export default function DailyPanel({ game }: PanelProps) {
           </div>
         </div>
         {view.canClaim ? (
-          <button className="btn primary" disabled={busy || game.busy} onClick={() => void claim()}>
+          <button
+            className="btn primary"
+            disabled={busy || game.busy}
+            onClick={() => (view.welcome?.bundle ? setConfirmDaily(true) : void claim())}
+          >
             Claim day {view.today.day}
           </button>
         ) : (
           <Chip color="var(--good)">✓ claimed</Chip>
         )}
       </section>
+
+      {view.canClaim && view.welcome?.bundle && (
+        <p className="fineprint">
+          A welcome bundle is waiting. Claim the bundle before today’s reward: claiming today’s reward first closes
+          this return’s welcome offer.
+        </p>
+      )}
 
       <p className="fineprint">
         Next: day {view.next.day} pays {formatCount(view.next.gold)} gold and {formatCount(view.next.xp)} XP
@@ -270,6 +287,22 @@ export default function DailyPanel({ game }: PanelProps) {
         Day eight and later keep paying the day-seven reward while the streak holds. The cosmetic is chosen by the
         server: the cheapest store item the account does not own, never a season-pass reward.
       </p>
+      <ConfirmDialog
+        open={confirmDaily}
+        title="Claim today’s reward first?"
+        confirmLabel="Claim day without bundle"
+        cancelLabel="Go back"
+        busy={busy}
+        onClose={() => setConfirmDaily(false)}
+        onConfirm={() => {
+          setConfirmDaily(false);
+          void claim();
+        }}
+      >
+        You have a welcome bundle waiting: {view.welcome?.bundle ? formatCount(view.welcome.bundle.gold) : 0} gold and{' '}
+        {view.welcome?.bundle ? formatCount(view.welcome.bundle.xp) : 0} XP. If you claim today’s reward first, this
+        return’s welcome bundle closes without paying. Claim the welcome bundle first to get both.
+      </ConfirmDialog>
     </Panel>
   );
 }

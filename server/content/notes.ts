@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-short-sessions-tell-the-truth',
+    date: '2026-12-16',
+    title: 'A short session tells the truth',
+    body: 'Daily now warns before you claim today’s reward that claiming the day first closes a waiting welcome bundle, and it says what happens after a longer gap: one freeze holds one gap of any length, and without grace or freeze the streak starts again at day one while claimed rewards stay yours. It also says seven days away or more offers a welcome bundle of three rewards. The Pass now says season points start again at zero when the next season opens. Nothing else changed.',
+    tags: ['daily', 'play'],
+  },
+  {
     id: '2026-12-solo-road-is-marked',
     date: '2026-12-16',
     title: 'The solo road is marked',

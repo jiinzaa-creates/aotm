@@ -48,4 +48,5 @@ test('the arena warns that two missed rounds forfeit a live bout', () => {
 test('the pass panel says an unclaimed reward ends with the season', () => {
   const source = readFileSync('web/src/panels/Pass.tsx', 'utf8');
   assert.match(source, /an unclaimed reward does not carry into the next season/);
+  assert.match(source, /season\s+points start again at zero when the next season opens/);
 });
