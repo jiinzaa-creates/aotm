@@ -1682,7 +1682,7 @@ function settleSeasonRewards(char: Character, season: string, now = Date.now()):
   // Rank only fighters who actually played a rated bout, the same set the season
   // ladder shows; an unplayed rating row must not dilute the top-20% payout.
   const ratings = all<RatingRow>(
-    'SELECT * FROM pvp_ratings WHERE season = ? AND rated_matches > 0 ORDER BY rating DESC, peak DESC, char_id ASC',
+    'SELECT r.* FROM pvp_ratings r JOIN characters c ON c.id = r.char_id WHERE r.season = ? AND r.rated_matches > 0 ORDER BY r.rating DESC, r.peak DESC, r.char_id ASC',
     previous,
   );
   const mine = ratings.find((row) => row.char_id === char.id);
@@ -1742,7 +1742,7 @@ function ladderRankBase(
   const block = ladderBlockedClause(blocked);
   return (
     one<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM pvp_ratings r
+      `SELECT COUNT(*) AS n FROM pvp_ratings r JOIN characters c ON c.id = r.char_id
         WHERE r.season = ? AND r.rated_matches > 0
           AND (r.rating > ? OR (r.rating = ? AND (r.peak > ? OR (r.peak = ? AND r.char_id < ?))))${block.sql}`,
       season,
@@ -1761,7 +1761,7 @@ function ladderCount(season: string, viewerCharId?: string | null): number {
   const block = ladderBlockedClause(blocked);
   return (
     one<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM pvp_ratings r WHERE r.season = ? AND r.rated_matches > 0${block.sql}`,
+      `SELECT COUNT(*) AS n FROM pvp_ratings r JOIN characters c ON c.id = r.char_id WHERE r.season = ? AND r.rated_matches > 0${block.sql}`,
       season,
       ...block.params,
     )?.n ?? 0
