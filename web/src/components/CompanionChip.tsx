@@ -26,6 +26,8 @@ export function CompanionSigil({
         alt=""
         width={size}
         height={size}
+        loading="lazy"
+        decoding="async"
         style={{ width: size, height: size }}
         onError={() => setFailed(true)}
       />

@@ -713,6 +713,8 @@ export default function InventoryPanel({ game }: PanelProps) {
                             className="equip-thumb"
                             src={`/art/avatar/${shown.art}`}
                             alt=""
+                            loading="lazy"
+                            decoding="async"
                             onError={(event) => {
                               event.currentTarget.style.display = 'none';
                             }}
