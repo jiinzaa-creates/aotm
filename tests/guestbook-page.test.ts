@@ -9,7 +9,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { one, run } from '../server/db.ts';
-import { buyHouse } from '../server/game/housing.ts';
+import { buyHouse, houseFor, visitHouse } from '../server/game/housing.ts';
 import { guestbookPage, GUESTBOOK_PAGE_SIZE } from '../server/game/guestbook.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
 import { blockPlayer, unblockPlayer } from '../server/game/blocks.ts';
@@ -217,4 +217,36 @@ test('a blocked visitor cannot page the book or learn a count, in either directi
   assert.deepEqual(refusal(() => guestbookPage(owner.name, cursor, visitor.charId)), noHouseCursor);
   unblockPlayer(visitor.charId, owner.name);
   assert.deepEqual(guestbookPage(owner.name, null, visitor.charId), baseline);
+});
+
+test('a visitor does not see a note from someone they blocked on another player\'s door', () => {
+  const viewer = visitors[26]!;
+  const hiddenAuthor = visitors[27]!;
+  const bystander = visitors[28]!;
+  const baselineViewer = guestbookPage(owner.name, null, viewer.charId);
+  const baselineVisit = visitHouse(owner.name, viewer.charId);
+  const baselineOwner = houseFor(loadCharacterOrThrow(owner.charId));
+  const baselineBystander = guestbookPage(owner.name, null, bystander.charId);
+  assert.ok(baselineViewer.entries.some((entry) => entry.visitorName === hiddenAuthor.name));
+
+  blockPlayer(viewer.charId, hiddenAuthor.name);
+
+  const viewed = guestbookPage(owner.name, null, viewer.charId);
+  assert.equal(viewed.total, baselineViewer.total - 1, 'the hidden note leaves the viewer\'s total');
+  assert.equal(viewed.entries.some((entry) => entry.visitorName === hiddenAuthor.name), false);
+  assert.equal(viewed.entries.some((entry) => entry.visitorName === viewer.name), true, 'the viewer\'s own note stays');
+
+  const visit = visitHouse(owner.name, viewer.charId);
+  assert.equal(visit.guestbookCount, baselineVisit.guestbookCount - 1);
+  assert.equal(visit.guestbook.some((entry) => entry.visitorName === hiddenAuthor.name), false);
+
+  const ownerStillSees = houseFor(loadCharacterOrThrow(owner.charId));
+  assert.equal(ownerStillSees.guestbookCount, baselineOwner.guestbookCount, 'the owner has blocked nobody new');
+  assert.equal(ownerStillSees.guestbook.some((entry) => entry.visitorName === hiddenAuthor.name), true);
+  const bystanderStillSees = guestbookPage(owner.name, null, bystander.charId);
+  assert.deepEqual(bystanderStillSees, baselineBystander, 'a third party sees the unchanged book');
+
+  unblockPlayer(viewer.charId, hiddenAuthor.name);
+  assert.deepEqual(guestbookPage(owner.name, null, viewer.charId), baselineViewer);
+  assert.deepEqual(visitHouse(owner.name, viewer.charId), baselineVisit);
 });

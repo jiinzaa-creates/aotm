@@ -51,7 +51,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const [target, setTarget] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
-  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], outgoing: [], blocked: [] });
+  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], outgoing: [], lapsed: [], blocked: [] });
   const [remove, setRemove] = useState<{ charId: string; name: string } | null>(null);
   const [blockTarget, setBlockTarget] = useState<{ name: string } | null>(null);
   const [letters, setLetters] = useState<MailInbox | null>(null);
@@ -295,6 +295,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const friendsShown = friends.friends.filter((friend) => matches(friend.name));
   const requestsShown = friends.incoming.filter((request) => matches(request.name));
   const outgoingShown = (friends.outgoing ?? []).filter((request) => matches(request.name));
+  const lapsedShown = (friends.lapsed ?? []).filter((request) => matches(request.name));
 
   const candidates = useMemo(
     () =>
@@ -763,8 +764,9 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
               ))}
             </div>
             <p className="fineprint">
-              {notices.total} kept, up to {notices.cap}. Older rows leave after 30 days, and an unanswered invitation
-              stays until you answer it.
+              {notices.total} kept, up to {notices.cap}. Older rows leave after 30 days. An invitation stops waiting
+              when it is answered or lapses: party and guild invitations after ten minutes, friend requests after
+              seven days.
             </p>
           </>
         )}
@@ -839,7 +841,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
             onToggle={() => toggle('requests')}
           >
             {requestsShown.length === 0 ? (
-              <Empty>No friend request is waiting on your answer.</Empty>
+              <Empty>No friend request is waiting on your answer. A request lapses after seven days.</Empty>
             ) : (
               <div className="player-list">
                 {requestsShown.map((request) => (
@@ -883,7 +885,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
             onToggle={() => toggle('requests')}
           >
             {outgoingShown.length === 0 ? (
-              <Empty>No request of yours is waiting on an answer.</Empty>
+              <Empty>No request of yours is waiting on an answer. Unanswered requests lapse after seven days.</Empty>
             ) : (
               <div className="player-list">
                 {outgoingShown.map((request) => (
@@ -902,6 +904,39 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                         }}
                       >
                         Withdraw
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Group>
+
+          <Group
+            label="Lapsed requests"
+            count={lapsedShown.length}
+            open={isOpen('requests')}
+            onToggle={() => toggle('requests')}
+          >
+            {lapsedShown.length === 0 ? (
+              <Empty>No request of yours has lapsed.</Empty>
+            ) : (
+              <div className="player-list">
+                {lapsedShown.map((request) => (
+                  <div key={request.requestId} className="player-row">
+                    <AvatarCard avatar={request.avatar} size="sm" />
+                    <div className="player-meta">
+                      <small>
+                        asked {timeAgo(request.createdAt)} · lapsed after seven days
+                        {request.lapsedAt ? ` · ${timeAgo(request.lapsedAt)}` : ''}
+                      </small>
+                    </div>
+                    <div className="button-row">
+                      <button
+                        className="btn tiny ghost"
+                        onClick={() => void askFriend(request.name)}
+                      >
+                        Ask again
                       </button>
                     </div>
                   </div>

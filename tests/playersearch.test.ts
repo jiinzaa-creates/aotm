@@ -199,6 +199,16 @@ function seedCharacters(rows: { name: string; power: number }[]): void {
   }
 }
 
+function setLadderRank(charId: string, power: number, level: number, xp: number): void {
+  const db = new DatabaseSync(DB_PATH);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.prepare('UPDATE characters SET power = ?, level = ?, xp = ? WHERE id = ?').run(power, level, xp, charId);
+  } finally {
+    db.close();
+  }
+}
+
 function promote(username: string): void {
   const db = new DatabaseSync(DB_PATH);
   try {
@@ -525,4 +535,66 @@ test('a block hides a pair from search in both directions and unblock restores i
     restored.body.results.map((row: any) => row.name).sort(),
     ['Pair Bystander', 'Pair Hidden', 'Pair Viewer'],
   );
+});
+
+test('a block hides a pair from every ladder, total and page in both directions', { timeout: 90_000 }, async (t) => {
+  await startServer();
+  t.after(stopServer);
+
+  const viewer = await registerCharacter('Ladder Viewer');
+  const hidden = await registerCharacter('Ladder Hidden');
+  const bystander = await registerCharacter('Ladder Bystander');
+  setLadderRank(viewer.charId, 900001, 99, 900001);
+  setLadderRank(hidden.charId, 900003, 99, 900003);
+  setLadderRank(bystander.charId, 900002, 99, 900002);
+
+  const beforeViewer = await api(viewer, '/api/leaderboards');
+  const beforeHidden = await api(hidden, '/api/leaderboards');
+  const beforeBystander = await api(bystander, '/api/leaderboards');
+  assert.ok(beforeViewer.body.power.some((row: any) => row.name === hidden.name));
+  assert.ok(beforeHidden.body.power.some((row: any) => row.name === viewer.name));
+  assert.ok(beforeViewer.body.level.some((row: any) => row.name === hidden.name));
+  const beforePage = await api(viewer, '/api/leaderboards?tab=power');
+  assert.ok(beforePage.body.entries.some((row: any) => row.name === hidden.name));
+
+  assert.equal((await api(viewer, '/api/friends/block', { name: hidden.name })).status, 200);
+
+  // Both directions leave the rows, rank totals, standing and page counts.
+  const afterViewer = await api(viewer, '/api/leaderboards');
+  assert.equal(afterViewer.body.you.power.total, beforeViewer.body.you.power.total - 1);
+  assert.equal(afterViewer.body.you.level.total, beforeViewer.body.you.level.total - 1);
+  assert.equal(afterViewer.body.power.some((row: any) => row.name === hidden.name), false);
+  assert.equal(afterViewer.body.level.some((row: any) => row.name === hidden.name), false);
+  assert.deepEqual(afterViewer.body.power.map((row: any) => row.rank), afterViewer.body.power.map((_row: any, index: number) => index + 1));
+  assert.equal(afterViewer.body.you.power.ahead?.name === hidden.name, false);
+  assert.equal(afterViewer.body.you.power.behind?.name === hidden.name, false);
+
+  const afterHidden = await api(hidden, '/api/leaderboards');
+  assert.equal(afterHidden.body.you.power.total, beforeHidden.body.you.power.total - 1);
+  assert.equal(afterHidden.body.you.level.total, beforeHidden.body.you.level.total - 1);
+  assert.equal(afterHidden.body.power.some((row: any) => row.name === viewer.name), false);
+  assert.equal(afterHidden.body.level.some((row: any) => row.name === viewer.name), false);
+  assert.equal(afterHidden.body.you.power.ahead?.name === viewer.name, false);
+  assert.equal(afterHidden.body.you.power.behind?.name === viewer.name, false);
+
+  const afterBystander = await api(bystander, '/api/leaderboards');
+  assert.equal(afterBystander.body.you.power.total, beforeBystander.body.you.power.total);
+  assert.ok(afterBystander.body.power.some((row: any) => row.name === hidden.name));
+  assert.ok(afterBystander.body.power.some((row: any) => row.name === viewer.name));
+
+  const afterPage = await api(viewer, '/api/leaderboards?tab=power');
+  assert.equal(afterPage.body.total, beforePage.body.total - 1);
+  assert.equal(afterPage.body.entries.some((row: any) => row.name === hidden.name), false);
+  assert.deepEqual(afterPage.body.entries.map((row: any) => row.rank), afterPage.body.entries.map((_row: any, index: number) => index + 1));
+  const levelPage = await api(viewer, '/api/leaderboards?tab=level');
+  assert.equal(levelPage.body.entries.some((row: any) => row.name === hidden.name), false);
+  assert.equal(levelPage.body.total, (await api(viewer, '/api/leaderboards?tab=level')).body.total);
+
+  assert.equal((await api(viewer, '/api/friends/unblock', { name: hidden.name })).status, 200);
+  const restoredViewer = await api(viewer, '/api/leaderboards');
+  const restoredHidden = await api(hidden, '/api/leaderboards');
+  assert.equal(restoredViewer.body.you.power.total, beforeViewer.body.you.power.total);
+  assert.ok(restoredViewer.body.power.some((row: any) => row.name === hidden.name));
+  assert.equal(restoredHidden.body.you.power.total, beforeHidden.body.you.power.total);
+  assert.ok(restoredHidden.body.power.some((row: any) => row.name === viewer.name));
 });

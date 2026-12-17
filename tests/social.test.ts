@@ -225,6 +225,13 @@ function moveToWorld(charId: string, worldId: string): void {
   db.close();
 }
 
+function ageFriendRequest(requestId: string, ageMs: number): void {
+  const db = new DatabaseSync(DB_PATH);
+  db.exec('PRAGMA busy_timeout = 5000');
+  db.prepare('UPDATE friendships SET created_at = ? WHERE id = ?').run(Date.now() - ageMs, requestId);
+  db.close();
+}
+
 /** Test fixture for a block, which no endpoint writes yet. */
 function setFriendshipStatus(a: string, b: string, status: string): void {
   const [low, high] = a < b ? [a, b] : [b, a];
@@ -672,5 +679,55 @@ test('parties and friends are server-authoritative and own their data', { timeou
     assert.ok(declined.event, 'the addressee sees their inbox shrink');
     await new Promise((done) => setTimeout(done, 300));
     assert.deepEqual(friendEvents(feeds.brin, declineMark), [], 'a decline is never announced to the requester');
+  });
+
+  await t.test('a friend request lapses after seven days, and only a lapse is shown to the sender', async () => {
+    const sender = await registerCharacter('Lapsing');
+    const answerer = await registerCharacter('Answers');
+    const declinedSender = await registerCharacter('Declined');
+    const decliner = await registerCharacter('Declines');
+
+    // A manual decline stays private, exactly as before.
+    assert.equal((await api(declinedSender, '/api/friends/request', { name: decliner.name })).status, 200);
+    const declinedRequestId = (await api(decliner, '/api/friends')).body.incoming[0].requestId;
+    assert.equal((await api(decliner, '/api/friends/respond', { requestId: declinedRequestId, accept: false })).status, 200);
+    const declinedView = await api(declinedSender, '/api/friends');
+    assert.equal(declinedView.body.outgoing.length, 0);
+    assert.equal(declinedView.body.lapsed.length, 0, 'a manual decline is never shown as a lapse');
+
+    assert.equal((await api(sender, '/api/friends/request', { name: answerer.name })).status, 200);
+    const waiting = await api(answerer, '/api/friends');
+    assert.equal(waiting.body.incoming.length, 1);
+    const requestId = waiting.body.incoming[0].requestId;
+    assert.equal((await api(sender, '/api/friends')).body.outgoing.length, 1);
+
+    // Move the request past the seven-day window. The next read sweeps it.
+    ageFriendRequest(requestId, 7 * 24 * 60 * 60 * 1000 + 60_000);
+
+    const staleAnswer = await api(answerer, '/api/friends/respond', { requestId, accept: true });
+    expectError(staleAnswer, 409, 'request_answered', 'answering a lapsed request');
+    assert.match(staleAnswer.body.error.message, /lapsed/);
+
+    const answererView = await api(answerer, '/api/friends');
+    assert.equal(answererView.body.incoming.length, 0, 'the addressee no longer has a stale request');
+    assert.equal(answererView.body.lapsed.length, 0, 'the addressee is not shown the sender\'s lapsed list');
+
+    const senderView = await api(sender, '/api/friends');
+    assert.equal(senderView.body.outgoing.length, 0);
+    assert.equal(senderView.body.lapsed.length, 1);
+    assert.equal(senderView.body.lapsed[0].name, answerer.name);
+    assert.ok(senderView.body.lapsed[0].lapsedAt >= senderView.body.lapsed[0].createdAt);
+
+    const noticeBoard = await api(answerer, '/api/notices');
+    const requestNotice = noticeBoard.body.notices.find((notice: any) => notice.kind === 'friend_request');
+    assert.ok(requestNotice, 'the old alert remains on the board as history');
+    assert.equal(requestNotice.read, true, 'a lapsed request alert is no longer unread');
+
+    // Asking again reuses the row as a fresh pending request and clears the lapse.
+    assert.equal((await api(sender, '/api/friends/request', { name: answerer.name })).status, 200);
+    const again = await api(sender, '/api/friends');
+    assert.equal(again.body.lapsed.length, 0);
+    assert.equal(again.body.outgoing.length, 1);
+    assert.equal((await api(answerer, '/api/friends')).body.incoming.length, 1);
   });
 });

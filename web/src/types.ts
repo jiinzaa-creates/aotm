@@ -1580,6 +1580,8 @@ export interface FriendRequestEntry {
   level: number;
   createdAt: number;
   direction: 'incoming' | 'outgoing';
+  /** Set only on a lapsed request: when the seven-day window closed it. */
+  lapsedAt?: number;
   avatar: AvatarView;
 }
 
@@ -1627,6 +1629,8 @@ export interface FriendsView {
   friends: FriendEntry[];
   incoming: FriendRequestEntry[];
   outgoing?: FriendRequestEntry[];
+  /** Own requests that waited seven days with no answer; never a manual decline. */
+  lapsed?: FriendRequestEntry[];
   /** Only the caller's own block list; the blocked player sees nothing here. */
   blocked: BlockedEntry[];
 }

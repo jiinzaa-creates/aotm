@@ -28,6 +28,7 @@ import {
   type NoticeKind,
 } from './content/notices.ts';
 import { ensureWorldWindows } from './game/cadence.ts';
+import { FRIEND_REQUEST_TTL_MS } from './content/social.ts';
 
 /** True when either side blocked the other. One row, read by the same rule as the list. */
 function isBlockedPair(charId: string, otherId: string): boolean {
@@ -286,6 +287,7 @@ export function resolveStaleInvites(characterId: string): number {
     ...INVITE_NOTICE_KINDS,
   );
   let resolved = 0;
+  const now = Date.now();
   for (const row of rows) {
     if (!isNoticeKind(row.kind)) continue;
     const prefix = INVITE_NOTICE_PREFIX[row.kind];
@@ -293,9 +295,16 @@ export function resolveStaleInvites(characterId: string): number {
     const key = row.dedupe_key;
     if (!prefix || !target || !key || !key.startsWith(prefix)) continue;
     const id = key.slice(prefix.length);
-    const live = one<{ ok: number }>(`SELECT 1 AS ok FROM ${target.table} WHERE id = ?${target.extra}`, id);
+    const live =
+      row.kind === 'friend_request'
+        ? one<{ ok: number }>(
+            "SELECT 1 AS ok FROM friendships WHERE id = ? AND status = 'pending' AND created_at > ?",
+            id,
+            now - FRIEND_REQUEST_TTL_MS,
+          )
+        : one<{ ok: number }>(`SELECT 1 AS ok FROM ${target.table} WHERE id = ?${target.extra}`, id);
     if (live) continue;
-    resolved += run('UPDATE notices SET read_at = ? WHERE id = ?', Date.now(), row.id).changes;
+    resolved += run('UPDATE notices SET read_at = ? WHERE id = ?', now, row.id).changes;
   }
   return resolved;
 }
@@ -355,11 +364,14 @@ export function noticesUnread(characterId: string, now = Date.now()): number {
                  WHERE i.id = replace(notice.dedupe_key, 'guild-invite:', '')))
           OR (notice.kind = 'friend_request' AND EXISTS (
                 SELECT 1 FROM friendships f
-                 WHERE f.id = replace(notice.dedupe_key, 'friend-request:', '') AND f.status = 'pending'))
+                 WHERE f.id = replace(notice.dedupe_key, 'friend-request:', '')
+                   AND f.status = 'pending'
+                   AND f.created_at > ?))
         )`,
     characterId,
     now - NOTICE_TTL_MS,
     ...INVITE_NOTICE_KINDS,
+    now - FRIEND_REQUEST_TTL_MS,
   );
   return row?.n ?? 0;
 }

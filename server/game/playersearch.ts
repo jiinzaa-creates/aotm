@@ -17,6 +17,7 @@
 import { all, one } from '../db.ts';
 import { SPECIES_BY_ID } from '../content/species.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
+import { FRIEND_REQUEST_TTL_MS } from '../content/social.ts';
 
 export const SEARCH_QUERY_MIN = 2;
 export const SEARCH_LIMIT_DEFAULT = 12;
@@ -90,6 +91,7 @@ type FriendshipRow = {
   requester_char_id: string;
   addressee_char_id: string;
   status: 'pending' | 'accepted' | 'declined' | 'blocked';
+  created_at: number;
 };
 
 export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit = SEARCH_LIMIT_DEFAULT, rawOffset: number | string | null | undefined = 0): PlayerSearchView {
@@ -204,7 +206,7 @@ export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit =
       const pr = pairByOther.get(row.id);
       if (pr) {
         if (pr.status === 'accepted') isFriend = true;
-        else if (pr.status === 'pending') {
+        else if (pr.status === 'pending' && Date.now() - pr.created_at < FRIEND_REQUEST_TTL_MS) {
           requestPending = true;
           pendingDirection = pr.requester_char_id === callerCharId ? 'outgoing' : 'incoming';
         } else if (pr.status === 'blocked' && pr.requester_char_id === callerCharId) {

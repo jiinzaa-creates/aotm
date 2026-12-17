@@ -58,9 +58,17 @@ function cursorOf(before: string | null | undefined): { at: number; id: string }
   return { at, id };
 }
 
-/** Character ids the house owner has blocked or been blocked by. */
-function hiddenVisitorIds(houseCharId: string): Set<string> {
-  return blockedPeerIds(houseCharId);
+/**
+ * Character ids hidden from this view: the owner's blocked pairs plus the
+ * viewer's own blocked pairs, so a visitor never sees a note from someone they
+ * blocked on a third party's door.
+ */
+function hiddenVisitorIds(houseCharId: string, viewerId?: string | null): Set<string> {
+  const hidden = blockedPeerIds(houseCharId);
+  if (viewerId && viewerId !== houseCharId) {
+    for (const peer of blockedPeerIds(viewerId)) hidden.add(peer);
+  }
+  return hidden;
 }
 
 function blockedClause(blocked: Set<string>): { sql: string; params: string[] } {
@@ -69,14 +77,14 @@ function blockedClause(blocked: Set<string>): { sql: string; params: string[] } 
   return { sql: ` AND visitor_char_id NOT IN (${placeholders})`, params: [...blocked] };
 }
 
-export function guestbookTotal(houseCharId: string): number {
-  const blocked = hiddenVisitorIds(houseCharId);
+export function guestbookTotal(houseCharId: string, viewerId?: string | null): number {
+  const blocked = hiddenVisitorIds(houseCharId, viewerId);
   const { sql, params } = blockedClause(blocked);
   return one<{ n: number }>(`SELECT COUNT(*) AS n FROM house_guestbook WHERE house_char_id = ?${sql}`, houseCharId, ...params)?.n ?? 0;
 }
 
-export function guestbookTop(houseCharId: string): GuestbookEntry[] {
-  const blocked = hiddenVisitorIds(houseCharId);
+export function guestbookTop(houseCharId: string, viewerId?: string | null): GuestbookEntry[] {
+  const blocked = hiddenVisitorIds(houseCharId, viewerId);
   const { sql, params } = blockedClause(blocked);
   const rows = all<BookRow>(BOOK_SELECT + sql + BOOK_NEWEST, houseCharId, ...params, GUESTBOOK_PAGE_SIZE);
   return rows.map(entry);
@@ -101,7 +109,7 @@ export function guestbookPage(
   const house = one<{ char_id: string }>('SELECT char_id FROM houses WHERE char_id = ?', owner.id);
   if (!house) throw new HttpError(404, 'That character has no house yet.', 'no_house');
 
-  const blocked = hiddenVisitorIds(owner.id);
+  const blocked = hiddenVisitorIds(owner.id, viewerId);
   const { sql: blockedSql, params: blockedParams } = blockedClause(blocked);
 
   const cursor = cursorOf(before);
@@ -117,7 +125,7 @@ export function guestbookPage(
 
   return {
     entries: rows.map(entry),
-    total: guestbookTotal(owner.id),
+    total: guestbookTotal(owner.id, viewerId),
     pageSize: GUESTBOOK_PAGE_SIZE,
   };
 }

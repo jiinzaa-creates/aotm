@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-social-doors-tell-the-truth',
+    date: '2026-12-17',
+    title: 'Social doors tell the truth',
+    body: 'Rankings now leave out anyone you have blocked or who has blocked you, from rows, ranks and totals, in both directions. A house guestbook hides notes from such a pair for every visitor, not only the owner. Unanswered friend requests lapse after seven days, and the sender sees a Lapsed requests list with an Ask again button. The People panel says invitations answer or lapse instead of waiting forever. A manual decline still stays private.',
+    tags: ['social'],
+  },
+  {
     id: '2026-12-long-climb-tells-the-truth',
     date: '2026-12-17',
     title: 'The long climb tells the truth',

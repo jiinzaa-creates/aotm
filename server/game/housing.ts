@@ -150,8 +150,8 @@ function storageRows(charId: string): { inventory_id: string; item_json: string;
   );
 }
 
-function guestbookCount(charId: string): number {
-  return guestbookTotal(charId);
+function guestbookCount(charId: string, viewerId?: string | null): number {
+  return guestbookTotal(charId, viewerId);
 }
 
 /** One line, no control characters, 1–40 characters. */
@@ -211,7 +211,7 @@ export function houseFor(char: Character): HouseView {
   const typeIndex = type ? HOUSE_TYPES.findIndex((house) => house.id === type.id) : -1;
   const placed = row ? placedRows(char.id) : [];
   const stored = row ? storageRows(char.id) : [];
-  const book = row ? guestbookTop(char.id) : [];
+  const book = row ? guestbookTop(char.id, char.id) : [];
   const ownedRows = row
     ? all<{ furniture_id: string; qty: number }>(
         'SELECT furniture_id, qty FROM house_furniture_owned WHERE char_id = ? ORDER BY furniture_id',
@@ -275,7 +275,7 @@ export function houseFor(char: Character): HouseView {
     storage: storageView(stored),
     storageUsed: stored.length,
     guestbook: book as GuestbookEntryView[],
-    guestbookCount: row ? guestbookCount(char.id) : 0,
+    guestbookCount: row ? guestbookCount(char.id, char.id) : 0,
   };
 }
 
@@ -543,8 +543,8 @@ export function visitHouse(name: string, viewerId?: string | null): HouseVisitVi
     placed: placedView(placedRows(owner.id)),
     storageUsed: storageRows(owner.id).length,
     storageCapacity: type.storage,
-    guestbook: guestbookTop(owner.id) as GuestbookEntryView[],
-    guestbookCount: guestbookCount(owner.id),
+    guestbook: guestbookTop(owner.id, viewerId) as GuestbookEntryView[],
+    guestbookCount: guestbookCount(owner.id, viewerId),
   };
 }
 

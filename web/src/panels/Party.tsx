@@ -92,7 +92,7 @@ export default function PartyPanel({ game }: PanelProps) {
   const [openTotal, setOpenTotal] = useState(0);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState('');
-  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], outgoing: [], blocked: [] });
+  const [friends, setFriends] = useState<FriendsView>({ friends: [], incoming: [], outgoing: [], lapsed: [], blocked: [] });
   const [invites, setInvites] = useState<PartyInviteView[]>([]);
   const [loot, setLoot] = useState<LootRollView[]>([]);
   const [spoils, setSpoils] = useState<SpoilView[]>([]);
@@ -684,7 +684,8 @@ export default function PartyPanel({ game }: PanelProps) {
           </form>
           <p className="fineprint">
             The answer is the same whether or not that character exists, so this cannot be used to look people up. Sent
-            requests stay private until they are answered.
+            requests stay private until they are answered, and unanswered requests lapse after seven days. A manual
+            decline is never shown to the sender; only a lapse appears in their Lapsed requests list.
           </p>
         </Panel>
       </div>

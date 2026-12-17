@@ -14,6 +14,7 @@ import { all, one, run } from '../db.ts';
 import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { sendToChar } from '../hub.ts';
+import { FRIEND_REQUEST_TTL_MS } from '../content/social.ts';
 import { clearNotice, notify, resolveNotice } from '../notices.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { awardFor } from './achievements.ts';
@@ -36,6 +37,8 @@ export interface FriendRequestEntry {
   level: number;
   createdAt: number;
   direction: 'incoming' | 'outgoing';
+  /** Set only on a lapsed request: when the seven-day window closed it. */
+  lapsedAt?: number;
   avatar: AvatarView;
 }
 
@@ -52,6 +55,8 @@ export interface FriendsView {
   incoming: FriendRequestEntry[];
   /** Requests this character has sent and that are still waiting. Own list only. */
   outgoing: FriendRequestEntry[];
+  /** Own requests that waited seven days with no answer. Never shows a manual decline. */
+  lapsed: FriendRequestEntry[];
   /** Only the caller's own block list; the blocked player sees nothing here. */
   blocked: BlockedEntry[];
 }
@@ -61,7 +66,17 @@ type FriendshipRow = {
   requester_char_id: string;
   addressee_char_id: string;
   status: 'pending' | 'accepted' | 'declined' | 'blocked';
+  created_at: number;
+  responded_at: number | null;
 };
+
+function answeredMessage(row: FriendshipRow): string {
+  const lapsed =
+    row.status === 'declined' &&
+    row.responded_at !== null &&
+    row.responded_at - row.created_at >= FRIEND_REQUEST_TTL_MS;
+  return lapsed ? 'That request has lapsed.' : 'That request was already answered.';
+}
 
 /** Sorted id pair matching the generated columns in the schema. */
 function pair(charId: string, otherId: string): [string, string] {
@@ -73,7 +88,24 @@ function pairRow(charId: string, otherId: string): FriendshipRow | undefined {
   return one<FriendshipRow>('SELECT * FROM friendships WHERE pair_low = ? AND pair_high = ?', low, high);
 }
 
+/**
+ * Ends every pending friend request older than seven days. The row keeps the
+ * schema's declined status, so no migration is needed; the sender can still
+ * tell a lapse from a private manual decline because a lapse fills the whole
+ * seven-day window and a manual answer cannot happen after the sweep.
+ */
+export function sweepFriendRequests(now = Date.now()): number {
+  return run(
+    `UPDATE friendships
+        SET status = 'declined', responded_at = ?
+      WHERE status = 'pending' AND created_at <= ?`,
+    now,
+    now - FRIEND_REQUEST_TTL_MS,
+  ).changes;
+}
+
 export function friendsView(char: Character): FriendsView {
+  sweepFriendRequests();
   const friends = all<{ char_id: string; name: string; level: number; species: string; since: number }>(
     `SELECT c.id AS char_id, c.name, c.level, c.species, COALESCE(f.responded_at, f.created_at) AS since
        FROM friendships f
@@ -104,13 +136,33 @@ export function friendsView(char: Character): FriendsView {
     char.id,
   );
 
+  const lapsed = all<{
+    request_id: string;
+    char_id: string;
+    name: string;
+    level: number;
+    created_at: number;
+    responded_at: number;
+  }>(
+    `SELECT f.id AS request_id, c.id AS char_id, c.name, c.level, f.created_at, f.responded_at
+       FROM friendships f
+       JOIN characters c ON c.id = f.addressee_char_id
+      WHERE f.status = 'declined' AND f.requester_char_id = ?
+        AND f.responded_at IS NOT NULL
+        AND f.responded_at - f.created_at >= ?
+      ORDER BY f.responded_at DESC`,
+    char.id,
+    FRIEND_REQUEST_TTL_MS,
+  );
+
   const blocked = blockedRows(char.id);
 
-  // One batched read for all three lists, so a long friend list is still two queries.
+  // One batched read for all four lists, so a long friend list is still two queries.
   const avatars = avatarsFor([
     ...friends.map((row) => row.char_id),
     ...incoming.map((row) => row.char_id),
     ...outgoing.map((row) => row.char_id),
+    ...lapsed.map((row) => row.char_id),
     ...blocked.map((row) => row.char_id),
   ]);
 
@@ -138,6 +190,16 @@ export function friendsView(char: Character): FriendsView {
       name: row.name,
       level: row.level,
       createdAt: row.created_at,
+      direction: 'outgoing' as const,
+      avatar: avatars.get(row.char_id)!,
+    })),
+    lapsed: lapsed.map((row) => ({
+      requestId: row.request_id,
+      charId: row.char_id,
+      name: row.name,
+      level: row.level,
+      createdAt: row.created_at,
+      lapsedAt: row.responded_at,
       direction: 'outgoing' as const,
       avatar: avatars.get(row.char_id)!,
     })),
@@ -178,6 +240,7 @@ other players' relationship state, so nothing outcome-specific is returned.
 export const FRIEND_REQUEST_ACK = 'If that character exists, your friend request has been sent.';
 
 export function sendFriendRequest(char: Character, name: string): FriendRequestAck {
+  sweepFriendRequests();
   const target = one<{ id: string; name: string }>(
     'SELECT id, name FROM characters WHERE name_lower = ?',
     name.trim().toLowerCase(),
@@ -239,6 +302,7 @@ export function sendFriendRequest(char: Character, name: string): FriendRequestA
 }
 
 export function respondToFriendRequest(char: Character, requestId: string, accept: boolean): FriendsView {
+  sweepFriendRequests();
   // A request that does not exist and a request addressed to someone else must
   // be indistinguishable, or the id becomes a probe for other players' inboxes.
   const row = one<FriendshipRow>('SELECT * FROM friendships WHERE id = ?', requestId);
@@ -246,7 +310,7 @@ export function respondToFriendRequest(char: Character, requestId: string, accep
     throw new HttpError(404, 'Friend request not found.', 'no_request');
   }
   if (row.status !== 'pending') {
-    throw new HttpError(409, 'That request was already answered.', 'request_answered');
+    throw new HttpError(409, answeredMessage(row), 'request_answered');
   }
   const updated = run(
     'UPDATE friendships SET status = ?, responded_at = ? WHERE id = ? AND status = ?',
@@ -272,6 +336,7 @@ export function withdrawFriendRequest(
   char: Character,
   requestIdOrTarget: string,
 ): FriendsView {
+  sweepFriendRequests();
   let row: FriendshipRow | undefined;
   // Accept either a request id or a character id/name-ish value. A UUID-shaped
   // value is treated as a request id first; anything else resolves to a pair.
@@ -285,7 +350,7 @@ export function withdrawFriendRequest(
     throw new HttpError(404, 'Friend request not found.', 'no_request');
   }
   if (row.status !== 'pending') {
-    throw new HttpError(409, 'That request was already answered.', 'request_answered');
+    throw new HttpError(409, answeredMessage(row), 'request_answered');
   }
   const addresseeId = row.addressee_char_id;
   const withdrawn = run(
