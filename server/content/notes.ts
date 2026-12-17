@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-long-climb-tells-the-truth',
+    date: '2026-12-17',
+    title: 'The long climb tells the truth',
+    body: 'Daily stops promising a cosmetic when every gold-sold piece is owned. Top-tier companions refuse meals; kills add nothing. Faction wars show the 500-point window limit; excess kills or supply add nothing until the next window. Ambition goals count pass points without opening the pass; Best arena rating is your highest peak across seasons. The Character sheet names where attributes stop paying. Top-tier trades, faction ranks and guilds say further points add nothing. The Second Journey warns when a trade is already top tier or every trainer art is known.',
+    tags: ['play', 'endgame'],
+  },
+  {
     id: '2026-12-shops-say-what-they-take',
     date: '2026-12-17',
     title: 'Every shop says what it takes',

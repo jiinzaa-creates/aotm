@@ -578,7 +578,9 @@ export default function GuildPanel({ game }: PanelProps) {
               thin
             />
           ) : (
-            <p className="fineprint">Level {guild.level} — the highest a guild reaches.</p>
+            <p className="fineprint">
+              Level {guild.level} — the highest a guild reaches. Guild experience earned past this adds nothing.
+            </p>
           )}
 
           {guild.announcement && (

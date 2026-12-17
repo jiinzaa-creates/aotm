@@ -133,6 +133,8 @@ export interface FactionWarView {
   me: (FactionRef & { points: number }) | null;
   openWorlds: number;
   nextWindowAt: number;
+  /** Most contribution one character can add to one world in one window. */
+  maxPointsPerWar: number;
   history: FactionWarHistoryEntry[];
   /** How many settled wars the server still holds, page size notwithstanding. */
   historyTotal: number;
@@ -876,6 +878,7 @@ export function factionWarState(char: Character, before?: unknown, includeHistor
     me: me ? { ...me, points: myPoints } : null,
     openWorlds: worlds.filter((world) => world.open).length,
     nextWindowAt: window.endsAt,
+    maxPointsPerWar: FACTION_WAR.maxPointsPerWar,
     history: includeHistory ? history : [],
     historyTotal,
     historyPageSize: FACTION_WAR.historyLimit,

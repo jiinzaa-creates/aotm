@@ -11,6 +11,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { one, run } from '../server/db.ts';
 import { uid, type ItemInstance } from '../server/core.ts';
 import { validateContent } from '../server/content/index.ts';
@@ -322,6 +323,52 @@ test('a refused feed writes nothing: wrong item, no item, and no companion', () 
   assert.equal(missing.status, 404);
   const unclaimed = errorOf(() => feedCompanion(id, 'bracken', ore.id));
   assert.equal(unclaimed.status, 409);
+});
+
+test('the top bond tier refuses meals before eating and lets kills add nothing', () => {
+  const id = seed({ level: 5 });
+  claimCompanion(id, 'tallow');
+  addItem(id, food('ember-glass', 'Ember Glass', 'material'));
+  const foodId = one<{ id: string }>(
+    "SELECT id FROM inventory WHERE char_id = ? AND template_id = 'ember-glass'",
+    id,
+  )!.id;
+  run(
+    "UPDATE character_companions SET bond_points = ?, feeds_today = 0, last_fed_day = NULL, kills_today = 0, last_kill_day = NULL, overflow_points = 0 WHERE char_id = ? AND companion_id = 'tallow'",
+    BOND_THRESHOLDS[BOND_MAX_TIER]!,
+    id,
+  );
+  const card = companionRoster(id).companions.find((entry) => entry.id === 'tallow')!;
+  assert.equal(card.nextThreshold, null, 'the card shows the top tier');
+  assert.equal(card.feedables.length, 0, 'no food is offered at the top tier');
+
+  const refused = errorOf(() => feedCompanion(id, 'tallow', foodId));
+  assert.equal(refused.status, 409);
+  assert.equal(refused.code, 'companion_bond_max');
+  assert.match(refused.message, /nothing was eaten/i);
+  assert.equal(
+    one<{ n: number }>('SELECT COUNT(*) AS n FROM inventory WHERE id = ?', foodId)!.n,
+    1,
+    'the refused feed leaves the meal untouched',
+  );
+  const row = one<{ bond_points: number; overflow_points: number; kills_today: number }>(
+    'SELECT bond_points, overflow_points, kills_today FROM character_companions WHERE char_id = ? AND companion_id = ?',
+    id,
+    'tallow',
+  )!;
+  const char = loadCharacterOrThrow(id);
+  recordCompanionKill(char, NOW);
+  recordCompanionKill(char, NOW);
+  const after = one<{ bond_points: number; overflow_points: number; kills_today: number }>(
+    'SELECT bond_points, overflow_points, kills_today FROM character_companions WHERE char_id = ? AND companion_id = ?',
+    id,
+    'tallow',
+  )!;
+  assert.deepEqual(after, row, 'kills at the top tier add no bond, count and no overflow');
+  assert.equal(after.kills_today, 0);
+
+  const panel = readFileSync('web/src/panels/Character.tsx', 'utf8');
+  assert.match(panel, /Top bond tier reached\. Meals and kills add no more bond\./);
 });
 
 test('tier boundaries are the printed thresholds and titles arrive at 2, 4 and 5', () => {

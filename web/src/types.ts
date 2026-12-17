@@ -659,6 +659,7 @@ export interface FactionWarView {
   me: (FactionRef & { points: number }) | null;
   openWorlds: number;
   nextWindowAt: number;
+  maxPointsPerWar: number;
   history: {
     id?: string;
     worldId: string;

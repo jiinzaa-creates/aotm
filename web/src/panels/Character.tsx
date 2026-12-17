@@ -44,14 +44,14 @@ import { Glyph, TREE_COLORS } from '../glyphs.tsx';
 const ATTR_EFFECTS: Record<string, string> = {
   str: 'attack +1.6',
   dex: 'attack +0.6 · speed +0.4 · hit chance',
-  agi: 'speed +1.2 · evasion +0.5% · escape — no cap',
+  agi: 'speed +1.2 · evasion +0.5% · escape',
   vit: 'health +12 · defence +0.9',
   int: 'spell power +1.7',
   wis: 'energy +3 · spell power +0.8',
-  per: 'crit +0.6% · gathering luck — no cap',
+  per: 'crit +0.6% · gathering luck',
   end: 'stamina +4',
-  cha: 'merchant prices −1% · sale value +0.5% — no cap',
-  wil: 'energy per round +0.2% · damage over time −1% — no cap',
+  cha: 'merchant prices −1% · sale value +0.5%',
+  wil: 'energy per round +0.2% · damage over time −1%',
 };
 
 /** The server accepts at most 10 points per request, so a larger plan is sent in pieces. */
@@ -591,7 +591,8 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
         <p className="fineprint">
           Each companion adds one small specialty bonus: +0% at tier 0, then +1% per bond tier, capped at +5% at tier 5.
           Only the active companion applies. Claim one by meeting its printed condition, then name it, feed it and let
-          the bond grow. Switching is free and instant, so the old bonus leaves with the old companion.
+          the bond grow. At the top tier the bonus stays at +5% and meals or kills add nothing more. Switching is free
+          and instant, so the old bonus leaves with the old companion.
         </p>
         {!roster ? (
           <Empty>Reading the roster…</Empty>
@@ -648,10 +649,12 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                     </div>
                     <p className="fineprint">
                       {entry.titles.find((title) => title.earned)?.title ?? 'No bond title yet'} ·{' '}
-                      {entry.pose.unlocked ? `pose: ${entry.pose.label}` : 'pose at tier 3'} · {entry.feedsLeft} meal(s)
-                      left · kills {entry.killsToday}/{entry.killCap}
+                      {entry.pose.unlocked ? `pose: ${entry.pose.label}` : 'pose at tier 3'}
+                      {entry.nextThreshold === null
+                        ? ' · top bond tier'
+                        : ` · ${entry.feedsLeft} meal(s) left · kills ${entry.killsToday}/${entry.killCap}`}
                     </p>
-                    {entry.overflowPoints > 0 && (
+                    {entry.nextThreshold !== null && entry.overflowPoints > 0 && (
                       <p className="fineprint">{entry.overflowPoints} point(s) over the daily kill cap, not counted.</p>
                     )}
                     <div className="button-row">
@@ -699,7 +702,9 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                         </button>
                       </div>
                     )}
-                    {entry.feedables.length > 0 ? (
+                    {entry.nextThreshold === null ? (
+                      <p className="fineprint">Top bond tier reached. Meals and kills add no more bond.</p>
+                    ) : entry.feedables.length > 0 ? (
                       <div className="companion-feed">
                         <select
                           value={feedChoice[entry.id] ?? entry.feedables[0]!.inventoryId}
@@ -878,6 +883,12 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                 );
               })}
             </div>
+            <p className="fineprint mt">
+              Attributes have no point cap. Their effects stop at these limits: critical chance, gathering luck,
+              evasion and damage-over-time cut stop at 100% (a roll at 100% always succeeds), escape at 100% always
+              gets away, merchant prices stop at 1 gold, and a sale never pays more than the merchant asks. Energy per
+              round keeps rising with willpower.
+            </p>
             <div className="attr-plan">
               <span className="fineprint">
                 {character.respec.refund === 0
@@ -974,7 +985,9 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                     <p className="fineprint">{faction.nextRank.rep - faction.reputation} reputation to go.</p>
                   </>
                 ) : (
-                  <p className="fineprint">Highest rank achieved.</p>
+                  <p className="fineprint">
+                    Highest rank achieved. Further reputation adds nothing.
+                  </p>
                 )}
               </>
             ) : (
@@ -1085,8 +1098,8 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                   {Math.round(character.dotResist * 100)}%.
                 </li>
                 <li>
-                  Charisma {cha}: merchant prices {Math.min(100, cha)}% lower and sale value {(cha * 0.5).toFixed(1)}%
-                  higher.
+                  Charisma {cha}: merchant prices are {Math.min(100, cha)}% lower, never below 1 gold, and sale value
+                  is {(cha * 0.5).toFixed(1)}% higher, never above the merchant’s asking price.
                 </li>
               </ul>
             </Group>
@@ -1119,7 +1132,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                       />
                       <p className="fineprint">
                         {trade.nextTierAt === null
-                          ? `Top tier. ${trade.title} earned.`
+                          ? `Top tier. ${trade.title} earned. Further points add nothing.`
                           : `${trade.nextTierAt - trade.points} points to ${trade.nextTierName}.`}
                       </p>
                       <p className="fineprint">Unlocks: {trade.unlocks.join(' ')}</p>

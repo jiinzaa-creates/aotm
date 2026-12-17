@@ -25,13 +25,13 @@ import {
 import { QUESTS } from '../content/quests.ts';
 import { DIALOGUES } from '../content/dialogues.ts';
 import { LOCATION_BY_ID } from '../content/worlds.ts';
-import { passSeasonId } from '../content/pass.ts';
 import { guildLevelFor } from '../content/guilds.ts';
 import type { Character } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { sendToChar } from '../hub.ts';
 import { grantGold, loadCharacterOrThrow, saveCharacter } from './character.ts';
 import { awardFor } from './achievements.ts';
+import { syncedSeasonPoints } from './pass.ts';
 
 /** How many goals one character may hold at the same time. */
 export const MAX_PINNED_GOALS = GOAL_PIN_LIMIT;
@@ -120,12 +120,6 @@ function contextFor(char: Character, now: number): GoalContext {
     if (END_NODES.get(row.dialogue_id)?.has(row.node_id)) finishedDialogues.add(row.dialogue_id);
   }
 
-  const passRow = one<{ points: number }>(
-    'SELECT points FROM season_progress WHERE user_id = ? AND season_id = ?',
-    char.userId,
-    passSeasonId(now),
-  );
-
   const guildRow = one<{ id: string; xp: number }>(
     'SELECT g.id, g.xp FROM guild_members m JOIN guilds g ON g.id = m.guild_id WHERE m.char_id = ?',
     char.id,
@@ -160,7 +154,7 @@ function contextFor(char: Character, now: number): GoalContext {
     claimed,
     achievements,
     finishedDialogues,
-    passPoints: passRow?.points ?? 0,
+    passPoints: syncedSeasonPoints(char, now),
     factionRep: char.factionRep,
     factionRank: char.factionRank,
     guild,
@@ -335,7 +329,7 @@ function streakOf(charId: string): number {
 /** The best arena rating the character ever reached, across every season. */
 function bestRating(charId: string): number {
   return (
-    one<{ best: number | null }>('SELECT MAX(rating) AS best FROM pvp_ratings WHERE char_id = ?', charId)?.best ?? 0
+    one<{ best: number | null }>('SELECT MAX(peak) AS best FROM pvp_ratings WHERE char_id = ?', charId)?.best ?? 0
   );
 }
 

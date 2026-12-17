@@ -153,7 +153,9 @@ export default function FactionsPanel({ game }: PanelProps) {
             <p>
               Kills in a faction world and gold sent as supply earn contribution while its window is open. At the close
               of the window the faction with the most contribution takes the world, provided it reaches{' '}
-              {war.worlds[0]?.minPointsToClaim ?? 20} points.
+              {war.worlds[0]?.minPointsToClaim ?? 20} points. Each character can add at most{' '}
+              {war.maxPointsPerWar} contribution per world in one window; kills and supply past it add nothing until
+              the next window.
             </p>
             {war.me ? (
               <Chip color={state.factions.find((f) => f.id === war.me!.id)?.color ?? '#8fb4ff'}>
@@ -184,7 +186,11 @@ export default function FactionsPanel({ game }: PanelProps) {
                     : `${relativeText(world.nextOpensAt, now, 'next window opens', 'window opening now')}`}
                   {' · '}
                   {localText(world.open ? world.endsAt : world.nextOpensAt, now)}
-                  {world.myPoints > 0 ? ` · your contribution ${world.myPoints}` : ''}
+                  {world.open
+                    ? ` · your contribution ${world.myPoints}/${war.maxPointsPerWar}`
+                    : world.myPoints > 0
+                      ? ` · your contribution ${world.myPoints}`
+                      : ''}
                 </p>
                 <div className="war-standings">
                   {world.standings.length === 0 && <span className="fineprint">No contribution yet.</span>}
@@ -232,11 +238,31 @@ export default function FactionsPanel({ game }: PanelProps) {
                 </div>
                 <button
                   className="btn small"
-                  disabled={game.busy || !war.me || !world.open || state.character.gold < 100}
+                  disabled={
+                    game.busy ||
+                    !war.me ||
+                    !world.open ||
+                    state.character.gold < 100 ||
+                    world.myPoints + 10 > war.maxPointsPerWar
+                  }
                   onClick={() => game.act('/api/faction/war/supply', { worldId: world.id, gold: 100 })}
-                  title={world.open ? 'Send 100 gold for 10 contribution' : 'This war window is closed'}
+                  title={
+                    !world.open
+                      ? 'This war window is closed'
+                      : world.myPoints >= war.maxPointsPerWar
+                        ? `You have reached the ${war.maxPointsPerWar}-point limit for this window`
+                        : world.myPoints + 10 > war.maxPointsPerWar
+                          ? `Only ${war.maxPointsPerWar - world.myPoints} point(s) of room left; a supply adds 10`
+                          : 'Send 100 gold for 10 contribution'
+                  }
                 >
-                  {state.character.gold < 100 ? 'Need 100 gold' : 'Supply 100g · +10'}
+                  {state.character.gold < 100
+                    ? 'Need 100 gold'
+                    : world.myPoints >= war.maxPointsPerWar
+                      ? 'Window limit reached'
+                      : world.myPoints + 10 > war.maxPointsPerWar
+                        ? `${war.maxPointsPerWar - world.myPoints} point(s) of room left`
+                        : 'Supply 100g · +10'}
                 </button>
               </article>
             ))}

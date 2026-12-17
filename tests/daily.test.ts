@@ -394,6 +394,11 @@ test('a return shorter than seven days offers no bundle', () => {
 test('day seven pays the top rung and one cheapest unowned store cosmetic', () => {
   const { charId, userId } = seedCharacter(0);
   seedDaily(charId, { daysAgo: 1, streak: 6 });
+  const before = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(before.today.cosmetic, true, 'day seven promises a cosmetic while one is left');
+  assert.equal(before.next.cosmetic, true, 'and the day after repeats day seven');
+  assert.equal(before.ladder.find((rung) => rung.day === 7)!.cosmetic, true);
+  assert.equal(dailySummary(loadCharacterOrThrow(charId), NOW).cosmetic, true);
 
   const result = claimDaily(charId, NOW);
   assert.equal(result.view.streak, 7);
@@ -443,10 +448,22 @@ test('a pass reward is never offered, and an owned catalog pays no cosmetic', ()
   assert.equal(nextRewardCosmetic(userId), null, 'no pass item is ever a daily reward');
 
   seedDaily(charId, { daysAgo: 1, streak: 6 });
+  const before = dailyFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(before.today.cosmetic, false, 'no cosmetic is promised when none is left');
+  assert.equal(before.next.cosmetic, false, 'the next rung does not promise one either');
+  assert.equal(before.ladder.find((rung) => rung.day === 7)!.cosmetic, false, 'the ladder icon is absent');
+  assert.equal(before.cosmeticPreview, null);
+  assert.equal(dailySummary(loadCharacterOrThrow(charId), NOW).cosmetic, false, 'the sheet badge does not promise one');
+
   const result = claimDaily(charId, NOW);
   assert.equal(result.reward.cosmetic, null);
   assert.equal(result.reward.gold, 600, 'the gold is still paid');
+  assert.equal(result.view.today.cosmetic, false);
   assert.equal(ownedIds(userId).length, COSMETICS.filter((entry) => entry.source === 'store').length);
+
+  const daily = readFileSync('web/src/panels/Daily.tsx', 'utf8');
+  assert.match(daily, /owns every cosmetic[\s\S]*sold for gold, the cosmetic icon is absent/);
+  assert.match(daily, /day seven pays gold and experience only/);
 });
 
 test('the reward follows the stored streak, not anything the caller says', () => {

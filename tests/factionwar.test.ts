@@ -11,7 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -285,12 +285,22 @@ test('faction wars, territory and quartermasters', async (t) => {
   await t.test('one character cannot exceed the per-window contribution cap', async () => {
     const capped = await api(ivy, '/api/faction/war/supply', { worldId: ASHEN, gold: 5000 });
     assert.equal(capped.status, 200, JSON.stringify(capped.body));
+    assert.equal(capped.body.state.factionWar.maxPointsPerWar, 500, 'the view exposes the cap');
+    const ashen = capped.body.state.factionWar.worlds.find((entry: any) => entry.id === ASHEN);
+    assert.equal(ashen.myPoints, 500, 'the capped points are on the card');
+    assert.equal(ashen.open, true);
     expectError(
       await api(ivy, '/api/faction/war/supply', { worldId: ASHEN, gold: 50 }),
       400,
       'war_capped',
       'a second supply after reaching 500 points',
     );
+    const panel = readFileSync(join(ROOT, 'web', 'src', 'panels', 'Factions.tsx'), 'utf8').replace(/\s+/g, ' ');
+    assert.match(panel, /Each character can add at most/);
+    assert.match(panel, /\{war\.maxPointsPerWar\} contribution per world in one window/);
+    assert.match(panel, /kills and supply past it add nothing until the next window/);
+    assert.match(panel, /Window limit reached/);
+    assert.match(panel, /world\.myPoints\}\/\$\{war\.maxPointsPerWar\}/);
   });
 
   await t.test('the leading faction takes the world when the window closes', async () => {

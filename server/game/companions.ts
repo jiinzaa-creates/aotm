@@ -302,7 +302,7 @@ function viewFor(
     feedsLeft: Math.max(0, BOND_FEEDS_PER_DAY - feedsToday),
     killsToday,
     killCap: BOND_KILL_DAILY_CAP,
-    feedables: claimed ? feedablesFor(row!.char_id, def) : [],
+    feedables: claimed && tier < BOND_MAX_TIER ? feedablesFor(row!.char_id, def) : [],
   };
 }
 
@@ -500,6 +500,13 @@ export function feedCompanion(charId: string, companionId: string, inventoryId: 
     const char = loadCharacterOrThrow(charId);
     const row = rowFor(charId, companionId);
     if (!row) throw new HttpError(409, 'Claim that companion before you feed it.', 'companion_not_claimed');
+    if (bondTier(row.bond_points) >= BOND_MAX_TIER) {
+      throw new HttpError(
+        409,
+        `${row.name} is already at the highest bond tier. Feeding adds nothing more, and nothing was eaten.`,
+        'companion_bond_max',
+      );
+    }
     const today = utcDay();
     const feedsToday = row.last_fed_day === today ? row.feeds_today : 0;
     if (feedsToday >= BOND_FEEDS_PER_DAY) {
@@ -579,7 +586,8 @@ export function feedCompanion(charId: string, companionId: string, inventoryId: 
 /**
  * One confirmed victory, called from the fight's own transaction. The active
  * companion gains one bond point; after thirty counted points in a UTC day the
- * rest are recorded as overflow and move nothing. No companion means a no-op.
+ * rest are recorded as overflow and move nothing. At the top bond tier a kill
+ * adds nothing and is not counted. No companion means a no-op.
  */
 export function recordCompanionKill(char: Character, now = Date.now()): void {
   const active = one<{ active_companion_id: string | null }>(
@@ -592,6 +600,7 @@ export function recordCompanionKill(char: Character, now = Date.now()): void {
   if (!def) return;
   const row = rowFor(char.id, companionId);
   if (!row) return;
+  if (bondTier(row.bond_points) >= BOND_MAX_TIER) return;
 
   const today = utcDay(now);
   const countedToday = row.last_kill_day === today ? row.kills_today : 0;

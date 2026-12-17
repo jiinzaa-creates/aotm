@@ -15,6 +15,7 @@ import { all, one, run } from '../server/db.ts';
 import { uid, type ItemInstance } from '../server/core.ts';
 import { validateContent } from '../server/content/index.ts';
 import { QUESTS } from '../server/content/quests.ts';
+import { ABILITIES } from '../server/content/abilities.ts';
 import { NPC_BY_ID } from '../server/content/worlds.ts';
 import { ACHIEVEMENTS } from '../server/content/achievements.ts';
 import {
@@ -381,6 +382,27 @@ test('the skill keepsake adds a point to every future journey', () => {
   setLevel(id, 50);
   prestige(id, { expectedPrestige: 1, keepsake: 'skill' });
   assert.equal(loadCharacterOrThrow(id).skillPoints, 3);
+});
+
+test('a keepsake that can add nothing warns in the preview before the journey', () => {
+  const trade = seed({ level: 50, profession: { gathering: 150, smithing: 0, alchemy: 0 } });
+  const tradePreview = prestigePreview(trade, { keepsake: 'profession', detail: 'gathering' });
+  assert.match(tradePreview.choice.applied, /already at its top tier/);
+  assert.match(tradePreview.choice.applied, /add nothing/);
+
+  const arts = seed({ level: 50 });
+  for (const ability of ABILITIES.filter((entry) => !entry.questOnly)) {
+    run(
+      'INSERT INTO abilities (id, char_id, ability_id, mastery, uses, learned_at) VALUES (?, ?, ?, 0, 0, ?)',
+      `${arts}:${ability.id}`,
+      arts,
+      ability.id,
+      NOW,
+    );
+  }
+  const artPreview = prestigePreview(arts, { keepsake: 'skill' });
+  assert.match(artPreview.choice.applied, /already known/);
+  assert.match(artPreview.choice.applied, /adds nothing/);
 });
 
 test('the experience keepsake caps at +25% and is added once', () => {

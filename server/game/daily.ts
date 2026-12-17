@@ -351,11 +351,15 @@ export function dailyFor(char: Character, now = Date.now()): DailyView {
 
   const rung = rewardForStreak(status.claimStreak);
   const cosmetic = nextRewardCosmetic(char.userId);
+  const hasCosmetic = cosmetic !== null;
+  // A rung only promises a cosmetic when the account still has one to receive.
+  const paidRung = (entry: DailyRewardDef): DailyRewardDef =>
+    entry.cosmetic && !hasCosmetic ? { ...entry, cosmetic: false } : entry;
   const ladder: DailyLadderView[] = DAILY_REWARDS.map((entry) => ({
     day: entry.day,
     gold: entry.gold,
     xp: entry.xp,
-    cosmetic: entry.cosmetic,
+    cosmetic: entry.cosmetic && hasCosmetic,
     done: entry.day <= status.streak,
     upcoming: !status.claimedToday && entry.day === Math.min(status.claimStreak, DAILY_LADDER_DAYS),
   }));
@@ -367,8 +371,8 @@ export function dailyFor(char: Character, now = Date.now()): DailyView {
     streak: status.streak,
     claimedToday: status.claimedToday,
     canClaim: !status.claimedToday,
-    today: rung,
-    next: rewardForStreak(status.claimStreak + 1),
+    today: paidRung(rung),
+    next: paidRung(rewardForStreak(status.claimStreak + 1)),
     cosmeticPreview: cosmetic
       ? { id: cosmetic.id, name: cosmetic.name, slot: cosmetic.slot, colors: cosmetic.colors }
       : null,
@@ -398,13 +402,14 @@ export interface DailySummary {
 export function dailySummary(char: Character, now = Date.now()): DailySummary {
   const status = statusFor(rowFor(char.id), now);
   const reward = rewardForStreak(status.claimStreak);
+  const cosmetic = reward.cosmetic && nextRewardCosmetic(char.userId) !== null;
   const welcome = welcomeFor(status, char);
   return {
     canClaim: !status.claimedToday,
     streak: status.streak,
     gold: reward.gold,
     xp: reward.xp,
-    cosmetic: reward.cosmetic,
+    cosmetic,
     freezes: status.row?.freezes ?? 0,
     graceAvailable: status.graceAvailable,
     bankedDays: status.bankedDays,

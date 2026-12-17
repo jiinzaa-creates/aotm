@@ -37,7 +37,12 @@ import {
   type ConstraintId,
   type KeepsakeId,
 } from '../content/prestige.ts';
-import { PROFESSION_LABELS } from '../content/professions.ts';
+import {
+  MAX_TIER as PROFESSION_MAX_TIER,
+  PROFESSION_LABELS,
+  tierFor as professionTierFor,
+} from '../content/professions.ts';
+import { ABILITIES } from '../content/abilities.ts';
 import { birthAttributes } from './creation.ts';
 import {
   grantTitle,
@@ -360,14 +365,27 @@ function appliedText(char: Character, choice: PrestigeChoice, plan: PrestigePlan
       const total = plan.counts.attribute[key] ?? 0;
       return `+${ATTRIBUTE_KEEPSAKE_BONUS} ${ATTR_LABELS[key as keyof typeof ATTR_LABELS] ?? key} (${total} keepsake${total === 1 ? '' : 's'}: +${total * ATTRIBUTE_KEEPSAKE_BONUS} in total).`;
     }
-    case 'skill':
+    case 'skill': {
+      const known = new Set(
+        all<{ ability_id: string }>('SELECT ability_id FROM abilities WHERE char_id = ?', char.id).map(
+          (row) => row.ability_id,
+        ),
+      );
+      if (!ABILITIES.some((ability) => !ability.questOnly && !known.has(ability.id))) {
+        return 'Every art a trainer teaches is already known; this skill point adds nothing.';
+      }
       return `Start at level 1 with ${plan.skillPoints} skill point${plan.skillPoints === 1 ? '' : 's'} (${plan.counts.skill} from keepsakes).`;
+    }
     case 'xp':
       return `+${Math.round(xpKeepsakeBonus(plan.counts.xp) * 100)}% experience in every future journey.`;
     case 'profession': {
       const id = choice.detail ?? 'gathering';
-      const now = (char.professions[id] ?? 0) + PROFESSION_KEEPSAKE_POINTS;
-      return `${(PROFESSION_LABELS as Record<string, string>)[id] ?? id} gains ${PROFESSION_KEEPSAKE_POINTS} points now (${char.professions[id] ?? 0} → ${now}).`;
+      const current = char.professions[id] ?? 0;
+      const now = current + PROFESSION_KEEPSAKE_POINTS;
+      const base = `${(PROFESSION_LABELS as Record<string, string>)[id] ?? id} gains ${PROFESSION_KEEPSAKE_POINTS} points now (${current} → ${now}).`;
+      return professionTierFor(current) >= PROFESSION_MAX_TIER
+        ? `${base} It is already at its top tier; those points add nothing.`
+        : base;
     }
     case 'title':
       return `Title: ${keepsakeTitle(char.prestige + 1)}, and a pip beside your name.`;

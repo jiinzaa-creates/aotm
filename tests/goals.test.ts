@@ -414,6 +414,59 @@ test('a goal grants gold, a title and nothing else', () => {
   );
 });
 
+test('best arena rating is the highest peak across every season, not one final rating', () => {
+  const { charId } = seedCharacter();
+  run(
+    "INSERT INTO pvp_ratings (char_id, season, rating, peak, updated_at) VALUES (?, 'season-a', 1200, 1500, ?)",
+    charId,
+    NOW,
+  );
+  run(
+    "INSERT INTO pvp_ratings (char_id, season, rating, peak, updated_at) VALUES (?, 'season-b', 1400, 1450, ?)",
+    charId,
+    NOW,
+  );
+  const view = goalsFor(loadCharacterOrThrow(charId), NOW);
+  assert.equal(
+    view.best.find((line) => line.label === 'Best arena rating')!.value,
+    '1500',
+    'the old season peak is the record, not this season’s final rating',
+  );
+});
+
+test('pass goals follow live milestones without opening the pass', () => {
+  const { charId, userId } = seedCharacter();
+  pinGoal(charId, 'pass-first', NOW);
+  const before = goalsFor(loadCharacterOrThrow(charId), NOW).short.find((row) => row.key === 'pass-first')!;
+  assert.deepEqual(before.progress, { have: 0, need: 100 });
+
+  // Four quest claims are 120 points; only the board is read, never the pass view.
+  for (let index = 0; index < 4; index += 1) {
+    run(
+      'INSERT INTO telemetry_event (at, name, char_ref, user_ref, props_json) VALUES (?, ?, ?, ?, ?)',
+      NOW - 5000 + index * 1000,
+      'quest_claimed',
+      charId,
+      userId,
+      '{}',
+    );
+  }
+  const after = goalsFor(loadCharacterOrThrow(charId), NOW);
+  const done = after.completed.find((row) => row.key === 'pass-first');
+  assert.ok(done, 'the pass goal settles on the board read');
+  assert.equal(done!.progress.have, 100);
+  assert.equal(goldOf(charId), 50, 'the short goal pays its gold once');
+  assert.equal(
+    one<{ points: number }>(
+      'SELECT points FROM season_progress WHERE user_id = ? AND season_id = ?',
+      userId,
+      passSeasonId(NOW),
+    )!.points,
+    120,
+    'the sync wrote the season ledger from the live milestones',
+  );
+});
+
 test('the cue names the oldest open pin and every best line is a stored number', () => {
   const { charId } = seedCharacter();
   assert.equal(goalCue(loadCharacterOrThrow(charId), NOW), null, 'no pin, no cue');

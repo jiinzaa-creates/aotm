@@ -122,6 +122,24 @@ test('store-shaped panels name gold and rule out real money', () => {
   );
 });
 
+test('ceiling copy names where effort stops paying', () => {
+  const flat = (path: string) => read(join(ROOT, path)).replace(/\s+/g, ' ');
+  const character = flat('web/src/panels/Character.tsx');
+  assert.doesNotMatch(character, /— no cap/, 'attribute lines no longer imply endless effect');
+  assert.match(
+    character,
+    /critical chance, gathering luck, evasion and damage-over-time cut stop at 100%/,
+    'the sheet names where rolls cap',
+  );
+  assert.match(character, /escape at 100% always gets away/);
+  assert.match(character, /merchant prices stop at 1 gold, and a sale never pays more than the merchant asks/);
+  assert.match(character, /Top tier\. \$\{trade\.title\} earned\. Further points add nothing\./);
+  assert.match(character, /Highest rank achieved\. Further reputation adds nothing\./);
+
+  const guild = flat('web/src/panels/Guild.tsx');
+  assert.match(guild, /Guild experience earned past this adds nothing\./);
+});
+
 test('no payment provider or premium-only field is wired into the game source', () => {
   const pattern = /stripe|paypal|paddle|braintree|lemonsqueezy|patreon|ko-fi|buymeacoffee|shopify/i;
   const fields = /\b(isPremium|premiumOnly|supporterOnly|paidOnly|premium_currency|payment_id|stripe_|paypal_|purchase_token)\b/i;
