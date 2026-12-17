@@ -572,11 +572,11 @@ export function claimWelcomeBundle(charId: string, now = Date.now()): WelcomeCla
     grantGold(char, reward.gold);
     saveCharacter(char);
     const claimed = run(
-      'UPDATE character_daily SET welcome_bundle_day = ?, updated_at = ? WHERE character_id = ? AND (welcome_bundle_day IS NULL OR welcome_bundle_day < ?)',
+      'UPDATE character_daily SET welcome_bundle_day = ?, updated_at = ? WHERE character_id = ? AND (welcome_bundle_day IS NULL OR welcome_bundle_day <= ?)',
       status.today,
       now,
       charId,
-      status.today,
+      row.last_day,
     );
     if (claimed.changes === 0) throw new HttpError(400, 'You already claimed the welcome bundle this return.', 'already_claimed');
     audit(charId, 'daily.welcome', { day: status.today, daysAway: welcome.daysAway, ...reward });
