@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-report-a-problem',
+    date: '2026-12-17',
+    title: 'You can report a problem from Settings',
+    body: 'Settings now has a Report a problem panel. Send a short note about a bug, a stuck screen or anything confusing. Your character name, the screen you are on, the game version and the time are included; passwords and session tokens are not. Replies are not guaranteed; fixes and changes are announced here.',
+    tags: ['play', 'support'],
+  },
+  {
     id: '2026-12-time-basis-stated',
     date: '2026-12-17',
     title: 'Timers now name their day',

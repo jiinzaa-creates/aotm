@@ -99,6 +99,10 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
   const [soundInterface, setSoundInterface] = useUiPref<boolean>('settings.soundInterface', true);
   const [soundAlerts, setSoundAlerts] = useUiPref<boolean>('settings.soundAlerts', true);
   const [legal, setLegal] = useState<LegalDocId | null>(null);
+  const [bugMessage, setBugMessage] = useState('');
+  const [bugBusy, setBugBusy] = useState(false);
+  const [bugReceipt, setBugReceipt] = useState('');
+  const [bugError, setBugError] = useState('');
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState('');
   const [password, setPassword] = useState('');
@@ -621,6 +625,54 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
           <p className="fineprint mt">
             Nothing is stored on the server and no audio is downloaded; effects are made in this browser.
           </p>
+        </Panel>
+
+        <Panel title="Report a problem" kicker="tell the operator">
+          <p className="fineprint">
+            Found a bug, a stuck screen, or something confusing? Send a short note. Replies are not guaranteed;
+            fixes and changes are announced in What's New.
+          </p>
+          <textarea
+            value={bugMessage}
+            onChange={(e) => setBugMessage(e.target.value)}
+            rows={4}
+            maxLength={1000}
+            aria-label="Problem description"
+            placeholder="What happened, and what you expected."
+            style={{ width: '100%', marginTop: 8 }}
+          />
+          <p className="fineprint mt">
+            Your report includes your character name, this screen, the game version and the time. It never includes
+            passwords, session tokens or other players' data.
+          </p>
+          <div className="button-row mt">
+            <button
+              type="button"
+              className="btn small"
+              disabled={bugBusy || !bugMessage.trim()}
+              onClick={async () => {
+                setBugBusy(true);
+                setBugError('');
+                setBugReceipt('');
+                try {
+                  const result = await http<{ message?: string }>('/api/players/report-bug', {
+                    screen: window.location.hash || 'settings',
+                    message: bugMessage.trim(),
+                  });
+                  setBugReceipt(result.message ?? 'Report received.');
+                  setBugMessage('');
+                } catch (err) {
+                  setBugError(err instanceof ApiError ? err.message : 'Could not send the report.');
+                } finally {
+                  setBugBusy(false);
+                }
+              }}
+            >
+              {bugBusy ? 'Sending…' : 'Send report'}
+            </button>
+          </div>
+          {bugReceipt && <p className="fineprint mt">{bugReceipt}</p>}
+          {bugError && <p className="admin-error mt">{bugError}</p>}
         </Panel>
 
         <Panel title="Controls" kicker="keyboard and touch">

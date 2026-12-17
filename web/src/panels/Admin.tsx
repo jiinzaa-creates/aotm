@@ -452,6 +452,10 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
   const [reportsTotal, setReportsTotal] = useState(0);
   const [loadingReports, setLoadingReports] = useState(false);
   const [reportsError, setReportsError] = useState('');
+  const [bugReports, setBugReports] = useState<Array<{ id: number; at: number; reporter: string | null; screen: string; message: string; version: string; commit: string | null }>>([]);
+  const [bugReportsTotal, setBugReportsTotal] = useState(0);
+  const [loadingBugReports, setLoadingBugReports] = useState(false);
+  const [bugReportsError, setBugReportsError] = useState('');
   const [activity, setActivity] = useState<AdminActivityEntry[]>([]);
   const [olderActivity, setOlderActivity] = useState<AdminActivityEntry[]>([]);
   const [activityTotal, setActivityTotal] = useState(0);
@@ -578,6 +582,24 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
     }
   }, [reports, olderReports, loadingReports]);
 
+  const loadBugReports = useCallback(async () => {
+    setLoadingBugReports(true);
+    setBugReportsError('');
+    try {
+      const data = await http<{ reports: Array<{ id: number; at: number; reporter: string | null; screen: string; message: string; version: string; commit: string | null }>; total: number; pageSize: number }>(
+        '/api/admin/bug-reports?limit=25',
+      );
+      setBugReports(data.reports);
+      setBugReportsTotal(data.total);
+    } catch (err) {
+      setBugReports([]);
+      setBugReportsTotal(0);
+      setBugReportsError(errorMessage(err, 'Could not load bug reports.'));
+    } finally {
+      setLoadingBugReports(false);
+    }
+  }, []);
+
   const loadActivity = useCallback(async () => {
     setLoadingActivity(true);
     setActivityError('');
@@ -623,6 +645,7 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
   useEffect(() => {
     void loadList();
     void loadReports();
+    void loadBugReports();
     void loadActivity();
     // Item templates come from the public codex so a grant cannot name an item
     // the game does not have.
@@ -726,6 +749,40 @@ function PlayerManager({ game, adminId }: { game: GameApi; adminId: string }) {
               A report is a request to look, not a verdict. The reported player is never told, and only this screen
               names the reporter.
             </p>
+          </div>
+        )}
+      </Panel>
+      <Panel
+        title="Bug reports"
+        kicker={bugReportsTotal === 0 ? 'none yet' : `${Math.min(bugReports.length, bugReportsTotal)} of ${bugReportsTotal} newest`}
+      >
+        {bugReportsError && <p className="admin-error">{bugReportsError}</p>}
+        {bugReportsTotal === 0 && bugReports.length === 0 ? (
+          <Empty>No bug reports yet.</Empty>
+        ) : (
+          <div className="paperdoll-matrix-wrap">
+            <table className="paperdoll-matrix">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Reporter</th>
+                  <th>Screen</th>
+                  <th>Message</th>
+                  <th>Version</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bugReports.map((report) => (
+                  <tr key={report.id}>
+                    <td>{new Date(report.at).toLocaleString()}</td>
+                    <td>{report.reporter ?? 'deleted account'}</td>
+                    <td>{report.screen}</td>
+                    <td>{report.message || '—'}</td>
+                    <td>{report.version}{report.commit ? ` (${report.commit.slice(0, 7)})` : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </Panel>

@@ -21,6 +21,7 @@ import { all, audit, one } from '../db.ts';
 import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { chatEvidenceFor, type ChatEvidence } from './chat.ts';
+import { releaseInfo } from '../release.ts';
 
 /** The reasons an operator can sort without reading every note. */
 export const REPORT_REASONS = ['harassment', 'spam', 'scam', 'cheating', 'name', 'other'] as const;
@@ -234,3 +235,86 @@ export const reportPage = recentPlayerReportsPage;
 export function recentPlayerReportsTotal(): number {
   return playerReportsTotal();
 }
+
+/* ------------------------------------------------------------- bug reports --- */
+
+export const BUG_REPORT_MESSAGE_MAX = 1000;
+export const BUG_REPORT_SCREEN_MAX = 80;
+export const BUG_REPORT_ACK =
+  "Report received. An operator may read it; replies are not guaranteed. Fixes and changes are announced in What's New.";
+export const BUG_REPORT_EVENT = 'support.bug_report';
+
+export interface BugReportAck {
+  ok: true;
+  message: string;
+}
+
+export interface BugReportView {
+  id: number;
+  at: number;
+  reporter: string | null;
+  screen: string;
+  message: string;
+  version: string;
+  contentVersion: string;
+  commit: string | null;
+}
+
+/**
+ * A player saying "something is broken". Stored as one audit row, so no table
+ * and no migration is needed. Only safe context is captured: the character,
+ * the screen/route the player names, the running version and commit, and the
+ * message. No session token, password, cookie or other player's data is written.
+ */
+export function reportBug(char: Character, screen: string, message: string): BugReportAck {
+  const safeScreen = String(screen ?? '').trim().slice(0, BUG_REPORT_SCREEN_MAX) || 'unknown';
+  const safeMessage = String(message ?? '').trim().slice(0, BUG_REPORT_MESSAGE_MAX);
+  const info = releaseInfo();
+  audit(char.id, BUG_REPORT_EVENT, {
+    screen: safeScreen,
+    version: info.version,
+    contentVersion: info.contentVersion,
+    commit: info.commit,
+    message: safeMessage,
+  });
+  return { ok: true, message: BUG_REPORT_ACK };
+}
+
+export function recentBugReports(limit = 50, before?: string | null): BugReportView[] {
+  const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 50));
+  const cursor = reportCursorOf(before);
+  return all<{ id: number; at: number; reporter: string | null; detail_json: string }>(
+    `SELECT a.id, a.at, c.name AS reporter, a.detail_json
+       FROM audit_log a
+       LEFT JOIN characters c ON c.id = a.actor_char_id
+      WHERE a.event = ?` +
+      (cursor ? ' AND (a.at < ? OR (a.at = ? AND a.id < ?))' : '') +
+      ' ORDER BY a.at DESC, a.id DESC LIMIT ?',
+    ...(cursor
+      ? [BUG_REPORT_EVENT, cursor.at, cursor.at, cursor.id, bounded]
+      : [BUG_REPORT_EVENT, bounded]),
+  ).map((row) => {
+    let detail: { screen?: unknown; message?: unknown; version?: unknown; contentVersion?: unknown; commit?: unknown } = {};
+    try {
+      detail = JSON.parse(row.detail_json) as typeof detail;
+    } catch {
+      /* a report is still a report without a parseable detail */
+    }
+    return {
+      id: row.id,
+      at: row.at,
+      reporter: row.reporter,
+      screen: typeof detail.screen === 'string' ? detail.screen : 'unknown',
+      message: typeof detail.message === 'string' ? detail.message : '',
+      version: typeof detail.version === 'string' ? detail.version : '',
+      contentVersion: typeof detail.contentVersion === 'string' ? detail.contentVersion : '',
+      commit: typeof detail.commit === 'string' ? detail.commit : null,
+    };
+  });
+}
+
+export function bugReportsTotal(): number {
+  return one<{ n: number }>('SELECT COUNT(*) AS n FROM audit_log WHERE event = ?', BUG_REPORT_EVENT)?.n ?? 0;
+}
+
+export const recentBugReportsPage = recentBugReports;

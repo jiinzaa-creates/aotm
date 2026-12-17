@@ -203,11 +203,16 @@ import { applyLoadout, deleteLoadout, renameLoadout, saveLoadout } from './game/
 import { joinFaction, leaderboards, normalizeLeaderboardTab, profileByName } from './game/social.ts';
 import { searchPlayers, SEARCH_LIMIT_DEFAULT } from './game/playersearch.ts';
 import {
+  BUG_REPORT_MESSAGE_MAX,
+  BUG_REPORT_SCREEN_MAX,
   REPORT_NOTE_MAX,
   REPORT_REASONS,
+  bugReportsTotal,
+  recentBugReportsPage,
   recentPlayerReports,
   recentPlayerReportsPage,
   recentPlayerReportsTotal,
+  reportBug,
   reportPlayer,
   type ReportReason,
 } from './game/reports.ts';
@@ -409,6 +414,14 @@ const playerReportSchema = schema.object({
   note: schema.string({ max: REPORT_NOTE_MAX }).optional(),
   // One chat line the reporter could see, if the report is about a line.
   chatId: schema.int({ min: 1 }).optional(),
+});
+
+// A bug report is a short message plus the screen the player names. Context
+// such as version and commit is captured server-side, so the client cannot
+// forge or omit it.
+const bugReportSchema = schema.object({
+  screen: schema.string({ min: 1, max: BUG_REPORT_SCREEN_MAX }).optional(),
+  message: schema.string({ min: 1, max: BUG_REPORT_MESSAGE_MAX }),
 });
 
 /** The HTTP path's view of live players; the socket hub passes its own. */
@@ -1842,6 +1855,20 @@ export const routes: RouteDef[] = [
     },
   },
   {
+    // Bug reports from players. Admin only; the reporter is named here and
+    // nowhere another player can read.
+    method: 'GET',
+    path: '/api/admin/bug-reports',
+    cacheControl: 'no-store',
+    handler: (ctx) => {
+      adminChar(ctx);
+      const raw = Number(ctx.query.get('limit') ?? 50);
+      const limit = Number.isFinite(raw) ? raw : 50;
+      const before = (ctx.query.get('before') ?? '').slice(0, 80);
+      return { reports: recentBugReportsPage(limit, before || null), total: bugReportsTotal(), pageSize: Math.max(1, Math.min(100, Math.floor(limit) || 50)) };
+    },
+  },
+  {
     method: 'POST',
     path: '/api/admin/players/:id/role',
     handler: (ctx) => {
@@ -3193,6 +3220,18 @@ export const routes: RouteDef[] = [
       rateLimit(`players:report:${char.id}`, 5, 600_000);
       const body = validateBody(playerReportSchema, ctx.body);
       return reportPlayer(char, body.name, body.reason as ReportReason, body.note ?? '', body.chatId);
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/players/report-bug',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      // Five reports in ten minutes is plenty for one player and cheap for the
+      // operator list. A refused report applies zero times.
+      rateLimit(`players:bug-report:${char.id}`, 5, 600_000);
+      const body = validateBody(bugReportSchema, ctx.body);
+      return reportBug(char, body.screen ?? 'unknown', body.message);
     },
   },
   {
