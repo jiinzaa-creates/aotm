@@ -53,8 +53,30 @@ export default function TradePanel({ game, navigate }: PanelProps) {
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), 4_000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer === null) timer = setInterval(() => void load(), 4_000);
+    };
+    const stop = () => {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    const onVisible = () => {
+      if (document.hidden) stop();
+      else {
+        void load();
+        start();
+      }
+    };
+    start();
+    if (document.hidden) stop();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   // A new version is a new offer: rebuild the local editor from the server.
