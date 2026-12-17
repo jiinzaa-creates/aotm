@@ -249,7 +249,7 @@ export default function DailyPanel({ game }: PanelProps) {
         Next: day {view.next.day} pays {formatCount(view.next.gold)} gold and {formatCount(view.next.xp)} XP
         {view.next.cosmetic ? ', plus a cosmetic.' : '.'}
         {view.today.cosmetic && view.cosmeticPreview
-          ? ` Day seven grants ${view.cosmeticPreview.name} — the cheapest store item you do not own.`
+          ? ` Day seven grants ${view.cosmeticPreview.name} — the cheapest cosmetic sold for gold that you do not own.`
           : ''}
       </p>
 
@@ -285,7 +285,8 @@ export default function DailyPanel({ game }: PanelProps) {
 
       <p className="fineprint" style={{ marginTop: 18 }}>
         Day eight and later keep paying the day-seven reward while the streak holds. The cosmetic is chosen by the
-        server: the cheapest store item the account does not own, never a season-pass reward.
+        server: the cheapest cosmetic sold for gold that the account does not own. It is never a season-pass reward;
+        the pass itself is free.
       </p>
       <ConfirmDialog
         open={confirmDaily}

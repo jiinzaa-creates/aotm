@@ -1219,7 +1219,8 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                   </button>
                 }
               >
-                Nothing worn. The wardrobe sells outfits, mounts, auras and frames.
+                Nothing worn. The wardrobe has outfits, mounts, auras and frames; buy them with gold or earn them free
+                from the season pass.
               </Empty>
             ) : (
               <div className="chips">

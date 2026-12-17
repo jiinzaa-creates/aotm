@@ -95,6 +95,46 @@ test('both legal pages carry the contact details the game answers on', () => {
   assert.match(text, /no pay-to-win|no way to buy power/i, 'the terms never state the game is free and fair');
 });
 
+test('the terms rule out real-money sale, not the gold shops', () => {
+  const text = read(join(ROOT, 'web', 'src', 'panels', 'Legal.tsx'));
+  assert.match(text, /nothing in the game is sold for real money/i, 'the terms say what is not for sale');
+  assert.doesNotMatch(text, /nothing in the game is for sale/i, 'the terms do not deny the in-game gold shops');
+});
+
+test('store-shaped panels name gold and rule out real money', () => {
+  const flat = (path: string) => read(join(ROOT, path)).replace(/\s+/g, ' ');
+  const cosmetics = flat('web/src/panels/Cosmetics.tsx');
+  assert.match(cosmetics, /paid for with gold earned in play or claimed free from the season pass/i);
+  assert.match(cosmetics, /No real money is accepted/i);
+  assert.match(cosmetics, /nothing here changes a stat/i);
+  assert.doesNotMatch(cosmetics, /The store is closed\./, 'a failed load names the wardrobe, not a store closing');
+  assert.doesNotMatch(cosmetics, /label: 'For sale'|counts\.store\} for sale/, 'the filter names gold, not a vague sale');
+
+  const daily = flat('web/src/panels/Daily.tsx');
+  assert.match(daily, /cheapest cosmetic sold for gold/i);
+  assert.match(daily, /pass itself is free/i);
+  assert.doesNotMatch(daily, /cheapest store item/i, 'daily does not imply a paid store');
+
+  const character = flat('web/src/panels/Character.tsx');
+  assert.match(
+    character,
+    /wardrobe has outfits, mounts, auras and frames; buy them with gold or earn them free from the season pass/i,
+  );
+});
+
+test('no payment provider or premium-only field is wired into the game source', () => {
+  const pattern = /stripe|paypal|paddle|braintree|lemonsqueezy|patreon|ko-fi|buymeacoffee|shopify/i;
+  const fields = /\b(isPremium|premiumOnly|supporterOnly|paidOnly|premium_currency|payment_id|stripe_|paypal_|purchase_token)\b/i;
+  for (const dir of ['server', 'web/src', 'shared']) {
+    for (const file of sourceFiles(join(ROOT, dir))) {
+      const text = read(file);
+      assert.doesNotMatch(text, pattern, `${file} names a payment provider`);
+      assert.doesNotMatch(text, fields, `${file} carries a premium or payment-only field`);
+    }
+  }
+  assert.doesNotMatch(read(join(ROOT, 'package.json')), pattern, 'package.json adds a payment provider');
+});
+
 /* ------------------------------------------------------------------- API --- */
 
 let server: ChildProcess | null = null;

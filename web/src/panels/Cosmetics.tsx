@@ -69,7 +69,7 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
       setView(await http<CosmeticsView>('/api/cosmetics'));
       setError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The store is closed.');
+      setError(err instanceof Error ? err.message : 'The wardrobe could not be opened.');
     }
   }, []);
 
@@ -129,7 +129,7 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
   const ownOptions: SegmentedOption<OwnFilter>[] = [
     { id: 'all', label: 'Everything', count: counts.all },
     { id: 'owned', label: 'Owned', count: counts.owned },
-    { id: 'store', label: 'For sale', count: counts.store },
+    { id: 'store', label: 'For gold', count: counts.store },
     { id: 'worn', label: 'Worn', count: counts.worn },
   ];
 
@@ -245,6 +245,11 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
       kicker="appearance only — no stats, no advantage"
       actions={<Chip color="var(--gold)">{formatCount(view.gold)} gold</Chip>}
     >
+      <p className="fineprint">
+        Every cosmetic here is paid for with gold earned in play or claimed free from the season pass. No real money is
+        accepted, and nothing here changes a stat.
+      </p>
+
       <Group
         label="How others see you"
         count={previewEquipped.length}
@@ -265,7 +270,7 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
           {counts.worn} of {view.slots.length} slots worn
         </Chip>
         <Chip color="var(--good)">{counts.owned} owned</Chip>
-        <Chip>{counts.store} for sale</Chip>
+        <Chip>{counts.store} for gold</Chip>
       </div>
 
       <Group label="Worn now" count={worn.length} open={groups.isOpen('worn')} onToggle={() => groups.toggle('worn')}>
@@ -323,7 +328,7 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
         >
           {filtersOn
             ? 'No cosmetic matches these filters.'
-            : 'The wardrobe is empty. Season rewards and the store fill it.'}
+            : 'The wardrobe is empty. Claim free season rewards and buy pieces with gold.'}
         </Empty>
       )}
 

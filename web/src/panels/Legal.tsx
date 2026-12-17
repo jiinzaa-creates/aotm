@@ -148,7 +148,7 @@ export const TERMS: LegalDocView = {
       heading: 'Free to play',
       body: [
         'The game is free. There is no subscription, no premium currency and no way to buy power, items or progress with money. ' +
-          'Nothing in the game is pay-to-win, because nothing in the game is for sale.',
+          'Nothing in the game is pay-to-win, because nothing in the game is sold for real money.',
       ],
     },
     {

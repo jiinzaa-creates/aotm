@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-shops-say-what-they-take',
+    date: '2026-12-17',
+    title: 'Every shop says what it takes',
+    body: 'Terms now says plainly that nothing in the game is sold for real money instead of claiming nothing is for sale: the in-game shops sell goods for gold earned in play. Cosmetics now says every piece costs gold earned in play or comes free from the season pass, that no real money is accepted, and that nothing there changes a stat. Daily now calls the day-seven cosmetic the cheapest piece sold for gold the account does not own and says the pass is free. The Character sheet’s empty wardrobe line now names gold and free season rewards. Nothing else changed.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-short-sessions-tell-the-truth',
     date: '2026-12-16',
     title: 'A short session tells the truth',
@@ -812,7 +819,7 @@ export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
 /** The seed for accounts that existed before this screen: they see one badge. */
 export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
 /** UTC day of the newest player-visible change this batch ships; the freshness guard fails if the newest note is older. */
-export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-16';
+export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-17';
 
 export function isNoteId(value: unknown): value is string {
   return typeof value === 'string' && NOTE_BY_ID.has(value);
