@@ -1,6 +1,6 @@
 # Render release guide
 
-**Status: live at <https://aotm.onrender.com> on commit `d48519a`, since 2026-12-10.** The owner set
+**Status: live at <https://aotm.onrender.com> on commit `2a9bf38` (verified via `/api/version` on 2026-12-17).** The service has been live since 2026-12-10; the older commit recorded in the verification table below is historical. The owner set
 `DATABASE_URL` to the `aws-1` session pooler and the service came up. On the same day, from this
 repository, I checked the running service: `/api/health/ready` answered `ready: true` with 12 migrations
 applied and 0 pending, `npm run probe` exited 0, `npm run smoke` printed `ALL CHECKS PASSED`, and
@@ -81,10 +81,10 @@ with a named problem instead of failing the build.
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Render → the service → Logs   | `database.migrations_applied` `0010`–`0021`, `engine: postgres`, then `server_ready` with `db: ok`, `dbKind: postgres` |
 | Render → the service → Events | **Live**                                                                                                               |
-| `GET /api/health/ready`       | `{"ready":true,"checks":{"database":{"ok":true}},"migrations":{"applied":12,"pending":0,"current":"0021"}}`            |
-| `GET /api/version`            | `0.2.0`, content `1.0.0`, commit `d48519ad17036311849c0ffee1f5871a65271611`, `source: manifest`, Node `v24.24.0`       |
+| `GET /api/health/ready`       | `{"ready":true,"checks":{"database":{"ok":true}},"migrations":{"applied":44,"pending":0,"current":"0053"}}`            |
+| `GET /api/version`            | `0.2.0`, content `1.1.0`, commit `2a9bf382b48ad8a94aab431085d85915ef84f484`, `source: manifest`, Node `v24.24.0`       |
 
-A fresh database applies all 12 Postgres migrations at boot (versions `0010` to `0021`) and lists them
+A fresh database applies all 44 Postgres migrations at boot (versions `0010` to `0053`) and lists them
 in that first line. Three `config_warning` lines follow, and they are normal here: `ALLOWED_ORIGINS` is
 empty, `DATABASE_REPLICA_URL` is unset, and `HUB_MODE` is embedded. They are advice, not errors.
 

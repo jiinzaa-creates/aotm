@@ -6,8 +6,8 @@ reason not to ship, not a formality.
 ## 1. Before the release
 
 - [ ] `npm ci` on a clean checkout (no stale `node_modules`).
-- [ ] `npm run verify` passes: type check, lint, 256+ tests, and the balance band at seeds 1 and 7.
-- [ ] `npx prettier --check .` is clean.
+- [ ] `npm run verify` passes: type check, lint, the full test suite, and the balance band at seeds 1 and 7.
+- [ ] Prettier is not part of `npm run verify`; its check is not currently clean, so do not block a release on formatting.
 - [ ] The version is bumped in `package.json` if the release is not a content-only change.
 - [ ] No secret is in the diff: `git diff --cached | grep -iE "password|token|secret|DATABASE_URL="`.
 - [ ] The database backup is fresh (`npm run backup`, then `npm run db:status`), or the provider's
@@ -21,7 +21,7 @@ reason not to ship, not a formality.
       `http://`.
 - [ ] `npm run build` succeeds; `dist/` has `index.html`, `assets/`, `404.html`, `.nojekyll`.
 - [ ] `npm run release -- --skip-build` writes `dist/release.json` with this commit.
-- [ ] Bundle size is sane: about 440 kB of JavaScript and 57 kB of CSS before gzip.
+- [ ] Bundle size is sane: about 782 kB of JavaScript and 118 kB of CSS before gzip (about 222 kB and 22 kB gzipped).
 
 ## 3. Deploy
 

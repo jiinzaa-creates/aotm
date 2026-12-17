@@ -7,21 +7,18 @@ loot, currency, experience or position.
 
 **Release path:** one free Render web service runs the game server and serves the client from the same
 origin. [render.yaml](render.yaml) describes it and [RENDER_RELEASE.md](RENDER_RELEASE.md) has the
-steps, which need one value only the owner can supply. Nothing is deployed yet, so the older page at
-<https://jiinzaa-creates.github.io/aotm/> loads and then reports `Request failed (404)`.
+steps, which need one value only the owner can supply. The game is live at
+<https://aotm.onrender.com> (commit `2a9bf38`, content v1.1.0); the older GitHub Pages URL is no
+longer used.
 
 **No other host is configured.** Cloudflare, Firebase Hosting and GitHub Pages were removed in M55, so
 there is one origin, one deploy and one credential (the database password).
 [CLOUDFLARE_REMOVAL_REPORT.md](CLOUDFLARE_REMOVAL_REPORT.md) lists what left and why;
 [FINAL_DEPLOYMENT_ARCHITECTURE.md](FINAL_DEPLOYMENT_ARCHITECTURE.md) describes what is left.
 
-**Status:** Milestones 1–25 are implemented and verified, from the playable core through parties,
-guilds, the seasonal PvP arena, the faction war for territory, four-player raids, the operator
-content studio, the operator player manager and live events, and the Postgres repository swap with a
-pooled primary and read replicas. The full
-50-milestone plan lives in
-[docs/04-ROADMAP-AND-MVP.md](docs/04-ROADMAP-AND-MVP.md); the latest completion report is
-[docs/MILESTONE-10-REPORT.md](docs/MILESTONE-10-REPORT.md).
+**Status:** Milestones through 52 are recorded in `docs/MILESTONE-*-REPORT.md`; the latest is
+[docs/MILESTONE-52-REPORT.md](docs/MILESTONE-52-REPORT.md). The full 50-milestone plan lives in
+[docs/04-ROADMAP-AND-MVP.md](docs/04-ROADMAP-AND-MVP.md).
 
 ## Requirements
 
