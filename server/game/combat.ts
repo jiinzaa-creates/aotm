@@ -1071,7 +1071,7 @@ function enemyTurn(
 
   if (usedName) {
     const used = enemy.abilities.find((a) => a.name === usedName);
-    if (used?.cooldown) enemy.abilityCooldowns[usedName] = used.cooldown;
+    if (used?.cooldown) enemy.abilityCooldowns[usedName] = used.cooldown + 1;
   }
 
   if (boss) {

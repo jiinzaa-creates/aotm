@@ -752,7 +752,7 @@ function applyAbility(state: MatchState, actor: Fighter, target: Fighter, abilit
   if (actor.stamina < stamina) throw new HttpError(409, 'Not enough stamina.', 'insufficient_stamina');
   actor.energy -= energy;
   actor.stamina -= stamina;
-  actor.cooldowns[ability.id] = ability.cooldown;
+  actor.cooldowns[ability.id] = ability.cooldown + 1;
   if (ability.power > 0) {
     const base =
       (ability.physical ? actor.attack : actor.spellPower) * (1 + ability.coeff * 0.15) + ability.power * ability.coeff;

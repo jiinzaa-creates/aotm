@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-round-cooldowns-count-full',
+    date: '2026-12-17',
+    title: 'Stated cooldowns last their full count',
+    body: 'An ability whose card says it recovers in three rounds now recovers in three rounds for enemies and arena fighters too, instead of one round early. Your own arts already worked this way. Nothing else about combat changed.',
+    tags: ['play', 'combat'],
+  },
+  {
     id: '2026-12-earned-marks-unlock-when-earned',
     date: '2026-12-17',
     title: 'Earned marks unlock when you earn them',
