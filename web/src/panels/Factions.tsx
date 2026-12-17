@@ -464,6 +464,9 @@ export default function FactionsPanel({ game }: PanelProps) {
                     {faction.nextRank.rep - faction.reputation} more reputation to reach {faction.nextRank.name}.
                   </p>
                 )}
+                {!faction.nextRank && (
+                  <p className="fineprint">Highest rank reached. Further reputation adds nothing.</p>
+                )}
               </>
             )}
 

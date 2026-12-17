@@ -239,7 +239,7 @@ export default function PassPanel({ game, navigate }: PanelProps) {
       <p className="fineprint">
         {view.next
           ? `${formatCount(view.next.remaining)} points to tier ${view.next.tier}.`
-          : 'Every tier of this season is reached.'}
+          : 'Every tier of this season is reached. Further season points this season add no new reward.'}
         {ready.length > 0 ? ` ${ready.length} reward(s) ready to claim.` : ''}
         {view.cap.usedToday >= view.cap.limit
           ? ` Daily cap reached (${formatCount(view.cap.limit)} points). More play counts again at midnight UTC (${localText(view.nextResetAt, now)}).`

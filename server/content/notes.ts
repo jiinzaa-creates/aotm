@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-endgame-caps-say-so',
+    date: '2026-12-17',
+    title: 'The top of a track says so',
+    body: 'A faction at its highest rank now says plainly that further reputation adds nothing, and the season pass says the same once every tier is reached. Nothing about the ranks, tiers or rewards changed.',
+    tags: ['play', 'endgame'],
+  },
+  {
     id: '2026-12-data-export-telemetry',
     date: '2026-12-17',
     title: 'Your export now includes your milestones',
