@@ -93,7 +93,10 @@ export function applySpeciesPercent(
 }
 
 export function xpToNext(level: number): number {
-  return Math.round(80 * Math.pow(level, 1.7));
+  // Level 0 is not a real character level, but an operator or a stale row can
+  // produce one. Guarding here keeps the experience bar from dividing by zero
+  // and keeps a level-0 character from levelling up on a zero-cost step.
+  return Math.max(1, Math.round(80 * Math.pow(Math.max(0, level), 1.7)));
 }
 
 /**
