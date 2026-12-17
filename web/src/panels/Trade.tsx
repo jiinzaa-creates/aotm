@@ -135,7 +135,7 @@ export default function TradePanel({ game, navigate }: PanelProps) {
           ) : (
             <>
               <p>
-                Waiting for <strong>{trade.counterparty.name}</strong> to accept. The invitation expires in a few
+                Waiting for <strong>{trade.counterparty.name}</strong> to accept. The invitation expires in five
                 minutes.
               </p>
               <button className="btn ghost tiny" disabled={busy} onClick={() => void act('/api/trade/cancel')}>

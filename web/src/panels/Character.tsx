@@ -652,7 +652,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                       {entry.pose.unlocked ? `pose: ${entry.pose.label}` : 'pose at tier 3'}
                       {entry.nextThreshold === null
                         ? ' · top bond tier'
-                        : ` · ${entry.feedsLeft} meal(s) left · kills ${entry.killsToday}/${entry.killCap}`}
+                        : ` · ${entry.feedsLeft} meal(s) left today (UTC) · kills ${entry.killsToday}/${entry.killCap} today (UTC)`}
                     </p>
                     {entry.nextThreshold !== null && entry.overflowPoints > 0 && (
                       <p className="fineprint">{entry.overflowPoints} point(s) over the daily kill cap, not counted.</p>

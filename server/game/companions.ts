@@ -512,7 +512,7 @@ export function feedCompanion(charId: string, companionId: string, inventoryId: 
     if (feedsToday >= BOND_FEEDS_PER_DAY) {
       throw new HttpError(
         429,
-        `${row.name} has had enough today. ${BOND_FEEDS_PER_DAY} meals a day is the rule.`,
+        `${row.name} has had enough today. ${BOND_FEEDS_PER_DAY} meals a day is the rule (UTC day).`,
         'companion_fed_enough',
       );
     }

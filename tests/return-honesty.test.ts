@@ -50,3 +50,14 @@ test('the pass panel says an unclaimed reward ends with the season', () => {
   assert.match(source, /an unclaimed reward does not carry into the next season/);
   assert.match(source, /season\s+points start again at zero when the next season opens/);
 });
+
+test('the trade panel states the invitation expiry in minutes', () => {
+  const source = readFileSync('web/src/panels/Trade.tsx', 'utf8');
+  assert.match(source, /invitation expires in five/);
+});
+
+test('the character panel states the companion caps reset on the UTC day', () => {
+  const source = readFileSync('web/src/panels/Character.tsx', 'utf8');
+  assert.match(source, /meal\(s\) left today \(UTC\)/);
+  assert.match(source, /kills .* today \(UTC\)/);
+});

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-time-basis-stated',
+    date: '2026-12-17',
+    title: 'Timers now name their day',
+    body: 'Trade invitations now say they expire in five minutes, and a companion\'s daily meal and kill caps now say they reset on the UTC day. Nothing about the caps or expiry changed.',
+    tags: ['play', 'time'],
+  },
+  {
     id: '2026-12-guild-disband-settles-first',
     date: '2026-12-17',
     title: 'Disbanding a guild settles first',
