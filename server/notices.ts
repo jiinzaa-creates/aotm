@@ -29,6 +29,7 @@ import {
 } from './content/notices.ts';
 import { ensureWorldWindows } from './game/cadence.ts';
 import { FRIEND_REQUEST_TTL_MS } from './content/social.ts';
+import { formerNamesFor } from './game/rename.ts';
 
 /** True when either side blocked the other. One row, read by the same rule as the list. */
 function isBlockedPair(charId: string, otherId: string): boolean {
@@ -193,6 +194,40 @@ function namedCharacter(kind: NoticeKind, body: string, name: string): boolean {
   return found === expected;
 }
 
+/** Candidate names (current and former) for every character this one blocks. */
+function blockedPeerNames(characterId: string): string[] {
+  const rows = all<{ requester_char_id: string; addressee_char_id: string }>(
+    `SELECT requester_char_id, addressee_char_id FROM friendships
+      WHERE status = 'blocked'
+        AND (requester_char_id = ? OR addressee_char_id = ?)`,
+    characterId,
+    characterId,
+  );
+  const peerIds = rows.map((row) =>
+    row.requester_char_id === characterId ? row.addressee_char_id : row.requester_char_id,
+  );
+  const names: string[] = [];
+  for (const peerId of peerIds) {
+    const row = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', peerId);
+    if (row) names.push(row.name);
+    try {
+      for (const entry of formerNamesFor(peerId)) names.push(entry.name);
+    } catch {
+      /* best effort */
+    }
+  }
+  return names;
+}
+
+/** True when a player-naming notice names someone this character blocks. */
+function noticeNamesBlocked(row: Pick<NoticeRow, 'kind' | 'body'>, characterId: string): boolean {
+  if (!isNoticeKind(row.kind) || !PLAYER_NOTICE_KINDS.includes(row.kind)) return false;
+  for (const name of blockedPeerNames(characterId)) {
+    if (namedCharacter(row.kind, row.body, name)) return true;
+  }
+  return false;
+}
+
 /**
  * Deletes every notice this character has that names the other one, in either
  * direction. The notices table has no actor column, so the name baked into the
@@ -201,6 +236,15 @@ function namedCharacter(kind: NoticeKind, body: string, name: string): boolean {
 export function clearPairNotices(characterId: string, otherCharId: string): number {
   const other = one<{ name: string }>('SELECT name FROM characters WHERE id = ?', otherCharId);
   if (!other) return 0;
+  // A rename does not rewrite notice bodies, so a notice written before the
+  // rename still names a former name. Clear against every name the other has
+  // ever held, not just the current one.
+  const candidateNames = new Set<string>([other.name]);
+  try {
+    for (const entry of formerNamesFor(otherCharId)) candidateNames.add(entry.name);
+  } catch {
+    /* former-name history is best effort */
+  }
   const placeholders = PLAYER_NOTICE_KINDS.map(() => '?').join(', ');
   const rows = all<Pick<NoticeRow, 'id' | 'kind' | 'body'>>(
     `SELECT id, kind, body FROM notices WHERE character_id = ? AND kind IN (${placeholders})`,
@@ -209,7 +253,8 @@ export function clearPairNotices(characterId: string, otherCharId: string): numb
   );
   let removed = 0;
   for (const row of rows) {
-    if (!isNoticeKind(row.kind) || !namedCharacter(row.kind, row.body, other.name)) continue;
+    if (!isNoticeKind(row.kind)) continue;
+    if (![...candidateNames].some((name) => namedCharacter(row.kind as NoticeKind, row.body, name))) continue;
     removed += run('DELETE FROM notices WHERE id = ?', row.id).changes;
   }
   return removed;
@@ -335,7 +380,8 @@ export function noticesFor(characterId: string): NoticeList {
       ORDER BY created_at DESC, id DESC`,
     characterId,
   );
-  const notices = rows.map(toView).filter((view): view is NoticeView => view !== null);
+  const visibleRows = rows.filter((row) => !noticeNamesBlocked(row, characterId));
+  const notices = visibleRows.map(toView).filter((view): view is NoticeView => view !== null);
   return {
     notices,
     unread: notices.filter((notice) => !notice.read).length,
@@ -349,32 +395,43 @@ export function noticesFor(characterId: string): NoticeList {
  * still true. Read-only, so a page load never writes the board.
  */
 export function noticesUnread(characterId: string, now = Date.now()): number {
-  const row = one<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM notices notice
-      WHERE notice.character_id = ?
-        AND notice.created_at >= ?
-        AND notice.read_at IS NULL
-        AND (
-          notice.kind NOT IN (${INVITE_PLACEHOLDERS})
-          OR (notice.kind = 'party_invite' AND EXISTS (
-                SELECT 1 FROM party_invites i
-                 WHERE i.id = replace(notice.dedupe_key, 'party-invite:', '')))
-          OR (notice.kind = 'guild_invite' AND EXISTS (
-                SELECT 1 FROM guild_invites i
-                 WHERE i.id = replace(notice.dedupe_key, 'guild-invite:', '')))
-          OR (notice.kind = 'friend_request' AND EXISTS (
-                SELECT 1 FROM friendships f
-                 WHERE f.id = replace(notice.dedupe_key, 'friend-request:', '')
-                   AND f.status = 'pending'
-                   AND f.created_at > ?))
-        )`,
+  const rows = all<NoticeRow>(
+    `SELECT id, character_id, kind, title, body, action, dedupe_key, read_at, created_at
+       FROM notices
+      WHERE character_id = ?
+        AND created_at >= ?
+        AND read_at IS NULL`,
     characterId,
     now - NOTICE_TTL_MS,
-    ...INVITE_NOTICE_KINDS,
-    now - FRIEND_REQUEST_TTL_MS,
   );
-  return row?.n ?? 0;
+  let count = 0;
+  for (const row of rows) {
+    if (!isNoticeKind(row.kind)) continue;
+    // An invitation only counts while its subject is still waiting.
+    if (INVITE_NOTICE_KINDS.includes(row.kind)) {
+      if (!row.dedupe_key) continue;
+      const prefix = INVITE_NOTICE_PREFIX[row.kind];
+      const target = inviteTableFor(row.kind);
+      if (!prefix || !target || !row.dedupe_key.startsWith(prefix)) continue;
+      const id = row.dedupe_key.slice(prefix.length);
+      let live = false;
+      if (row.kind === 'friend_request') {
+        live = !!one<{ ok: number }>(
+          "SELECT 1 AS ok FROM friendships WHERE id = ? AND status = 'pending' AND created_at > ?",
+          id,
+          now - FRIEND_REQUEST_TTL_MS,
+        );
+      } else {
+        live = !!one<{ ok: number }>(`SELECT 1 AS ok FROM ${target.table} WHERE id = ?${target.extra}`, id);
+      }
+      if (!live) continue;
+    }
+    if (noticeNamesBlocked(row, characterId)) continue;
+    count += 1;
+  }
+  return count;
 }
+
 
 /**
  * Marks notices read. `all` clears the board; `ids` marks only this character's
