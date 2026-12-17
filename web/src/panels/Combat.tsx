@@ -324,7 +324,7 @@ export default function CombatStage({
             Attack
             <small>free · reliable</small>
           </button>
-          <button className="btn" disabled={game.busy} onClick={() => fire('heavy')}>
+          <button className="btn" disabled={game.busy || player.stamina < 12} onClick={() => fire('heavy')}>
             Heavy
             <small>12 stamina · 1.55× · less accurate</small>
           </button>
@@ -332,12 +332,12 @@ export default function CombatStage({
             Guard
             <small>−55% damage taken · +energy</small>
           </button>
-          <button className="btn" disabled={game.busy} onClick={() => fire('evade')}>
+          <button className="btn" disabled={game.busy || player.stamina < 6} onClick={() => fire('evade')}>
             Evade
             <small>6 stamina · +50% evasion</small>
           </button>
           {encounter.kind === 'wild' && (
-            <button className="btn ghost" disabled={game.busy} onClick={() => fire('flee')}>
+            <button className="btn ghost" disabled={game.busy || player.stamina < 12} onClick={() => fire('flee')}>
               Flee
               <small>12 stamina · may fail</small>
             </button>
