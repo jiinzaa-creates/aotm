@@ -189,14 +189,20 @@ export default function CodexPanel({ boot, game }: PanelProps) {
     });
   }, [codex, match, sort, itemName]);
 
+  const worldName = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const world of codex?.worlds ?? []) names.set(world.id, world.name);
+    return (id: string) => names.get(id) ?? id;
+  }, [codex]);
+
   const quests = useMemo(() => {
-    const rows = (codex?.quests ?? []).filter((q) => match(q.name, q.text, q.world, q.giverName));
+    const rows = (codex?.quests ?? []).filter((q) => match(q.name, q.text, q.world, worldName(q.world), q.giverName));
     return rows.sort((a, b) => {
-      if (sort === 'world') return a.world.localeCompare(b.world) || a.name.localeCompare(b.name);
+      if (sort === 'world') return worldName(a.world).localeCompare(worldName(b.world)) || a.name.localeCompare(b.name);
       if (sort === 'name') return a.name.localeCompare(b.name);
       return a.minLevel - b.minLevel || a.name.localeCompare(b.name);
     });
-  }, [codex, match, sort]);
+  }, [codex, match, sort, worldName]);
 
   const factions = useMemo(() => {
     const rows = (codex?.factions ?? []).filter((f) =>
@@ -574,7 +580,7 @@ export default function CodexPanel({ boot, game }: PanelProps) {
               <div>
                 <h3>{quest.name}</h3>
                 <p className="fineprint">
-                  level {quest.minLevel} · {quest.giverName} · {quest.world}
+                  level {quest.minLevel} · {quest.giverName} · {worldName(quest.world)}
                 </p>
                 <p>{quest.text}</p>
               </div>

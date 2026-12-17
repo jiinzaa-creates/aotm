@@ -103,6 +103,35 @@ export function activeQuestViews(charId: string): QuestView[] {
   return out;
 }
 
+export function completedQuestViews(charId: string): QuestView[] {
+  const rows = questsFor(charId)
+    .filter((row) => row.status === 'claimed')
+    .sort((a, b) => (a.completed_at ?? a.accepted_at) - (b.completed_at ?? b.accepted_at));
+  const out: QuestView[] = [];
+  for (const row of rows) {
+    const def = QUEST_BY_ID.get(row.quest_id);
+    if (!def) continue;
+    out.push({
+      id: def.id,
+      name: def.name,
+      status: 'claimed',
+      giverName: def.giverName,
+      world: def.world,
+      text: def.text,
+      completion: def.completion,
+      repeatable: def.repeatable,
+      rewards: def.rewards,
+      objectives: def.objectives.map((o) => ({
+        id: o.id,
+        text: o.text,
+        done: o.count,
+        count: o.count,
+      })),
+    });
+  }
+  return out;
+}
+
 export function availableQuests(char: Character): QuestOffer[] {
   const out: QuestOffer[] = [];
   for (const def of QUESTS) {
@@ -127,8 +156,9 @@ export function availableQuests(char: Character): QuestOffer[] {
       name: def.name,
       minLevel: def.minLevel,
       giverName: def.giverName,
-      text: def.text,
-      objectives: def.objectives,
+      // A locked offer names the work, not the story beats behind the lock.
+      text: locked ? '' : def.text,
+      objectives: locked ? [] : def.objectives,
       rewards: def.rewards,
       repeatable: def.repeatable,
       locked,

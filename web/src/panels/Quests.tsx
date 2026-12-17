@@ -83,7 +83,7 @@ function RewardChips({
 
 export default function QuestsPanel({ game, boot }: PanelProps) {
   const state = game.state!;
-  const { active, available, counts } = state.quests;
+  const { active, completed, available, counts } = state.quests;
 
   const [search, setSearch] = useUiPref('quests.search', '');
   const [world, setWorld] = useUiPref('quests.world', 'all');
@@ -186,6 +186,19 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
         return a.minLevel - b.minLevel || a.name.localeCompare(b.name);
       });
   }, [available, offerFilter, offerSort, search]);
+
+  const filteredCompleted = useMemo(() => {
+    const match = makeMatcher(search);
+    return completed.filter((quest) =>
+      match(
+        quest.name,
+        quest.giverName,
+        quest.text,
+        quest.completion,
+        ...quest.objectives.map((objective) => objective.text),
+      ),
+    );
+  }, [completed, search]);
 
   const clearAll = () => {
     setSearch('');
@@ -388,14 +401,16 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
                       <Chip color="var(--good)">available</Chip>
                     )}
                   </header>
-                  <p className="quest-text">{quest.text}</p>
-                  <ul className="objective-preview">
-                    {quest.objectives.map((objective) => (
-                      <li key={objective.id}>
-                        {objective.text} <span className="mono">×{objective.count}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {!quest.locked && <p className="quest-text">{quest.text}</p>}
+                  {!quest.locked && quest.objectives.length > 0 && (
+                    <ul className="objective-preview">
+                      {quest.objectives.map((objective) => (
+                        <li key={objective.id}>
+                          {objective.text} <span className="mono">×{objective.count}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <footer>
                     <RewardChips rewards={quest.rewards} resolve={resolve} />
                     <button
@@ -414,6 +429,45 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
           {!codex && <p className="fineprint mt">Resolving reward names…</p>}
         </Panel>
       </div>
+
+      <Panel title="Completed" kicker={`${completed.length} turned in`}>
+        {filteredCompleted.length === 0 ? (
+          <Empty
+            action={
+              search ? (
+                <button className="btn small ghost" onClick={() => setSearch('')}>
+                  Clear search
+                </button>
+              ) : undefined
+            }
+          >
+            {completed.length === 0
+              ? 'No completed quests yet. Turn in a quest and its text stays here to re-read.'
+              : 'No completed quest matches this search.'}
+          </Empty>
+        ) : (
+          <div className="quest-list">
+            {filteredCompleted.map((quest) => (
+              <article key={quest.id} className="quest-card claimed">
+                <header>
+                  <div>
+                    <h3>{quest.name}</h3>
+                    <p className="fineprint">
+                      {quest.giverName} · {worldLabel(quest.world, boot)}
+                    </p>
+                  </div>
+                  <Chip color="var(--good)">completed</Chip>
+                </header>
+                <p className="quest-text">{quest.text}</p>
+                <p className="quest-completion">{quest.completion}</p>
+                <footer>
+                  <RewardChips rewards={quest.rewards} resolve={resolve} />
+                </footer>
+              </article>
+            ))}
+          </div>
+        )}
+      </Panel>
     </div>
   );
 }

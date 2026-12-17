@@ -12,11 +12,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../server/db.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
+import { QUEST_BY_ID } from '../server/content/quests.ts';
+import { buildState } from '../server/game/state.ts';
 import {
   acceptQuest,
   activeQuestViews,
   availableQuests,
   claimQuest,
+  completedQuestViews,
   progressQuestObjectives,
   questCounts,
 } from '../server/game/quests.ts';
@@ -74,6 +77,8 @@ test('a claimed quest leaves the active list and unlocks its follow-up', () => {
   const offerBefore = availableQuests(char).find((offer) => offer.id === 'wrecker-hoard');
   assert.ok(offerBefore, 'the follow-up is offered by Keeper Wick');
   assert.equal(offerBefore!.locked, 'Requires: Lights for the Ledger', 'the claim is the only missing step');
+  assert.equal(offerBefore!.text, '', 'a locked offer does not spoil the story text');
+  assert.deepEqual(offerBefore!.objectives, [], 'a locked offer does not show the later objectives');
   assert.equal(
     codeOf(() => acceptQuest(char, 'wrecker-hoard')),
     'prereq',
@@ -113,6 +118,17 @@ test('a claimed quest leaves the active list and unlocks its follow-up', () => {
   );
   assert.deepEqual(questCounts(charId), { active: 0, complete: 0, claimed: 1 });
 
+  // A completed quest stays readable in the journal after the claim and relog.
+  const def = QUEST_BY_ID.get('glass-lights')!;
+  const completed = completedQuestViews(charId);
+  assert.equal(completed.length, 1, 'the claimed quest is in the completed list');
+  assert.equal(completed[0]!.id, 'glass-lights');
+  assert.equal(completed[0]!.status, 'claimed');
+  assert.equal(completed[0]!.text, def.text, 'the story text stays readable');
+  assert.equal(completed[0]!.completion, def.completion, 'the completion text stays readable');
+  assert.ok(completed[0]!.objectives.every((objective) => objective.done === objective.count));
+  assert.equal(buildState(charId).quests.completed.length, 1, 'the game state carries the completed list');
+
   // The claim, not the takedown alone, opens the boss quest.
   const reloaded = loadCharacterOrThrow(charId);
   const offerAfter = availableQuests(reloaded).find((offer) => offer.id === 'wrecker-hoard');
@@ -128,11 +144,10 @@ test('a claimed quest leaves the active list and unlocks its follow-up', () => {
     NOW,
     NOW,
   );
-  assert.equal(
-    availableQuests(loadCharacterOrThrow(charId)).find((offer) => offer.id === 'wrecker-hoard')!.locked,
-    undefined,
-    'both chains open the hoard',
-  );
+  const unlockedOffer = availableQuests(loadCharacterOrThrow(charId)).find((offer) => offer.id === 'wrecker-hoard')!;
+  assert.equal(unlockedOffer.locked, undefined, 'both chains open the hoard');
+  assert.ok(unlockedOffer.text.length > 0, 'the story text appears once the offer unlocks');
+  assert.ok(unlockedOffer.objectives.length > 0, 'the objectives appear once the offer unlocks');
 
   const bossQuest = acceptQuest(loadCharacterOrThrow(charId), 'wrecker-hoard');
   assert.equal(bossQuest.status, 'active');

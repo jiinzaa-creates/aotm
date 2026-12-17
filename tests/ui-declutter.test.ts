@@ -461,6 +461,16 @@ test('nothing left the navigation', () => {
   }
 });
 
+test('lore surfaces keep their names and hide locked story text', () => {
+  const quests = readFileSync('web/src/panels/Quests.tsx', 'utf8');
+  const codex = readFileSync('web/src/panels/Codex.tsx', 'utf8');
+  assert.match(quests, /title="Completed"/, 'the Quest journal has a Completed section');
+  assert.match(quests, /No completed quests yet/, 'the Completed section has an empty state');
+  assert.match(quests, /!quest\.locked && <p className="quest-text">/, 'locked offers hide their story text');
+  assert.match(codex, /worldName\(quest\.world\)/, 'Codex quests show the world display name');
+  assert.doesNotMatch(codex, /\{quest\.world\}/, 'Codex quests do not show the raw world id');
+});
+
 test('every screen still renders through one Panel', () => {
   // Presentation only: a screen is de-cluttered by the shared panel, spacing and
   // type rules, never by hiding a whole panel.

@@ -36,7 +36,7 @@ const nexusLocations: LocationDef[] = [
     'nexus-plaza',
     'Nexus Plaza',
     'hub',
-    'A plaza of black stone where ten roads meet and none of them agree on the sky. Banners from dead empires hang from the arches, and something in the fountain is counting visitors.',
+    'A plaza of black stone where twelve roads meet and none of them agree on the sky. Banners from dead empires hang from the arches, and something in the fountain is counting visitors.',
     0,
     ['bazaar-of-doors', 'hall-of-instructors', 'duel-ring'],
     [],

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-quests-keep-their-story',
+    date: '2026-12-17',
+    title: 'Quests keep their story',
+    body: 'The Quests panel now has a Completed section, so every turned-in quest keeps its story text and completion text to re-read. Locked offers no longer show the story or objectives behind the lock before you finish the prerequisite; they still show the name, giver, level, rewards and the requirement. Codex quests now name worlds in full instead of their internal ids, and Nexus Plaza now says twelve roads meet there, matching its twelve world doors.',
+    tags: ['quests', 'codex', 'play'],
+  },
+  {
     id: '2026-12-bestiary-tells-the-truth',
     date: '2026-12-17',
     title: 'The bestiary counts only what you can meet',

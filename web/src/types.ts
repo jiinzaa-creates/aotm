@@ -840,6 +840,7 @@ export interface GameState {
   abilities: { known: AbilityView[]; trainers: TrainerOffer[] };
   quests: {
     active: QuestView[];
+    completed: QuestView[];
     available: QuestOffer[];
     counts: { active: number; complete: number; claimed: number };
   };

@@ -30,7 +30,7 @@ import { activeCompanionBonus, type ActiveCompanionBonus } from './companionbonu
 import { applyOutOfCombatStaminaRegen, travelStaminaCost, type StaminaRecovery } from './stamina.ts';
 import { xpToNext } from './formulas.ts';
 import { activeEventViews, type EventView } from './events.ts';
-import { activeQuestViews, availableQuests, questCounts } from './quests.ts';
+import { activeQuestViews, availableQuests, completedQuestViews, questCounts } from './quests.ts';
 import { discoveriesFor, npcsHere, trainerOffers } from './world.ts';
 import { combatView, encounterForChar, inventoryConsumables } from './combat.ts';
 import {
@@ -214,6 +214,7 @@ export interface GameState {
   abilities: { known: AbilityView[]; trainers: ReturnType<typeof trainerOffers> };
   quests: {
     active: ReturnType<typeof activeQuestViews>;
+    completed: ReturnType<typeof completedQuestViews>;
     available: ReturnType<typeof availableQuests>;
     counts: { active: number; complete: number; claimed: number };
   };
@@ -546,7 +547,12 @@ export function buildState(charId: string): GameState {
     buybackShelf: buybackShelf(charId),
     loadouts: loadoutsFor(charId),
     abilities: { known: abilities, trainers: trainerOffers(char) },
-    quests: { active: activeQuestViews(charId), available: availableQuests(char), counts: questCounts(charId) },
+    quests: {
+      active: activeQuestViews(charId),
+      completed: completedQuestViews(charId),
+      available: availableQuests(char),
+      counts: questCounts(charId),
+    },
     encounter: encounter ? combatView(encounter, stats, char) : null,
     worldBoss: (() => {
       const wb = worldBossAtLocation(char.locationId);

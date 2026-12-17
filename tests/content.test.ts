@@ -77,6 +77,13 @@ test('every world is self-consistent and its hub belongs to it', () => {
   }
 });
 
+test('Nexus Plaza names the same number of roads as its world doors', () => {
+  const plaza = LOCATION_BY_ID.get('nexus-plaza')!;
+  const doors = PORTALS.filter((portal) => portal.from === 'nexus-plaza');
+  assert.equal(doors.length, WORLDS.length - 1, 'one door leads to each non-hub world');
+  assert.match(plaza.description, /twelve roads meet/, 'the plaza description matches those twelve doors');
+});
+
 test('power gates never decrease as tiers rise', () => {
   const sorted = [...WORLDS].sort((a, b) => a.tier - b.tier || a.minPower - b.minPower);
   let previous = -1;
