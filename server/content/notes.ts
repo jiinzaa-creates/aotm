@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-earned-marks-unlock-when-earned',
+    date: '2026-12-17',
+    title: 'Earned marks unlock when you earn them',
+    body: 'Records that depend on a journey, a discovery or a prestige now unlock on the spot instead of waiting for another action. Your progress and rewards were always recorded; the mark now appears when the deed happens. Nothing about thresholds or rewards changed.',
+    tags: ['play', 'marks'],
+  },
+  {
     id: '2026-12-endgame-caps-say-so',
     date: '2026-12-17',
     title: 'The top of a track says so',

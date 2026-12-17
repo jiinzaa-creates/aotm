@@ -55,6 +55,7 @@ import {
 import { deriveStats, xpToNext } from './formulas.ts';
 import { track } from './telemetry.ts';
 import { sendToChar } from '../hub.ts';
+import { awardFor } from './achievements.ts';
 
 export interface KeepsakeRow {
   char_id: string;
@@ -521,7 +522,7 @@ export interface PrestigeResult {
 }
 
 export function prestige(charId: string, input: PrestigeInput): PrestigeResult {
-  return tx(() => {
+  const result = tx(() => {
     const char = loadCharacterOrThrow(charId);
     if (!Number.isInteger(input.expectedPrestige) || input.expectedPrestige < 0) {
       throw new HttpError(400, 'A journey count is required.', 'bad_expected_prestige');
@@ -615,6 +616,8 @@ export function prestige(charId: string, input: PrestigeInput): PrestigeResult {
       titleGained,
     };
   });
+  awardFor(charId);
+  return result;
 }
 
 export function abandonConstraint(charId: string): { character: Character; message: string } {

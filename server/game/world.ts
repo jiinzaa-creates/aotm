@@ -26,7 +26,7 @@ import { startWildEncounter } from './combat.ts';
 import { track } from './telemetry.ts';
 import { travelStaminaCost } from './stamina.ts';
 import { tollWaivedFor } from './factionranks.ts';
-import { consumeAccess, hasAccess } from './achievements.ts';
+import { awardFor, consumeAccess, hasAccess } from './achievements.ts';
 import { grantProfessionPoints, learnRecipe, professionTier } from './professions.ts';
 import { QUEST_BY_ID } from '../content/quests.ts';
 import { assertWorldOpen } from './cadence.ts';
@@ -160,6 +160,9 @@ export function travel(charId: string, toId: string): TravelResult {
     const message = portal
       ? `${portal.flavor} You arrive in ${to.name}${toll ? `, ${toll} gold lighter` : ''}.`
       : `You travel to ${to.name}.`;
+    // A new world or a new discovery can settle a mark: read it now so the
+    // record does not wait for an unrelated action.
+    awardFor(charId);
     return { character: char, location: to, encounter, message, toll };
   });
 }
@@ -173,7 +176,7 @@ export interface ScoutResult {
 }
 
 export function scout(charId: string): ScoutResult {
-  return tx(() => {
+  const result = tx(() => {
     const char = loadCharacterOrThrow(charId);
     const location = LOCATION_BY_ID.get(char.locationId);
     if (!location) throw new HttpError(400, 'Unknown location.', 'bad_location');
@@ -228,6 +231,8 @@ export function scout(charId: string): ScoutResult {
       stamina: Math.round(char.stamina),
     };
   });
+  awardFor(charId);
+  return result;
 }
 
 function rollFloatLocal(): number {

@@ -303,7 +303,7 @@ test('every reset row is real, and everything social is kept', () => {
   assert.equal(after.attributePoints, 0);
   assert.equal(after.skillPoints, 1);
   assert.equal(after.respecUsed, false);
-  assert.equal(after.gold, 999, 'gold is kept');
+  assert.equal(after.gold, 1249, 'gold is kept, and the Second Journey mark pays its own gold');
   assert.equal(after.professions.alchemy, 50, 'the trade keepsake pays ten points');
   assert.equal(after.professions.smithing, 70, 'every trade is kept');
   assert.equal(after.hp, result.character.hp);
