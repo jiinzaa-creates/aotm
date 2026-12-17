@@ -419,12 +419,16 @@ export function setTradeOffer(char: Character, gold: number, itemIds: string[]):
   tx(() => {
     run('DELETE FROM trade_items WHERE trade_id = ? AND side = ?', trade.id, member.side);
     for (const row of rows) {
+      // Snapshot the whole row, including its quantity, so a later enhancement,
+      // salvage, equip or consumption cannot change what the other side agreed
+      // to. Settlement compares against this snapshot.
+      const snapshot = { ...parseItem(row.item_json), qty: row.qty };
       run(
         'INSERT INTO trade_items (trade_id, side, inventory_id, item_json) VALUES (?, ?, ?, ?)',
         trade.id,
         member.side,
         row.id,
-        row.item_json,
+        JSON.stringify(snapshot),
       );
     }
     const goldColumn = member.side === 'inviter' ? 'inviter_gold' : 'invitee_gold';
@@ -582,6 +586,17 @@ function settlePlanned(trade: TradeRow): { aSummary: TradeSettlement; bSummary: 
           const stored = one<InventoryRow>('SELECT * FROM inventory WHERE id = ?', row.inventory_id);
           if (!stored) {
             throw new HttpError(409, 'An item in the offer is gone. Nothing moved.', 'trade_changed');
+          }
+          // The snapshot carries the item JSON and quantity agreed to. Anything
+          // that changed either field since then fails the swap instead of
+          // slipping through: an enhancement, a salvage, an equip or a use.
+          const snapshot = JSON.parse(row.item_json) as { qty?: unknown } & Record<string, unknown>;
+          const { qty: snapshotQty, ...snapshotItem } = snapshot;
+          if (JSON.stringify(snapshotItem) !== JSON.stringify(parseItem(stored.item_json))) {
+            throw new HttpError(409, 'An item in the offer is no longer available. Nothing moved.', 'trade_changed');
+          }
+          if (stored.qty !== snapshotQty) {
+            throw new HttpError(409, 'An item in the offer is no longer available. Nothing moved.', 'trade_changed');
           }
           return { row, item: itemView(stored) };
         });

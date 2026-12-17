@@ -1161,7 +1161,6 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
     char.id,
   );
   if (!row) throw new HttpError(404, 'That item is not in your bag, ready to deposit.', 'no_item');
-  const item = parseItem(row.item_json);
 
   tx(() => {
     const freshGuild = guildRow(guild.id);
@@ -1172,22 +1171,27 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
     ) {
       throw new HttpError(409, 'The guild vault is full.', 'vault_full');
     }
-    // Re-check the bag row inside the transaction so two concurrent deposits
-    // cannot move the same inventory row twice.
-    const freshRow = one<{ id: string }>('SELECT id FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL', row.id, char.id);
+    // Re-read the whole row inside the transaction so a concurrent enhancement,
+    // use or move cannot deposit a stale copy of it.
+    const freshRow = one<{ id: string; item_json: string; qty: number }>(
+      'SELECT id, item_json, qty FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL',
+      row.id,
+      char.id,
+    );
     if (!freshRow) throw new HttpError(404, 'That item is not in your bag, ready to deposit.', 'no_item');
+    const item = parseItem(freshRow.item_json);
     run(
       'INSERT INTO guild_bank (id, guild_id, item_json, qty, deposited_by, deposited_at) VALUES (?, ?, ?, ?, ?, ?)',
       randomUUID(),
       freshGuild.id,
-      row.item_json,
-      row.qty,
+      freshRow.item_json,
+      freshRow.qty,
       char.id,
       Date.now(),
     );
-    removeItem(char.id, row.id, row.qty);
-    bankLog(freshGuild.id, char, 'deposit', `Deposited ${item.name} x${row.qty}`, row.qty);
-    advanceMissions(freshGuild.id, 'items', row.qty, char.id);
+    removeItem(char.id, freshRow.id, freshRow.qty);
+    bankLog(freshGuild.id, char, 'deposit', `Deposited ${item.name} x${freshRow.qty}`, freshRow.qty);
+    advanceMissions(freshGuild.id, 'items', freshRow.qty, char.id);
   });
 
   const view = guildView(guildRow(guild.id)!, char.id);
