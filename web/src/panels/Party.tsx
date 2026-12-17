@@ -396,8 +396,10 @@ export default function PartyPanel({ game }: PanelProps) {
                 ))}
               </div>
               <p className="fineprint">
-                The server rolls the winner once everyone has voted; an untaken drop is settled with the votes cast
-                after five minutes. The item reaches the winner&apos;s inventory, not yours.
+                Need beats greed, and a greed beats silence. When more than one contender stands in the winning tier,
+                each rolls 1 to 100 on the server, ties re-roll until the values are distinct, and the highest value
+                wins. An untaken drop is settled with the votes cast after five minutes. The item reaches the winner&apos;s
+                inventory, not yours.
               </p>
             </>
           )}

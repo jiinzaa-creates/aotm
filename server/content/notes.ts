@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-spoils-roll-rules-stated',
+    date: '2026-12-17',
+    title: 'Spoils now state the roll rules',
+    body: 'The Party window\'s spoils panel now says plainly how a party drop is decided: need beats greed and greed beats silence, and when more than one contender stands in the winning tier each rolls 1 to 100 on the server, ties re-roll until the values are distinct, and the highest value wins. The five-minute settlement for an untaken drop still applies. Nothing about resolution or eligibility changed.',
+    tags: ['play', 'party'],
+  },
+  {
     id: '2026-12-quests-keep-their-story',
     date: '2026-12-17',
     title: 'Quests keep their story',
