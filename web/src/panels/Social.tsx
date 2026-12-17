@@ -33,6 +33,7 @@ import type {
   ReportReason,
 } from '../types.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
+import { LegalOverlay, type LegalDocId } from './Legal.tsx';
 import './social-kit.css';
 
 /**
@@ -94,6 +95,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const [reportReason, setReportReason] = useState<ReportReason>('harassment');
   const [reportNote, setReportNote] = useState('');
   const [reportBusy, setReportBusy] = useState(false);
+  const [legal, setLegal] = useState<LegalDocId | null>(null);
   // Batch 54: the notice board. The server writes every row; this panel reads,
   // marks read and follows an action to a tab the game already has.
   const [notices, setNotices] = useState<NoticeList | null>(null);
@@ -1699,11 +1701,17 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
               </button>
             </div>
             <p className="fineprint">
-              An operator reads this. {reportTarget.name} is not told, and a report is not a block.
+              An operator reads this. {reportTarget.name} is not told, and a report is not a block. The community rules are in the Terms.
             </p>
+            <div className="button-row mt">
+              <button type="button" className="btn tiny ghost" onClick={() => setLegal('terms')}>
+                Read the rules
+              </button>
+            </div>
           </form>
         )}
       </Modal>
+      {legal && <LegalOverlay id={legal} onClose={() => setLegal(null)} />}
 
       <ConfirmDialog
         open={Boolean(remove)}

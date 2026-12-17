@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-rules-and-enforcement',
+    date: '2026-12-17',
+    title: 'The rules and bans are easier to find',
+    body: 'The Terms now say plainly that a ban can be temporary or permanent, that it is recorded with a reason and a duration, and how to write if you think a ban is a mistake. The player report window can open the rules without losing your report. Nothing about the rules or penalties changed.',
+    tags: ['play', 'rules'],
+  },
+  {
     id: '2026-12-report-a-problem',
     date: '2026-12-17',
     title: 'You can report a problem from Settings',

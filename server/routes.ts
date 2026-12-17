@@ -1284,7 +1284,17 @@ export const routes: RouteDef[] = [
         audit(null, 'auth_failed', { username: body.username.slice(0, 64), ip: ctx.ip });
         throw new HttpError(401, 'Wrong username or password.', 'bad_credentials');
       }
-      if (banIsActive(user)) throw new HttpError(403, 'This account is banned.', 'account_banned');
+      if (banIsActive(user)) {
+        const until = user.banned_until
+          ? ` until ${new Date(user.banned_until).toLocaleString()}`
+          : ' until an operator lifts it';
+        const reason = user.ban_reason ? ` Reason: ${user.ban_reason}.` : '';
+        throw new HttpError(
+          403,
+          `This account is banned${until}.${reason} Questions or appeals: jiinzaa@gmail.com.`,
+          'account_banned',
+        );
+      }
       const token = createSession(user.id);
       ctx.cookie(SESSION_COOKIE, token, 14 * 24 * 3600);
       const chars = charactersForUser(user.id).map(summariseCharacter);

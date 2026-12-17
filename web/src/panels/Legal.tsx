@@ -141,7 +141,9 @@ export const TERMS: LegalDocView = {
       heading: 'Bans and removal',
       body: [
         'An account that breaks these rules can be banned, temporarily or permanently, and content that breaks them can be removed. ' +
-          'Bans are recorded with a reason. The game may also remove a name or a note that breaks the rules without warning.',
+          'Bans are recorded with a reason and a duration, and a banned account is told both when it tries to sign in. ' +
+          'The game may also remove a name or a note that breaks the rules without warning. ' +
+          'If you think a ban is a mistake, write to ' + CONTACT + '. There is no automatic appeal process and no promised reply time.'
       ],
     },
     {
