@@ -32,6 +32,7 @@ import {
   bracketFor,
   previousSeasonId,
   seasonIdFor,
+  seasonIndex,
   seasonWindow,
   type ArenaTactics,
 } from '../content/arena.ts';
@@ -381,11 +382,11 @@ function rngFor(seed: string): () => number {
 function ratingRow(charId: string, season = seasonNow()): RatingRow {
   const existing = one<RatingRow>('SELECT * FROM pvp_ratings WHERE char_id = ? AND season = ?', charId, season);
   if (existing) return existing;
-  const previous = one<RatingRow>(
-    'SELECT * FROM pvp_ratings WHERE char_id = ? AND season < ? ORDER BY season DESC LIMIT 1',
-    charId,
-    season,
-  );
+  // Season ids are `sN`; ordering them as strings breaks at the digit boundary
+  // (s9 vs s10), so read every row and order by the numeric season index.
+  const previous = all<RatingRow>('SELECT * FROM pvp_ratings WHERE char_id = ?', charId)
+    .filter((row) => seasonIndex(row.season) < seasonIndex(season))
+    .sort((a, b) => seasonIndex(b.season) - seasonIndex(a.season))[0];
   const rating = previous
     ? Math.max(
         ARENA_RATING.floor,
