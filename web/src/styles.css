@@ -515,6 +515,7 @@ textarea {
   inset: 0;
   z-index: 80;
   background: #04040ae6;
+  -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
@@ -674,6 +675,7 @@ textarea {
   display: grid;
   grid-template-columns: 1.2fr 0.9fr;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .auth-art {
@@ -795,6 +797,7 @@ textarea {
 
 .gate {
   min-height: 100vh;
+  min-height: 100dvh;
   padding: clamp(18px, 3vw, 40px);
   display: flex;
   flex-direction: column;
@@ -1041,6 +1044,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #0b0b16f2;
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
 .creation-summary {
@@ -1058,6 +1062,7 @@ textarea {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* The status row and the nav row are one header, and it stays with the page.
@@ -1069,6 +1074,7 @@ textarea {
   top: 0;
   z-index: 30;
   background: #08080ff2;
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line-soft);
 }

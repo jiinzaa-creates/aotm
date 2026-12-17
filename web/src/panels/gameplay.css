@@ -239,7 +239,8 @@
     padding: 8px;
     border-top: 1px solid var(--line);
     background: linear-gradient(180deg, #0b0b14e6, #0b0b14);
-    backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   }
   .combat-basic {
     grid-template-columns: repeat(2, minmax(0, 1fr));
