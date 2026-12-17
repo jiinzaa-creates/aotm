@@ -310,7 +310,7 @@ export function mailTotal(charId: string): number {
 function inboxPage(charId: string, cursor: { createdAt: number; id: string } | null, now: number): MailInbox {
   return {
     mail: mailRows(charId, cursor, now),
-    unread: mailUnread(charId),
+    unread: mailUnread(charId, now),
     cap: MAIL_INBOX_CAP,
     pageSize: MAIL_PAGE_SIZE,
     total: mailTotal(charId),
@@ -487,7 +487,7 @@ export function sendMail(char: Character, input: MailSendInput): MailSendResult 
     });
     // A live recipient sees only that the count changed; the letter is read from
     // the server when they open the panel.
-    sendToChar(target.id, { type: 'mail', unread: mailUnread(target.id), at: now });
+    sendToChar(target.id, { type: 'mail', unread: mailUnread(target.id, now), at: now });
 
     return {
       message: `Letter sent to ${target.name}. It waits for them.`,
@@ -498,7 +498,8 @@ export function sendMail(char: Character, input: MailSendInput): MailSendResult 
 
 /** Tell the recipient only that their count changed, never the letter itself. */
 export function pingMailbox(charId: string): void {
-  sendToChar(charId, { type: 'mail', unread: mailUnread(charId), at: Date.now() });
+  const now = Date.now();
+  sendToChar(charId, { type: 'mail', unread: mailUnread(charId, now), at: now });
 }
 
 export interface MailClaimResult {
@@ -518,7 +519,7 @@ export function readMail(char: Character, mailId: string): { entry: MailEntry; u
   run('UPDATE mail SET read_at = COALESCE(read_at, ?) WHERE id = ?', now, row.id);
   const fresh = one<MailRow>('SELECT * FROM mail WHERE id = ?', row.id)!;
   const avatars = fresh.sender_char_id ? avatarsFor([fresh.sender_char_id]) : new Map<string, AvatarView>();
-  return { entry: entryFromRow(fresh, avatars, now), unread: mailUnread(char.id) };
+  return { entry: entryFromRow(fresh, avatars, now), unread: mailUnread(char.id, now) };
 }
 
 export function claimMail(char: Character, mailId: string): MailClaimResult {
@@ -578,7 +579,7 @@ export function claimMail(char: Character, mailId: string): MailClaimResult {
       message: parts.length > 0 ? `Claimed ${parts.join(' and ')}.` : 'Letter claimed.',
       gold: row.gold,
       items: names,
-      unread: mailUnread(recipient.id),
+      unread: mailUnread(recipient.id, now),
     };
   });
 }
@@ -606,7 +607,7 @@ export function deleteMail(
     gold: row.claimed_at === null ? row.gold : 0,
     discarded: row.claimed_at === null && hasValue(row),
   });
-  return { message: 'Letter deleted.', unread: mailUnread(char.id) };
+  return { message: 'Letter deleted.', unread: mailUnread(char.id, Date.now()) };
 }
 
 /**
@@ -660,5 +661,5 @@ export function sendSystemMail(
     }
     audit(null, 'mail.system', { mailId: id, to: recipientCharId, gold, items: items.length });
   });
-  return { id, unread: mailUnread(recipientCharId) };
+  return { id, unread: mailUnread(recipientCharId, now) };
 }
