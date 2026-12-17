@@ -31,7 +31,7 @@ function remember(key: string, value: string): string {
 }
 
 export function warpCacheKey(file: string, warp: AvatarWarp, slot: string, size: string, tint: string | null): string {
-  return `${file}|${warp.target}|${slot}|${size}|${tint ?? ''}`;
+  return `${file}|${warp.target}|${slot}|${size}|${tint ?? ''}|${JSON.stringify(warp.bodies)}|${JSON.stringify(warp.slots)}`;
 }
 
 /** The cached warp for this file, or null when it has not been drawn yet. */

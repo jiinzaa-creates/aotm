@@ -350,7 +350,7 @@ function useWarpedLayer(
   size: AvatarSize,
   tint: string | null,
 ): WarpedState {
-  const key = `${warp?.target ?? ''}|${slot}|${size}|${tint ?? ''}|${candidates.join('|')}`;
+  const key = `${warp?.target ?? ''}|${JSON.stringify(warp?.bodies ?? {})}|${slot}|${size}|${tint ?? ''}|${candidates.join('|')}`;
   const [state, setState] = useState<WarpedState>(
     warp && size !== 'sm' ? { state: 'loading' } : { state: 'plain', file: null },
   );
