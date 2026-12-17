@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-data-export-telemetry',
+    date: '2026-12-17',
+    title: 'Your export now includes your milestones',
+    body: 'The account data download now carries your own gameplay milestones alongside your characters, items and progress. The game keeps only bounded counts and milestone labels, with no chat text, names or identifiers beyond your own opaque account reference.',
+    tags: ['account'],
+  },
+  {
     id: '2026-12-rules-and-enforcement',
     date: '2026-12-17',
     title: 'The rules and bans are easier to find',

@@ -89,6 +89,12 @@ export interface ExportCharacter {
   equipment: ExportItem[];
 }
 
+export interface ExportTelemetry {
+  at: number;
+  event: string;
+  props: Record<string, unknown>;
+}
+
 export interface AccountExport {
   exportedAt: string;
   file: string;
@@ -101,6 +107,7 @@ export interface AccountExport {
     characters: number;
   };
   characters: ExportCharacter[];
+  telemetry: ExportTelemetry[];
 }
 
 function parseJson<T>(raw: string | null | undefined, fallback: T): T {
@@ -225,6 +232,17 @@ export function exportAccount(user: UserRow, at = Date.now()): AccountExport {
     };
   });
 
+  // The account's own milestone rows: counts and bounded props only, never
+  // another player's row. They are anonymised on deletion, so they stop here.
+  const telemetry = all<{ at: number; name: string; props_json: string }>(
+    'SELECT at, name, props_json FROM telemetry_event WHERE user_ref = ? ORDER BY at ASC',
+    user.id,
+  ).map((row) => ({
+    at: Number(row.at),
+    event: row.name,
+    props: parseJson<Record<string, unknown>>(row.props_json, {}),
+  }));
+
   // One audit row, counts only: no name, no account id, no item.
   audit(null, 'account.export', {
     characters: characters.length,
@@ -243,6 +261,7 @@ export function exportAccount(user: UserRow, at = Date.now()): AccountExport {
       characters: characters.length,
     },
     characters,
+    telemetry,
   };
 }
 

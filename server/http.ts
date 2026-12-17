@@ -252,7 +252,6 @@ export function makeRouter(routes: RouteDef[]) {
         path: url.pathname,
         status: statusSent || 0,
         ms: Math.round(performance.now() - startedAt),
-        ip,
         userId,
       });
     };
