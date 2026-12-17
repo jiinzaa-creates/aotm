@@ -52,7 +52,7 @@ export function reportPlayer(
 ): ReportAck {
   const target = one<{ id: string; name: string }>(
     'SELECT id, name FROM characters WHERE name_lower = ?',
-    name.trim().toLowerCase(),
+    String(name ?? '').normalize('NFC').trim().toLowerCase(),
   );
   if (!target) return { ok: true, message: REPORT_ACK };
   // The caller's own name is the one answer that reveals nothing new.
@@ -65,7 +65,7 @@ export function reportPlayer(
     targetCharId: target.id,
     targetName: target.name,
     reason,
-    note: note.trim().slice(0, REPORT_NOTE_MAX),
+    note: String(note ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, REPORT_NOTE_MAX),
     ...(evidence ? { evidence } : {}),
   });
   return { ok: true, message: REPORT_ACK };
@@ -267,8 +267,8 @@ export interface BugReportView {
  * message. No session token, password, cookie or other player's data is written.
  */
 export function reportBug(char: Character, screen: string, message: string): BugReportAck {
-  const safeScreen = String(screen ?? '').trim().slice(0, BUG_REPORT_SCREEN_MAX) || 'unknown';
-  const safeMessage = String(message ?? '').trim().slice(0, BUG_REPORT_MESSAGE_MAX);
+  const safeScreen = String(screen ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, BUG_REPORT_SCREEN_MAX) || 'unknown';
+  const safeMessage = String(message ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, BUG_REPORT_MESSAGE_MAX);
   const info = releaseInfo();
   audit(char.id, BUG_REPORT_EVENT, {
     screen: safeScreen,

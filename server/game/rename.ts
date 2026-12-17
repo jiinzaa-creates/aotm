@@ -97,7 +97,7 @@ export function formerNamesFor(charId: string): NameHistoryEntry[] {
  * one row and moves its date forward.
  */
 export function recordVacatedName(charId: string, name: string, source: RenameSource, at = Date.now()): void {
-  const display = name.trim().replace(/\s+/g, ' ');
+  const display = String(name ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
   run(
     `INSERT INTO character_name_history (char_id, name_lower, name, renamed_at, source)
      VALUES (?, ?, ?, ?, ?)

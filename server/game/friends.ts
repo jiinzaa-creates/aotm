@@ -243,7 +243,7 @@ export function sendFriendRequest(char: Character, name: string): FriendRequestA
   sweepFriendRequests();
   const target = one<{ id: string; name: string }>(
     'SELECT id, name FROM characters WHERE name_lower = ?',
-    name.trim().toLowerCase(),
+    String(name ?? '').normalize('NFC').trim().toLowerCase(),
   );
 
   // Only the caller's own name is answered specifically: it reveals nothing
@@ -343,7 +343,7 @@ export function withdrawFriendRequest(
   const byId = one<FriendshipRow>('SELECT * FROM friendships WHERE id = ?', requestIdOrTarget);
   if (byId) row = byId;
   else {
-    const target = one<{ id: string }>('SELECT id FROM characters WHERE id = ? OR name_lower = ?', requestIdOrTarget, requestIdOrTarget.trim().toLowerCase());
+    const target = one<{ id: string }>('SELECT id FROM characters WHERE id = ? OR name_lower = ?', requestIdOrTarget, String(requestIdOrTarget ?? '').normalize('NFC').trim().toLowerCase());
     if (target) row = pairRow(char.id, target.id);
   }
   if (!row || row.requester_char_id !== char.id) {

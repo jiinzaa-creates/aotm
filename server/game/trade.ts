@@ -294,7 +294,7 @@ export function inviteTrade(char: Character, name: string): TradeView {
   expireTrades();
   const target = one<{ id: string; user_id: string }>(
     'SELECT id, user_id FROM characters WHERE name_lower = ?',
-    name.trim().toLowerCase(),
+    String(name ?? '').normalize('NFC').trim().toLowerCase(),
   );
   if (!target) unavailable();
   if (target.id === char.id || target.user_id === char.userId) unavailable();

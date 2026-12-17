@@ -599,7 +599,7 @@ export function profileByName(name: string): ProfileView;
 export function profileByName(viewer: any, name: string): ProfileView;
 export function profileByName(a: any, b?: any): ProfileView {
   const { name, viewerId } = resolveProfileArgs(a, b);
-  const row = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', name.trim().toLowerCase());
+  const row = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', String(name ?? '').normalize('NFC').trim().toLowerCase());
   if (!row) throw new HttpError(404, 'No such legend.', 'no_profile');
   const char = loadCharacter(row.id);
   if (!char) throw new HttpError(404, 'No such legend.', 'no_profile');

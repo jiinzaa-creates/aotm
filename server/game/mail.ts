@@ -352,8 +352,8 @@ export interface MailSendResult {
  * send does not move gold, items or the inbox.
  */
 export function sendMail(char: Character, input: MailSendInput): MailSendResult {
-  const subject = input.subject.trim();
-  const body = input.body;
+  const subject = String(input.subject ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim();
+  const body = String(input.body ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '');
   if (subject.length < 1 || subject.length > 80) {
     throw new HttpError(400, 'A subject is 1 to 80 characters.', 'bad_subject');
   }
@@ -367,7 +367,7 @@ export function sendMail(char: Character, input: MailSendInput): MailSendResult 
     const sender = loadCharacterOrThrow(char.id);
     const target = one<{ id: string; name: string }>(
       'SELECT id, name FROM characters WHERE name_lower = ?',
-      input.toName.trim().toLowerCase(),
+      String(input.toName ?? '').normalize('NFC').trim().toLowerCase(),
     );
     if (!target || target.id === sender.id) refuseRecipient();
     // A block is symmetric here: neither side can post to the other. The answer
@@ -622,8 +622,8 @@ export function sendSystemMail(
   options: { gold?: number; items?: MailAttachment[]; senderName?: string; expiresInMs?: number } = {},
 ): { id: string; unread: number } {
   const senderName = options.senderName ?? MAIL_SYSTEM_SENDER;
-  const cleanSubject = subject.trim().slice(0, 80) || 'A letter from the post';
-  const cleanBody = body.slice(0, 4000);
+  const cleanSubject = String(subject ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 80) || 'A letter from the post';
+  const cleanBody = String(body ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').slice(0, 4000);
   const gold = Math.max(0, Math.floor(options.gold ?? 0));
   const items = (options.items ?? []).filter(
     (entry) => ITEM_BY_ID.has(entry.templateId) && Number.isInteger(entry.qty) && entry.qty > 0,
@@ -638,7 +638,7 @@ export function sendSystemMail(
          (id, sender_char_id, sender_name, recipient_char_id, subject, body, gold, items_json, created_at, expires_at)
        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
-      senderName.slice(0, 32),
+      String(senderName ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, 32) || MAIL_SYSTEM_SENDER,
       recipientCharId,
       cleanSubject,
       cleanBody,

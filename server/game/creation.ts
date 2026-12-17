@@ -37,7 +37,7 @@ const NAME_RE = /^[A-Za-z][A-Za-z' -]{2,15}$/;
 
 export function validateCharacterName(name: unknown, excludeId?: string): string {
   if (typeof name !== 'string') throw new HttpError(400, 'Name is required.', 'bad_name');
-  const trimmed = name.trim().replace(/\s+/g, ' ');
+  const trimmed = name.normalize('NFC').trim().replace(/\s+/g, ' ');
   if (!NAME_RE.test(trimmed)) {
     throw new HttpError(400, 'Name must be 3-16 letters and may contain spaces, hyphens or apostrophes.', 'bad_name');
   }

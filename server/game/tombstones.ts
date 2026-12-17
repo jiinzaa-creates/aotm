@@ -18,7 +18,7 @@ export function nameIsTombstoned(kind: TombstoneKind, name: string): boolean {
     one<{ kind: string }>(
       'SELECT kind FROM name_tombstones WHERE kind = ? AND name_lower = ?',
       kind,
-      name.trim().toLowerCase(),
+      String(name ?? '').normalize('NFC').trim().toLowerCase(),
     ),
   );
 }
@@ -28,7 +28,7 @@ export function tombstoneName(kind: TombstoneKind, name: string, at = Date.now()
   run(
     'INSERT INTO name_tombstones (kind, name_lower, deleted_at) VALUES (?, ?, ?) ON CONFLICT(kind, name_lower) DO NOTHING',
     kind,
-    name.trim().toLowerCase(),
+    String(name ?? '').normalize('NFC').trim().toLowerCase(),
     at,
   );
 }

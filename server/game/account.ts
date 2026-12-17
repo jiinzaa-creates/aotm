@@ -418,7 +418,7 @@ export function deleteCharacter(user: UserRow, charId: string, confirmName: stri
   if (!row || row.user_id !== user.id) {
     throw new HttpError(404, 'Character not found.', 'no_character');
   }
-  if (confirmName.trim().toLowerCase() !== row.name.trim().toLowerCase()) {
+  if (String(confirmName ?? '').normalize('NFC').trim().toLowerCase() !== String(row.name ?? '').normalize('NFC').trim().toLowerCase()) {
     throw new HttpError(400, 'Type the character name exactly to confirm.', 'name_mismatch');
   }
   const led = all<{ name: string }>('SELECT name FROM guilds WHERE leader_char_id = ?', charId);

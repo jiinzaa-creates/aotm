@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-words-that-hold',
+    date: '2026-12-17',
+    title: 'Words hold their shape',
+    body: 'Names, chat, mail, guestbook notes and reports now treat your text the same way on every surface: invisible characters are removed, lettering is kept as you typed it, and a length limit counts the same in the box as on the server. Nothing about what you can write changed.',
+    tags: ['play', 'text'],
+  },
+  {
     id: '2026-12-round-cooldowns-count-full',
     date: '2026-12-17',
     title: 'Stated cooldowns last their full count',

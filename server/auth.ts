@@ -64,7 +64,7 @@ export function banIsActive(row: { banned_at: number | null; banned_until: numbe
 }
 
 export function findUserByName(username: string): UserRow | undefined {
-  return one<UserRow>('SELECT * FROM users WHERE username_lower = ?', username.trim().toLowerCase());
+  return one<UserRow>('SELECT * FROM users WHERE username_lower = ?', String(username ?? '').normalize('NFC').trim().toLowerCase());
 }
 
 /**
@@ -79,7 +79,7 @@ export function createUser(username: string, password: string, ageConfirmedAt: n
      VALUES (?, ?, ?, ?, NULL, ?, ?)`,
     id,
     username,
-    username.toLowerCase(),
+    String(username ?? '').normalize('NFC').trim().toLowerCase(),
     hashPassword(password),
     now(),
     ageConfirmedAt,

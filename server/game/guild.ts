@@ -771,9 +771,9 @@ export function createGuild(char: Character, input: { name: string; tag: string;
   if (rowForChar(char.id)) {
     throw new HttpError(409, 'You are already in a guild. Leave it before founding another.', 'already_in_guild');
   }
-  const name = input.name.trim();
-  const tag = input.tag.trim();
-  const motto = (input.motto ?? '').trim();
+  const name = String(input.name ?? '').normalize('NFC').trim();
+  const tag = String(input.tag ?? '').normalize('NFC').trim();
+  const motto = String(input.motto ?? '').normalize('NFC').trim();
   if (!NAME_PATTERN.test(name)) {
     throw new HttpError(400, 'A guild name is 3-32 letters, numbers, spaces or apostrophes.', 'bad_guild_name');
   }
@@ -843,7 +843,7 @@ export function inviteToGuild(char: Character, name: string): { message: string 
   const guild = requireGuild(char.id);
   requirePermission(guild, char.id, 'invite', 'Only officers and the guild leader can invite.');
 
-  const target = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', name.trim().toLowerCase());
+  const target = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', String(name ?? '').normalize('NFC').trim().toLowerCase());
   if (!target || target.id === char.id) return { message: INVITE_ACK };
   if (rowForChar(target.id)) return { message: INVITE_ACK };
   if (pairBlocked(char.id, target.id)) return { message: INVITE_ACK };
@@ -963,7 +963,7 @@ export function respondToGuildInvite(char: Character, inviteId: string, accept: 
 export function setGuildMotto(char: Character, motto: string): GuildView {
   const guild = requireGuild(char.id);
   requirePermission(guild, char.id, 'settings', 'Only officers and the guild leader can change the motto.');
-  const text = motto.trim();
+  const text = String(motto ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim();
   if (text.length > 160) throw new HttpError(400, 'A motto is at most 160 characters.', 'bad_guild_motto');
   run('UPDATE guilds SET motto = ?, updated_at = ? WHERE id = ?', text, Date.now(), guild.id);
   const view = guildView(guild, char.id);
@@ -974,7 +974,7 @@ export function setGuildMotto(char: Character, motto: string): GuildView {
 export function setGuildAnnouncement(char: Character, text: string): GuildView {
   const guild = requireGuild(char.id);
   requirePermission(guild, char.id, 'settings', 'Only officers and the guild leader can post an announcement.');
-  const cleaned = (text ?? '').trim();
+  const cleaned = String(text ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim();
   const now = Date.now();
   if (cleaned.length > 500) throw new HttpError(400, 'An announcement is at most 500 characters.', 'bad_guild_announcement');
   if (cleaned === '') {

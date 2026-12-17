@@ -157,8 +157,9 @@ function guestbookCount(charId: string, viewerId?: string | null): number {
 /** One line, no control characters, 1–40 characters. */
 function cleanHouseName(value: string): string {
   const name = value
-    // eslint-disable-next-line no-control-regex -- deliberate: strip control characters from a display name
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .normalize('NFC')
+    // eslint-disable-next-line no-control-regex -- deliberate: strip control and invisible characters from a display name
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!name || name.length > MAX_HOUSE_NAME) {
@@ -170,8 +171,9 @@ function cleanHouseName(value: string): string {
 /** One line, no control characters, 1–160 characters. */
 function cleanNote(value: string): string {
   const note = value
-    // eslint-disable-next-line no-control-regex -- deliberate: strip control characters from a public note
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .normalize('NFC')
+    // eslint-disable-next-line no-control-regex -- deliberate: strip control and invisible characters from a public note
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!note || note.length > MAX_GUESTBOOK_NOTE) {
@@ -520,7 +522,7 @@ export function takeItem(charId: string, inventoryId: string): { view: HouseView
 export function visitHouse(name: string, viewerId?: string | null): HouseVisitView {
   const owner = one<{ id: string; name: string; level: number }>(
     'SELECT id, name, level FROM characters WHERE name_lower = ?',
-    name.trim().toLowerCase(),
+    String(name ?? '').normalize('NFC').trim().toLowerCase(),
   );
   if (!owner) throw new HttpError(404, 'No such character.', 'no_character');
   // A pair-blocked visitor reads the same answer a character without a house
@@ -569,7 +571,7 @@ export function signGuestbook(
     const visitor = loadCharacterOrThrow(visitorId);
     const owner = one<{ id: string; name: string; level: number }>(
       'SELECT id, name, level FROM characters WHERE name_lower = ?',
-      ownerName.trim().toLowerCase(),
+      String(ownerName ?? '').normalize('NFC').trim().toLowerCase(),
     );
     if (!owner) throw new HttpError(404, 'No such character.', 'no_character');
     if (owner.id === visitor.id) throw new HttpError(400, 'You cannot sign your own guestbook.', 'own_guestbook');

@@ -41,8 +41,9 @@ export function sanitizeChat(text: unknown): string {
   if (typeof text !== 'string') return '';
   return (
     text
-      // eslint-disable-next-line no-control-regex -- deliberate: strip control characters players paste into chat
-      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .normalize('NFC')
+      // eslint-disable-next-line no-control-regex -- deliberate: strip control and invisible characters players paste into chat
+      .replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, CHAT_TEXT_MAX)

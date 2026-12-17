@@ -85,7 +85,7 @@ export function blockPlayer(
 ): { block: { charId: string; name: string }; message: string } {
   const target = one<{ id: string; name: string }>(
     'SELECT id, name FROM characters WHERE name_lower = ?',
-    name.trim().toLowerCase(),
+    String(name ?? '').normalize('NFC').trim().toLowerCase(),
   );
   if (!target || target.id === charId) throw new HttpError(404, 'No such character.', 'no_character');
 
@@ -298,7 +298,7 @@ export function blockPlayer(
 export function unblockPlayer(charId: string, name: string): { message: string } {
   const target = one<{ id: string; name: string }>(
     'SELECT id, name FROM characters WHERE name_lower = ?',
-    name.trim().toLowerCase(),
+    String(name ?? '').normalize('NFC').trim().toLowerCase(),
   );
   if (!target) throw new HttpError(404, 'No such character.', 'no_character');
   const row = pairRow(charId, target.id);

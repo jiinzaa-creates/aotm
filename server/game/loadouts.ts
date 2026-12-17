@@ -81,10 +81,10 @@ export function validateLoadoutName(value: unknown): string {
   if (typeof value !== 'string') {
     throw new HttpError(400, 'Loadout names must be text.', 'bad_name');
   }
-  const name = value.trim();
+  const name = (typeof value === 'string' ? value.normalize('NFC') : value).trim().replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '');
   const hasControl = [...name].some((char) => {
-    const code = char.charCodeAt(0);
-    return code < 32 || code === 127;
+    const code = char.codePointAt(0) ?? 0;
+    return code < 32 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
   });
   if (name.length < 1 || name.length > LOADOUT_NAME_MAX || hasControl) {
     throw new HttpError(

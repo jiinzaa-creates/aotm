@@ -447,7 +447,7 @@ const NAME_RE = /^[A-Za-z][A-Za-z' -]{0,23}$/;
 /** The same sanitisation as a character name, with a 1-24 length. */
 export function validateCompanionName(name: unknown): string {
   if (typeof name !== 'string') throw new HttpError(400, 'A name is required.', 'bad_companion_name');
-  const trimmed = name.trim().replace(/\s+/g, ' ');
+  const trimmed = (typeof name === 'string' ? name.normalize('NFC') : name).trim().replace(/\s+/g, ' ');
   if (trimmed.length < COMPANION_NAME_MIN || trimmed.length > COMPANION_NAME_MAX || !NAME_RE.test(trimmed)) {
     throw new HttpError(
       400,

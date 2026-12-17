@@ -96,6 +96,7 @@ type FriendshipRow = {
 
 export function searchPlayers(callerCharId: string, rawQuery: string, rawLimit = SEARCH_LIMIT_DEFAULT, rawOffset: number | string | null | undefined = 0): PlayerSearchView {
   const query = String(rawQuery ?? '')
+    .normalize('NFC')
     .trim()
     .slice(0, SEARCH_QUERY_MAX);
   const limit = Math.max(1, Math.min(SEARCH_LIMIT_MAX, Math.floor(rawLimit) || SEARCH_LIMIT_DEFAULT));

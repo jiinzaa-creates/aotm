@@ -675,7 +675,7 @@ export interface MentorshipActionResult {
  */
 export function requestMentorship(char: Character, name: string): MentorshipActionResult {
   sweep();
-  const target = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', name.trim().toLowerCase());
+  const target = one<{ id: string }>('SELECT id FROM characters WHERE name_lower = ?', String(name ?? '').normalize('NFC').trim().toLowerCase());
   const generic = { view: mentorshipView(char.id), message: MENTORSHIP_REQUEST_ACK };
   if (!target || target.id === char.id) return generic;
 
