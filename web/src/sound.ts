@@ -220,8 +220,13 @@ export function readSoundPrefs(): SoundPrefs {
     interface: readBool(['settings.soundInterface', 'settings.soundUi', 'settings.soundFx'], DEFAULT_PREFS.interface),
     alerts: readBool(['settings.soundAlerts', 'settings.soundAlert'], DEFAULT_PREFS.alerts),
   };
-  if (prefOverride) return { ...base, ...prefOverride };
-  return base;
+  // Volume is a 0-100 percent; clamp so a bad stored value cannot overdrive
+  // the master ceiling.
+  const clampVolume = (value: number) => Math.min(100, Math.max(0, value));
+  if (prefOverride) {
+    return { ...base, ...prefOverride, volume: clampVolume((prefOverride.volume ?? base.volume)) };
+  }
+  return { ...base, volume: clampVolume(base.volume) };
 }
 
 export const getSoundPrefs = readSoundPrefs;
@@ -239,15 +244,17 @@ export function getSoundPreferences(): SoundPrefs {
 }
 
 export function setSoundPrefs(partial: Partial<SoundPrefs>): void {
-  prefOverride = { ...(prefOverride ?? {}), ...partial };
+  const next = { ...partial };
+  if (next.volume !== undefined) next.volume = Math.min(100, Math.max(0, next.volume));
+  prefOverride = { ...(prefOverride ?? {}), ...next };
   const s = storage();
   if (s) {
-    if (partial.master !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.sound', JSON.stringify(partial.master));
-    if (partial.volume !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundVolume', JSON.stringify(partial.volume));
-    if (partial.combat !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundCombat', JSON.stringify(partial.combat));
-    if (partial.rewards !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundRewards', JSON.stringify(partial.rewards));
-    if (partial.interface !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundInterface', JSON.stringify(partial.interface));
-    if (partial.alerts !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundAlerts', JSON.stringify(partial.alerts));
+    if (next.master !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.sound', JSON.stringify(next.master));
+    if (next.volume !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundVolume', JSON.stringify(next.volume));
+    if (next.combat !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundCombat', JSON.stringify(next.combat));
+    if (next.rewards !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundRewards', JSON.stringify(next.rewards));
+    if (next.interface !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundInterface', JSON.stringify(next.interface));
+    if (next.alerts !== undefined) s.setItem(UI_PREF_PREFIX + 'settings.soundAlerts', JSON.stringify(next.alerts));
   }
 }
 
@@ -279,6 +286,8 @@ function categoryEnabled(category: SoundCategory, prefs: SoundPrefs): boolean {
 
 export function unlockAudio(): boolean {
   if (disabled) return false;
+  // Do not create an audio graph for a player who has silenced the game.
+  if (!readSoundPrefs().master) return false;
   if (ctx && masterGain) {
     unlocked = true;
     if (ctx.state !== 'running') {
@@ -399,6 +408,8 @@ function scheduleNoise(ctx: AudioContext, master: GainNode, noise: NoiseSpec, cu
 export function playCue(name: string): boolean {
   if (disabled) return false;
   if (!ctx || !masterGain || !unlocked) return false;
+  // Hidden tab: no new cues start. Oscillators already scheduled finish on
+  // their own short envelopes; nothing is queued for later.
   if (typeof document !== 'undefined' && document.hidden) return false;
   const cueSpec = CUES[name];
   if (!cueSpec) return false;
