@@ -1,5 +1,8 @@
 /** Enemy and boss bestiary. Every boss has phases, telegraphs and guaranteed drops. */
 import type { BossDef, EnemyDef, EnemyAbility, LootEntry } from '../core.ts';
+import { LOCATIONS } from './worlds.ts';
+import { RAIDS } from './raids.ts';
+import { CROSS_BOSSES } from './crossboss.ts';
 
 const hit = (
   name: string,
@@ -1566,3 +1569,25 @@ export const WORLD_BOSSES: WorldBossDef[] = [
 ];
 
 export const WORLD_BOSS_BY_BOSS_ID = new Map(WORLD_BOSSES.map((b) => [b.bossId, b]));
+
+/* ------------------------------------------------------------- bestiary set -- */
+
+/**
+ * The creatures a player can actually meet: every enemy and boss placed in a
+ * location, raid, world boss or cross boss. Counts, progress denominators and
+ * the milestone ledger all read this one set, so a catalog entry with no
+ * encounter path never sits in a player's personal denominator.
+ */
+const placedEnemyIds = new Set<string>();
+for (const location of LOCATIONS) {
+  for (const id of location.enemies) placedEnemyIds.add(id);
+  if (location.boss) placedEnemyIds.add(location.boss);
+}
+for (const raid of RAIDS) placedEnemyIds.add(raid.bossId);
+for (const worldBoss of WORLD_BOSSES) placedEnemyIds.add(worldBoss.bossId);
+for (const crossBoss of CROSS_BOSSES) placedEnemyIds.add(crossBoss.bossId);
+
+export const BESTIARY_ENEMIES = ENEMIES.filter((enemy) => placedEnemyIds.has(enemy.id));
+export const BESTIARY_BOSSES = BOSSES.filter((boss) => placedEnemyIds.has(boss.id));
+export const BESTIARY = [...BESTIARY_ENEMIES, ...BESTIARY_BOSSES];
+export const BESTIARY_IDS = new Set(BESTIARY.map((enemy) => enemy.id));

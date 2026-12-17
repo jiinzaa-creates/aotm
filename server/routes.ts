@@ -53,7 +53,7 @@ import {
 } from './content/professions.ts';
 import { discoveryHint, learnedRecipeIds, professionViews, recipeLearned, recipeLock } from './game/professions.ts';
 import { WORLDS, LOCATIONS, LOCATION_BY_ID, NPCS, PORTALS, WORLD_BY_ID } from './content/worlds.ts';
-import { ENEMIES, BOSSES, WORLD_BOSSES } from './content/enemies.ts';
+import { BESTIARY, BESTIARY_BOSSES, BESTIARY_IDS, WORLD_BOSSES } from './content/enemies.ts';
 import { QUESTS } from './content/quests.ts';
 import { FACTIONS } from './content/factions.ts';
 import { ATTR_KEYS, type Character } from './core.ts';
@@ -1076,7 +1076,7 @@ export const routes: RouteDef[] = [
           questOnly: Boolean(a.questOnly),
           icon: a.icon,
         })),
-        bestiary: [...ENEMIES, ...BOSSES].map((e) => {
+        bestiary: BESTIARY.map((e) => {
           const base = {
             id: e.id,
             name: e.name,
@@ -1171,14 +1171,14 @@ export const routes: RouteDef[] = [
         summary: char
           ? {
               distinctFaced: [...ledger!.values()].filter(
-                (row) => (row.faced ?? 0) > 0 && [...ENEMIES, ...BOSSES].some((e) => e.id === row.enemyId),
+                (row) => (row.faced ?? 0) > 0 && BESTIARY_IDS.has(row.enemyId),
               ).length,
               distinctFelled: [...ledger!.values()].filter(
-                (row) => (row.felled ?? 0) > 0 && [...ENEMIES, ...BOSSES].some((e) => e.id === row.enemyId),
+                (row) => (row.felled ?? 0) > 0 && BESTIARY_IDS.has(row.enemyId),
               ).length,
-              total: ENEMIES.length + BOSSES.length,
-              bossesFelled: BOSSES.filter((b) => (ledger!.get(b.id)?.felled ?? 0) > 0).length,
-              bossesTotal: BOSSES.length,
+              total: BESTIARY.length,
+              bossesFelled: BESTIARY_BOSSES.filter((b) => (ledger!.get(b.id)?.felled ?? 0) > 0).length,
+              bossesTotal: BESTIARY_BOSSES.length,
             }
           : undefined,
         professions: char ? professionViews(char) : [],

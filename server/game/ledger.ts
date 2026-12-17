@@ -1,6 +1,6 @@
 /** Per-character encounter ledger: what has been faced and felled. */
 import { all, one, run } from '../db.ts';
-import { ENEMIES, BOSSES } from '../content/enemies.ts';
+import { BESTIARY, BESTIARY_BOSSES } from '../content/enemies.ts';
 
 export interface EncounterLedgerRow {
   charId: string;
@@ -57,10 +57,18 @@ export function recordFelled(
 
   const milestones: string[] = [];
   if (wasFirst) {
+    const bestiaryIds = BESTIARY.map((entry) => entry.id);
+    const bestiaryPlaceholders = bestiaryIds.map(() => '?').join(', ');
     const distinctFelled =
-      one<{ n: number }>('SELECT COUNT(*) AS n FROM encounter_ledger WHERE char_id = ? AND felled > 0', charId)?.n ?? 0;
-    const total = ENEMIES.length + BOSSES.length;
-    const bossIds = BOSSES.map((b) => b.id);
+      bestiaryIds.length > 0
+        ? (one<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM encounter_ledger WHERE char_id = ? AND felled > 0 AND enemy_id IN (${bestiaryPlaceholders})`,
+            charId,
+            ...bestiaryIds,
+          )?.n ?? 0)
+        : 0;
+    const total = BESTIARY.length;
+    const bossIds = BESTIARY_BOSSES.map((b) => b.id);
     const placeholders = bossIds.map(() => '?').join(', ');
     const distinctBossesFelled =
       bossIds.length > 0

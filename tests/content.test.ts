@@ -6,6 +6,9 @@ import {
   CONTENT_VERSION,
   ENEMIES,
   FACTIONS,
+  CROSS_BOSSES,
+  RAIDS,
+  WORLD_BOSSES,
   ITEM_TEMPLATES,
   LOCATION_BY_ID,
   LOCATIONS,
@@ -18,6 +21,7 @@ import {
   WORLDS,
   validateContent,
 } from '../server/content/index.ts';
+import { BESTIARY, BESTIARY_BOSSES } from '../server/content/enemies.ts';
 import { STATUSES } from '../server/content/abilities.ts';
 import { shopFor, priceFor } from '../server/game/shop.ts';
 import { existsSync } from 'node:fs';
@@ -81,6 +85,33 @@ test('power gates never decrease as tiers rise', () => {
     assert.ok(world.minPower >= previous, `${world.id} gate ${world.minPower} is below an earlier tier`);
     previous = world.minPower;
   }
+});
+
+test('the bestiary denominator counts only creatures placed in a real encounter', () => {
+  const placed = new Set<string>();
+  for (const location of LOCATIONS) {
+    for (const id of location.enemies) placed.add(id);
+    if (location.boss) placed.add(location.boss);
+  }
+  for (const raid of RAIDS) placed.add(raid.bossId);
+  for (const boss of WORLD_BOSSES) placed.add(boss.bossId);
+  for (const boss of CROSS_BOSSES) placed.add(boss.bossId);
+
+  const catalog = [...ENEMIES, ...BOSSES];
+  const reachable = catalog.filter((entry) => placed.has(entry.id));
+  assert.deepEqual(
+    BESTIARY.map((entry) => entry.id).sort(),
+    reachable.map((entry) => entry.id).sort(),
+    'the bestiary list and denominator are exactly the placed creatures',
+  );
+  assert.equal(BESTIARY.length, reachable.length, 'total denominator matches the listed set');
+  assert.equal(
+    BESTIARY_BOSSES.length,
+    BOSSES.filter((boss) => placed.has(boss.id)).length,
+    'boss total uses the same placed set',
+  );
+  assert.ok(!placed.has('villain-brute'), 'the Costumed Brute has no encounter path');
+  assert.ok(!BESTIARY.some((entry) => entry.id === 'villain-brute'), 'unplaced enemy is excluded from the count');
 });
 
 test('identifiers are unique across every content kind', () => {

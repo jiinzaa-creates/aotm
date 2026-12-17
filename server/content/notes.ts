@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-bestiary-tells-the-truth',
+    date: '2026-12-17',
+    title: 'The bestiary counts only what you can meet',
+    body: 'The Codex bestiary now lists and counts only creatures placed in a real encounter. The Costumed Brute had no location, raid, world boss or bounty that could spawn it, so it is no longer shown or counted. Your record now shows 39 creatures and 14 bosses, not 40 and 14. The whole-host title and the bestiary record use the same list.',
+    tags: ['play', 'codex'],
+  },
+  {
     id: '2026-12-social-doors-tell-the-truth',
     date: '2026-12-17',
     title: 'Social doors tell the truth',
