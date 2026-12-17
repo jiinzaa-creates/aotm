@@ -402,7 +402,7 @@ export default function GuildPanel({ game }: PanelProps) {
       case 'disband':
         return {
           title: 'Disband this guild?',
-          body: 'The roster, the vault, the treasury and every mission are removed. This cannot be undone.',
+          body: 'The roster, the vault, the treasury and every mission are removed. Any expedition in progress is settled and its rewards paid first. This cannot be undone.',
           label: 'Disband guild',
           busy: 'disband',
         };

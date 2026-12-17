@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-guild-disband-settles-first',
+    date: '2026-12-17',
+    title: 'Disbanding a guild settles first',
+    body: 'The guild disband confirmation now says plainly that any expedition in progress is settled and its rewards paid before the roster, vault, treasury and missions are removed. Disbanding still cannot be undone. Nothing else about guilds changed.',
+    tags: ['guild', 'play'],
+  },
+  {
     id: '2026-12-spoils-roll-rules-stated',
     date: '2026-12-17',
     title: 'Spoils now state the roll rules',
