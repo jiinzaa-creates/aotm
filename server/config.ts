@@ -47,6 +47,9 @@ export interface Config {
   crossSiteOrigins: string[];
   cookieSameSite: SameSiteMode;
   logLevel: LogLevel;
+  maintenanceMode: boolean;
+  maintenanceMessage: string | null;
+  maintenanceUntil: number | null;
   maxBodyBytes: number;
   sessionTtlHours: number;
   characterLimit: number;
@@ -163,6 +166,28 @@ function readRedisUrl(env: NodeJS.ProcessEnv, key: string, problems: string[]): 
   }
 }
 
+function readMaintenanceMode(env: NodeJS.ProcessEnv, problems: string[]): boolean {
+  const value = raw(env, 'MAINTENANCE_MODE');
+  if (value === undefined) return false;
+  const normalized = value.toLowerCase();
+  if (['1', 'true', 'yes', 'on'].includes(normalized)) return true;
+  if (['0', 'false', 'no', 'off'].includes(normalized)) return false;
+  problems.push(`MAINTENANCE_MODE must be true or false (received "${value}").`);
+  return false;
+}
+
+function readMaintenanceUntil(env: NodeJS.ProcessEnv, problems: string[]): number | null {
+  const value = raw(env, 'MAINTENANCE_UNTIL');
+  if (value === undefined) return null;
+  const numeric = /^\d+$/.test(value) ? Number(value) : NaN;
+  const parsed = Number.isFinite(numeric) ? numeric : Date.parse(value);
+  if (!Number.isFinite(parsed)) {
+    problems.push(`MAINTENANCE_UNTIL must be an ISO date or epoch milliseconds (received "${value}").`);
+    return null;
+  }
+  return parsed;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const problems: string[] = [];
   const nodeEnv = readEnum<NodeEnv>(env, 'NODE_ENV', ['development', 'test', 'production'], 'development', problems);
@@ -215,6 +240,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const maxBodyBytes = readInt(env, 'MAX_BODY_BYTES', 128 * 1024, 1024, 8 * 1024 * 1024, problems);
   const sessionTtlHours = readInt(env, 'SESSION_TTL_HOURS', 14 * 24, 1, 24 * 365, problems);
   const characterLimit = readInt(env, 'CHARACTER_LIMIT', 4, 1, 24, problems);
+
+  const maintenanceMode = readMaintenanceMode(env, problems);
+  const maintenanceMessage = raw(env, 'MAINTENANCE_MESSAGE') ?? null;
+  if (maintenanceMessage && maintenanceMessage.length > 280) {
+    problems.push('MAINTENANCE_MESSAGE must be at most 280 characters.');
+  }
+  const maintenanceUntil = readMaintenanceUntil(env, problems);
 
   const allowedOrigins = parseList(raw(env, 'ALLOWED_ORIGINS'));
   for (const origin of allowedOrigins) {
@@ -290,6 +322,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     crossSiteOrigins,
     cookieSameSite,
     logLevel,
+    maintenanceMode,
+    maintenanceMessage,
+    maintenanceUntil,
     maxBodyBytes,
     sessionTtlHours,
     characterLimit,

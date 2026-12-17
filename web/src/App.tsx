@@ -8,7 +8,7 @@ import GameShell from './screens/GameShell.tsx';
 import { LegalLinks, LegalOverlay, type LegalDocId } from './panels/Legal.tsx';
 import type { Bootstrap, MeResponse } from './types.ts';
 
-type Phase = 'loading' | 'auth' | 'attest' | 'gate' | 'game' | 'error';
+type Phase = 'loading' | 'auth' | 'attest' | 'gate' | 'game' | 'error' | 'maintenance';
 
 /**
  * True only when the server says the account has no age attestation yet. A
@@ -79,6 +79,7 @@ export default function App() {
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
   const [error, setError] = useState<string>('');
+  const [maintenance, setMaintenance] = useState<{ message: string | null; until: number | null } | null>(null);
 
   const loadSession = useCallback(async () => {
     try {
@@ -97,6 +98,15 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
+        const health = await retryRead(() =>
+          http<{ maintenance?: { enabled: boolean; message: string | null; until: number | null } }>('/api/health'),
+        );
+        if (cancelled) return;
+        if (health.maintenance?.enabled) {
+          setMaintenance(health.maintenance);
+          setPhase('maintenance');
+          return;
+        }
         const bootstrap = await retryRead(() => http<Bootstrap>('/api/bootstrap'));
         if (cancelled) return;
         setBoot(bootstrap);
@@ -126,6 +136,22 @@ export default function App() {
     setMe(next);
     setPhase(ageGateOpen(next) ? 'attest' : next.state ? 'game' : 'gate');
   }, []);
+
+  if (phase === 'maintenance') {
+    return (
+      <div className="splash">
+        <div className="splash-rune" />
+        <h1 className="display">Maintenance</h1>
+        <Empty>{maintenance?.message ?? 'The game is temporarily closed for maintenance.'}</Empty>
+        {maintenance?.until ? (
+          <p className="kicker">Expected back around {new Date(maintenance.until).toLocaleString()}.</p>
+        ) : null}
+        <button className="btn" onClick={() => location.reload()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
 
   if (phase === 'loading') {
     return (

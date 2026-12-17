@@ -15,6 +15,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import { readSession } from './auth.ts';
 import { all } from './db.ts';
 import { config } from './config.ts';
+import { isMaintenanceMode, maintenanceState } from './maintenance.ts';
 import { HttpError } from './http.ts';
 import { requestOrigin, socketOriginAllowed } from './origins.ts';
 import { busChannel, publishBus } from './bus.ts';
@@ -340,6 +341,11 @@ export function handleClientMessage(charId: string, sessionUserId: string, msg: 
   if (!entry) return [];
 
   if (msg.type === 'ping') return [{ type: 'pong', at: Date.now() }];
+
+  if (isMaintenanceMode() && (msg.type === 'chat' || msg.type === 'pm')) {
+    const state = maintenanceState();
+    return [{ type: 'error', code: 'maintenance', message: state.message ?? 'The game is in maintenance mode.' }];
+  }
 
   if (msg.type === 'refresh') {
     const fresh = loadCharacterByUser(sessionUserId);

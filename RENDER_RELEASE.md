@@ -169,3 +169,15 @@ nothing does that yet, and no environment value changes it.
   commit; `npm run release -- --verify <url>` compares that commit with a local build.
 - A second Render service on the same repository, with its own database URL, is a staging environment.
   Nothing else needs to change.
+
+## 7. Maintenance mode
+
+- Set `MAINTENANCE_MODE=true` (with optional `MAINTENANCE_MESSAGE` and `MAINTENANCE_UNTIL`) in the
+  environment and restart/redeploy the service. The default is off and the game behaves as before.
+- Players see a maintenance screen; every mutation is refused with HTTP 503 and error code
+  `maintenance`, including its message and expected return time. Reads such as `/api/health`,
+  `/api/version` and `/api/status` stay available, and health readiness stays true so the platform
+  does not restart the service.
+- An admin can toggle the running process with `POST /api/admin/maintenance` (`{ enabled, message?, until? }`).
+- Daily streak and reserve rules already absorb missed days, so a player who could not log in during
+  maintenance is not punished for the operator's downtime.

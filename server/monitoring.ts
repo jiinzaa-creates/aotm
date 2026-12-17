@@ -12,6 +12,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { ReadinessResponse } from '../shared/api.ts';
 import { config } from './config.ts';
+import { maintenanceState } from './maintenance.ts';
 import { dbHealth, dbSizeBytes, metaGet, one, schemaStatus } from './db.ts';
 import { CONTENT_VERSION, validateContent } from './content/index.ts';
 import { metrics, metricsSnapshot } from './logger.ts';
@@ -40,6 +41,7 @@ export interface StatusResponse {
   checks: StatusCheck[];
   backup: BackupState;
   migrations: { applied: number; pending: number; current: string | null };
+  maintenance: { enabled: boolean; message: string | null; until: number | null };
 }
 
 export function migrationSummary(): ReadinessResponse['migrations'] {
@@ -145,6 +147,7 @@ export function statusReport(online: number, at = Date.now()): StatusResponse {
     checks,
     backup,
     migrations: ready.migrations,
+    maintenance: maintenanceState(),
   };
 }
 

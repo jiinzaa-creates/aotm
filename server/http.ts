@@ -9,6 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { readSession, type SessionInfo } from './auth.ts';
 import { now } from './core.ts';
 import { config } from './config.ts';
+import { maintenanceExempt, maintenanceState } from './maintenance.ts';
 import { HttpError, RateLimitError, errorPayload, isAppError } from './errors.ts';
 import { isCrossSiteOrigin, requestOrigin, writeOriginAllowed } from './origins.ts';
 import { logger, logError, recordRequest } from './logger.ts';
@@ -301,6 +302,17 @@ export function makeRouter(routes: RouteDef[]) {
     };
 
     try {
+      if (method !== 'GET' && maintenanceState().enabled && !maintenanceExempt(url.pathname)) {
+        const state = maintenanceState();
+        const err = new HttpError(
+          503,
+          state.message ?? 'The game is in maintenance mode.',
+          'maintenance',
+          { maintenance: { enabled: state.enabled, message: state.message, until: state.until } },
+        );
+        err.expose = true;
+        throw err;
+      }
       assertWriteOrigin(req);
       ctx.body = await readBody(req);
       if (!found.public) {

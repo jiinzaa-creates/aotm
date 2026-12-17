@@ -72,6 +72,7 @@ import { ledgerMap } from './game/ledger.ts';
 import { nameIsTombstoned } from './game/tombstones.ts';
 import { abandonConstraint, prestige, prestigePreview } from './game/prestige.ts';
 import { buildState } from './game/state.ts';
+import { maintenanceExempt, maintenanceState, setMaintenanceState } from './maintenance.ts';
 import { equipmentBySlot, paperdollPreview } from './game/paperdoll.ts';
 import { learnAbility, gather, rest, scout, travel } from './game/world.ts';
 import {
@@ -534,6 +535,12 @@ const adminBanSchema = schema.object({
   hours: schema.int({ min: 1, max: UNBOUNDED }).optional(),
 });
 
+const adminMaintenanceSchema = schema.object({
+  enabled: schema.boolean(),
+  message: schema.string({ max: 280 }).optional(),
+  until: schema.number({ min: 0 }).optional(),
+});
+
 const adminEventSchema = schema.object({
   kind: schema.string({ min: 1, max: 16 }),
   label: schema.string({ min: 3, max: 60 }),
@@ -718,6 +725,7 @@ export const routes: RouteDef[] = [
         online: onlineCount(),
         characters: one<{ n: number }>('SELECT COUNT(*) AS n FROM characters')?.n ?? 0,
         migrations: migrationSummary(),
+        maintenance: maintenanceState(),
       };
     },
   },
@@ -730,6 +738,7 @@ export const routes: RouteDef[] = [
       ...releaseInfo(),
       node: process.version,
       startedAt: metrics.startedAt,
+      maintenance: maintenanceState(),
     }),
   },
   {
@@ -3897,6 +3906,30 @@ export const routes: RouteDef[] = [
       const body = validateBody(arenaMatchSchema, ctx.body);
       const match = forfeitArenaMatch(char, body.matchId);
       return { match, arena: arenaView(char), state: buildState(char.id), message: 'You concede the bout.' };
+    },
+  },
+  /* ------------------------------------------------- operator: maintenance --- */
+  {
+    method: 'GET',
+    path: '/api/admin/maintenance',
+    handler: (ctx) => {
+      adminChar(ctx);
+      return maintenanceState();
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/admin/maintenance',
+    handler: (ctx) => {
+      const char = adminChar(ctx);
+      rateLimit(`admin-maintenance:${char.id}`, 30, 60_000);
+      const body = validateBody(adminMaintenanceSchema, ctx.body ?? {});
+      const current = maintenanceState();
+      return setMaintenanceState({
+        enabled: body.enabled,
+        message: body.message === undefined ? current.message : body.message,
+        until: body.until === undefined ? current.until : body.until,
+      });
     },
   },
 ];

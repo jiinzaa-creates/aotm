@@ -17,6 +17,7 @@ import { schema, validateBody } from '../server/validate.ts';
 import { redact } from '../server/logger.ts';
 import { applyMigrations, loadMigrations, migrationStatus, rollbackMigration } from '../server/migrate.ts';
 import { serveStatic } from '../server/http.ts';
+import { clearMaintenanceState, maintenanceState, setMaintenanceState } from '../server/maintenance.ts';
 import { configureProfiling, normaliseSql, queryStats, recordQuery, resetProfiling } from '../server/profiling.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'aotm-infra-'));
@@ -595,4 +596,37 @@ test('a recorded migration whose file is missing is not up to date', () => {
 
   db.close();
   rmSync(dir, { recursive: true, force: true });
+});
+
+/* --------------------------------------------------------------- maintenance --- */
+
+test('maintenance mode defaults off and reads env overrides', () => {
+  const off = loadConfig({});
+  assert.equal(off.maintenanceMode, false);
+  assert.equal(off.maintenanceMessage, null);
+  assert.equal(off.maintenanceUntil, null);
+
+  const on = loadConfig({
+    MAINTENANCE_MODE: 'true',
+    MAINTENANCE_MESSAGE: '  Doors closed for a migration.  ',
+    MAINTENANCE_UNTIL: '2026-12-31T00:00:00.000Z',
+  });
+  assert.equal(on.maintenanceMode, true);
+  assert.equal(on.maintenanceMessage, 'Doors closed for a migration.');
+  assert.equal(on.maintenanceUntil, Date.parse('2026-12-31T00:00:00.000Z'));
+});
+
+test('maintenance mode rejects bad values', () => {
+  assert.throws(() => loadConfig({ MAINTENANCE_MODE: 'maybe' }), /MAINTENANCE_MODE must be true or false/);
+  assert.throws(() => loadConfig({ MAINTENANCE_UNTIL: 'not a date' }), /MAINTENANCE_UNTIL must be an ISO date/);
+  assert.throws(() => loadConfig({ MAINTENANCE_MESSAGE: 'x'.repeat(281) }), /MAINTENANCE_MESSAGE must be at most 280/);
+});
+
+test('runtime maintenance toggle reports state and can be cleared', () => {
+  clearMaintenanceState();
+  assert.equal(maintenanceState().enabled, false);
+  setMaintenanceState({ enabled: true, message: 'Closed', until: 123 });
+  assert.deepEqual(maintenanceState(), { enabled: true, message: 'Closed', until: 123 });
+  clearMaintenanceState();
+  assert.equal(maintenanceState().enabled, false);
 });

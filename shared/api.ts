@@ -28,6 +28,7 @@ export interface HealthResponse {
   online: number;
   characters: number;
   migrations: MigrationSummary;
+  maintenance: { enabled: boolean; message: string | null; until: number | null };
 }
 
 export interface ReadinessResponse {
@@ -46,6 +47,7 @@ export interface VersionResponse {
   source: 'manifest' | 'dev';
   node: string;
   startedAt: number;
+  maintenance: { enabled: boolean; message: string | null; until: number | null };
 }
 
 export interface StatusResponse {
@@ -57,6 +59,7 @@ export interface StatusResponse {
   checks: { name: 'database' | 'migrations' | 'content' | 'backup'; ok: boolean; detail: string }[];
   backup: { at: number | null; ageMs: number | null; file: string | null; ok: boolean };
   migrations: MigrationSummary;
+  maintenance: { enabled: boolean; message: string | null; until: number | null };
 }
 
 export interface QueryStatView {
