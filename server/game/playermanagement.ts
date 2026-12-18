@@ -38,6 +38,7 @@ import { ATTR_KEYS, ATTR_LABELS, now, uid, type Attributes, type Character, type
 import { grantXp } from './progression.ts';
 import { syncFactionRankTitle } from './factionranks.ts';
 import { xpToNext } from './formulas.ts';
+import { recordXp } from './receipts.ts';
 import { generateItem } from './loot.ts';
 import { forceDisconnect, onlineCharacterIds } from '../hub.ts';
 
@@ -1023,6 +1024,7 @@ export function updateCharacterProfile(
 ): ProfileUpdateResult {
   const char = loadCharacterOrThrow(charId);
   const oldName = char.name;
+  const oldXp = char.xp;
   const changes: string[] = [];
   const mark = (label: string, changed: boolean) => {
     if (changed) changes.push(label);
@@ -1248,6 +1250,13 @@ export function updateCharacterProfile(
       char.id,
     );
     saveCharacter(char);
+    if (xp !== oldXp) {
+      recordXp(char.id, xp - oldXp, xp, {
+        kind: 'admin',
+        refType: 'admin_profile',
+        refId: actorCharId,
+      });
+    }
     // An operator rename leaves the same history and a `character.rename` row,
     // but it never touches the player's 30-day clock: support must not spend
     // the one change a player has this month. A case-only restyle vacates no

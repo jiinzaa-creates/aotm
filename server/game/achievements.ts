@@ -443,7 +443,12 @@ function grantRewards(
         grantSkillPoints(char, reward.amount);
         break;
       case 'gold':
-        grantGold(char, reward.amount);
+        grantGold(char, reward.amount, {
+          kind: 'reward',
+          refType: 'achievement_reward',
+          refId: `${def.id}:${index}`,
+          at: now,
+        });
         break;
       case 'ability':
         teachAbility(char.id, reward.abilityId);
@@ -545,7 +550,7 @@ export function awardFor(charId: string, events: AchievementEvent[] = [], now = 
         now,
       );
       if (inserted.changes === 0) continue;
-      grantGold(char, def.gold);
+      grantGold(char, def.gold, { kind: 'reward', refType: 'achievement', refId: def.id, at: now });
       if (def.title && grantTitle(char, def.title)) changed = true;
       audit(char.id, 'achievement.unlock', { achievementId: def.id, gold: def.gold, title: def.title ?? null });
       const unlock: AchievementUnlock = {

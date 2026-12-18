@@ -78,9 +78,9 @@ function rowsFor(charId: string): { bounty_id: string; progress: number; period_
 function ledgerFor(
   bounty: BountyDef,
   charId: string,
-): { amount: number; balance_after: number; kind: string; ref_id: string }[] {
-  return all<{ amount: number; balance_after: number; kind: string; ref_id: string }>(
-    'SELECT amount, balance_after, kind, ref_id FROM player_transactions WHERE ref_type = ? AND ref_id = ? AND char_id = ?',
+): { amount: number; balance_after: number; kind: string; ref_id: string; currency: string }[] {
+  return all<{ amount: number; balance_after: number; kind: string; ref_id: string; currency: string }>(
+    'SELECT amount, balance_after, kind, ref_id, currency FROM player_transactions WHERE ref_type = ? AND ref_id = ? AND char_id = ?',
     'bounty',
     `${bounty.id}:${bounty.periodStart}`,
     charId,
@@ -266,10 +266,15 @@ test('a claim needs the whole count, pays exactly once and writes the ledger', (
   assert.equal(after.xp, beforeXp + bounty.xp, 'the exact experience arrived once');
 
   const ledger = ledgerFor(bounty, hunter.id);
-  assert.equal(ledger.length, 1, 'one ledger row for the claim');
-  assert.equal(ledger[0]!.kind, 'reward');
-  assert.equal(ledger[0]!.amount, bounty.gold);
-  assert.equal(ledger[0]!.balance_after, bounty.gold);
+  assert.equal(ledger.length, 2, 'one ledger row for gold and one for experience');
+  const goldRow = ledger.find((row) => row.currency === 'gold')!;
+  assert.equal(goldRow.kind, 'reward');
+  assert.equal(goldRow.amount, bounty.gold);
+  assert.equal(goldRow.balance_after, bounty.gold);
+  const xpRow = ledger.find((row) => row.currency === 'xp')!;
+  assert.equal(xpRow.kind, 'reward');
+  assert.equal(xpRow.amount, bounty.xp);
+  assert.equal(xpRow.balance_after, after.xp);
   assert.equal(
     one<{ n: number }>(
       "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'bounty.claim' AND detail_json LIKE '%' || ? || '%'",
@@ -282,7 +287,7 @@ test('a claim needs the whole count, pays exactly once and writes the ledger', (
   assert.equal(again.status, 409);
   assert.equal(again.code, 'bounty_claimed');
   assert.equal(loadCharacterOrThrow(hunter.id).gold, bounty.gold, 'a second claim pays nothing');
-  assert.equal(ledgerFor(bounty, hunter.id).length, 1);
+  assert.equal(ledgerFor(bounty, hunter.id).length, 2);
 });
 
 test('after rollover the old hunt cannot be claimed and pays nothing', () => {

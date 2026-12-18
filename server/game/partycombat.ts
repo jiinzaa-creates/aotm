@@ -490,6 +490,7 @@ export function settleSharedVictory(
   }
 
   let actorRewards: CombatRewards = { xp: 0, gold: 0, items: [], levelUps: 0, titles: [] };
+  const receipt = { kind: 'combat' as const, refType: 'party_kill', refId: fight.id };
   const warLines: string[] = [];
   const logs: string[] = [];
   const initialEnemyName = def?.name ?? ENEMY_BY_ID.get(fight.enemy_id)?.name ?? 'the enemy';
@@ -501,8 +502,8 @@ export function settleSharedVictory(
     // The actor is already loaded by the combat transaction; reusing their object
     // keeps the rewards from being overwritten by that transaction's own save.
     const member = participant.charId === actor.id ? actor : loadCharacterOrThrow(participant.charId);
-    const result = grantXp(member, xp.each);
-    grantGold(member, eachGold);
+    const result = grantXp(member, xp.each, { ledger: receipt });
+    grantGold(member, eachGold, receipt);
     if (result.levelUps > 0) {
       const stats = derivedFor(member);
       member.hp = Math.min(stats.maxHp, member.hp + Math.round(stats.maxHp * 0.3));

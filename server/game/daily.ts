@@ -443,8 +443,14 @@ export function claimDaily(charId: string, now = Date.now()): DailyClaimResult {
     const gold = reward.gold * (1 + status.bankedDays);
     const xp = reward.xp * (1 + status.bankedDays);
 
-    const levelResult = grantXp(char, xp, { applyTalent: false, eventBoost: false, companionBoost: false });
-    grantGold(char, gold);
+    const receipt = { kind: 'reward' as const, refType: 'daily', refId: String(status.today) };
+    const levelResult = grantXp(char, xp, {
+      applyTalent: false,
+      eventBoost: false,
+      companionBoost: false,
+      ledger: receipt,
+    });
+    grantGold(char, gold, receipt);
 
     let cosmetic: string | null = null;
     if (reward.cosmetic) {
@@ -568,8 +574,14 @@ export function claimWelcomeBundle(charId: string, now = Date.now()): WelcomeCla
     }
 
     const reward = welcome.bundle;
-    const levelResult = grantXp(char, reward.xp, { applyTalent: false, eventBoost: false, companionBoost: false });
-    grantGold(char, reward.gold);
+    const receipt = { kind: 'reward' as const, refType: 'daily_welcome', refId: String(status.today) };
+    const levelResult = grantXp(char, reward.xp, {
+      applyTalent: false,
+      eventBoost: false,
+      companionBoost: false,
+      ledger: receipt,
+    });
+    grantGold(char, reward.gold, receipt);
     saveCharacter(char);
     const claimed = run(
       'UPDATE character_daily SET welcome_bundle_day = ?, updated_at = ? WHERE character_id = ? AND (welcome_bundle_day IS NULL OR welcome_bundle_day <= ?)',

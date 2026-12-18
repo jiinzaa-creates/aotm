@@ -262,11 +262,12 @@ export function createCharacter(userId: string, input: CreateInput): Character {
 
     for (const abilityId of startingAbilitiesFor(background.id)) teachAbility(id, abilityId);
 
-    addItem(id, generateItem(background.itemTemplate, 'uncommon'));
-    addItem(id, generateItem('minor-potion', 'common'), 3);
-    if (origin.perk === 'Start with 2 extra Minor Healing Draughts') addItem(id, generateItem('minor-potion', 'common'), 2);
-    if (origin.perk === 'Start with Iron Ore x2') addItem(id, generateItem('iron-ore', 'common'), 2);
-    if (background.id === 'hunter-initiate') addItem(id, generateItem('hunter-tag', 'common'));
+    const kit = { kind: 'reward' as const, refType: 'creation_kit', refId: background.id };
+    addItem(id, generateItem(background.itemTemplate, 'uncommon'), 1, kit);
+    addItem(id, generateItem('minor-potion', 'common'), 3, kit);
+    if (origin.perk === 'Start with 2 extra Minor Healing Draughts') addItem(id, generateItem('minor-potion', 'common'), 2, kit);
+    if (origin.perk === 'Start with Iron Ore x2') addItem(id, generateItem('iron-ore', 'common'), 2, kit);
+    if (background.id === 'hunter-initiate') addItem(id, generateItem('hunter-tag', 'common'), 1, kit);
   });
 
   const row = one<CharacterRow>('SELECT * FROM characters WHERE id = ?', id)!;

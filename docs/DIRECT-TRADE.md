@@ -46,9 +46,11 @@ sweeper runs every 60 seconds; every trade read also expires due rows first.
 
 ## Counters
 
-Trade volume never counts. Settlement does not write `player_transactions`, does not touch
-guild treasury or expedition points, does not count a bounty, a market sale, a goal or an
-achievement, and does not call `grantGold`. It moves existing rows and existing gold only.
+Trade volume never counts. Settlement writes one `player_transactions` transfer receipt per
+side for the gold and items that moved (with the other character as counterparty), but it
+does not touch guild treasury or expedition points, does not count a bounty, a market sale,
+a goal or an achievement, and does not call `grantGold`. It moves existing rows and existing
+gold only.
 
 ## Loadouts
 

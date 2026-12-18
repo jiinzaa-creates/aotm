@@ -11,9 +11,10 @@
  * sentence, so an invite cannot be used to learn who is online or who blocked
  * whom.
  *
- * Settlement reassigns existing inventory rows. It never generates an item,
- * never writes the economy ledger and never pays a reward, so trade volume is
- * invisible to achievements, goals, expeditions, bounties and the market.
+ * Settlement reassigns existing inventory rows. It never generates an item and
+ * never pays a reward, so trade volume is invisible to achievements, goals,
+ * expeditions, bounties and the market. Both sides still get a ledger receipt
+ * for the gold and items that moved.
  */
 import { randomUUID } from 'node:crypto';
 import { all, audit, one, run, tx } from '../db.ts';
@@ -24,6 +25,7 @@ import { notify } from '../notices.ts';
 import { onlineCharacterIds } from '../hub.ts';
 import { pairBlocked } from './blocks.ts';
 import { loadCharacterOrThrow, parseItem } from './character.ts';
+import { itemBalance, recordGold, recordItem } from './receipts.ts';
 import { logger } from '../logger.ts';
 
 export const TRADE_ITEM_LIMIT = 8;
@@ -556,6 +558,8 @@ export function confirmTrade(
 interface PlannedItem {
   row: OfferRow;
   item: TradeItemView;
+  templateId: string;
+  qty: number;
 }
 
 function settlePlanned(trade: TradeRow): { aSummary: TradeSettlement; bSummary: TradeSettlement } {
@@ -598,7 +602,7 @@ function settlePlanned(trade: TradeRow): { aSummary: TradeSettlement; bSummary: 
           if (stored.qty !== snapshotQty) {
             throw new HttpError(409, 'An item in the offer is no longer available. Nothing moved.', 'trade_changed');
           }
-          return { row, item: itemView(stored) };
+          return { row, item: itemView(stored), templateId: stored.template_id, qty: stored.qty };
         });
 
     const inviterItems = offerOf('inviter');
@@ -654,6 +658,56 @@ function settlePlanned(trade: TradeRow): { aSummary: TradeSettlement; bSummary: 
     }
     run('UPDATE characters SET gold = gold + ? WHERE id = ?', trade.invitee_gold, inviter.id);
     run('UPDATE characters SET gold = gold + ? WHERE id = ?', trade.inviter_gold, invitee.id);
+
+    const inviterFinal = inviter.gold - trade.inviter_gold + trade.invitee_gold;
+    const inviteeFinal = invitee.gold - trade.invitee_gold + trade.inviter_gold;
+    const recordGoldSide = (char: Character, otherId: string, gave: number, got: number, final: number): void => {
+      if (gave > 0) {
+        recordGold(char.id, -gave, final - got, {
+          kind: 'transfer',
+          refType: 'trade',
+          refId: trade.id,
+          counterparty: otherId,
+        });
+      }
+      if (got > 0) {
+        recordGold(char.id, got, final, {
+          kind: 'transfer',
+          refType: 'trade',
+          refId: trade.id,
+          counterparty: otherId,
+        });
+      }
+    };
+    recordGoldSide(inviter, invitee.id, trade.inviter_gold, trade.invitee_gold, inviterFinal);
+    recordGoldSide(invitee, inviter.id, trade.invitee_gold, trade.inviter_gold, inviteeFinal);
+
+    const recordItemSide = (
+      from: Character,
+      to: Character,
+      items: { templateId: string; qty: number }[],
+    ): void => {
+      const totals = new Map<string, number>();
+      for (const item of items) {
+        totals.set(item.templateId, (totals.get(item.templateId) ?? 0) + item.qty);
+      }
+      for (const [templateId, qty] of totals) {
+        recordItem(from.id, templateId, qty, itemBalance(from.id, templateId), {
+          kind: 'transfer',
+          refType: 'trade_give',
+          refId: trade.id,
+          counterparty: to.id,
+        });
+        recordItem(to.id, templateId, qty, itemBalance(to.id, templateId), {
+          kind: 'transfer',
+          refType: 'trade_receive',
+          refId: trade.id,
+          counterparty: from.id,
+        });
+      }
+    };
+    recordItemSide(inviter, invitee, inviterItems);
+    recordItemSide(invitee, inviter, inviteeItems);
 
     run('DELETE FROM trade_members WHERE trade_id = ?', trade.id);
 

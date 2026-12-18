@@ -161,14 +161,20 @@ export function settleWorldBoss(row: WorldBossRow): {
       const template = ['star-metal', 'void-shard', 'spirit-ember', 'aether-dust'].find((id) => ITEM_BY_ID.has(id))!;
       rolled = generateItem(template, rarity);
     }
+    const receipt = { kind: 'combat' as const, refType: 'world_boss', refId: row.id };
     if (hasBagRoom(char.id, rolled, 1)) {
-      addItem(char.id, rolled, 1);
+      addItem(char.id, rolled, 1, { ...receipt, refType: 'world_boss_loot' });
       items.push(rolled);
     } else {
       skipped.push(rolled.name);
     }
-    grantGold(char, gold);
-    const levelResult = grantXp(char, xp, { applyTalent: false, eventBoost: false, companionBoost: false });
+    grantGold(char, gold, receipt);
+    const levelResult = grantXp(char, xp, {
+      applyTalent: false,
+      eventBoost: false,
+      companionBoost: false,
+      ledger: receipt,
+    });
     if (levelResult.levelUps > 0) {
       const stats = derivedFor(char);
       char.hp = Math.min(stats.maxHp, char.hp + Math.round(stats.maxHp * 0.3));

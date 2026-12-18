@@ -9,6 +9,7 @@ import { CONSTRAINT_BY_ID, PRESTIGE_GATE_LEVEL } from '../content/prestige.ts';
 import { xpKeepsakeBonusFor } from './prestige.ts';
 import { sendToChar } from '../hub.ts';
 import { factionXpFactorFor } from './factionranks.ts';
+import { recordXp, type ReceiptContext } from './receipts.ts';
 
 export function talentMultiplier(talent: string): number {
   return TALENTS.find((t) => t.id === talent)?.xpMultiplier ?? 1;
@@ -42,6 +43,8 @@ export interface GrantXpOptions {
   eventBoost?: boolean;
   /** Apply the active companion's XP bonus. Fixed rewards turn this off. */
   companionBoost?: boolean;
+  /** When present, the gained experience is written as a player receipt. */
+  ledger?: ReceiptContext;
 }
 
 /**
@@ -87,6 +90,7 @@ export function grantXp(char: Character, amount: number, options: GrantXpOptions
       }
     }
   }
+  if (options.ledger && gained > 0) recordXp(char.id, gained, char.xp, options.ledger);
   if (levelUps > 0) track('level_up', { charId: char.id, userId: char.userId, props: { level: char.level } });
   // Reaching the gate closes the current journey. A vow held all the way is
   // paid its title here, once, and the player hears about the Second Journey

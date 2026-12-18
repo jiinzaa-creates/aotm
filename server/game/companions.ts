@@ -545,7 +545,7 @@ export function feedCompanion(charId: string, companionId: string, inventoryId: 
     const value = feedValue(def, itemRow.template_id);
     const bond = row.bond_points + value;
 
-    if (!removeItem(charId, itemRow.id, 1)) {
+    if (!removeItem(charId, itemRow.id, 1, { kind: 'transfer', refType: 'companion_feed', refId: itemRow.template_id })) {
       throw new HttpError(409, 'That item moved before it could be fed.', 'no_item');
     }
     run(

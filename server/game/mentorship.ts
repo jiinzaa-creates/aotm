@@ -894,9 +894,10 @@ export function claimMentorshipMilestone(
     if (updated.changes !== 1) throw new HttpError(409, 'That milestone was already claimed.', 'milestone_claimed');
 
     const menteeChar = loadCharacterOrThrow(row.mentee_char_id);
-    grantGold(menteeChar, def.gold);
+    const receipt = { kind: 'reward' as const, refType: 'mentorship', refId: id };
+    grantGold(menteeChar, def.gold, receipt);
     const item = generateItem(def.item, 'common');
-    addItem(menteeChar.id, item, 1);
+    addItem(menteeChar.id, item, 1, receipt);
 
     run('UPDATE characters SET mentor_points = mentor_points + ? WHERE id = ?', def.points, row.mentor_char_id);
     const mentorChar = loadCharacterOrThrow(row.mentor_char_id);

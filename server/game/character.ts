@@ -14,6 +14,7 @@ import { ITEM_SETS } from '../content/items.ts';
 import { speciesPercent } from '../content/species.ts';
 import { HttpError } from '../http.ts';
 import { activeCompanionBonus } from './companionbonus.ts';
+import { itemBalance, recordGold, recordItem, type ReceiptContext } from './receipts.ts';
 import { deriveStats, emptyBonuses, type DerivedStats, type ItemBonuses } from './formulas.ts';
 
 export function parseAttrs(json: string): Attributes {
@@ -180,7 +181,7 @@ export function respec(charId: string, expectedCost?: number | null): {
         );
       }
     }
-    if (cost > 0) spendGold(char, cost);
+    if (cost > 0) spendGold(char, cost, { kind: 'shop', refType: 'respec' });
     for (const key of ATTR_KEYS) char.attrs[key] = ATTR_BASE;
     char.attributePoints += refund;
     char.respecUsed = true;
@@ -302,7 +303,7 @@ export function refreshDerived(char: Character): DerivedStats {
  * of equipment would let one equip, market listing or salvage move several
  * items at once, so it is never created.
  */
-export function addItem(charId: string, item: ItemInstance, qty = 1): void {
+export function addItem(charId: string, item: ItemInstance, qty = 1, receipt?: ReceiptContext): void {
   const units = Math.max(1, Math.floor(qty));
   if (!hasBagRoom(charId, item, units)) {
     throw new HttpError(409, 'Your bag is full.', 'inventory_full');
@@ -326,15 +327,18 @@ export function addItem(charId: string, item: ItemInstance, qty = 1): void {
     );
     if (existing) {
       run('UPDATE inventory SET qty = qty + ? WHERE id = ?', units, existing.id);
+      if (receipt) recordItem(charId, item.templateId, units, itemBalance(charId, item.templateId), receipt);
       return;
     }
     insert(item, units);
+    if (receipt) recordItem(charId, item.templateId, units, itemBalance(charId, item.templateId), receipt);
     return;
   }
 
   for (let index = 0; index < units; index++) {
     insert(index === 0 ? item : { ...item, id: uid() }, 1);
   }
+  if (receipt) recordItem(charId, item.templateId, units, itemBalance(charId, item.templateId), receipt);
 }
 
 export function bagUsedSlots(charId: string): number {
@@ -353,14 +357,16 @@ export function hasBagRoom(charId: string, item: ItemInstance, qty: number): boo
   return bagUsedSlots(charId) + units <= 60;
 }
 
-export function removeItem(charId: string, itemId: string, qty = 1): boolean {
+export function removeItem(charId: string, itemId: string, qty = 1, receipt?: ReceiptContext): boolean {
   const row = one<InventoryRow>('SELECT * FROM inventory WHERE id = ? AND char_id = ? AND listed = 0', itemId, charId);
   if (!row) return false;
+  const moved = Math.min(qty, row.qty);
   if (row.qty <= qty) {
     run('DELETE FROM inventory WHERE id = ?', itemId);
   } else {
     run('UPDATE inventory SET qty = qty - ? WHERE id = ?', qty, itemId);
   }
+  if (receipt) recordItem(charId, row.template_id, moved, itemBalance(charId, row.template_id), receipt);
   return true;
 }
 
@@ -382,17 +388,19 @@ export function countUnkeptMaterials(charId: string, templateId: string): number
   return row?.total ?? 0;
 }
 
-export function spendGold(char: Character, amount: number): void {
+export function spendGold(char: Character, amount: number, receipt?: ReceiptContext): void {
   if (amount <= 0) return;
   const res = run('UPDATE characters SET gold = gold - ? WHERE id = ? AND gold >= ?', amount, char.id, amount);
   if (res.changes === 0) throw new HttpError(400, 'Not enough gold.', 'insufficient_gold');
   char.gold -= amount;
+  if (receipt) recordGold(char.id, -amount, char.gold, receipt);
 }
 
-export function grantGold(char: Character, amount: number): void {
+export function grantGold(char: Character, amount: number, receipt?: ReceiptContext): void {
   if (amount <= 0) return;
   run('UPDATE characters SET gold = gold + ? WHERE id = ?', amount, char.id);
   char.gold += amount;
+  if (receipt) recordGold(char.id, amount, char.gold, receipt);
 }
 
 /**

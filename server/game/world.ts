@@ -127,7 +127,7 @@ export function travel(charId: string, toId: string): TravelResult {
       // the row does not care which portal leads there and a return step still
       // charges unless its own destination is waived.
       toll = tollWaivedFor(char, to.worldId) ? 0 : portal.toll;
-      if (toll > 0) spendGold(char, toll);
+      if (toll > 0) spendGold(char, toll, { kind: 'shop', refType: 'travel_toll', refId: to.id });
     }
 
     char.stamina -= staminaCost;
@@ -211,13 +211,17 @@ export function scout(charId: string): ScoutResult {
     const roll = rollFloatLocal();
     if (roll < 0.35) {
       const gold = 10 + char.level * 6 + rollInt(0, 10);
-      grantGold(char, gold);
+      grantGold(char, gold, { kind: 'reward', refType: 'scout', refId: location.id });
       run('UPDATE characters SET stamina = ? WHERE id = ?', Math.round(char.stamina), charId);
       return { message: `You turn over a loose stone and find ${gold} gold.`, gold, stamina: Math.round(char.stamina) };
     }
     if (roll < 0.6) {
       const templateId = pick(['aether-dust', 'iron-ore', 'beast-hide', 'spirit-ember']);
-      addItem(charId, generateItem(templateId, 'common'), 1);
+      addItem(charId, generateItem(templateId, 'common'), 1, {
+        kind: 'reward',
+        refType: 'scout',
+        refId: location.id,
+      });
       run('UPDATE characters SET stamina = ? WHERE id = ?', Math.round(char.stamina), charId);
       return {
         message: `You find a cache of ${ITEM_BY_ID.get(templateId)?.name ?? templateId}.`,
@@ -267,7 +271,7 @@ export function gather(charId: string, itemId: string): GatherResult {
     // here unlocks the next gather, never the one that earned it.
     const tradeTier = professionTier(char, 'gathering');
     const qty = 1 + (chance(gatherExtraChance(stats.attrs.per, tradeTier)) ? 1 : 0);
-    addItem(charId, generateItem(itemId, 'common'), qty);
+    addItem(charId, generateItem(itemId, 'common'), qty, { kind: 'reward', refType: 'gather', refId: itemId });
 
     // A gather that names a recipe's condition reveals that recipe for good.
     const learned: string[] = [];
@@ -445,7 +449,7 @@ export function learnAbility(char: Character, abilityId: string, payment: 'gold'
   if (char.gold < cost) throw new HttpError(400, `Training costs ${cost} gold.`, 'insufficient_gold');
 
   return tx(() => {
-    spendGold(char, cost);
+    spendGold(char, cost, { kind: 'shop', refType: 'trainer', refId: abilityId });
     teachAbility(char.id, abilityId);
     return { ability: def, cost, gold: char.gold, payment: 'gold' as const, free: false };
   });

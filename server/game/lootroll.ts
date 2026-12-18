@@ -109,7 +109,7 @@ function award(roll: RollRow, charId: string, rollValuesJson: string | null = nu
     );
     return null;
   }
-  addItem(charId, item, 1);
+  addItem(charId, item, 1, { kind: 'combat', refType: 'party_loot', refId: roll.id });
   run(
     'UPDATE loot_rolls SET status = ?, winner_char_id = ?, resolved_at = ?, roll_values_json = ? WHERE id = ?',
     'awarded',

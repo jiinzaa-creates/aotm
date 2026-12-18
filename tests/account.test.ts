@@ -571,15 +571,18 @@ test('account export and deletion', { timeout: 120_000 }, async (t) => {
   await t.test('the ledger still refuses a rewrite', () => {
     const handle = db();
     try {
-      const row = handle.prepare('SELECT id FROM player_transactions LIMIT 1').get() as { id: string } | undefined;
+      const row = handle.prepare('SELECT id, amount, kind FROM player_transactions LIMIT 1').get() as
+        | { id: string; amount: number; kind: string }
+        | undefined;
       assert.ok(row);
       assert.throws(
-        () => handle.prepare('UPDATE player_transactions SET amount = 999 WHERE id = ?').run(row.id),
+        () => handle.prepare('UPDATE player_transactions SET amount = ? WHERE id = ?').run(row.amount + 1, row.id),
         /append-only/,
         'only the counterparty clear is allowed through',
       );
+      const otherKind = row.kind === 'reward' ? 'transfer' : 'reward';
       assert.throws(
-        () => handle.prepare("UPDATE player_transactions SET kind = 'reward' WHERE id = ?").run(row.id),
+        () => handle.prepare('UPDATE player_transactions SET kind = ? WHERE id = ?').run(otherKind, row.id),
         /append-only/,
       );
     } finally {

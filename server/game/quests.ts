@@ -328,9 +328,10 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
   // is never paid again, so re-running the story cannot farm gear. A repeatable
   // quest keeps its own rules.
   const laterJourney = row.journey > 0 && !def.repeatable;
+  const receipt = { kind: 'quest' as const, refType: 'quest', refId: def.id };
 
   tx(() => {
-    const levelResult = grantXp(char, def.rewards.xp);
+    const levelResult = grantXp(char, def.rewards.xp, { ledger: receipt });
     result.xp = levelResult.xpGained;
     result.levelUps = levelResult.levelUps;
     result.level = char.level;
@@ -341,12 +342,12 @@ export function claimQuest(char: Character, questId: string): ClaimResult {
       // a turn-in. The boost is applied here, where the reward is granted.
       const boost = eventModifiers(char.worldId).quest;
       const gold = boost > 1 ? Math.max(rewardGold, Math.round(rewardGold * boost)) : rewardGold;
-      grantGold(char, gold);
+      grantGold(char, gold, receipt);
       result.gold = gold;
     }
     if (def.rewards.item && !laterJourney) {
       const item = generateItem(def.rewards.item, 'rare');
-      addItem(char.id, item, 1);
+      addItem(char.id, item, 1, receipt);
       result.items.push(item.name);
     }
     if (def.rewards.ability && ABILITY_BY_ID.has(def.rewards.ability)) {

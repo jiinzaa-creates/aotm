@@ -104,7 +104,7 @@ export function buyCosmetic(
     if (owns(char.userId, def.id)) throw new HttpError(400, 'You already own that cosmetic.', 'already_owned');
     if (char.gold < def.price) throw new HttpError(400, `That costs ${def.price} gold.`, 'insufficient_gold');
 
-    spendGold(char, def.price);
+    spendGold(char, def.price, { kind: 'shop', refType: 'cosmetic', refId: def.id });
     saveCharacter(char);
     const inserted = run(
       'INSERT OR IGNORE INTO cosmetic_owned (user_id, cosmetic_id, acquired_at, price_paid) VALUES (?, ?, ?, ?)',

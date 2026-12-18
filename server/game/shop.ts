@@ -101,9 +101,10 @@ export function buyFromMerchant(
     const price = unitPriceFor(templateId, derivedFor(char).attrs.cha) * amount;
     if (char.gold < price) throw new HttpError(400, `That costs ${price} gold.`, 'insufficient_gold');
 
-    spendGold(char, price);
+    const receipt = { kind: 'shop' as const, refType: 'merchant', refId: npcId };
+    spendGold(char, price, receipt);
     const item = generateItem(templateId, 'common');
-    addItem(charId, item, amount);
+    addItem(charId, item, amount, receipt);
     saveCharacter(char);
     return {
       character: char,

@@ -109,7 +109,12 @@ letter that expired in the meantime is still refused with `mail_claimed`.
 
 Every gold, XP or item movement writes one row with the resulting balance, so the current value
 can be reconciled against history. The reconciler is tested: the running total of a character's
-gold rows must arrive at `characters.gold`.
+gold rows must arrive at `characters.gold`. Most writers go through `server/game/receipts.ts`, and
+`ref_type` carries the plain-language cause key (`market_sale`, `market_tax`, `trade_give`,
+`quest`, `mail_sent_item`, `mail_claimed_item`, and so on); `ref_id` and `counterparty_char_id`
+point at the source and the other character without exposing internal keys in a player view.
+There is no player-facing history endpoint or panel yet: this table is server-side reconciliation
+and operator audit only.
 
 | Column | Notes |
 |---|---|

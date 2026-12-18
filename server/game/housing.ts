@@ -23,6 +23,7 @@ import { pairBlocked } from './blocks.ts';
 import { uid, type Character, type InventoryRow } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { loadCharacterOrThrow, parseItem, saveCharacter, spendGold } from './character.ts';
+import { itemBalance, recordItem } from './receipts.ts';
 import { awardFor, hasAccess } from './achievements.ts';
 
 export interface PlacedView {
@@ -292,7 +293,7 @@ export function buyHouse(
     if (houseRow(char.id)) throw new HttpError(400, 'You already own a house.', 'already_owned');
     if (char.gold < def.price) throw new HttpError(400, `That house costs ${def.price} gold.`, 'insufficient_gold');
 
-    spendGold(char, def.price);
+    spendGold(char, def.price, { kind: 'shop', refType: 'house_buy', refId: def.id });
     saveCharacter(char);
     const now = Date.now();
     run(
@@ -344,7 +345,7 @@ export function upgradeHouse(
       );
     }
 
-    spendGold(char, charge);
+    spendGold(char, charge, { kind: 'shop', refType: 'house_upgrade', refId: def.id });
     saveCharacter(char);
     const paid = house.price_paid + charge;
     run(
@@ -375,7 +376,7 @@ export function buyFurniture(
     if (!def) throw new HttpError(404, 'No such furniture.', 'no_furniture');
     if (char.gold < def.price) throw new HttpError(400, `That costs ${def.price} gold.`, 'insufficient_gold');
 
-    spendGold(char, def.price);
+    spendGold(char, def.price, { kind: 'shop', refType: 'house_furniture', refId: def.id });
     saveCharacter(char);
     run(
       `INSERT INTO house_furniture_owned (char_id, furniture_id, qty) VALUES (?, ?, 1)
@@ -487,6 +488,11 @@ export function storeItem(charId: string, inventoryId: string): { view: HouseVie
       Date.now(),
     );
     run('DELETE FROM inventory WHERE id = ? AND char_id = ?', row.id, char.id);
+    recordItem(char.id, row.template_id, row.qty, itemBalance(char.id, row.template_id), {
+      kind: 'transfer',
+      refType: 'house_store',
+      refId: row.template_id,
+    });
     audit(char.id, 'house.store', { inventoryId: row.id, templateId: row.template_id, qty: row.qty });
     return { view: houseFor(char), message: 'Stored in your chest.' };
   });
@@ -514,6 +520,11 @@ export function takeItem(charId: string, inventoryId: string): { view: HouseView
       Date.now(),
     );
     run('DELETE FROM house_storage WHERE char_id = ? AND inventory_id = ?', char.id, row.inventory_id);
+    recordItem(char.id, row.template_id, row.qty, itemBalance(char.id, row.template_id), {
+      kind: 'transfer',
+      refType: 'house_take',
+      refId: row.template_id,
+    });
     audit(char.id, 'house.take', { inventoryId: row.inventory_id, templateId: row.template_id, qty: row.qty });
     return { view: houseFor(char), message: 'Taken from your chest.' };
   });

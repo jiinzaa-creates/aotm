@@ -725,10 +725,10 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           logs.push({ text: `${item.name} burns away every affliction.`, kind: 'status' });
         }
         if (effect.xp) {
-          grantXp(char, effect.xp);
+          grantXp(char, effect.xp, { ledger: { kind: 'combat', refType: 'combat_item_xp' } });
           logs.push({ text: `${item.name} grants ${effect.xp} experience.`, kind: 'loot' });
         }
-        removeItem(charId, input.itemId, 1);
+        removeItem(charId, input.itemId, 1, { kind: 'combat', refType: 'combat_item_use' });
         break;
       }
       case 'ability': {
@@ -1120,11 +1120,12 @@ function settleVictory(
   const baseXp = Math.round((def?.xp ?? Math.round(state.enemy.level * 20)) * (1 + territoryBonus));
   const baseGold = Math.round((def?.gold ?? Math.round(state.enemy.level * 5)) * modifiers.gold);
   const items: ItemInstance[] = [];
+  const receipt = { kind: 'combat' as const, refType: 'combat', refId: def?.id ?? state.enemy.contentId };
 
   if (def) {
     for (const item of rollLootTable(def.loot, lootLuck, modifiers.drops)) {
       if (hasBagRoom(char.id, item, 1)) {
-        addItem(char.id, item, 1);
+        addItem(char.id, item, 1, { ...receipt, refType: 'combat_loot' });
         items.push(item);
       } else {
         logs.push({ text: `Bag full; ${item.name} was left behind.`, kind: 'system' });
@@ -1135,7 +1136,7 @@ function settleVictory(
       for (const guaranteed of boss.guaranteedLoot) {
         const item = generateItem(guaranteed, rollRarity(lootLuck, 0.35));
         if (hasBagRoom(char.id, item, 1)) {
-          addItem(char.id, item, 1);
+          addItem(char.id, item, 1, { ...receipt, refType: 'combat_loot' });
           items.push(item);
         } else {
           logs.push({ text: `Bag full; ${item.name} was left behind.`, kind: 'system' });
@@ -1152,8 +1153,8 @@ function settleVictory(
       kind: 'system',
     });
   }
-  grantGold(char, baseGold);
-  const levelResult = grantXp(char, baseXp);
+  grantGold(char, baseGold, receipt);
+  const levelResult = grantXp(char, baseXp, { ledger: receipt });
   if (levelResult.levelUps > 0) {
     char.hp = Math.min(stats.maxHp, char.hp + Math.round(stats.maxHp * 0.3));
     char.energy = stats.maxEnergy;

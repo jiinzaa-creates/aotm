@@ -319,7 +319,11 @@ export function claimPassTier(charId: string, tier: number, now = Date.now()): {
 
     if (def.itemId) {
       const instance = passItemInstance(def.itemId);
-      addItem(char.id, instance);
+      addItem(char.id, instance, 1, {
+        kind: 'reward',
+        refType: 'pass',
+        refId: `${season}:${tier}`,
+      });
       parts.push(instance.name);
     }
 

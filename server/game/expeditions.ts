@@ -43,6 +43,7 @@ import { addGuildXp } from './guild.ts';
 import { INVENTORY_CAPACITY } from './playermanagement.ts';
 import { addItem } from './character.ts';
 import { generateItem } from './loot.ts';
+import { recordGold } from './receipts.ts';
 import { sendToChar } from '../hub.ts';
 import { sendSystemMail } from './mail.ts';
 import { blocksExpedition } from './prestige.ts';
@@ -316,10 +317,14 @@ function settleExpired(guildId: string, now: number): void {
 }
 
 /** The bag first, then the guild vault. Nothing is ever deleted. */
-function deliverItem(charId: string, item: ItemInstance, guildId: string): 'bag' | 'vault' | 'lost' {
+function deliverItem(charId: string, item: ItemInstance, guildId: string, expeditionId: string): 'bag' | 'vault' | 'lost' {
   const used = one<{ n: number }>('SELECT COUNT(*) AS n FROM inventory WHERE char_id = ?', charId)!.n;
   if (used < INVENTORY_CAPACITY) {
-    addItem(charId, item, 1);
+    addItem(charId, item, 1, {
+      kind: 'reward',
+      refType: 'guild_expedition_item',
+      refId: expeditionId,
+    });
     return 'bag';
   }
   if (vaultHasRoom(guildId)) {
@@ -419,7 +424,7 @@ export function settleExpedition(expeditionId: string, now = Date.now()): boolea
         const winner = weightedPick(open.map((c) => ({ item: c, weight: Math.max(1, c.points) })));
         const template = def.loot[index % def.loot.length]!;
         const item = generateItem(template, 'uncommon');
-        const where = deliverItem(winner.char_id, item, row.guild_id);
+        const where = deliverItem(winner.char_id, item, row.guild_id, expeditionId);
         if (where === 'lost') continue;
         delivered.set(winner.char_id, [...(delivered.get(winner.char_id) ?? []), item.name]);
       }
@@ -442,6 +447,12 @@ export function settleExpedition(expeditionId: string, now = Date.now()): boolea
       const goldPaid = paid.get(contributor.char_id) ?? 0;
       if (goldPaid > 0) {
         run('UPDATE characters SET gold = gold + ? WHERE id = ?', goldPaid, contributor.char_id);
+        recordGold(contributor.char_id, goldPaid, loadCharacterOrThrow(contributor.char_id).gold, {
+          kind: 'reward',
+          refType: 'guild_expedition',
+          refId: expeditionId,
+          at: now,
+        });
       }
       const gold = paid.get(contributor.char_id) ?? 0;
       const items = delivered.get(contributor.char_id) ?? [];

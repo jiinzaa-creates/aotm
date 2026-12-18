@@ -229,7 +229,7 @@ function settle(char: Character, ctx: GoalContext, pins: Map<string, PinRow>, no
         def.key,
       );
       if (written.changes === 0) continue;
-      grantGold(char, gold);
+      grantGold(char, gold, { kind: 'reward', refType: 'goal', refId: def.key, at: now });
       if (def.title && !char.titles.includes(def.title)) {
         char.titles.push(def.title);
         titlesChanged = true;

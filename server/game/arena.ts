@@ -789,7 +789,9 @@ function usePotion(state: MatchState, actor: Fighter, itemId: string | undefined
   if (actor.hp >= actor.maxHp) {
     throw new HttpError(400, 'You are already at full health.', 'no_effect');
   }
-  if (!removeItem(actor.charId, itemId)) throw new HttpError(409, 'That item just moved.', 'no_item');
+  if (!removeItem(actor.charId, itemId, 1, { kind: 'combat', refType: 'arena_item_use', refId: item.kind })) {
+    throw new HttpError(409, 'That item just moved.', 'no_item');
+  }
   const healed = Math.min(actor.maxHp - actor.hp, item.effect.heal);
   actor.hp += healed;
   state.log.push({ text: `${actor.name} drinks ${item.name} and recovers ${healed} health.`, kind: 'heal' });

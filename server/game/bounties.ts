@@ -31,6 +31,7 @@ import {
 import { loadCharacterOrThrow, saveCharacter } from './character.ts';
 import { grantGold } from './character.ts';
 import { grantXp } from './progression.ts';
+import { recordXp } from './receipts.ts';
 
 export interface BountyView {
   id: string;
@@ -233,8 +234,8 @@ export function claimBounty(char: Character, bountyId: string, now = Date.now())
     // event multipliers apply to kills, not on top of a fixed bounty.
     const level = grantXp(fresh, def.xp, { applyTalent: false, eventBoost: false, companionBoost: false });
     saveCharacter(fresh);
-    // The ledger records the gold; experience is paid from the same row and is
-    // visible in the sheet. The ref names both the hunt and its period.
+    // Gold and experience both write one receipt, so a later history view can
+    // reconcile every value the claim moved. The ref names the hunt and period.
     run(
       `INSERT INTO player_transactions
          (id, char_id, kind, currency, amount, balance_after, item_template_id, ref_type, ref_id, counterparty_char_id, at)
@@ -246,6 +247,12 @@ export function claimBounty(char: Character, bountyId: string, now = Date.now())
       `${def.id}:${def.periodStart}`,
       now,
     );
+    recordXp(fresh.id, level.xpGained, fresh.xp, {
+      kind: 'reward',
+      refType: 'bounty',
+      refId: `${def.id}:${def.periodStart}`,
+      at: now,
+    });
     audit(fresh.id, 'bounty.claim', {
       bountyId: def.id,
       period: def.periodStart,

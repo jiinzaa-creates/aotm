@@ -794,7 +794,7 @@ export function createGuild(char: Character, input: { name: string; tag: string;
   const id = randomUUID();
   const now = Date.now();
   tx(() => {
-    spendGold(char, GUILD_CREATE_COST);
+    spendGold(char, GUILD_CREATE_COST, { kind: 'guild', refType: 'guild_create', refId: id });
     run(
       `INSERT INTO guilds
          (id, name, name_lower, tag, tag_lower, motto, leader_char_id, treasury, xp, member_limit, created_at, updated_at)
@@ -1135,7 +1135,7 @@ export function depositGoldToGuild(char: Character, amount: number): GuildView {
   if (char.gold < amount) throw new HttpError(400, 'Not enough gold.', 'insufficient_gold');
 
   tx(() => {
-    spendGold(char, amount);
+    spendGold(char, amount, { kind: 'guild', refType: 'guild_deposit', refId: guild.id });
     run('UPDATE guilds SET treasury = treasury + ?, updated_at = ? WHERE id = ?', amount, Date.now(), guild.id);
     run(
       'UPDATE guild_members SET contributed_gold = contributed_gold + ? WHERE guild_id = ? AND char_id = ?',
@@ -1189,7 +1189,11 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
       char.id,
       Date.now(),
     );
-    removeItem(char.id, freshRow.id, freshRow.qty);
+    removeItem(char.id, freshRow.id, freshRow.qty, {
+      kind: 'guild',
+      refType: 'guild_deposit_item',
+      refId: freshGuild.id,
+    });
     bankLog(freshGuild.id, char, 'deposit', `Deposited ${item.name} x${freshRow.qty}`, freshRow.qty);
     advanceMissions(freshGuild.id, 'items', freshRow.qty, char.id);
   });
@@ -1213,7 +1217,7 @@ export function withdrawItemFromGuild(char: Character, bankId: string): GuildVie
   tx(() => {
     const deleted = run('DELETE FROM guild_bank WHERE id = ? AND guild_id = ?', row.id, guild.id);
     if (deleted.changes !== 1) throw new HttpError(409, 'That item is no longer in the vault.', 'no_item');
-    addItem(char.id, item, row.qty);
+    addItem(char.id, item, row.qty, { kind: 'guild', refType: 'guild_withdraw_item', refId: guild.id });
     bankLog(guild.id, char, 'withdraw', `Withdrew ${item.name} x${row.qty}`, row.qty);
   });
 

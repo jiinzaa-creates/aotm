@@ -39,6 +39,7 @@ import { saleCeilingFor } from './shop.ts';
 import { blockedPeerIds, pairBlocked } from './blocks.ts';
 import { grantXp } from './progression.ts';
 import { violatesBareHands } from './prestige.ts';
+import { itemBalance, recordGold, recordItem, recordXp } from './receipts.ts';
 
 export const EQUIP_SLOTS: Slot[] = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
 
@@ -255,7 +256,12 @@ export function sell(
     const unit = ceiling === null ? bonus : Math.min(bonus, ceiling);
     const value = unit * Math.max(1, row.qty);
     run('DELETE FROM inventory WHERE id = ?', row.id);
-    grantGold(char, value);
+    const receipt = { kind: 'shop' as const, refType: 'merchant_sale', refId: item.templateId };
+    recordItem(charId, item.templateId, Math.max(1, row.qty), itemBalance(charId, item.templateId), {
+      ...receipt,
+      refType: 'merchant_sale_item',
+    });
+    grantGold(char, value, receipt);
     // The merchant keeps a copy of what was just sold, so a misclick can be
     // undone for exactly what was paid. Written in the same transaction as the
     // delete and the gold, so a failure here rolls the whole sale back.
@@ -422,6 +428,8 @@ export function buyBack(
       throw new HttpError(400, `Buying back costs ${price} gold.`, 'insufficient_gold');
     }
     char.gold -= price;
+    const receipt = { kind: 'shop' as const, refType: 'buyback', refId: item.templateId };
+    recordGold(charId, -price, char.gold, receipt);
     run(
       'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, kept, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, 0, ?)',
       uid(),
@@ -431,6 +439,7 @@ export function buyBack(
       Math.max(1, row.qty),
       Date.now(),
     );
+    recordItem(charId, item.templateId, Math.max(1, row.qty), itemBalance(charId, item.templateId), receipt);
     run('DELETE FROM buyback WHERE id = ?', row.id);
     saveCharacter(char);
     audit(charId, 'buyback', { item: item.name, value: price, qty: row.qty });
@@ -470,8 +479,17 @@ export function salvage(
     const dust = 1 + item.tier + item.affixes.length + (tradeTier >= 4 ? 1 : 0);
     const gold = Math.round(sellValue(item) * 0.35);
     run('DELETE FROM inventory WHERE id = ?', row.id);
-    addItem(charId, generateItem('aether-dust', 'common'), dust);
-    grantGold(char, gold);
+    recordItem(charId, item.templateId, Math.max(1, row.qty), itemBalance(charId, item.templateId), {
+      kind: 'salvage',
+      refType: 'salvage_input',
+      refId: item.templateId,
+    });
+    addItem(charId, generateItem('aether-dust', 'common'), dust, {
+      kind: 'salvage',
+      refType: 'salvage_output',
+      refId: item.templateId,
+    });
+    grantGold(char, gold, { kind: 'salvage', refType: 'salvage', refId: item.templateId });
     const award = equipment && item.tier >= 2 ? grantProfessionPoints(char, 'smithing', 1) : null;
     saveCharacter(char);
     audit(charId, 'salvage', { item: item.name, dust, gold, points: equipment && item.tier >= 2 ? 1 : 0 });
@@ -537,8 +555,13 @@ export function enhance(
       throw new HttpError(400, 'Enhancement requires unkept Aether Dust; some of what you own is marked kept.', 'kept');
     }
 
-    spendGold(char, preview.cost);
+    spendGold(char, preview.cost, { kind: 'enhance', refType: 'enhance', refId: item.templateId });
     consumeMaterial(charId, 'aether-dust', preview.dust);
+    recordItem(charId, 'aether-dust', preview.dust, itemBalance(charId, 'aether-dust'), {
+      kind: 'enhance',
+      refType: 'enhance_dust',
+      refId: item.templateId,
+    });
 
     const success = chance(preview.chance);
     let message: string;
@@ -641,22 +664,29 @@ export function craft(charId: string, recipeId: string): CraftResult {
     }
 
     const tier = professionTier(char, recipe.profession);
-    spendGold(char, recipe.gold);
-    for (const material of recipe.materials) consumeMaterial(charId, material.id, material.qty);
+    const craftReceipt = { kind: 'enhance' as const, refType: 'craft', refId: recipe.id };
+    spendGold(char, recipe.gold, { ...craftReceipt, refType: 'craft_gold' });
+    for (const material of recipe.materials) {
+      consumeMaterial(charId, material.id, material.qty);
+      recordItem(charId, material.id, material.qty, itemBalance(charId, material.id), {
+        ...craftReceipt,
+        refType: 'craft_material',
+      });
+    }
 
     const outputKind = ITEM_BY_ID.get(recipe.output)?.kind;
     const equipment = Boolean(outputKind && (EQUIPMENT_KINDS as readonly string[]).includes(outputKind));
     const quality = equipment ? rollCraftRarity(tier) : 'common';
     const item = generateItem(recipe.output, quality);
     const qty = craftedQty(recipe, tier);
-    addItem(charId, item, qty);
+    addItem(charId, item, qty, { ...craftReceipt, refType: 'craft_output' });
 
     // A refund returns one unit of the most plentiful input, in the same
     // transaction. It is a chance the bench prints, never a hidden bonus.
     let refunded: string | null = null;
     const input = refundInput(recipe);
     if (input && chance(craftRefundChance(tier))) {
-      addItem(charId, generateItem(input.id, 'common'), 1);
+      addItem(charId, generateItem(input.id, 'common'), 1, { ...craftReceipt, refType: 'craft_refund' });
       refunded = ITEM_BY_ID.get(input.id)?.name ?? input.id;
     }
 
@@ -904,6 +934,34 @@ export function buyFromMarket(charId: string, listingId: string): { character: C
     run('UPDATE characters SET gold = gold + ? WHERE id = ?', payout, listing.seller_char_id);
 
     buyer.gold -= listing.price;
+    const marketReceipt = { kind: 'market' as const, refType: 'market_buy', refId: listing.id, counterparty: listing.seller_char_id };
+    recordGold(charId, -listing.price, buyer.gold, marketReceipt);
+    recordItem(charId, item.templateId, itemRow.qty, itemBalance(charId, item.templateId), {
+      ...marketReceipt,
+      refType: 'market_buy_item',
+    });
+    const sellerFinal = one<{ gold: number }>('SELECT gold FROM characters WHERE id = ?', listing.seller_char_id)?.gold ?? payout;
+    const fee = listing.price - payout;
+    recordGold(listing.seller_char_id, listing.price, sellerFinal + fee, {
+      kind: 'market',
+      refType: 'market_sale',
+      refId: listing.id,
+      counterparty: charId,
+    });
+    if (fee > 0) {
+      recordGold(listing.seller_char_id, -fee, sellerFinal, {
+        kind: 'market',
+        refType: 'market_tax',
+        refId: listing.id,
+        counterparty: charId,
+      });
+    }
+    recordItem(listing.seller_char_id, item.templateId, itemRow.qty, itemBalance(listing.seller_char_id, item.templateId), {
+      kind: 'market',
+      refType: 'market_sell_item',
+      refId: listing.id,
+      counterparty: charId,
+    });
     audit(charId, 'market_buy', {
       listing: listing.id,
       item: item.name,
@@ -1047,6 +1105,11 @@ export function useConsumableOutOfCombat(
       );
       if (existing) throw new HttpError(400, 'You already know that art.', 'already_known');
       run('DELETE FROM inventory WHERE id = ?', row.id);
+      recordItem(charId, item.templateId, 1, itemBalance(charId, item.templateId), {
+        kind: 'transfer',
+        refType: 'consumable_manual',
+        refId: item.templateId,
+      });
       run(
         'INSERT INTO abilities (id, char_id, ability_id, mastery, uses, learned_at) VALUES (?, ?, ?, 0, 0, ?)',
         `${charId}:${teaches}`,
@@ -1137,7 +1200,9 @@ export function useConsumableOutOfCombat(
       }
     }
     const cured = Boolean(effect.cure);
-    removeItem(charId, row.id, used);
+    const useReceipt = { kind: 'transfer' as const, refType: 'consumable_use', refId: item.templateId };
+    removeItem(charId, row.id, used, useReceipt);
+    if (xpGained > 0) recordXp(charId, xpGained, char.xp, useReceipt);
     saveCharacter(char);
 
     const parts: string[] = [];

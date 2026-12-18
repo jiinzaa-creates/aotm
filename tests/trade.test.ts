@@ -12,15 +12,15 @@
  *   * gold over the balance fails at lock and again at settlement; an item made
  *     ineligible after locking fails the whole swap, byte for byte;
  *   * a happy swap moves gold, whole rows and exact item JSON, writes one audit
- *     row per side and one receipt notice per side, and touches no earned
- *     counter, ledger, guild, bounty or market row;
+ *     row and a ledger receipt per side, writes one receipt notice per side,
+ *     and touches no earned counter, guild, bounty or market row;
  *   * a season reward, an equipped row and a listed row can never enter an
  *     offer, and the other bag is never exposed beyond what was offered.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { one, run } from '../server/db.ts';
+import { all, one, run } from '../server/db.ts';
 import { applyPresenceUpdate } from '../server/hub.ts';
 import { loadCharacterOrThrow } from '../server/game/character.ts';
 import {
@@ -430,10 +430,30 @@ test('a happy swap moves gold, whole rows and the exact item JSON, and pays no c
   assert.equal(receiptsB.length, 1);
   assert.match(receiptsA[0]!.body, /You gave 200 gold and 1 item/);
 
-  // No earned counter, ledger row, guild treasury, bounty or market entry.
+  // Receipts for the value that moved, but no earned counter, guild treasury,
+  // bounty or market entry.
+  const ledgerRows = all<{
+    char_id: string;
+    currency: string;
+    amount: number;
+    ref_type: string;
+    item_template_id: string | null;
+  }>(
+    'SELECT char_id, currency, amount, ref_type, item_template_id FROM player_transactions WHERE char_id IN (?, ?)',
+    a.charId,
+    b.charId,
+  );
+  assert.equal(ledgerRows.length, 8, 'two gold and two item receipts per side');
+  assert.deepEqual(
+    ledgerRows
+      .filter((row) => row.char_id === a.charId && row.currency === 'gold')
+      .map((row) => row.amount)
+      .sort((x, y) => x - y),
+    [-200, 50],
+  );
   assert.equal(
-    one<{ n: number }>('SELECT COUNT(*) AS n FROM player_transactions WHERE char_id IN (?, ?)', a.charId, b.charId)!.n,
-    0,
+    ledgerRows.find((row) => row.char_id === a.charId && row.ref_type === 'trade_give')?.item_template_id,
+    'rusty-blade',
   );
   assert.equal(
     one<{ n: number }>(

@@ -385,7 +385,7 @@ export function supplyWar(charId: string, worldId: string, gold: number): Supply
     }
     if (char.gold < cost) throw new HttpError(400, `That supply run costs ${cost} gold.`, 'insufficient_gold');
 
-    spendGold(char, cost);
+    spendGold(char, cost, { kind: 'transfer', refType: 'faction_supply', refId: worldId });
     const granted = addPoints(char, war, points, 'supply', cost);
     if (granted !== points) throw new HttpError(400, 'That contribution exceeds the window limit.', 'war_capped');
     saveCharacter(char);
@@ -552,9 +552,10 @@ export function buyFactionItem(
     const price = priceForFaction(priceFor(templateId), discount, rankRate);
     if (char.gold < price) throw new HttpError(400, `That costs ${price} gold.`, 'insufficient_gold');
 
-    spendGold(char, price);
+    const receipt = { kind: 'shop' as const, refType: 'faction_vendor', refId: templateId };
+    spendGold(char, price, receipt);
     const item = generateItem(templateId, entry.rarity);
-    addItem(char.id, item, 1);
+    addItem(char.id, item, 1, receipt);
     saveCharacter(char);
     audit(char.id, 'faction_vendor_buy', { factionId, templateId, price, discount, rankDiscount });
     const notes = [discount ? 'territory discount' : '', rankDiscount ? 'rank perk' : ''].filter(Boolean);

@@ -56,6 +56,7 @@ import { deriveStats, xpToNext } from './formulas.ts';
 import { track } from './telemetry.ts';
 import { sendToChar } from '../hub.ts';
 import { awardFor } from './achievements.ts';
+import { recordXp } from './receipts.ts';
 
 export interface KeepsakeRow {
   char_id: string;
@@ -548,6 +549,7 @@ export function prestige(charId: string, input: PrestigeInput): PrestigeResult {
       if (vow) grantTitle(char, vow.title);
     }
 
+    const xpBeforePrestige = char.xp;
     char.level = 1;
     char.xp = 0;
     char.attrs = plan.attrs;
@@ -570,6 +572,13 @@ export function prestige(charId: string, input: PrestigeInput): PrestigeResult {
     let titleGained: string | null = null;
     if (plan.titleGain && grantTitle(char, plan.titleGain)) titleGained = plan.titleGain;
     saveCharacter(char);
+    if (xpBeforePrestige > 0) {
+      recordXp(charId, -xpBeforePrestige, 0, {
+        kind: 'transfer',
+        refType: 'prestige_reset',
+        refId: String(char.prestige),
+      });
+    }
 
     run(
       'INSERT INTO character_keepsakes (char_id, keepsake_id, detail, journey, chosen_at) VALUES (?, ?, ?, ?, ?)',

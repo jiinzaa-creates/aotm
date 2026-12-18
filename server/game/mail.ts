@@ -29,6 +29,7 @@ import { generateItem } from './loot.ts';
 import { pairBlocked, blockedPeerIds } from './blocks.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { sendToChar } from '../hub.ts';
+import { itemBalance, recordItem } from './receipts.ts';
 
 export const MAIL_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 export const MAIL_PAGE_SIZE = 50;
@@ -479,6 +480,18 @@ export function sendMail(char: Character, input: MailSendInput): MailSendResult 
         counterparty: target.id,
       });
     }
+    const sentTotals = new Map<string, number>();
+    for (const entry of attachments) {
+      sentTotals.set(entry.templateId, (sentTotals.get(entry.templateId) ?? 0) + entry.qty);
+    }
+    for (const [templateId, qty] of sentTotals) {
+      recordItem(sender.id, templateId, qty, itemBalance(sender.id, templateId), {
+        kind: 'mail',
+        refType: 'mail_sent_item',
+        refId: mailId,
+        counterparty: target.id,
+      });
+    }
     audit(sender.id, 'mail.send', {
       mailId,
       to: target.id,
@@ -564,7 +577,12 @@ export function claimMail(char: Character, mailId: string): MailClaimResult {
     const names: string[] = [];
     for (const entry of attachments) {
       const item = generateItem(entry.templateId, 'common');
-      addItem(recipient.id, item, entry.qty);
+      addItem(recipient.id, item, entry.qty, {
+        kind: 'mail',
+        refType: 'mail_claimed_item',
+        refId: row.id,
+        counterparty: row.sender_char_id,
+      });
       names.push(`${item.name} × ${entry.qty}`);
     }
     audit(recipient.id, 'mail.claim', {
