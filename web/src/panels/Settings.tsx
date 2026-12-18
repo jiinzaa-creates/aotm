@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ApiError, http } from '../api.ts';
+import { http } from '../api.ts';
+import { actionErrorCopy, readErrorCopy } from '../errors.ts';
 import type { PanelProps } from '../game-types.ts';
 import type { RecoveryCodeSet, RecoveryCodeStatus } from '../types.ts';
 import { Chip, Panel, useUiPref } from '../ui.tsx';
@@ -163,7 +164,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
       setPwNew('');
       setPwConfirm('');
     } catch (err) {
-      setPwError(err instanceof ApiError ? err.message : 'Could not reach the server.');
+      setPwError(actionErrorCopy(err, 'Could not reach the server.'));
     } finally {
       setPwBusy(false);
     }
@@ -179,7 +180,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
       setCodePassword('');
       await loadRecoveryStatus();
     } catch (err) {
-      setCodesError(err instanceof ApiError ? err.message : 'Could not reach the server.');
+      setCodesError(actionErrorCopy(err, 'Could not reach the server.'));
     } finally {
       setCodesBusy(false);
     }
@@ -211,7 +212,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      setExportError(err instanceof ApiError ? err.message : 'Could not reach the server.');
+      setExportError(readErrorCopy(err, 'Could not reach the server.'));
     } finally {
       setExportBusy(false);
     }
@@ -234,7 +235,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
       }
       onLogout();
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : 'Could not reach the server.');
+      setDeleteError(actionErrorCopy(err, 'Could not reach the server.'));
     } finally {
       setDeleteBusy(false);
     }
@@ -662,7 +663,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
                   setBugReceipt(result.message ?? 'Report received.');
                   setBugMessage('');
                 } catch (err) {
-                  setBugError(err instanceof ApiError ? err.message : 'Could not send the report.');
+                  setBugError(actionErrorCopy(err, 'Could not send the report.'));
                 } finally {
                   setBugBusy(false);
                 }

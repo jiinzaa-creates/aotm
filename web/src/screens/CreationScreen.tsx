@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ApiError, http } from '../api.ts';
+import { http } from '../api.ts';
+import { actionErrorCopy } from '../errors.ts';
 import type { AttrKey, Bootstrap, CustomizationCatalog, MeResponse } from '../types.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import {
@@ -114,7 +115,7 @@ export default function CreationScreen({
       const me = await http<MeResponse>('/api/me');
       onCreated(me);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'The multiverse refused the paperwork.');
+      setError(actionErrorCopy(err, 'The multiverse refused the paperwork.'));
     } finally {
       setBusy(false);
     }

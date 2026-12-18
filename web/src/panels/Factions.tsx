@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { http } from '../api.ts';
+import { readErrorCopy } from '../errors.ts';
 import { localText, relativeText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
 import {
@@ -63,6 +64,7 @@ export default function FactionsPanel({ game }: PanelProps) {
   const [expandedStandings, setExpandedStandings] = useState<Set<string>>(new Set());
   const [extraHistory, setExtraHistory] = useState<any[]>([]);
   const [historyExhausted, setHistoryExhausted] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   const [baseHistory, setBaseHistory] = useState<any[]>([]);
@@ -93,6 +95,7 @@ export default function FactionsPanel({ game }: PanelProps) {
       return;
     }
     setLoadingHistory(true);
+    setHistoryError('');
     try {
       const page: any = await http(`/api/faction/war/history?before=${encodeURIComponent(cursor)}`);
       const rows = page?.history ?? page?.entries ?? page?.items ?? page?.rows ?? [];
@@ -101,8 +104,9 @@ export default function FactionsPanel({ game }: PanelProps) {
       } else {
         setExtraHistory((prev) => [...prev, ...rows]);
       }
-    } catch {
-      setHistoryExhausted(true);
+    } catch (err) {
+      // A failed read is not the end of history: keep the button and say so.
+      setHistoryError(readErrorCopy(err, 'Could not read older settlements. Try again.'));
     } finally {
       setLoadingHistory(false);
     }
@@ -286,6 +290,7 @@ export default function FactionsPanel({ game }: PanelProps) {
                   </button>
                 </div>
               )}
+              {historyError && <p className="fineprint ladder-note">{historyError}</p>}
               {historyExhausted && (
                 <p className="fineprint ladder-note">You have reached the last settlement.</p>
               )}

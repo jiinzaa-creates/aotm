@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-failed-actions-say-so',
+    date: '2026-12-18',
+    title: 'Failed actions say what happened',
+    body: 'When a change times out, the game now says plainly that it may already have happened and asks you to check before trying again. A refusal from the server keeps its own reason, and an unreachable server says to check your connection. Failed character creation, login, rename, mirror, settings, report and mentorship actions no longer claim a refusal they did not receive. A failed mentorship request and a failed character deletion keep your typed text so you can retry.',
+    tags: ['play', 'reliability'],
+  },
+  {
     id: '2026-12-words-that-hold',
     date: '2026-12-17',
     title: 'Words hold their shape',
@@ -917,7 +924,7 @@ export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
 /** The seed for accounts that existed before this screen: they see one badge. */
 export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
 /** UTC day of the newest player-visible change this batch ships; the freshness guard fails if the newest note is older. */
-export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-17';
+export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-18';
 
 export function isNoteId(value: unknown): value is string {
   return typeof value === 'string' && NOTE_BY_ID.has(value);

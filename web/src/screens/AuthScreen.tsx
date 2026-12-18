@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ApiError, http } from '../api.ts';
+import { http } from '../api.ts';
+import { actionErrorCopy } from '../errors.ts';
 import type { Bootstrap, MeResponse } from '../types.ts';
 import { LegalLinks, LegalOverlay, type LegalDocId } from '../panels/Legal.tsx';
 
@@ -69,7 +70,7 @@ export default function AuthScreen({
       const me = await http<MeResponse>('/api/me');
       onAuthenticated(me);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not reach the Crossroads.');
+      setError(actionErrorCopy(err, 'Could not reach the Crossroads.'));
     } finally {
       setBusy(false);
     }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { http } from './api.ts';
+import { ApiError, http } from './api.ts';
+import { actionErrorCopy, readErrorCopy } from './errors.ts';
 import { retryRead } from './connection.ts';
 import { Empty } from './ui.tsx';
 import AuthScreen, { AGE_LABEL } from './screens/AuthScreen.tsx';
@@ -41,7 +42,7 @@ function AgeGate({ onConfirmed, onLogout }: { onConfirmed: () => void; onLogout:
       await http('/api/auth/confirm-age', { ageConfirmed: true });
       onConfirmed();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save that answer.');
+      setError(actionErrorCopy(err, 'Could not save that answer.'));
     } finally {
       setBusy(false);
     }
@@ -88,9 +89,16 @@ export default function App() {
       });
       setMe(session);
       setPhase(ageGateOpen(session) ? 'attest' : session.state ? 'game' : 'gate');
-    } catch {
-      setMe(null);
-      setPhase('auth');
+    } catch (err) {
+      // Only a missing session goes to sign-in. A server or network fault must
+      // not look like a sign-out when the session may still be alive.
+      if (err instanceof ApiError && err.status === 401) {
+        setMe(null);
+        setPhase('auth');
+        return;
+      }
+      setError(readErrorCopy(err, 'Could not open your account. Try again.'));
+      setPhase('error');
     }
   }, []);
 
@@ -113,7 +121,7 @@ export default function App() {
         await loadSession();
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Could not reach the server.');
+        setError(readErrorCopy(err, 'Could not reach the server. Check your connection and try again.'));
         setPhase('error');
       }
     })();

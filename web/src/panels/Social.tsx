@@ -401,7 +401,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   }
 
   async function mentorshipAct(path: string, body: Record<string, unknown> = {}) {
-    if (mentorBusy) return;
+    if (mentorBusy) return null;
     setMentorBusy(path);
     try {
       const result = await game.act(path, body);
@@ -412,15 +412,18 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
         setOlderMentorshipError('');
         setMentorshipHistoryDone(false);
       } else await loadMentorship();
+      return result;
     } finally {
       setMentorBusy('');
     }
   }
 
-  function askMentor(e: React.FormEvent) {
+  async function askMentor(e: React.FormEvent) {
     e.preventDefault();
     if (!mentorName.trim()) return;
-    void mentorshipAct('/api/mentorship/request', { name: mentorName.trim() }).then(() => setMentorName(''));
+    const result = await mentorshipAct('/api/mentorship/request', { name: mentorName.trim() });
+    // Keep the typed name when the request failed so the player can retry.
+    if (result) setMentorName('');
   }
 
   async function openMail(letter: MailEntry) {

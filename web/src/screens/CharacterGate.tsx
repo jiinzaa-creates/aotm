@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ApiError, http } from '../api.ts';
+import { http } from '../api.ts';
+import { actionErrorCopy } from '../errors.ts';
 import { Empty, Modal, Sigil } from '../ui.tsx';
 import CreationScreen from './CreationScreen.tsx';
 import type { Bootstrap, MeResponse, SessionCharacter } from '../types.ts';
@@ -37,7 +38,7 @@ export default function CharacterGate({
       const next = await http<MeResponse>('/api/me');
       onEnter(next);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not open that character.');
+      setError(actionErrorCopy(err, 'Could not open that character.'));
     } finally {
       setBusy(null);
     }
@@ -53,8 +54,7 @@ export default function CharacterGate({
       setConfirmName('');
       if (next.characters.length === 0) setCreating(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not delete that character.');
-      setConfirmName('');
+      setError(actionErrorCopy(err, 'Could not delete that character.'));
     } finally {
       setBusy(null);
     }

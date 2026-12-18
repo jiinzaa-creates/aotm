@@ -9,7 +9,8 @@ import type {
   RenameView,
 } from '../types.ts';
 import { PrestigePips } from '../components/PrestigePips.tsx';
-import { ApiError, http } from '../api.ts';
+import { http } from '../api.ts';
+import { actionErrorCopy, readErrorCopy } from '../errors.ts';
 import type { PanelProps } from '../game-types.ts';
 import { ATTR_LABELS } from '../game-types.ts';
 import {
@@ -172,7 +173,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       const data = await http<{ rename: RenameView }>('/api/character/rename');
       setRenameView(data.rename);
     } catch (err) {
-      setRenameError(err instanceof ApiError ? err.message : 'The registrar could not read your name.');
+      setRenameError(readErrorCopy(err, 'The registrar could not read your name.'));
     }
   }
 
@@ -186,7 +187,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       setAvatarKey((key) => key + 1);
       setRenameOpen(false);
     } catch (err) {
-      setRenameError(err instanceof ApiError ? err.message : 'The registrar refused the name.');
+      setRenameError(actionErrorCopy(err, 'The registrar refused the name.'));
       try {
         const data = await http<{ rename: RenameView }>('/api/character/rename');
         setRenameView(data.rename);
@@ -204,7 +205,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       const data = await http<{ rename: RenameView }>('/api/character/formerly', { show });
       setRenameView(data.rename);
     } catch (err) {
-      setRenameError(err instanceof ApiError ? err.message : 'The switch did not move.');
+      setRenameError(actionErrorCopy(err, 'The switch did not move.'));
     }
   }
 
@@ -218,7 +219,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       setAvatarKey((key) => key + 1);
       setMirrorOpen(false);
     } catch (err) {
-      setMirrorError(err instanceof ApiError ? err.message : 'The mirror refused the change.');
+      setMirrorError(actionErrorCopy(err, 'The mirror refused the change.'));
     } finally {
       setMirrorBusy(false);
     }
