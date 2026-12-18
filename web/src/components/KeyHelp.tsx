@@ -7,10 +7,11 @@
  * press `?` (or have single keys switched off).
  */
 import { useEffect, useRef } from 'react';
-import { Modal } from '../ui.tsx';
+import { Modal, useBooleanPref } from '../ui.tsx';
 import { SHORTCUT_GROUPS } from '../keys.ts';
 
 export default function KeyHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [singleKeys] = useBooleanPref('settings.singleKeys', true);
   const wasFocused = useRef<HTMLElement | null>(null);
 
   // Focus goes to the dialog and comes back to whatever had it before, so a
@@ -47,8 +48,16 @@ export default function KeyHelp({ open, onClose }: { open: boolean; onClose: () 
     <Modal open={open} onClose={onClose} title="Keys" wide>
       <div className="key-help" tabIndex={-1} aria-label="Every keyboard shortcut">
         <p className="lede">
-          A key does exactly what its button does — nothing more. Press <kbd>?</kbd> again or <kbd>Esc</kbd> to close
-          this list.
+          A key does exactly what its button does — nothing more.{' '}
+          {singleKeys ? (
+            <>
+              Press <kbd>?</kbd> again or <kbd>Esc</kbd> to close this list.
+            </>
+          ) : (
+            <>
+              Single-key shortcuts are off, so press <kbd>Esc</kbd> or use Close to close this list.
+            </>
+          )}
         </p>
         {SHORTCUT_GROUPS.map((group) => (
           <section key={group.context} className="key-group" aria-label={group.title}>

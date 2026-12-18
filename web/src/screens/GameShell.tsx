@@ -3,7 +3,7 @@ import { useGame } from '../useGame.ts';
 import type { PanelProps, TabId } from '../game-types.ts';
 import type { AvatarView, Bootstrap, CombatRewards, GameState, MeResponse, UpcomingEventView } from '../types.ts';
 import { http } from '../api.ts';
-import { Bar, Chip, Modal, useUiPref } from '../ui.tsx';
+import { Bar, Chip, Modal, useBooleanPref, useUiPref } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import { clockNow, localText, relativeText, syncClock } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
@@ -199,7 +199,7 @@ export default function GameShell({
   // The next 48 hours are a separate small read so the state payload stays lean.
   const [upcoming, setUpcoming] = useState<UpcomingEventView[]>([]);
   // One switch in Settings silences every single-character key in the game.
-  const [singleKeys] = useUiPref<boolean>('settings.singleKeys', true);
+  const [singleKeys] = useBooleanPref('settings.singleKeys', true);
   const [helpOpen, setHelpOpen] = useState(false);
   const [chordWaiting, setChordWaiting] = useState(false);
 

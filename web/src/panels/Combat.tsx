@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameApi } from '../useGame.ts';
 import type { AbilityView, CombatRewards, CombatView } from '../types.ts';
-import { Bar, Chip, Empty, Group, Segmented, Sigil, useCollapse, useUiPref } from '../ui.tsx';
+import { Bar, Chip, Empty, Group, Segmented, Sigil, useBooleanPref, useCollapse, useUiPref } from '../ui.tsx';
 import { Glyph, ELEMENT_COLORS, TREE_COLORS } from '../glyphs.tsx';
 import { playCue } from '../sound.ts';
 import { actionForKey, isTypingTarget, keyAllowed } from '../keys.ts';
@@ -69,7 +69,7 @@ export default function CombatStage({
   const [auto, setAuto] = useState(false);
   const [autoBelow] = useUiPref<number>('combat.autoBelow', 30);
   // One switch silences every single-character shortcut in the game.
-  const [singleKeys] = useUiPref<boolean>('settings.singleKeys', true);
+  const [singleKeys] = useBooleanPref('settings.singleKeys', true);
 
   const toggleDetail = (id: string) =>
     setExpanded((prev) => (prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id]));

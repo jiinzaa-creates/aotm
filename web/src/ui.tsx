@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { Glyph, RARITY_COLORS } from './glyphs.tsx';
 import type { ItemView } from './types.ts';
+import { normalizeBooleanPreference, UI_PREF_PREFIX } from './preferences.ts';
 import './ui.css';
 
 /* --------------------------------------------------------------- palette -- */
@@ -71,19 +72,33 @@ export function slotName(id: string | null | undefined): string {
 
 /* -------------------------------------------------------------- prefs ----- */
 
-export const UI_PREF_PREFIX = 'aotm.ui.';
+export { UI_PREF_PREFIX };
 
 /**
  * A view preference kept across reloads. Only presentation state goes here:
  * filters, sorts, open tabs and collapsed groups. Nothing the server owns.
+ * An optional sanitizer repairs old or malformed stored values before they are
+ * used or written back.
  */
-export function useUiPref<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>] {
+export function useUiPref<T>(
+  key: string,
+  initial: T,
+  sanitize?: (value: unknown, fallback: T) => T,
+): [T, Dispatch<SetStateAction<T>>] {
   const storageKey = `${UI_PREF_PREFIX}${key}`;
+  const sanitizeRef = useRef(sanitize);
+  sanitizeRef.current = sanitize;
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
+  const clean = (raw: unknown): T => {
+    const fn = sanitizeRef.current;
+    return fn ? fn(raw, initialRef.current) : (raw as T);
+  };
   const [value, setValue] = useState<T>(() => {
     try {
       const raw = window.localStorage.getItem(storageKey);
       if (raw === null) return initial;
-      return JSON.parse(raw) as T;
+      return clean(JSON.parse(raw));
     } catch {
       return initial;
     }
@@ -108,12 +123,17 @@ export function useUiPref<T>(key: string, initial: T): [T, Dispatch<SetStateActi
     const onPref = (event: Event) => {
       const detail = (event as CustomEvent<{ key: string; value: unknown }>).detail;
       if (!detail || detail.key !== key) return;
-      setValue(detail.value as T);
+      setValue(clean(detail.value));
     };
     window.addEventListener('aotm:ui-pref', onPref);
     return () => window.removeEventListener('aotm:ui-pref', onPref);
   }, [key]);
   return [value, setValue];
+}
+
+/** A boolean view/comfort preference with a safe value for old or bad storage. */
+export function useBooleanPref(key: string, initial: boolean): [boolean, Dispatch<SetStateAction<boolean>>] {
+  return useUiPref<boolean>(key, initial, normalizeBooleanPreference);
 }
 
 /** Collapsible group state, also remembered across reloads. `true` means open. */

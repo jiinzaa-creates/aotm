@@ -7,6 +7,8 @@
  * throws, so a broken audio stack can never break the game.
  */
 
+import { normalizeVolume, parseBooleanPreference, parseVolumePreference, UI_PREF_PREFIX } from './preferences.ts';
+
 export type SoundCategory = 'combat' | 'reward' | 'interface' | 'alert';
 
 export interface NoteSpec {
@@ -48,8 +50,6 @@ export interface SoundPrefs {
   interface: boolean;
   alerts: boolean;
 }
-
-const UI_PREF_PREFIX = 'aotm.ui.';
 
 const DEFAULT_PREFS: SoundPrefs = {
   master: true,
@@ -175,14 +175,24 @@ function storage(): Storage | null {
   return null;
 }
 
+function readStoredValue(s: Storage, key: string): unknown | undefined {
+  const raw = s.getItem(UI_PREF_PREFIX + key);
+  if (raw === null) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    // Older builds sometimes wrote plain text rather than JSON.
+    return raw;
+  }
+}
+
 function readBool(keys: string[], fallback: boolean): boolean {
   const s = storage();
   if (!s) return fallback;
   for (const key of keys) {
     try {
-      const raw = s.getItem(UI_PREF_PREFIX + key);
-      if (raw === null) continue;
-      return JSON.parse(raw) !== false && raw !== 'false' && raw !== '0';
+      const parsed = parseBooleanPreference(readStoredValue(s, key));
+      if (parsed !== null) return parsed;
     } catch {
       /* try next */
     }
@@ -195,17 +205,10 @@ function readNumber(keys: string[], fallback: number): number {
   if (!s) return fallback;
   for (const key of keys) {
     try {
-      const raw = s.getItem(UI_PREF_PREFIX + key);
-      if (raw === null) continue;
-      const n = Number(JSON.parse(raw));
-      if (Number.isFinite(n)) return n;
+      const parsed = parseVolumePreference(readStoredValue(s, key));
+      if (parsed !== null) return parsed;
     } catch {
-      try {
-        const n = Number(s.getItem(UI_PREF_PREFIX + key));
-        if (Number.isFinite(n)) return n;
-      } catch {
-        /* try next */
-      }
+      /* try next */
     }
   }
   return fallback;
@@ -245,7 +248,7 @@ export function getSoundPreferences(): SoundPrefs {
 
 export function setSoundPrefs(partial: Partial<SoundPrefs>): void {
   const next = { ...partial };
-  if (next.volume !== undefined) next.volume = Math.min(100, Math.max(0, next.volume));
+  if (next.volume !== undefined) next.volume = normalizeVolume(next.volume, readSoundPrefs().volume);
   prefOverride = { ...(prefOverride ?? {}), ...next };
   const s = storage();
   if (s) {

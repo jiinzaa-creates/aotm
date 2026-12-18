@@ -3,6 +3,7 @@ import { ApiError, http } from './api.ts';
 import { actionErrorCopy, readErrorCopy } from './errors.ts';
 import { retryRead } from './connection.ts';
 import { Empty } from './ui.tsx';
+import { useInterfacePrefs } from './usePreferences.ts';
 import AuthScreen, { AGE_LABEL } from './screens/AuthScreen.tsx';
 import CharacterGate from './screens/CharacterGate.tsx';
 import GameShell from './screens/GameShell.tsx';
@@ -76,6 +77,8 @@ function AgeGate({ onConfirmed, onLogout }: { onConfirmed: () => void; onLogout:
 }
 
 export default function App() {
+  // These comfort choices apply to every screen, not only while Settings is open.
+  useInterfacePrefs();
   const [phase, setPhase] = useState<Phase>('loading');
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);

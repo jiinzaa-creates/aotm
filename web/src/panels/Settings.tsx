@@ -3,59 +3,14 @@ import { http } from '../api.ts';
 import { actionErrorCopy, readErrorCopy } from '../errors.ts';
 import type { PanelProps } from '../game-types.ts';
 import type { RecoveryCodeSet, RecoveryCodeStatus } from '../types.ts';
-import { Chip, Panel, useUiPref } from '../ui.tsx';
-import { playCue, unlockAudio } from '../sound.ts';
+import { normalizeVolume } from '../preferences.ts';
+import { useInterfacePrefs } from '../usePreferences.ts';
+import { Chip, Panel, useBooleanPref, useUiPref } from '../ui.tsx';
+import { playCue, readSoundPrefs, unlockAudio } from '../sound.ts';
 import { SHORTCUT_GROUPS } from '../keys.ts';
 import { Glyph } from '../glyphs.tsx';
 import { LegalLinks, LegalOverlay, type LegalDocId } from './Legal.tsx';
 import './gameplay.css';
-
-/**
- * The old build wrote one `aotm.prefs` blob. Its two live switches are read
- * here so nobody loses their choice when the keys move to `aotm.ui.*`.
- */
-const LEGACY_KEY = 'aotm.prefs';
-const LEGACY: { reduceMotion?: boolean; compact?: boolean } = (() => {
-  try {
-    return JSON.parse(window.localStorage.getItem(LEGACY_KEY) ?? '{}') as {
-      reduceMotion?: boolean;
-      compact?: boolean;
-    };
-  } catch {
-    return {};
-  }
-})();
-
-function osPrefersReducedMotion(): boolean {
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return false;
-  }
-}
-
-function osPrefersHighContrast(): boolean {
-  try {
-    return window.matchMedia('(prefers-contrast: more)').matches;
-  } catch {
-    return false;
-  }
-}
-
-type TextSize = 'standard' | 'large' | 'xl';
-
-function normalizeTextSize(value: unknown): TextSize {
-  const key = String(value ?? '')
-    .toLowerCase()
-    .replace(/[\s_-]+/g, '');
-  if (key === 'large' || key === 'l') return 'large';
-  if (key === 'xl' || key === 'extralarge' || key === 'extra') return 'xl';
-  return 'standard';
-}
-
-function defaultTextSize(): TextSize {
-  return 'standard';
-}
 
 function Switch({
   on,
@@ -82,23 +37,27 @@ function Switch({
 }
 
 export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharacter }: PanelProps) {
-  const [reduceMotion, setReduceMotion] = useUiPref(
-    'settings.reduceMotion',
-    LEGACY.reduceMotion !== undefined ? Boolean(LEGACY.reduceMotion) : osPrefersReducedMotion(),
-  );
-  const [compact, setCompact] = useUiPref('settings.compact', Boolean(LEGACY.compact));
-  const [textSizeRaw, setTextSizeRaw] = useUiPref<string>('settings.textSize', defaultTextSize());
-  const textSize = normalizeTextSize(textSizeRaw);
-  const [highContrast, setHighContrast] = useUiPref<boolean>('settings.highContrast', osPrefersHighContrast());
+  const {
+    reduceMotion,
+    setReduceMotion,
+    compact,
+    setCompact,
+    textSize,
+    setTextSize,
+    highContrast,
+    setHighContrast,
+  } = useInterfacePrefs();
+  // Old sound aliases are read once, then the new keys take over.
+  const [soundDefaults] = useState(() => readSoundPrefs());
   // WCAG 2.1.4: the single-character shortcuts can be silenced here, and the
   // same key is read by every listener in the game.
-  const [singleKeys, setSingleKeys] = useUiPref<boolean>('settings.singleKeys', true);
-  const [sound, setSound] = useUiPref<boolean>('settings.sound', true);
-  const [soundVolume, setSoundVolume] = useUiPref<number>('settings.soundVolume', 50);
-  const [soundCombat, setSoundCombat] = useUiPref<boolean>('settings.soundCombat', true);
-  const [soundRewards, setSoundRewards] = useUiPref<boolean>('settings.soundRewards', true);
-  const [soundInterface, setSoundInterface] = useUiPref<boolean>('settings.soundInterface', true);
-  const [soundAlerts, setSoundAlerts] = useUiPref<boolean>('settings.soundAlerts', true);
+  const [singleKeys, setSingleKeys] = useBooleanPref('settings.singleKeys', true);
+  const [sound, setSound] = useBooleanPref('settings.sound', soundDefaults.master);
+  const [soundVolume, setSoundVolume] = useUiPref<number>('settings.soundVolume', soundDefaults.volume, normalizeVolume);
+  const [soundCombat, setSoundCombat] = useBooleanPref('settings.soundCombat', soundDefaults.combat);
+  const [soundRewards, setSoundRewards] = useBooleanPref('settings.soundRewards', soundDefaults.rewards);
+  const [soundInterface, setSoundInterface] = useBooleanPref('settings.soundInterface', soundDefaults.interface);
+  const [soundAlerts, setSoundAlerts] = useBooleanPref('settings.soundAlerts', soundDefaults.alerts);
   const [legal, setLegal] = useState<LegalDocId | null>(null);
   const [bugMessage, setBugMessage] = useState('');
   const [bugBusy, setBugBusy] = useState(false);
@@ -241,23 +200,6 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
     }
   }
 
-  useEffect(() => {
-    try {
-      window.localStorage.removeItem(LEGACY_KEY);
-    } catch {
-      /* nothing to clean up */
-    }
-  }, []);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle('reduce-motion', reduceMotion);
-    root.classList.toggle('compact', compact);
-    root.classList.toggle('text-large', textSize === 'large');
-    root.classList.toggle('text-xl', textSize === 'xl');
-    root.classList.toggle('high-contrast', highContrast);
-  }, [reduceMotion, compact, textSize, highContrast]);
-
   return (
     <div className="settings-panel">
       <header className="panel-headline">
@@ -265,8 +207,8 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
           <p className="kicker">account and comfort</p>
           <h1 className="display">Settings</h1>
           <p className="lede">
-            Preferences live in this browser and load again when you come back. Nothing about your character is stored
-            here — that is all server-side.
+            Preferences live in this browser, apply on every screen and load again when you come back. Nothing about
+            your character is stored here — that is all server-side.
           </p>
         </div>
         <div className="map-power">
@@ -526,7 +468,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
                   type="button"
                   className={textSize === 'standard' ? 'active' : ''}
                   aria-pressed={textSize === 'standard'}
-                  onClick={() => setTextSizeRaw('standard')}
+                  onClick={() => setTextSize('standard')}
                 >
                   Standard
                 </button>
@@ -534,7 +476,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
                   type="button"
                   className={textSize === 'large' ? 'active' : ''}
                   aria-pressed={textSize === 'large'}
-                  onClick={() => setTextSizeRaw('large')}
+                  onClick={() => setTextSize('large')}
                 >
                   Large
                 </button>
@@ -542,7 +484,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
                   type="button"
                   className={textSize === 'xl' ? 'active' : ''}
                   aria-pressed={textSize === 'xl'}
-                  onClick={() => setTextSizeRaw('xl')}
+                  onClick={() => setTextSize('xl')}
                 >
                   Extra large
                 </button>

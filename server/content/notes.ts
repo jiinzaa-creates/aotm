@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-settings-stay-set',
+    date: '2026-12-18',
+    title: 'Your settings stay set',
+    body: 'Reduce motion, compact density, text size and high contrast now apply on every screen from the moment the game opens, instead of waiting until you visit Settings. Old or damaged browser values are repaired to a safe choice without losing your valid settings. Sound and single-key choices get the same repair, and the key list now tells you to use Close when single-key shortcuts are off.',
+    tags: ['play', 'settings', 'access'],
+  },
+  {
     id: '2026-12-failed-actions-say-so',
     date: '2026-12-18',
     title: 'Failed actions say what happened',

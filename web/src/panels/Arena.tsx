@@ -13,6 +13,7 @@ import {
   Segmented,
   SortSelect,
   timeAgo,
+  useBooleanPref,
   useCollapse,
   useUiPref,
 } from '../ui.tsx';
@@ -961,7 +962,7 @@ function ArenaHotkeys({
   disabled: boolean;
   onAction: (action: 'attack' | 'heavy' | 'guard' | 'evade') => void;
 }) {
-  const [singleKeys] = useUiPref<boolean>('settings.singleKeys', true);
+  const [singleKeys] = useBooleanPref('settings.singleKeys', true);
   useEffect(() => {
     if (!singleKeys) return;
     const onKey = (event: KeyboardEvent) => {
