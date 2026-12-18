@@ -554,7 +554,6 @@ export interface ProfileView {
   location: string;
   equipped: { slot: string; name: string; rarity: string; upgrade: number }[];
   bossDamage: number;
-  createdAt: number;
   /** Public look, so a profile shows cosmetics and not a generic sigil. */
   avatar: AvatarView;
   /** Role and name only: no location, presence or account detail. */
@@ -612,7 +611,6 @@ export function profileByName(a: any, b?: any): ProfileView {
     'SELECT SUM(damage) AS total FROM boss_damage WHERE char_id = ?',
     char.id,
   );
-  const created = one<{ created_at: number }>('SELECT created_at FROM characters WHERE id = ?', char.id);
   const guild = one<{ name: string; tag: string }>(
     `SELECT g.name, g.tag
        FROM guild_members m
@@ -636,7 +634,6 @@ export function profileByName(a: any, b?: any): ProfileView {
       .filter(([, item]) => Boolean(item))
       .map(([slot, item]) => ({ slot, name: item!.name, rarity: item!.rarity, upgrade: item!.upgrade })),
     bossDamage: damage?.total ?? 0,
-    createdAt: created?.created_at ?? 0,
     avatar: avatarFor(char.id)!,
     mentorship: mentorshipChip(char.id, viewerId),
     formerName: publicFormerName(char.id),

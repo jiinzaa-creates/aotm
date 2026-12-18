@@ -220,6 +220,24 @@ function promote(username: string): void {
 }
 
 const CARD_KEYS = ['avatar', 'blockedByMe', 'guild', 'isFriend', 'isSelf', 'level', 'name', 'pendingDirection', 'power', 'prestige', 'requestPending', 'species', 'speciesName'].sort();
+const PROFILE_KEYS = [
+  'avatar',
+  'bossDamage',
+  'equipped',
+  'faction',
+  'factionName',
+  'formerName',
+  'guild',
+  'level',
+  'location',
+  'mentorship',
+  'name',
+  'power',
+  'species',
+  'speciesName',
+  'titles',
+  'world',
+].sort();
 
 test('player search is partial, case-insensitive and returns public facts only', { timeout: 90_000 }, async (t) => {
   await startServer();
@@ -281,12 +299,24 @@ test('player search is partial, case-insensitive and returns public facts only',
   // The profile card carries the same facts and the guild badge.
   const profile = await api(ash, `/api/profile/${encodeURIComponent('Bramble Ash')}`);
   assert.equal(profile.status, 200);
+  assert.deepEqual(Object.keys(profile.body).sort(), PROFILE_KEYS);
   assert.equal(profile.body.speciesName, 'Vaelin');
   assert.equal(profile.body.level, 1);
   assert.ok(profile.body.power > 0);
   assert.deepEqual(profile.body.guild, { name: 'Ashfall Choir', tag: 'ASH' });
-  assert.equal('gold' in profile.body, false);
-  assert.equal('userId' in profile.body, false);
+  for (const privateKey of [
+    'gold',
+    'userId',
+    'user_id',
+    'email',
+    'createdAt',
+    'lastSeen',
+    'last_seen',
+    'password',
+    'session',
+  ]) {
+    assert.equal(privateKey in profile.body, false, `the profile must not carry ${privateKey}`);
+  }
 
   const noGuild = await api(ash, `/api/profile/${encodeURIComponent('Cinder Vale')}`);
   assert.equal(noGuild.body.guild, null);
