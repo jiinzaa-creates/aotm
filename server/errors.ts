@@ -40,8 +40,11 @@ export class BadRequestError extends HttpError {
   }
 }
 
+/** The session is expired, revoked or absent; the reload is the way back to sign-in. */
+export const SESSION_ENDED_MESSAGE = 'Your session has ended. Reload the page to sign in again.';
+
 export class UnauthorizedError extends HttpError {
-  constructor(message = 'Not signed in.', code = 'unauthenticated') {
+  constructor(message = SESSION_ENDED_MESSAGE, code = 'unauthenticated') {
     super(401, message, code);
     this.name = 'UnauthorizedError';
   }

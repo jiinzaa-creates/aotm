@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-recovery-doors-stay-open',
+    date: '2026-12-19',
+    title: 'Failed guesses cannot hold your door shut',
+    body: 'Failed sign-in and recovery-code attempts from one connection can no longer use up the attempts for your username everywhere. The stated wait is real, and a correct password or recovery code works once it ends. A kept-active session now renews its browser cookie with the server, so the 14-day sliding sign-in really slides. If a session ends, the message tells you to reload the page to sign in again. A taken username now says to sign in if it is yours or choose another.',
+    tags: ['account', 'security'],
+  },
+  {
     id: '2026-12-unsaved-work-stays',
     date: '2026-12-19',
     title: 'Unsent words get a second chance',

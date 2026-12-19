@@ -15,13 +15,16 @@ import {
   destroySession,
   findUserByName,
   createUser,
+  loginPasswordMatches,
   readSession,
   setActiveCharacter,
+  SESSION_TTL_SECONDS,
   validPassword,
   validUsername,
   verifyPassword,
   type UserRow,
 } from './auth.ts';
+import { SESSION_ENDED_MESSAGE } from './errors.ts';
 import { SESSION_COOKIE } from './http.ts';
 import {
   changePassword,
@@ -690,7 +693,7 @@ function str(value: unknown, field: string, max = 200): string {
 }
 
 function activeChar(ctx: Ctx): Character {
-  if (!ctx.session) throw new HttpError(401, 'Not signed in.', 'unauthenticated');
+  if (!ctx.session) throw new HttpError(401, SESSION_ENDED_MESSAGE, 'unauthenticated');
   const char = loadCharacterByUser(ctx.session.userId);
   if (!char) throw new HttpError(400, 'No active character.', 'no_character');
   return char;
@@ -698,7 +701,7 @@ function activeChar(ctx: Ctx): Character {
 
 /** Admin routes are a separate authority boundary: role first, then character. */
 function adminChar(ctx: Ctx): Character {
-  if (!ctx.session) throw new HttpError(401, 'Not signed in.', 'unauthenticated');
+  if (!ctx.session) throw new HttpError(401, SESSION_ENDED_MESSAGE, 'unauthenticated');
   if (ctx.session.role !== 'admin') throw new HttpError(403, 'Admin access required.', 'admin_required');
   return activeChar(ctx);
 }
@@ -1236,12 +1239,16 @@ export const routes: RouteDef[] = [
       // A deleted account's name is refused exactly like a live one: the same
       // status and the same words, so nothing reveals which names once existed.
       if (findUserByName(body.username) || nameIsTombstoned('username', body.username)) {
-        throw new HttpError(409, 'That username is taken.', 'username_taken');
+        throw new HttpError(
+          409,
+          'That username cannot be used. Sign in if it is yours, or choose another.',
+          'username_taken',
+        );
       }
       const user = createUser(body.username, body.password, Date.now());
       track('account_created', { userId: user.id });
       const token = createSession(user.id);
-      ctx.cookie(SESSION_COOKIE, token, 14 * 24 * 3600);
+      ctx.cookie(SESSION_COOKIE, token, SESSION_TTL_SECONDS);
       return { user: { id: user.id, username: user.username, role: user.role }, characters: [] };
     },
   },
@@ -1275,10 +1282,16 @@ export const routes: RouteDef[] = [
     handler: (ctx) => {
       rateLimit(`auth:${ctx.ip}`, config.limits.authAttempts.limit, config.limits.authAttempts.windowMs);
       const body = validateBody(credentialsSchema, ctx.body);
-      rateLimit(`auth:user:${body.username.trim().toLowerCase()}`, config.limits.authAttempts.limit, config.limits.authAttempts.windowMs);
+      // Key the name limiter with this connection's IP. A stranger on another IP
+      // must not be able to spend the owner's attempts and lock the name out.
+      rateLimit(
+        `auth:user:${body.username.trim().toLowerCase()}:${ctx.ip}`,
+        config.limits.authAttempts.limit,
+        config.limits.authAttempts.windowMs,
+      );
       const user = findUserByName(body.username);
-      const password = body.password;
-      if (!user || !verifyPassword(password, user.pass_hash)) {
+      const passwordOk = loginPasswordMatches(user, body.password);
+      if (!user || !passwordOk) {
         // Bounded by the auth rate limit and useful to the anomaly rules; the
         // attempted name is kept for the operator, never the password.
         audit(null, 'auth_failed', { username: body.username.slice(0, 64), ip: ctx.ip });
@@ -1296,7 +1309,7 @@ export const routes: RouteDef[] = [
         );
       }
       const token = createSession(user.id);
-      ctx.cookie(SESSION_COOKIE, token, 14 * 24 * 3600);
+      ctx.cookie(SESSION_COOKIE, token, SESSION_TTL_SECONDS);
       const chars = charactersForUser(user.id).map(summariseCharacter);
       return {
         user: { id: user.id, username: user.username, role: user.role },
@@ -1327,7 +1340,7 @@ export const routes: RouteDef[] = [
     path: '/api/auth/change-password',
     handler: (ctx) => {
       const userId = ctx.session!.userId;
-      rateLimit(`pwchange:${userId}`, 5, 900_000);
+      rateLimit(`pwchange:${userId}:${ctx.ip}`, 5, 900_000);
       const body = validateBody(changePasswordSchema, ctx.body);
       const user = one<UserRow>('SELECT * FROM users WHERE id = ?', userId);
       if (!user) throw new HttpError(401, 'Your session has ended. Sign in again.', 'no_session');
@@ -1348,7 +1361,7 @@ export const routes: RouteDef[] = [
     cacheControl: 'no-store',
     handler: (ctx) => {
       const userId = ctx.session!.userId;
-      rateLimit(`recovery:${userId}`, 5, 3_600_000);
+      rateLimit(`recovery:${userId}:${ctx.ip}`, 5, 3_600_000);
       const body = validateBody(recoveryCodesSchema, ctx.body);
       const user = one<UserRow>('SELECT * FROM users WHERE id = ?', userId);
       if (!user) throw new HttpError(401, 'Your session has ended. Sign in again.', 'no_session');
@@ -1374,7 +1387,7 @@ export const routes: RouteDef[] = [
       const body = validateBody(resetPasswordSchema, ctx.body);
       const name = body.username.trim().toLowerCase().slice(0, 64);
       rateLimit(`reset:ip:${ctx.ip}`, 10, 900_000);
-      rateLimit(`reset:user:${name}`, 5, 900_000);
+      rateLimit(`reset:user:${name}:${ctx.ip}`, 5, 900_000);
       const passError = validPassword(body.newPassword);
       if (passError) throw new HttpError(400, passError, 'bad_password');
       return { ok: true, ...resetPassword(body.username, body.code, body.newPassword, ctx.ip) };

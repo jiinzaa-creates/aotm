@@ -6,11 +6,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { readSession, type SessionInfo } from './auth.ts';
+import { readSession, SESSION_TTL_SECONDS, type SessionInfo } from './auth.ts';
 import { now } from './core.ts';
 import { config } from './config.ts';
 import { maintenanceExempt, maintenanceState } from './maintenance.ts';
-import { HttpError, RateLimitError, errorPayload, isAppError } from './errors.ts';
+import { HttpError, RateLimitError, SESSION_ENDED_MESSAGE, errorPayload, isAppError } from './errors.ts';
 import { isCrossSiteOrigin, requestOrigin, writeOriginAllowed } from './origins.ts';
 import { logger, logError, recordRequest } from './logger.ts';
 
@@ -96,20 +96,20 @@ const buckets = new Map<string, Bucket>();
 export function rateLimit(key: string, limit: number, windowMs: number): void {
   const t = now();
   let bucket = buckets.get(key);
-  if (!bucket || bucket.resetAt < t) {
+  if (!bucket || bucket.resetAt <= t) {
     bucket = { count: 0, resetAt: t + windowMs };
     buckets.set(key, bucket);
   }
   bucket.count++;
   if (bucket.count > limit) {
-    const secs = Math.ceil((bucket.resetAt - t) / 1000);
+    const secs = Math.max(1, Math.ceil((bucket.resetAt - t) / 1000));
     throw new RateLimitError(`Too many requests. Try again in ${secs}s.`, secs);
   }
 }
 
 setInterval(() => {
   const t = now();
-  for (const [k, b] of buckets) if (b.resetAt < t) buckets.delete(k);
+  for (const [k, b] of buckets) if (b.resetAt <= t) buckets.delete(k);
 }, 60_000).unref?.();
 
 /* --------------------------------------------------------------- router --- */
@@ -299,6 +299,17 @@ export function makeRouter(routes: RouteDef[]) {
         res.setHeader('Set-Cookie', sessionCookie(name, '', 0));
       },
     };
+    // A sliding session must slide its cookie too, or the browser drops it at
+    // the old expiry while the server row is still alive. Auth endpoints that
+    // set or clear their own cookie are left alone.
+    const managesOwnCookie =
+      url.pathname === '/api/auth/register' ||
+      url.pathname === '/api/auth/login' ||
+      url.pathname === '/api/auth/reset-password' ||
+      url.pathname === '/api/auth/logout';
+    if (ctx.session?.renewed && ctx.token && !managesOwnCookie) {
+      ctx.cookie(SESSION_COOKIE, ctx.token, SESSION_TTL_SECONDS);
+    }
 
     try {
       if (method !== 'GET' && maintenanceState().enabled && !maintenanceExempt(url.pathname)) {
@@ -315,7 +326,7 @@ export function makeRouter(routes: RouteDef[]) {
       assertWriteOrigin(req);
       ctx.body = await readBody(req);
       if (!found.public) {
-        if (!ctx.session) throw new HttpError(401, 'Not signed in.', 'unauthenticated');
+        if (!ctx.session) throw new HttpError(401, SESSION_ENDED_MESSAGE, 'unauthenticated');
         rateLimit(`user:${ctx.session.userId}`, config.limits.user.limit, config.limits.user.windowMs);
       }
       rateLimit(`ip:${ip}`, config.limits.ip.limit, config.limits.ip.windowMs);
@@ -343,6 +354,7 @@ export function makeRouter(routes: RouteDef[]) {
     } catch (err) {
       if (isAppError(err)) {
         if (err.status >= 500) logError('request_failed', err, { requestId, path: url.pathname, method });
+        if (err instanceof RateLimitError) headers['Retry-After'] = String(err.retryAfterSec);
         send(err.status, errorPayload(err, requestId));
       } else {
         logError('request_crashed', err, { requestId, path: url.pathname, method });

@@ -533,7 +533,7 @@ test('account export and deletion', { timeout: 120_000 }, async (t) => {
     });
     assert.equal(again.status, 409);
     assert.equal(again.body.error.code, 'username_taken');
-    assert.equal(again.body.error.message, 'That username is taken.');
+    assert.equal(again.body.error.message, 'That username cannot be used. Sign in if it is yours, or choose another.');
 
     const fresh = await call('/api/auth/register', {
       body: { username: `new_${RUN}`, password: PASSWORD, ageConfirmed: true },

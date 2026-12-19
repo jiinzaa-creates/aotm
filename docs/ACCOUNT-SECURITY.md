@@ -25,10 +25,10 @@ The plaintext is returned by exactly one response, `POST
 
 | Call | Auth | Limits | Result |
 | --- | --- | --- | --- |
-| `POST /api/auth/change-password` `{currentPassword,newPassword}` | session | 5 / 15 min per user | wrong current: `401 bad_credentials` (audited); same password: `400 password_unchanged`; short new: `400 bad_password`; success: rehash scrypt, delete the account's other sessions, keep the current one, close the account's sockets, return `{sessionsEnded}` |
-| `POST /api/auth/recovery-codes` `{currentPassword}` | session | 5 / hour per user | wrong current: `401 bad_credentials`; success: `{codes: 8, createdAt}`, one time only, old set dies |
+| `POST /api/auth/change-password` `{currentPassword,newPassword}` | session | 5 / 15 min per user and IP | wrong current: `401 bad_credentials` (audited); same password: `400 password_unchanged`; short new: `400 bad_password`; success: rehash scrypt, delete the account's other sessions, keep the current one, close the account's sockets, return `{sessionsEnded}` |
+| `POST /api/auth/recovery-codes` `{currentPassword}` | session | 5 / hour per user and IP | wrong current: `401 bad_credentials`; success: `{codes: 8, createdAt}`, one time only, old set dies |
 | `GET /api/auth/recovery-codes` | session | — | `{total, remaining, createdAt}`; never a code, never a hash |
-| `POST /api/auth/reset-password` `{username,code,newPassword}` | public | 10 / 15 min per IP and 5 / 15 min per username | success: `{ok, sessionsEnded}`, one row marked used, password rehashed, **every** session deleted, no cookie set; every refusal is `401 reset_refused` |
+| `POST /api/auth/reset-password` `{username,code,newPassword}` | public | 10 / 15 min per IP and 5 / 15 min per username and IP | success: `{ok, sessionsEnded}`, one row marked used, password rehashed, **every** session deleted, no cookie set; every refusal is `401 reset_refused` |
 
 A refused change writes `auth.password_change_refused` with the user id, the
 name and the IP. A success writes `auth.password_changed` with those and
@@ -64,7 +64,7 @@ A password change deletes every session row except the one that made the
 request. The account's live sockets are closed with `forceDisconnect`, which is
 per character, not per session: the current tab reconnects with the cookie it
 still holds, and a tab whose session was deleted is refused on its next request
-or reconnect. A reset deletes every session, so every tab signs in again.
+or reconnect. A reset deletes every session, so every tab signs in again. An active session's expiry slides forward at most once an hour; the HTTP layer renews the session cookie with the same lifetime whenever that happens, so the browser does not drop a kept-active session at its first 14 days. Login and reset rate limits are keyed per username and IP, so failed guesses from a stranger's connection cannot spend the owner's attempts.
 
 ## The screens
 

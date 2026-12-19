@@ -9,7 +9,10 @@ const SCRYPT_N = 16384;
 const SCRYPT_R = 8;
 const SCRYPT_P = 1;
 const KEY_LEN = 64;
-const SESSION_TTL_MS = config.sessionTtlHours * 60 * 60 * 1000;
+export const SESSION_TTL_SECONDS = config.sessionTtlHours * 60 * 60;
+const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
+/* Refresh a session at most once an hour, or halfway through a shorter lifetime. */
+const SESSION_REFRESH_AFTER_MS = Math.min(60 * 60 * 1000, SESSION_TTL_MS / 2);
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16);
@@ -34,6 +37,18 @@ export function verifyPassword(password: string, stored: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** A valid hash of a value no one knows, so an unknown name does the same scrypt work. */
+const DUMMY_PASSWORD_HASH = hashPassword(randomBytes(32).toString('hex'));
+
+/**
+ * Check a sign-in password without a fast path for unknown names. The caller must
+ * still refuse when no user row was found.
+ */
+export function loginPasswordMatches(user: UserRow | undefined, password: string): boolean {
+  const ok = verifyPassword(password, user ? user.pass_hash : DUMMY_PASSWORD_HASH);
+  return user !== undefined && ok;
 }
 
 export type UserRole = 'player' | 'admin';
@@ -126,6 +141,8 @@ export interface SessionInfo {
   username: string;
   activeChar: string | null;
   role: UserRole;
+  /** True when this read extended the session, so the cookie must slide too. */
+  renewed: boolean;
 }
 
 export function readSession(token: string): SessionInfo | null {
@@ -144,7 +161,8 @@ export function readSession(token: string): SessionInfo | null {
     sha256(token),
   );
   if (!row) return null;
-  if (row.expires_at < now()) {
+  const at = now();
+  if (row.expires_at < at) {
     run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
     return null;
   }
@@ -154,11 +172,13 @@ export function readSession(token: string): SessionInfo | null {
     run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
     return null;
   }
-  // sliding expiry, refreshed at most once per hour to keep the write path cheap
-  if (row.expires_at - now() < SESSION_TTL_MS - 60 * 60 * 1000) {
-    run('UPDATE sessions SET expires_at = ? WHERE token_hash = ?', now() + SESSION_TTL_MS, sha256(token));
+  // Sliding expiry: extend the row and tell HTTP to renew the browser cookie.
+  let renewed = false;
+  if (row.expires_at - at < SESSION_TTL_MS - SESSION_REFRESH_AFTER_MS) {
+    run('UPDATE sessions SET expires_at = ? WHERE token_hash = ?', at + SESSION_TTL_MS, sha256(token));
+    renewed = true;
   }
-  return { userId: row.user_id, username: row.username, activeChar: row.active_char, role: row.role };
+  return { userId: row.user_id, username: row.username, activeChar: row.active_char, role: row.role, renewed };
 }
 
 export function destroySession(token: string): void {
