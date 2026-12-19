@@ -13,6 +13,7 @@ import {
   timeAgo,
   useCollapse,
   useUiPref,
+  useUnsavedWarning,
 } from '../ui.tsx';
 import { http } from '../api.ts';
 import { connectionChip } from '../connection.ts';
@@ -45,6 +46,14 @@ function noticeTab(action: NoticeAction, kind: NoticeKind): Parameters<PanelProp
   return action;
 }
 
+type MailCompose = {
+  to: string;
+  subject: string;
+  body: string;
+  gold: string;
+  items: { inventoryId: string; qty: number }[];
+};
+
 export default function SocialPanel({ game, navigate }: PanelProps) {
   const state = game.state!;
   const self = state.character.name;
@@ -69,13 +78,9 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   const [mentorshipHistoryDone, setMentorshipHistoryDone] = useState(false);
   const [openLetter, setOpenLetter] = useState<MailEntry | null>(null);
   const [discard, setDiscard] = useState<MailEntry | null>(null);
-  const [compose, setCompose] = useState<{
-    to: string;
-    subject: string;
-    body: string;
-    gold: string;
-    items: { inventoryId: string; qty: number }[];
-  } | null>(null);
+  const [compose, setCompose] = useState<MailCompose | null>(null);
+  const [composeDirty, setComposeDirty] = useState(false);
+  const [discardCompose, setDiscardCompose] = useState(false);
   const [mailBusy, setMailBusy] = useState('');
   const [pending, setPending] = useState('');
   // Batch 51: find a character by part of a name, then open the same doors the
@@ -114,6 +119,17 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   });
   const [query, setQuery] = useUiPref('social.search', '');
   const [ledgerAll, setLedgerAll] = useUiPref('social.ledgerAll', false);
+  const unsavedMessage =
+    compose && composeDirty
+      ? `The letter${compose.to.trim() ? ` to ${compose.to.trim()}` : ''} has not been sent.`
+      : message.trim()
+        ? 'Your unsent whisper will be lost.'
+        : reportNote.trim()
+          ? 'Your unsent report note will be lost.'
+          : mentorName.trim()
+            ? 'Your typed mentorship name will be lost.'
+            : '';
+  useUnsavedWarning(Boolean(unsavedMessage), unsavedMessage);
 
   const loadFriends = useCallback(async () => {
     try {
@@ -494,6 +510,25 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
 
   function startCompose(to = '', subject = '') {
     setCompose({ to, subject: subject.slice(0, 80), body: '', gold: '', items: [] });
+    setComposeDirty(false);
+    setDiscardCompose(false);
+  }
+
+  function editCompose(next: MailCompose) {
+    setCompose(next);
+    setComposeDirty(true);
+  }
+
+  function closeCompose() {
+    setCompose(null);
+    setComposeDirty(false);
+    setDiscardCompose(false);
+  }
+
+  function requestCloseCompose() {
+    if (mailBusy === 'send') return;
+    if (composeDirty && compose) setDiscardCompose(true);
+    else closeCompose();
   }
 
   function replyTo(letter: MailEntry) {
@@ -506,12 +541,12 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
   function attachItem(inventoryId: string) {
     if (!compose) return;
     if (compose.items.some((entry) => entry.inventoryId === inventoryId)) return;
-    setCompose({ ...compose, items: [...compose.items, { inventoryId, qty: 1 }] });
+    editCompose({ ...compose, items: [...compose.items, { inventoryId, qty: 1 }] });
   }
 
   function setAttachQty(inventoryId: string, qty: number) {
     if (!compose) return;
-    setCompose({
+    editCompose({
       ...compose,
       items: compose.items.map((entry) =>
         entry.inventoryId === inventoryId ? { ...entry, qty: Math.max(1, Math.floor(qty) || 1) } : entry,
@@ -532,7 +567,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
         items: compose.items.map((entry) => ({ inventoryId: entry.inventoryId, qty: entry.qty })),
       });
       if (result) {
-        setCompose(null);
+        closeCompose();
         await loadMail();
         void game.refresh();
       }
@@ -1515,14 +1550,14 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
         )}
       </Modal>
 
-      <Modal open={Boolean(compose)} onClose={() => setCompose(null)} title="Write a letter" wide>
+      <Modal open={Boolean(compose)} onClose={requestCloseCompose} title="Write a letter" wide>
         {compose && (
           <form className="mail-compose" onSubmit={sendLetter}>
             <label className="field">
               <span>To</span>
               <input
                 value={compose.to}
-                onChange={(e) => setCompose({ ...compose, to: e.target.value })}
+                onChange={(e) => editCompose({ ...compose, to: e.target.value })}
                 maxLength={32}
                 placeholder="exact character name"
                 required
@@ -1530,7 +1565,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
               {friends.friends.length > 0 && (
                 <select
                   value=""
-                  onChange={(e) => e.target.value && setCompose({ ...compose, to: e.target.value })}
+                  onChange={(e) => e.target.value && editCompose({ ...compose, to: e.target.value })}
                   aria-label="Pick a friend"
                 >
                   <option value="">pick a friend…</option>
@@ -1546,7 +1581,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
               <span>Subject</span>
               <input
                 value={compose.subject}
-                onChange={(e) => setCompose({ ...compose, subject: e.target.value })}
+                onChange={(e) => editCompose({ ...compose, subject: e.target.value })}
                 maxLength={80}
                 required
               />
@@ -1555,7 +1590,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
               <span>Letter</span>
               <textarea
                 value={compose.body}
-                onChange={(e) => setCompose({ ...compose, body: e.target.value })}
+                onChange={(e) => editCompose({ ...compose, body: e.target.value })}
                 maxLength={4000}
                 rows={6}
                 placeholder="Words that wait until they read them."
@@ -1568,7 +1603,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 min={0}
                 max={state.character.gold}
                 value={compose.gold}
-                onChange={(e) => setCompose({ ...compose, gold: e.target.value })}
+                onChange={(e) => editCompose({ ...compose, gold: e.target.value })}
                 placeholder={`you hold ${state.character.gold}`}
               />
             </label>
@@ -1612,7 +1647,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                       type="button"
                       className="btn tiny ghost"
                       onClick={() =>
-                        setCompose({
+                        editCompose({
                           ...compose,
                           items: compose.items.filter((row) => row.inventoryId !== entry.inventoryId),
                         })
@@ -1628,7 +1663,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
               <button className="btn primary" type="submit" disabled={mailBusy === 'send' || !compose.to.trim()}>
                 Send letter
               </button>
-              <button className="btn ghost" type="button" onClick={() => setCompose(null)}>
+              <button className="btn ghost" type="button" onClick={requestCloseCompose} disabled={mailBusy === 'send'}>
                 Cancel
               </button>
             </div>
@@ -1639,6 +1674,19 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
           </form>
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={discardCompose}
+        title="Discard this letter?"
+        confirmLabel="Discard letter"
+        busy={mailBusy === 'send'}
+        onClose={() => setDiscardCompose(false)}
+        onConfirm={closeCompose}
+      >
+        {compose
+          ? `The letter${compose.to.trim() ? ` to ${compose.to.trim()}` : ''} has not been sent. Its subject, words${compose.gold.trim() ? ', gold' : ''}${compose.items.length > 0 ? ', and attachments' : ''} will be lost.`
+          : 'The letter has not been sent and will be lost.'}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={Boolean(discard)}

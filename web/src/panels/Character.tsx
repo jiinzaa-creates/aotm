@@ -27,6 +27,7 @@ import {
   rarityColor,
   useCollapse,
   useUiPref,
+  useUnsavedWarning,
   UI_PREF_PREFIX,
 } from '../ui.tsx';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
@@ -60,6 +61,14 @@ const ALLOCATE_PER_REQUEST = 10;
 
 /** Same order the server uses for equipment slots. */
 const SLOT_ORDER = ['weapon', 'head', 'chest', 'legs', 'hands', 'feet', 'ring', 'amulet', 'relic'];
+
+function samePicks(a: AppearancePicks, b: AppearancePicks): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if ((a[key] ?? '') !== (b[key] ?? '')) return false;
+  }
+  return true;
+}
 
 export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
   const state = game.state!;
@@ -145,16 +154,10 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
   const catalog = (boot.customization as CustomizationCatalog | undefined) ?? null;
   const [mirrorOpen, setMirrorOpen] = useState(false);
   const [mirrorPicks, setMirrorPicks] = useState<AppearancePicks>({});
+  const [mirrorStart, setMirrorStart] = useState<AppearancePicks>({});
   const [mirrorError, setMirrorError] = useState('');
   const [mirrorBusy, setMirrorBusy] = useState(false);
-
-  function openMirror() {
-    if (!catalog) return;
-    const current = picksFromView(avatar?.customization);
-    setMirrorPicks(Object.keys(current).length > 0 ? current : defaultPicks(catalog, character.species));
-    setMirrorError('');
-    setMirrorOpen(true);
-  }
+  const [discardMirror, setDiscardMirror] = useState(false);
 
   // A new name, same legend. The availability comes from the server; the panel
   // only renders the date it was given and never runs its own clock.
@@ -163,10 +166,55 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
   const [newName, setNewName] = useState('');
   const [renameError, setRenameError] = useState('');
   const [renameBusy, setRenameBusy] = useState(false);
+  const [discardRename, setDiscardRename] = useState(false);
+
+  const renameDirty = renameOpen && newName.trim().length > 0;
+  const mirrorDirty = mirrorOpen && !samePicks(mirrorPicks, mirrorStart);
+  const characterUnsavedMessage = renameDirty
+    ? 'Your typed new character name will be lost.'
+    : mirrorDirty
+      ? 'Your unsaved appearance changes will be lost.'
+      : '';
+  useUnsavedWarning(Boolean(characterUnsavedMessage), characterUnsavedMessage);
+
+  function closeMirror() {
+    setMirrorOpen(false);
+    setMirrorStart({});
+    setDiscardMirror(false);
+  }
+
+  function requestCloseMirror() {
+    if (mirrorBusy) return;
+    if (mirrorDirty) setDiscardMirror(true);
+    else closeMirror();
+  }
+
+  function closeRename() {
+    setRenameOpen(false);
+    setDiscardRename(false);
+  }
+
+  function requestCloseRename() {
+    if (renameBusy) return;
+    if (renameDirty) setDiscardRename(true);
+    else closeRename();
+  }
+
+  function openMirror() {
+    if (!catalog) return;
+    const current = picksFromView(avatar?.customization);
+    const next = Object.keys(current).length > 0 ? current : defaultPicks(catalog, character.species);
+    setMirrorPicks(next);
+    setMirrorStart(next);
+    setMirrorError('');
+    setDiscardMirror(false);
+    setMirrorOpen(true);
+  }
 
   async function openRename() {
     setRenameError('');
     setNewName('');
+    setDiscardRename(false);
     setRenameView(null);
     setRenameOpen(true);
     try {
@@ -185,7 +233,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       await http('/api/character/rename', { name: newName.trim() });
       await game.refresh();
       setAvatarKey((key) => key + 1);
-      setRenameOpen(false);
+      closeRename();
     } catch (err) {
       setRenameError(actionErrorCopy(err, 'The registrar refused the name.'));
       try {
@@ -217,7 +265,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       await http('/api/appearance', { appearance: mirrorPicks });
       await game.refresh();
       setAvatarKey((key) => key + 1);
-      setMirrorOpen(false);
+      closeMirror();
     } catch (err) {
       setMirrorError(actionErrorCopy(err, 'The mirror refused the change.'));
     } finally {
@@ -1441,7 +1489,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
         The journey continues, and nothing else is lost. This vow will not pay its title.
       </ConfirmDialog>
 
-      <Modal open={renameOpen} onClose={() => setRenameOpen(false)} title="A new name, same legend">
+      <Modal open={renameOpen} onClose={requestCloseRename} title="A new name, same legend">
         <p className="fineprint">
           A name is free: there is no fee, no item and no token, now or later. The Mirror costs nothing, so a rename
           does too.
@@ -1503,14 +1551,14 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
           >
             {renameBusy ? 'Naming…' : 'Take the name'}
           </button>
-          <button className="btn ghost" disabled={renameBusy} onClick={() => setRenameOpen(false)}>
+          <button className="btn ghost" disabled={renameBusy} onClick={requestCloseRename}>
             Keep {character.name}
           </button>
         </div>
       </Modal>
 
       {catalog && (
-        <Modal open={mirrorOpen} onClose={() => setMirrorOpen(false)} title="Mirror" wide>
+        <Modal open={mirrorOpen} onClose={requestCloseMirror} title="Mirror" wide>
           <p className="fineprint">
             Free and unlimited. Pick a presentation, face, skin and base aura; the server checks every choice. An
             equipped aura effect replaces the base aura until you take it off. Nothing here changes power, gold or
@@ -1545,12 +1593,34 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
             <button className="btn primary" disabled={mirrorBusy} onClick={() => void saveMirror()}>
               {mirrorBusy ? 'Setting the look…' : 'Save look'}
             </button>
-            <button className="btn ghost" disabled={mirrorBusy} onClick={() => setMirrorOpen(false)}>
+            <button className="btn ghost" disabled={mirrorBusy} onClick={requestCloseMirror}>
               Cancel
             </button>
           </div>
         </Modal>
       )}
+
+      <ConfirmDialog
+        open={discardRename}
+        title="Discard this new name?"
+        confirmLabel="Discard name"
+        busy={renameBusy}
+        onClose={() => setDiscardRename(false)}
+        onConfirm={closeRename}
+      >
+        The name “{newName.trim()}” has not been saved. {character.name} stays your name.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={discardMirror}
+        title="Discard these appearance changes?"
+        confirmLabel="Discard changes"
+        busy={mirrorBusy}
+        onClose={() => setDiscardMirror(false)}
+        onConfirm={closeMirror}
+      >
+        The look you picked in the Mirror has not been saved. {character.name} keeps the current look.
+      </ConfirmDialog>
     </div>
   );
 }

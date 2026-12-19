@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { ATTR_LABELS } from '../game-types.ts';
-import { Panel, RarityChip, formatCount } from '../ui.tsx';
+import { Panel, RarityChip, formatCount, useUnsavedWarning } from '../ui.tsx';
 import { http } from '../api.ts';
+import { reconcileTradeOffer, sameTradeOffer, type TradeOfferSnapshot } from '../drafts.ts';
 import type { TradeItemView, TradeView } from '../types.ts';
 import './Trade.css';
 
@@ -40,7 +41,8 @@ export default function TradePanel({ game, navigate }: PanelProps) {
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [askingReport, setAskingReport] = useState(false);
-  const version = useRef(-1);
+  const [offerNotice, setOfferNotice] = useState(false);
+  const baseline = useRef<TradeOfferSnapshot | null>(null);
 
   async function load() {
     try {
@@ -79,13 +81,44 @@ export default function TradePanel({ game, navigate }: PanelProps) {
     };
   }, []);
 
-  // A new version is a new offer: rebuild the local editor from the server.
+  // Keep an unsaved local offer in place when the server offer changes in
+  // another tab or from the other player. Only an untouched editor follows the
+  // newer server offer; a changed one gets a visible notice instead.
   useEffect(() => {
-    if (!trade || trade.version === version.current) return;
-    version.current = trade.version;
-    setGold(String(trade.you.gold));
-    setPicked(trade.you.items.map((item) => item.inventoryId));
-  }, [trade]);
+    if (!trade) {
+      baseline.current = null;
+      setOfferNotice(false);
+      return;
+    }
+    const next: TradeOfferSnapshot = {
+      gold: String(trade.you.gold),
+      items: trade.you.items.map((item) => item.inventoryId),
+    };
+    const previous = baseline.current;
+    if (!previous) {
+      baseline.current = next;
+      setGold(next.gold);
+      setPicked(next.items);
+      setOfferNotice(false);
+      return;
+    }
+    if (sameTradeOffer(previous, next)) return;
+    const decision = reconcileTradeOffer({ gold, items: picked }, previous, next);
+    baseline.current = next;
+    if (decision.conflict) {
+      setOfferNotice(true);
+    } else {
+      setGold(decision.next.gold);
+      setPicked(decision.next.items);
+      setOfferNotice(false);
+    }
+  }, [trade, gold, picked]);
+
+  const offerDirty = Boolean(
+    trade && baseline.current && !sameTradeOffer({ gold, items: picked }, baseline.current),
+  );
+  const offerUnsavedMessage = offerDirty ? 'Your unsaved trade offer will be lost.' : '';
+  useUnsavedWarning(Boolean(offerUnsavedMessage), offerUnsavedMessage);
 
   async function act(path: string, body: unknown = {}) {
     setBusy(true);
@@ -199,6 +232,25 @@ export default function TradePanel({ game, navigate }: PanelProps) {
 
           {trade.canEdit && (
             <section className="trade-editor">
+              {offerNotice && (
+                <p className="fineprint" role="status">
+                  The offer changed in another tab or from your partner. Your unsaved gold and item picks are still
+                  here; Save offer will replace the newer offer.{' '}
+                  <button
+                    type="button"
+                    className="btn tiny ghost"
+                    onClick={() => {
+                      const latest = baseline.current;
+                      if (!latest) return;
+                      setGold(latest.gold);
+                      setPicked([...latest.items]);
+                      setOfferNotice(false);
+                    }}
+                  >
+                    Use the newer offer
+                  </button>
+                </p>
+              )}
               <label className="trade-gold-input">
                 <span>Gold to give</span>
                 <input

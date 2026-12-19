@@ -3,7 +3,8 @@ import { useGame } from '../useGame.ts';
 import type { PanelProps, TabId } from '../game-types.ts';
 import type { AvatarView, Bootstrap, CombatRewards, GameState, MeResponse, UpcomingEventView } from '../types.ts';
 import { http } from '../api.ts';
-import { Bar, Chip, Modal, useBooleanPref, useUiPref } from '../ui.tsx';
+import { Bar, Chip, ConfirmDialog, Modal, useBooleanPref, useUiPref } from '../ui.tsx';
+import { unsavedMessages } from '../unsaved.ts';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
 import { clockNow, localText, relativeText, syncClock } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
@@ -170,6 +171,11 @@ export default function GameShell({
     };
   }, []);
   const [tab, setTab] = useState<TabId>(() => tabFromHash() ?? 'world');
+  const [pendingNav, setPendingNav] = useState<
+    | { kind: 'tab'; target: TabId; messages: string[] }
+    | { kind: 'side'; target: SideTab; messages: string[] }
+    | null
+  >(null);
   const firstTabRef = useRef(true);
   useEffect(() => {
     if (firstTabRef.current) {
@@ -184,6 +190,32 @@ export default function GameShell({
   // The right rail is one card with three tabs, so it never competes with the
   // main panel. The choice is remembered, and the summary stays the default.
   const [sideTab, setSideTab] = useUiPref<SideTab>('side.tab', 'you');
+  const requestTab = useCallback(
+    (next: TabId): boolean => {
+      if (next === tab) return true;
+      const messages = unsavedMessages('main');
+      if (messages.length > 0) {
+        setPendingNav({ kind: 'tab', target: next, messages });
+        return false;
+      }
+      setTab(next);
+      return true;
+    },
+    [tab],
+  );
+  const requestSideTab = useCallback(
+    (next: SideTab): boolean => {
+      if (next === sideTab) return true;
+      const messages = unsavedMessages('side');
+      if (messages.length > 0) {
+        setPendingNav({ kind: 'side', target: next, messages });
+        return false;
+      }
+      setSideTab(next);
+      return true;
+    },
+    [setSideTab, sideTab],
+  );
   const [chatSeen, setChatSeen] = useState(0);
   const firstSideTabSoundRef = useRef(true);
   useEffect(() => {
@@ -291,11 +323,12 @@ export default function GameShell({
   useEffect(() => {
     const onHash = () => {
       const next = tabFromHash();
-      if (next) setTab(next);
+      if (!next) return;
+      if (!requestTab(next)) window.history.replaceState(null, '', `#${tab}`);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+  }, [requestTab, tab]);
 
   const badges: Partial<Record<TabId, number>> = {};
   if (state.quests.counts.complete > 0) badges.quests = state.quests.counts.complete;
@@ -423,14 +456,14 @@ export default function GameShell({
         game.toast('Finish the fight first. The other panels open when it ends.', 'bad');
         return;
       }
-      setTab(target);
+            requestTab(target);
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('keydown', onKey);
     };
-  }, [game, navClosed, singleKeys]);
+  }, [game, navClosed, requestTab, singleKeys]);
 
   // Settings can open the same list for a player who cannot press `?`.
   useEffect(() => {
@@ -443,7 +476,7 @@ export default function GameShell({
     game,
     boot,
     me,
-    navigate: setTab,
+    navigate: requestTab,
     onLogout,
     onSwitchCharacter: () => onSwitchCharacter({ ...me, state: null }),
   };
@@ -560,7 +593,7 @@ export default function GameShell({
             <div className="header-gold mono">
               <Glyph name="tag" size={14} /> {state.character.gold.toLocaleString()}
             </div>
-            <button className="header-avatar" onClick={() => setTab('character')} title={state.character.name}>
+            <button className="header-avatar" onClick={() => requestTab('character')} title={state.character.name}>
               <AvatarCard avatar={meAvatar} size="sm" />
             </button>
           </div>
@@ -571,7 +604,7 @@ export default function GameShell({
           active={tab}
           badges={badges}
           isDisabled={(item) => navClosed(item.id)}
-          onNavigate={setTab}
+          onNavigate={requestTab}
         />
       </div>
 
@@ -623,7 +656,7 @@ export default function GameShell({
             <CombatStage game={game} onFinished={onCombatFinished} />
           ) : (
             <>
-              {tab === 'world' && <FirstStepsCard game={game} navigate={setTab} />}
+              {tab === 'world' && <FirstStepsCard game={game} navigate={requestTab} />}
               {panelHint && hintWaiting && (
                 <div className="panel-hint" role="note">
                   <p>
@@ -644,14 +677,14 @@ export default function GameShell({
 
         <aside className="side" aria-label="Secondary panel">
           <div className="side-tabs" role="tablist" aria-label="Secondary panel">
-            <button role="tab" aria-selected={sideTab === 'you'} className="side-tab" onClick={() => setSideTab('you')}>
+            <button role="tab" aria-selected={sideTab === 'you'} className="side-tab" onClick={() => requestSideTab('you')}>
               You
             </button>
             <button
               role="tab"
               aria-selected={sideTab === 'world'}
               className="side-tab"
-              onClick={() => setSideTab('world')}
+              onClick={() => requestSideTab('world')}
             >
               World
               {(Boolean(state.worldBoss) || pinnedQuest?.status === 'complete') && (
@@ -662,7 +695,7 @@ export default function GameShell({
               role="tab"
               aria-selected={sideTab === 'chat'}
               className="side-tab"
-              onClick={() => setSideTab('chat')}
+              onClick={() => requestSideTab('chat')}
             >
               Chat
               {chatUnread > 0 && <i className="side-dot" aria-label={`${chatUnread} new message(s)`} />}
@@ -716,7 +749,7 @@ export default function GameShell({
                 <span className="mono">{state.nearby.length} nearby</span>
               </p>
               {state.character.attributePoints > 0 && (
-                <button className="btn small primary" onClick={() => setTab('character')}>
+                <button className="btn small primary" onClick={() => requestTab('character')}>
                   {state.character.attributePoints} attribute point(s) unspent
                 </button>
               )}
@@ -748,7 +781,7 @@ export default function GameShell({
                       thin
                     />
                   ))}
-                  <button className="btn tiny" onClick={() => setTab('quests')}>
+                  <button className="btn tiny" onClick={() => requestTab('quests')}>
                     {pinnedQuest.status === 'complete' ? 'Claim it' : 'Open quests'}
                   </button>
                 </section>
@@ -784,14 +817,14 @@ export default function GameShell({
                 <div className="presence-list">
                   {state.nearby.length === 0 && <p className="fineprint">Nobody else here right now.</p>}
                   {state.nearby.slice(0, 8).map((player) => (
-                    <button key={player.name} className="presence-row" onClick={() => setTab('social')}>
+                    <button key={player.name} className="presence-row" onClick={() => requestTab('social')}>
                       <span className={`presence ${player.locationId === state.location.id ? 'here' : ''}`} />
                       <span>{player.name}</span>
                       <span className="mono">L{player.level}</span>
                     </button>
                   ))}
                 </div>
-                <button className="btn tiny ghost" onClick={() => setTab('social')}>
+                <button className="btn tiny ghost" onClick={() => requestTab('social')}>
                   {state.nearby.length > 8 ? `See all ${state.nearby.length} in People` : 'Open People'}
                 </button>
               </section>
@@ -811,6 +844,30 @@ export default function GameShell({
       </div>
 
       <KeyHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      <ConfirmDialog
+        open={Boolean(pendingNav)}
+        title="Leave without finishing?"
+        confirmLabel="Discard and leave"
+        onClose={() => {
+          if (pendingNav?.kind === 'tab') window.history.replaceState(null, '', `#${tab}`);
+          setPendingNav(null);
+        }}
+        onConfirm={() => {
+          const target = pendingNav;
+          setPendingNav(null);
+          if (!target) return;
+          if (target.kind === 'tab') setTab(target.target);
+          else setSideTab(target.target);
+        }}
+      >
+        <div>
+          {pendingNav?.messages.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+          <p className="fineprint">Staying keeps everything you typed.</p>
+        </div>
+      </ConfirmDialog>
 
       <Modal
         open={Boolean(finished)}

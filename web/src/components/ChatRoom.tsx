@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { GameApi } from '../useGame.ts';
 import { connectionChip } from '../connection.ts';
 import { http } from '../api.ts';
+import { useUnsavedWarning } from '../ui.tsx';
 import type { ChatLine } from '../types.ts';
 
 type ChatTab = 'global' | 'local' | 'guild' | 'party';
@@ -19,6 +20,8 @@ export default function ChatRoom({ game }: { game: GameApi }) {
   const [olderError, setOlderError] = useState('');
   const [olderTotal, setOlderTotal] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const unsavedText = Boolean(text.trim() || (pmOpen && pmTo.trim()));
+  useUnsavedWarning(unsavedText, 'Your unsent chat message will be lost.', 'side');
 
   const channelLines = game.chat.filter((line) => line.channel === channel);
   const boardSig = `${channelLines[0]?.id ?? '-'}:${channelLines.length}`;

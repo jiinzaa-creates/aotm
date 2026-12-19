@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import {
   Bar,
@@ -13,8 +13,10 @@ import {
   makeMatcher,
   timeAgo,
   useUiPref,
+  useUnsavedWarning,
   type SegmentedOption,
 } from '../ui.tsx';
+import { reconcileTextDraft } from '../drafts.ts';
 import { AvatarCard } from '../components/AvatarCard.tsx';
 import { CompanionChip } from '../components/CompanionChip.tsx';
 import { PrestigePips } from '../components/PrestigePips.tsx';
@@ -82,6 +84,10 @@ export default function GuildPanel({ game }: PanelProps) {
   const [inviteName, setInviteName] = useState('');
   const [motto, setMotto] = useState('');
   const [announcement, setAnnouncement] = useState('');
+  const [mottoNotice, setMottoNotice] = useState('');
+  const [announcementNotice, setAnnouncementNotice] = useState('');
+  const serverMotto = useRef<string | null>(null);
+  const serverAnnouncement = useRef<string | null>(null);
   const [gold, setGold] = useState(100);
   const [confirm, setConfirm] = useState<Confirm>(null);
 
@@ -273,12 +279,53 @@ export default function GuildPanel({ game }: PanelProps) {
   useResetRefresh([expedition?.periodEnd, expedition?.capResetsAt], loadExpedition);
 
   useEffect(() => {
-    setMotto(guild?.motto ?? '');
+    const next = guild?.motto ?? '';
+    if (serverMotto.current === null) {
+      serverMotto.current = next;
+      setMotto(next);
+      setMottoNotice('');
+      return;
+    }
+    const merged = reconcileTextDraft(motto, serverMotto.current, next);
+    serverMotto.current = next;
+    setMotto(merged.value);
+    setMottoNotice(
+      merged.conflict
+        ? 'The motto changed on another screen. Your unsaved text is still here; Save will replace the newer motto.'
+        : '',
+    );
   }, [guild?.motto]);
 
   useEffect(() => {
-    setAnnouncement(guild?.announcement?.text ?? '');
+    const next = guild?.announcement?.text ?? '';
+    if (serverAnnouncement.current === null) {
+      serverAnnouncement.current = next;
+      setAnnouncement(next);
+      setAnnouncementNotice('');
+      return;
+    }
+    const merged = reconcileTextDraft(announcement, serverAnnouncement.current, next);
+    serverAnnouncement.current = next;
+    setAnnouncement(merged.value);
+    setAnnouncementNotice(
+      merged.conflict
+        ? 'The announcement changed on another screen. Your unsaved text is still here; Save will replace the newer announcement.'
+        : '',
+    );
   }, [guild?.announcement?.text]);
+
+  const mottoDirty = Boolean(guild) && motto !== (guild?.motto ?? '');
+  const announcementDirty = Boolean(guild) && announcement !== (guild?.announcement?.text ?? '');
+  const guildUnsavedMessage = announcementDirty
+    ? 'Your unsaved guild announcement will be lost.'
+    : mottoDirty
+      ? 'Your unsaved guild motto will be lost.'
+      : name.trim() || tag.trim()
+        ? 'Your unsaved new guild name or tag will be lost.'
+        : inviteName.trim()
+          ? 'Your unsaved guild invitation name will be lost.'
+          : '';
+  useUnsavedWarning(Boolean(guildUnsavedMessage), guildUnsavedMessage);
 
   /** Every mutation goes through the server; the toast is the server's own answer. */
   async function run(key: string, path: string, body: unknown = {}): Promise<boolean> {
@@ -613,6 +660,11 @@ export default function GuildPanel({ game }: PanelProps) {
                   />
                 </label>
                 <span className="fineprint">{announcement.length}/500</span>
+                {announcementNotice && (
+                  <p className="fineprint" role="status">
+                    {announcementNotice}
+                  </p>
+                )}
                 <div className="button-row">
                   <button className="btn primary" disabled={pending === 'announcement'}>
                     Save
@@ -1175,6 +1227,11 @@ export default function GuildPanel({ game }: PanelProps) {
                       <span>Motto</span>
                       <input value={motto} onChange={(e) => setMotto(e.target.value)} maxLength={160} />
                     </label>
+                    {mottoNotice && (
+                      <p className="fineprint" role="status">
+                        {mottoNotice}
+                      </p>
+                    )}
                     <button className="btn" disabled={pending === 'motto'}>
                       Save
                     </button>

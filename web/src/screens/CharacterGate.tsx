@@ -71,6 +71,7 @@ export default function CharacterGate({
         </div>
         <CreationScreen
           boot={boot}
+          userId={me.user.id}
           onCreated={onEnter}
           onCancel={characters.length ? () => setCreating(false) : undefined}
         />

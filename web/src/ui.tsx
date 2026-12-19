@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, ty
 import { Glyph, RARITY_COLORS } from './glyphs.tsx';
 import type { ItemView } from './types.ts';
 import { normalizeBooleanPreference, UI_PREF_PREFIX } from './preferences.ts';
+import { registerUnsaved, unregisterUnsaved, type UnsavedScope } from './unsaved.ts';
 import './ui.css';
 
 /* --------------------------------------------------------------- palette -- */
@@ -134,6 +135,30 @@ export function useUiPref<T>(
 /** A boolean view/comfort preference with a safe value for old or bad storage. */
 export function useBooleanPref(key: string, initial: boolean): [boolean, Dispatch<SetStateAction<boolean>>] {
   return useUiPref<boolean>(key, initial, normalizeBooleanPreference);
+}
+
+/**
+ * Tell the shell (and the browser) that unsaved input is on screen. The message
+ * names what is at stake and appears in the leave confirmation. A full page
+ * unload gets the browser's own prompt while this is active.
+ */
+export function useUnsavedWarning(dirty: boolean, message: string, scope: UnsavedScope = 'main'): void {
+  useEffect(() => {
+    if (!dirty) return;
+    const id = Symbol('unsaved');
+    registerUnsaved(scope, id, message);
+    return () => unregisterUnsaved(scope, id);
+  }, [dirty, message, scope]);
+  useEffect(() => {
+    if (!dirty || typeof window === 'undefined') return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // Some browsers still require returnValue to be set.
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
 }
 
 /** Collapsible group state, also remembered across reloads. `true` means open. */
@@ -438,6 +463,8 @@ export function Modal({
   wide?: boolean;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const dialog = dialogRef.current;
@@ -455,7 +482,7 @@ export function Modal({
     (preferred ?? focusable[0] ?? dialog)?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab' || focusable.length === 0) return;
@@ -475,7 +502,7 @@ export function Modal({
       // Return focus to wherever it was before the dialog opened.
       previous?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (

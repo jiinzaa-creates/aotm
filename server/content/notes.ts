@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-unsaved-work-stays',
+    date: '2026-12-19',
+    title: 'Unsent words get a second chance',
+    body: 'Closing a letter, new name, Mirror look or report with unsaved input asks first and names what will be lost. Changing screens or closing the tab warns before unsent mail, whispers, guild text, a trade offer, chat, a guestbook note, settings entries or new recovery codes are dropped. Trade and guild drafts stay put when another tab or your partner changes the shared version, with a notice that saving replaces it. Character creation keeps your choices in this browser for 24 hours, tied to your account, across a refresh or a taken name. Dialog boxes keep focus in the box you are typing in.',
+    tags: ['play', 'reliability'],
+  },
+  {
     id: '2026-12-settings-stay-set',
     date: '2026-12-18',
     title: 'Your settings stay set',
@@ -931,7 +938,7 @@ export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
 /** The seed for accounts that existed before this screen: they see one badge. */
 export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
 /** UTC day of the newest player-visible change this batch ships; the freshness guard fails if the newest note is older. */
-export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-18';
+export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-19';
 
 export function isNoteId(value: unknown): value is string {
   return typeof value === 'string' && NOTE_BY_ID.has(value);

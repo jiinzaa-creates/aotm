@@ -15,6 +15,7 @@ import {
   makeMatcher,
   useCollapse,
   useUiPref,
+  useUnsavedWarning,
   type SegmentedOption,
   type SortOption,
 } from '../ui.tsx';
@@ -147,6 +148,9 @@ export default function HousingPanel({ game }: PanelProps) {
   const [loadingVisitBook, setLoadingVisitBook] = useState(false);
   const [visitBookError, setVisitBookError] = useState('');
   const nameRef = useRef<HTMLInputElement>(null);
+  const noteDirty = Boolean(visit && !!visit.owner.name && note.trim().length > 0);
+  const housingUnsavedMessage = noteDirty ? 'Your unsent guestbook note will be lost.' : '';
+  useUnsavedWarning(Boolean(housingUnsavedMessage), housingUnsavedMessage);
 
   const [tab, setTab] = useUiPref<HouseTab>('housing.tab', 'rooms');
   const [shopSearch, setShopSearch] = useUiPref('housing.shopSearch', '');

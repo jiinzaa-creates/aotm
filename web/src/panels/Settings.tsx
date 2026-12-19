@@ -5,7 +5,7 @@ import type { PanelProps } from '../game-types.ts';
 import type { RecoveryCodeSet, RecoveryCodeStatus } from '../types.ts';
 import { normalizeVolume } from '../preferences.ts';
 import { useInterfacePrefs } from '../usePreferences.ts';
-import { Chip, Panel, useBooleanPref, useUiPref } from '../ui.tsx';
+import { Chip, Panel, useBooleanPref, useUiPref, useUnsavedWarning } from '../ui.tsx';
 import { playCue, readSoundPrefs, unlockAudio } from '../sound.ts';
 import { SHORTCUT_GROUPS } from '../keys.ts';
 import { Glyph } from '../glyphs.tsx';
@@ -82,6 +82,18 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
   const [codesError, setCodesError] = useState('');
   const [codeNotice, setCodeNotice] = useState('');
   const [recovery, setRecovery] = useState<RecoveryCodeStatus | null>(null);
+  const settingsUnsavedMessage = codes?.length
+    ? 'Your new recovery codes have not been saved yet and will not be shown again.'
+    : bugMessage.trim()
+      ? 'Your unsent problem report will be lost.'
+      : pwCurrent || pwNew || pwConfirm
+        ? 'Your password change entries will be lost.'
+        : codePassword
+          ? 'Your recovery-code password entry will be lost.'
+          : armed && (password || confirmName)
+            ? 'Your account deletion entries will be lost.'
+            : '';
+  useUnsavedWarning(Boolean(settingsUnsavedMessage), settingsUnsavedMessage);
 
   /** The status is counts and a date; the codes themselves never leave the server. */
   async function loadRecoveryStatus() {
