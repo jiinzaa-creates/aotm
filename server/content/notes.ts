@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-print-friendly-pages',
+    date: '2026-12-19',
+    title: 'Pages now print cleanly',
+    body: 'Printing or saving a page as PDF now gives a light, readable document: dark backgrounds and shadows are removed, navigation and action buttons are hidden, and cards and headings avoid breaking across pages.',
+    tags: ['play', 'access'],
+  },
+  {
     id: '2026-12-19-times-use-server-clock',
     date: '2026-12-19',
     title: '"X ago" now uses the server clock',
