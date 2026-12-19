@@ -336,6 +336,59 @@ test(
       assert.equal(after.state.location.id, before.location.id);
     });
 
+    await t.test('two tabs claiming the same buyback or listing leave exactly one winner', async () => {
+      const db1 = client();
+      const db2 = client();
+      await db1.connect();
+      await db2.connect();
+      try {
+        const stamp = Date.now();
+        const buybackId = `bb-race-${stamp}`;
+        await db1.query(
+          'INSERT INTO buyback (id, char_id, item_json, qty, price_paid, sold_at) VALUES ($1, $2, $3, 1, 10, $4)',
+          [buybackId, charId, '{}', stamp],
+        );
+        const claimBuyback = 'DELETE FROM buyback WHERE id = $1 AND char_id = $2 AND sold_at >= $3';
+        const buybackRaces = await Promise.all([
+          db1.query(claimBuyback, [buybackId, charId, 0]),
+          db2.query(claimBuyback, [buybackId, charId, 0]),
+        ]);
+        assert.equal(
+          buybackRaces.reduce((sum, result) => sum + (result.rowCount ?? 0), 0),
+          1,
+          'only one tab claims a held sale',
+        );
+
+        const itemId = `i-race-${stamp}`;
+        const listingId = `m-race-${stamp}`;
+        await db1.query(
+          `INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, created_at)
+           VALUES ($1, $2, $3, 'scrap-sword', NULL, 1, 1, $4)`,
+          [itemId, charId, '{}', stamp],
+        );
+        await db1.query(
+          `INSERT INTO market (id, seller_char_id, seller_name, item_id, price, created_at, status)
+           VALUES ($1, $2, 'Postgres Tester', $3, 100, $4, 'open')`,
+          [listingId, charId, itemId, stamp],
+        );
+        const claimListing = 'UPDATE market SET status = $2 WHERE id = $1 AND status = $3';
+        const listingRaces = await Promise.all([
+          db1.query(claimListing, [listingId, 'sold', 'open']),
+          db2.query(claimListing, [listingId, 'cancelled', 'open']),
+        ]);
+        assert.equal(
+          listingRaces.reduce((sum, result) => sum + (result.rowCount ?? 0), 0),
+          1,
+          'only one tab closes a market listing',
+        );
+        const finalListing = await db1.query<{ status: string }>('SELECT status FROM market WHERE id = $1', [listingId]);
+        assert.ok(['sold', 'cancelled'].includes(finalListing.rows[0]!.status), 'the winner owns the closed status');
+      } finally {
+        await db1.end();
+        await db2.end();
+      }
+    });
+
     await t.test('the migration CLI reports, rolls back and reapplies the Postgres baseline', async () => {
       await stopServer();
       const env = { ...process.env, NODE_ENV: 'test', DATABASE_URL: databaseUrl };

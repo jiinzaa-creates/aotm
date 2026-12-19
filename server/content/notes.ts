@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-shelf-prices-stay-honest',
+    date: '2026-12-19',
+    title: 'Shelves charge what they show',
+    body: 'A merchant stall now reads its prices again if your charisma changes while it is open, so the shelf shows what the next click will charge. Goods sold only by a faction quartermaster now sell back for no more than that quartermaster’s lowest price, so high charisma cannot buy from a quartermaster and sell straight back for profit. Selling one item or buying one held buyback from two tabs at once now moves the item and the gold once; the second tab is told the item or sale is gone. Cancelling a market listing that has just sold is refused as closed.',
+    tags: ['play', 'reliability'],
+  },
+  {
     id: '2026-12-19-rewards-stay-saved',
     date: '2026-12-19',
     title: 'World boss rewards now stay saved',

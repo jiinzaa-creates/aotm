@@ -203,7 +203,7 @@ export function sell(
   charId: string,
   inventoryId: string,
   confirm: boolean | string | Record<string, unknown> = false,
-): { character: Character; gold: number; message: string } {
+): { character: Character; gold: number; message: string; buybackId: string } {
   const confirmed =
     confirm === true ||
     (typeof confirm === 'string' && ['confirm', 'force', 'yes', 'ok', 'allow', 'displace', 'replace', 'overwrite', 'true'].includes(confirm.toLowerCase())) ||
@@ -255,7 +255,16 @@ export function sell(
     const bonus = Math.round(sellValue(item) * charismaSellFactor(cha));
     const unit = ceiling === null ? bonus : Math.min(bonus, ceiling);
     const value = unit * Math.max(1, row.qty);
-    run('DELETE FROM inventory WHERE id = ?', row.id);
+    // Claim the row atomically: if a second tab sold or moved it after the read,
+    // the delete matches nothing and no gold is minted twice for one item.
+    const removed = run(
+      'DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL',
+      row.id,
+      charId,
+    );
+    if (removed.changes !== 1) {
+      throw new HttpError(409, 'That item is no longer in your bag.', 'no_item');
+    }
     const receipt = { kind: 'shop' as const, refType: 'merchant_sale', refId: item.templateId };
     recordItem(charId, item.templateId, Math.max(1, row.qty), itemBalance(charId, item.templateId), {
       ...receipt,
@@ -423,6 +432,17 @@ export function buyBack(
     if (!hasBagRoom(charId, item, row.qty)) {
       throw new HttpError(409, 'Your bag is full.', 'inventory_full');
     }
+    // Claim the shelf row atomically before paying. Two tabs buying the same
+    // held sale cannot both pass: only the delete that changes one row wins.
+    const claimed = run(
+      'DELETE FROM buyback WHERE id = ? AND char_id = ? AND sold_at >= ?',
+      row.id,
+      charId,
+      now - BUYBACK_RETENTION_MS,
+    );
+    if (claimed.changes !== 1) {
+      throw new HttpError(404, 'That sale is no longer on the shelf.', 'no_buyback');
+    }
     const paid = run('UPDATE characters SET gold = gold - ? WHERE id = ? AND gold >= ?', price, charId, price);
     if (paid.changes === 0) {
       throw new HttpError(400, `Buying back costs ${price} gold.`, 'insufficient_gold');
@@ -440,7 +460,6 @@ export function buyBack(
       Date.now(),
     );
     recordItem(charId, item.templateId, Math.max(1, row.qty), itemBalance(charId, item.templateId), receipt);
-    run('DELETE FROM buyback WHERE id = ?', row.id);
     saveCharacter(char);
     audit(charId, 'buyback', { item: item.name, value: price, qty: row.qty });
     return {
@@ -868,7 +887,20 @@ export function listOnMarket(charId: string, inventoryId: string, price: number)
     if (row.slot) throw new HttpError(400, 'Unequip the item before listing it.', 'equipped');
     refuseKept(row);
     refusePassOnly(parseItem(row.item_json));
-    run('UPDATE inventory SET listed = 1 WHERE id = ?', row.id);
+    const marked = run(
+      'UPDATE inventory SET listed = 1 WHERE id = ? AND char_id = ? AND listed = 0',
+      row.id,
+      charId,
+    );
+    if (marked.changes !== 1) {
+      const still = one<{ listed: number }>(
+        'SELECT listed FROM inventory WHERE id = ? AND char_id = ?',
+        row.id,
+        charId,
+      );
+      if (!still) throw new HttpError(404, 'Item not found in your inventory.', 'no_item');
+      throw new HttpError(409, 'That item is already listed.', 'listed');
+    }
     run(
       'INSERT INTO market (id, seller_char_id, seller_name, item_id, price, created_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
       uid(),
@@ -1010,7 +1042,14 @@ export function cancelListing(charId: string, listingId: string): { message: str
         throw new HttpError(409, 'Your bag is full.', 'inventory_full');
       }
     }
-    run('UPDATE market SET status = ?, buyer_char_id = NULL WHERE id = ?', 'cancelled', listing.id);
+    const cancelled = run(
+      "UPDATE market SET status = ?, buyer_char_id = NULL WHERE id = ? AND status = 'open'",
+      'cancelled',
+      listing.id,
+    );
+    if (cancelled.changes !== 1) {
+      throw new HttpError(400, 'That listing is closed.', 'closed');
+    }
     run('UPDATE inventory SET listed = 0 WHERE id = ?', listing.item_id);
     return { message: 'Listing cancelled. The item is back in your inventory.' };
   });

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import {
   Chip,
@@ -72,7 +72,9 @@ interface DecoratedListing {
 
 function MerchantShop({ game, npcId, owned }: { game: PanelProps['game']; npcId: string; owned: Map<string, number> }) {
   const state = game.state!;
+  const cha = state.character.attrs?.cha ?? 0;
   const [shop, setShop] = useState<Shop | null>(null);
+  const [shopCha, setShopCha] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useUiPref<string>(`market.shop.${npcId}.search`, '');
@@ -88,7 +90,9 @@ function MerchantShop({ game, npcId, owned }: { game: PanelProps['game']; npcId:
     setLoading(true);
     setError('');
     try {
-      setShop(await http<Shop>(`/api/merchant/${npcId}`));
+      const data = await http<Shop>(`/api/merchant/${npcId}`);
+      setShop(data);
+      setShopCha(cha);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'The merchant is not talking.';
       setError(message);
@@ -97,6 +101,27 @@ function MerchantShop({ game, npcId, owned }: { game: PanelProps['game']; npcId:
       setLoading(false);
     }
   }
+
+  // The server prices the shelf from your current charisma. If that changes in
+  // another tab while the stall is open, read the shelf again so the shown price
+  // matches what the next click will charge.
+  useEffect(() => {
+    if (!shop || shopCha === cha) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const data = await http<Shop>(`/api/merchant/${npcId}`);
+        if (cancelled) return;
+        setShop(data);
+        setShopCha(cha);
+      } catch {
+        // Keep the last server shelf; the buy click still asks the server and reports its own refusal.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [cha, npcId, shop, shopCha]);
 
   if (!shop) {
     return (

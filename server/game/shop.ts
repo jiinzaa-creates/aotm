@@ -1,6 +1,8 @@
 /** NPC merchants: fixed stock, server prices, real gold sink. */
 import { NPC_BY_ID, LOCATION_BY_ID } from '../content/worlds.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
+import { FACTION_BY_ID } from '../content/factions.ts';
+import { FACTION_VENDORS, FACTION_WAR } from '../content/war.ts';
 import type { Character, ItemInstance } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { addItem, derivedFor, grantGold, loadCharacterOrThrow, saveCharacter, spendGold } from './character.ts';
@@ -34,18 +36,46 @@ export function unitPriceFor(templateId: string, cha = 0): number {
 }
 
 /**
+ * The lowest price any faction quartermaster can ever charge for a template: the
+ * marked-up price with both the territory discount and the best rank perk applied.
+ * Null when no quartermaster stocks it. A quartermaster's price ignores charisma,
+ * so this is a fixed floor that caps resale of quartermaster-only goods.
+ */
+export function factionPriceFloor(templateId: string): number | null {
+  if (!ITEM_BY_ID.has(templateId)) return null;
+  const base = priceFor(templateId);
+  let floor: number | null = null;
+  for (const vendor of FACTION_VENDORS) {
+    if (!vendor.stock.some((entry) => entry.templateId === templateId)) continue;
+    const faction = FACTION_BY_ID.get(vendor.factionId);
+    const rankRate = faction
+      ? faction.ranks.reduce((best, rank) => Math.max(best, rank.merchantDiscount ?? 0), 0)
+      : 0;
+    let price = Math.round(base * FACTION_WAR.vendorMarkup);
+    price = Math.max(1, Math.round(price * (1 - FACTION_WAR.vendorDiscount)));
+    price = Math.max(1, Math.round(price * (1 - rankRate)));
+    if (floor === null || price < floor) floor = price;
+  }
+  return floor;
+}
+
+/**
  * The most a vendor pays for an item: the cheapest asking price any merchant sets
- * for the same template, or null when no merchant stocks it. Selling never beats
- * buying back, so uncapped charisma cannot turn the one-gold floor into a loop.
+ * for the same template, including the lowest price a quartermaster can charge for
+ * stock only they carry. Selling never beats buying back, so uncapped charisma
+ * cannot turn the one-gold floor or a quartermaster-only shelf into a loop.
  */
 export function saleCeilingFor(templateId: string, cha = 0): number | null {
   if (!ITEM_BY_ID.has(templateId)) return null;
-  let stocked = false;
+  let merchantStocked = false;
   for (const npc of NPC_BY_ID.values()) {
     if (npc.role !== 'merchant') continue;
-    if ((npc.stock ?? []).includes(templateId)) stocked = true;
+    if ((npc.stock ?? []).includes(templateId)) merchantStocked = true;
   }
-  return stocked ? unitPriceFor(templateId, cha) : null;
+  const factionFloor = factionPriceFloor(templateId);
+  if (!merchantStocked && factionFloor === null) return null;
+  const merchantCeiling = merchantStocked ? unitPriceFor(templateId, cha) : Infinity;
+  return Math.min(merchantCeiling, factionFloor ?? Infinity);
 }
 
 export function shopFor(
