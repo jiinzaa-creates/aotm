@@ -286,6 +286,26 @@ export function validateContent(): string[] {
     for (const pre of q.prereq)
       if (!QUESTS.some((x) => x.id === pre)) errors.push(`Quest ${q.id} prereq missing: ${pre}`);
   }
+  // A prerequisite chain that loops would lock every quest on it forever, so
+  // catch it at content load instead of in production.
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const hasCycle = (id: string): boolean => {
+    if (visited.has(id)) return false;
+    if (visiting.has(id)) return true;
+    visiting.add(id);
+    const def = QUESTS.find((x) => x.id === id);
+    for (const pre of def?.prereq ?? []) if (hasCycle(pre)) return true;
+    visiting.delete(id);
+    visited.add(id);
+    return false;
+  };
+  for (const q of QUESTS) {
+    if (hasCycle(q.id)) {
+      errors.push(`Quest prerequisite cycle involving ${q.id}`);
+      break;
+    }
+  }
 
   const dialogueNpcs = new Map<string, string>();
   for (const d of DIALOGUES) {
