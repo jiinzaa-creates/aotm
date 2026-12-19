@@ -229,6 +229,7 @@ export function SearchInput({
       <Glyph name="rune" size={13} className="ui-search-icon" />
       <input
         type="search"
+        autoComplete="off"
         aria-label={label}
         value={value}
         placeholder={placeholder}

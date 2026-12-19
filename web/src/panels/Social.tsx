@@ -1322,6 +1322,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                     onChange={(e) => setTarget(e.target.value)}
                     placeholder="or type a name"
                     maxLength={20}
+                    autoComplete="off"
                     aria-label="Whisper recipient name"
                   />
                 </div>
@@ -1559,6 +1560,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 value={compose.to}
                 onChange={(e) => editCompose({ ...compose, to: e.target.value })}
                 maxLength={32}
+                autoComplete="off"
                 placeholder="exact character name"
                 required
               />
@@ -1583,6 +1585,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 value={compose.subject}
                 onChange={(e) => editCompose({ ...compose, subject: e.target.value })}
                 maxLength={80}
+                autoComplete="off"
                 required
               />
             </label>
@@ -1593,6 +1596,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 onChange={(e) => editCompose({ ...compose, body: e.target.value })}
                 maxLength={4000}
                 rows={6}
+                autoComplete="off"
                 placeholder="Words that wait until they read them."
               />
             </label>
@@ -1604,6 +1608,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 max={state.character.gold}
                 value={compose.gold}
                 onChange={(e) => editCompose({ ...compose, gold: e.target.value })}
+                autoComplete="off"
                 placeholder={`you hold ${state.character.gold}`}
               />
             </label>

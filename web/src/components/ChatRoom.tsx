@@ -206,6 +206,7 @@ export default function ChatRoom({ game }: { game: GameApi }) {
             onChange={(e) => setPmTo(e.target.value)}
             placeholder="to…"
             maxLength={20}
+            autoComplete="off"
             aria-label="Recipient"
           />
         )}
@@ -214,6 +215,7 @@ export default function ChatRoom({ game }: { game: GameApi }) {
           onChange={(e) => setText(e.target.value)}
           placeholder={placeholder}
           maxLength={400}
+          autoComplete="off"
           aria-label="Message"
         />
         <button className="btn small" type="submit">
