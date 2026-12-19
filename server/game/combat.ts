@@ -41,6 +41,7 @@ import { deriveStats, elementMultiplier, mitigation, statusMods, type DerivedSta
 import { generateItem, rollLootTable, rollRarity } from './loot.ts';
 import { grantXp } from './progression.ts';
 import { UNTAUGHT_MAX_LEVEL } from '../content/prestige.ts';
+import { isPassOnlyItem } from '../content/pass.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { BLOODLINES } from '../content/species.ts';
 import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
@@ -688,14 +689,16 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           );
         }
         if (!input.itemId) throw new HttpError(400, 'Choose an item.', 'no_item');
-        const itemRow = one<{ id: string; item_json: string }>(
-          'SELECT id, item_json FROM inventory WHERE id = ? AND char_id = ? AND listed = 0',
+        const itemRow = one<{ id: string; item_json: string; kept: number }>(
+          'SELECT id, item_json, kept FROM inventory WHERE id = ? AND char_id = ? AND listed = 0',
           input.itemId,
           charId,
         );
         if (!itemRow) throw new HttpError(404, 'Item not found.', 'no_item');
         const item = parseItem(itemRow.item_json);
         if (item.kind !== 'consumable') throw new HttpError(400, 'That is not a consumable.', 'bad_item');
+        if (itemRow.kept) throw new HttpError(400, "You've marked this as kept. Unmark it first if you mean to use it.", 'kept');
+        if (isPassOnlyItem(item.templateId)) throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
         const effect = item.effect ?? {};
         const canHeal = Boolean(effect.heal) && char.hp < stats.maxHp;
         const canEnergy = Boolean(effect.energy) && char.energy < stats.maxEnergy;
@@ -703,6 +706,10 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         const hasAffliction = Boolean(effect.cure) && state.playerStatuses.some((s) => s.kind !== 'buff');
         if (!canHeal && !canEnergy && !canStamina && !hasAffliction && !effect.xp) {
           throw new HttpError(400, 'That item would have no effect right now.', 'no_effect');
+        }
+        // Consume before applying, so a moved row cannot grant its effect free.
+        if (!removeItem(charId, input.itemId, 1, { kind: 'combat', refType: 'combat_item_use' })) {
+          throw new HttpError(409, 'That item moved before it could be used.', 'item_moved');
         }
         if (effect.heal) {
           const healed = Math.min(effect.heal, stats.maxHp - char.hp);
@@ -728,7 +735,6 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           grantXp(char, effect.xp, { ledger: { kind: 'combat', refType: 'combat_item_xp' } });
           logs.push({ text: `${item.name} grants ${effect.xp} experience.`, kind: 'loot' });
         }
-        removeItem(charId, input.itemId, 1, { kind: 'combat', refType: 'combat_item_use' });
         break;
       }
       case 'ability': {

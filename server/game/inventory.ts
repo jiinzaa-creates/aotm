@@ -1130,7 +1130,11 @@ export function useConsumableOutOfCombat(
     }
     const char = loadCharacterOrThrow(charId);
     const row = ownedRow(charId, inventoryId);
+    if (row.kept) {
+      throw new HttpError(400, "You've marked this as kept. Unmark it first if you mean to use it.", 'kept');
+    }
     const item = parseItem(row.item_json);
+    refusePassOnly(item);
     if (item.kind === 'manual') {
       if (char.level < item.minLevel) {
         throw new HttpError(400, `Requires level ${item.minLevel}.`, 'low_level');
@@ -1143,7 +1147,10 @@ export function useConsumableOutOfCombat(
         teaches,
       );
       if (existing) throw new HttpError(400, 'You already know that art.', 'already_known');
-      run('DELETE FROM inventory WHERE id = ?', row.id);
+      const removed = run('DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0', row.id, charId);
+      if (removed.changes !== 1) {
+        throw new HttpError(409, 'That item moved before it could be used.', 'item_moved');
+      }
       recordItem(charId, item.templateId, 1, itemBalance(charId, item.templateId), {
         kind: 'transfer',
         refType: 'consumable_manual',
@@ -1220,6 +1227,12 @@ export function useConsumableOutOfCombat(
     }
 
     const used = useful;
+    const useReceipt = { kind: 'transfer' as const, refType: 'consumable_use', refId: item.templateId };
+    // Consume first, so a race that empties the stack cannot grant the effect
+    // for free: if the row is gone, nothing else is written.
+    if (!removeItem(charId, row.id, used, useReceipt)) {
+      throw new HttpError(409, 'That item moved before it could be used.', 'item_moved');
+    }
     const healed = effect.heal ? Math.min(effect.heal * used, healDeficit) : 0;
     const gainedEnergy = effect.energy ? Math.min(effect.energy * used, energyDeficit) : 0;
     const gainedStamina = effect.stamina ? Math.min(effect.stamina * used, staminaDeficit) : 0;
@@ -1239,8 +1252,6 @@ export function useConsumableOutOfCombat(
       }
     }
     const cured = Boolean(effect.cure);
-    const useReceipt = { kind: 'transfer' as const, refType: 'consumable_use', refId: item.templateId };
-    removeItem(charId, row.id, used, useReceipt);
     if (xpGained > 0) recordXp(charId, xpGained, char.xp, useReceipt);
     saveCharacter(char);
 

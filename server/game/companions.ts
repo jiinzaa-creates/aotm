@@ -17,6 +17,7 @@ import { HttpError } from '../http.ts';
 import { isReservedName } from './names.ts';
 import type { Character } from '../core.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
+import { isPassOnlyItem } from '../content/pass.ts';
 import { WORLD_BY_ID } from '../content/worlds.ts';
 import { PROFESSION_IDS, tierFor } from '../content/professions.ts';
 import {
@@ -525,13 +526,20 @@ export function feedCompanion(charId: string, companionId: string, inventoryId: 
       qty: number;
       slot: string | null;
       listed: number;
+      kept: number;
     }>(
-      'SELECT id, item_json, template_id, qty, slot, listed FROM inventory WHERE id = ? AND char_id = ?',
+      'SELECT id, item_json, template_id, qty, slot, listed, kept FROM inventory WHERE id = ? AND char_id = ?',
       inventoryId,
       charId,
     );
     if (!itemRow || itemRow.listed !== 0 || itemRow.slot !== null) {
       throw new HttpError(404, 'That item is not in your bag, ready to feed.', 'no_item');
+    }
+    if (itemRow.kept) {
+      throw new HttpError(400, "You've marked this as kept. Unmark it first if you mean to use it.", 'kept');
+    }
+    if (isPassOnlyItem(itemRow.template_id)) {
+      throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
     }
     if (!isFeedableItem(def, itemRow.template_id)) {
       throw new HttpError(400, `${row.name} will not eat that.`, 'not_food');

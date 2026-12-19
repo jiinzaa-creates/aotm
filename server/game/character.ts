@@ -358,15 +358,25 @@ export function hasBagRoom(charId: string, item: ItemInstance, qty: number): boo
 }
 
 export function removeItem(charId: string, itemId: string, qty = 1, receipt?: ReceiptContext): boolean {
+  // A non-positive or non-integer request removes nothing: it is a caller bug,
+  // not a silent success.
+  if (!Number.isInteger(qty) || qty <= 0) return false;
   const row = one<InventoryRow>('SELECT * FROM inventory WHERE id = ? AND char_id = ? AND listed = 0', itemId, charId);
-  if (!row) return false;
-  const moved = Math.min(qty, row.qty);
-  if (row.qty <= qty) {
-    run('DELETE FROM inventory WHERE id = ?', itemId);
-  } else {
-    run('UPDATE inventory SET qty = qty - ? WHERE id = ?', qty, itemId);
-  }
-  if (receipt) recordItem(charId, row.template_id, moved, itemBalance(charId, row.template_id), receipt);
+  if (!row || row.qty < qty) return false;
+  // Claim the row conditionally so a concurrent reader cannot remove more than
+  // is there: the update matches only when enough units still exist.
+  const result =
+    row.qty === qty
+      ? run('DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND qty = ?', itemId, charId, row.qty)
+      : run(
+          'UPDATE inventory SET qty = qty - ? WHERE id = ? AND char_id = ? AND listed = 0 AND qty >= ?',
+          qty,
+          itemId,
+          charId,
+          qty,
+        );
+  if (result.changes !== 1) return false;
+  if (receipt) recordItem(charId, row.template_id, qty, itemBalance(charId, row.template_id), receipt);
   return true;
 }
 

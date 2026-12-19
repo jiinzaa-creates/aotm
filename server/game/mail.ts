@@ -405,14 +405,16 @@ export function sendMail(char: Character, input: MailSendInput): MailSendResult 
         slot: string | null;
         qty: number;
         listed: number;
+        kept: number;
       }>(
-        'SELECT id, item_json, template_id, slot, qty, listed FROM inventory WHERE id = ? AND char_id = ?',
+        'SELECT id, item_json, template_id, slot, qty, listed, kept FROM inventory WHERE id = ? AND char_id = ?',
         inventoryId,
         sender.id,
       );
       if (!row) throw new HttpError(404, 'Item not found in your inventory.', 'no_item');
       if (row.listed) throw new HttpError(400, 'A listed item cannot be mailed.', 'listed');
       if (row.slot) throw new HttpError(400, 'Unequip the item before mailing it.', 'equipped');
+      if (row.kept) throw new HttpError(400, "You've marked this as kept. Unmark it first if you mean to mail it.", 'kept');
       if (qty > row.qty) throw new HttpError(400, 'You do not have that many.', 'not_enough');
       const item = JSON.parse(row.item_json) as {
         templateId: string;
