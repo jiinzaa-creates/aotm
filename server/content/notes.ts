@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-crash-recovery',
+    date: '2026-12-19',
+    title: 'A crash no longer takes the whole game with it',
+    body: 'If one part of the page hits an unexpected error, the rest of the game stays usable and a Reload button is offered. Your progress stays saved on the server.',
+    tags: ['play', 'access'],
+  },
+  {
     id: '2026-12-19-print-friendly-pages',
     date: '2026-12-19',
     title: 'Pages now print cleanly',
