@@ -593,7 +593,15 @@ export function enhance(
     } else {
       message = `The enhancement fails. ${item.name} is unchanged.`;
     }
-    run('UPDATE inventory SET item_json = ? WHERE id = ?', JSON.stringify(item), row.id);
+    // Claim the row we read: a concurrent enhance or any other writer that
+    // moved the item in the meantime loses the race instead of overwriting it.
+    const written = run(
+      'UPDATE inventory SET item_json = ? WHERE id = ? AND item_json = ?',
+      JSON.stringify(item),
+      row.id,
+      row.item_json,
+    );
+    if (written.changes !== 1) throw new HttpError(409, 'That item moved before it could be enhanced.', 'item_moved');
     const stats = derivedFor(char);
     char.power = stats.power;
     saveCharacter(char);
