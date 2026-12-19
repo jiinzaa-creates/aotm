@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-loot-table-tells-the-truth',
+    date: '2026-12-19',
+    title: 'The loot table tells the truth',
+    body: 'A drop that rolled rare or better can no longer fall to a lower quality because of the luck that earned it. World bosses also pay out once per defeat, even if two fighters land the final blow together. Your earned drops, rolls and rewards are unchanged.',
+    tags: ['play', 'loot'],
+  },
+  {
     id: '2026-12-19-guild-vault-keeps-what-is-yours',
     date: '2026-12-19',
     title: 'The guild vault keeps season rewards and kept items',

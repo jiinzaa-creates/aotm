@@ -114,10 +114,19 @@ export function recordContribution(
   return { worldHp: newHp, worldMax: row.max_hp, defeated: newHp <= 0, totalDamage: contrib?.total ?? 0 };
 }
 
-export function finishWorldBoss(row: WorldBossRow): void {
+export function finishWorldBoss(row: WorldBossRow): boolean {
   const def = WORLD_BOSSES.find((w) => w.id === row.id) ?? CROSS_BOSS_BY_ID.get(row.id);
   const respawn = Date.now() + (def?.respawnMinutes ?? 15) * 60 * 1000;
-  run('UPDATE world_bosses SET hp = 0, status = ?, respawn_at = ? WHERE id = ?', 'defeated', respawn, row.id);
+  // Only the request that actually flips the status from alive to defeated
+  // settles the boss. A concurrent finish that arrives a moment later is a
+  // no-op, so payouts are never granted twice.
+  const result = run(
+    "UPDATE world_bosses SET hp = 0, status = ?, respawn_at = ? WHERE id = ? AND status = 'alive'",
+    'defeated',
+    respawn,
+    row.id,
+  );
+  return result.changes === 1;
 }
 
 export interface BossPayout {

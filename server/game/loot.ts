@@ -28,7 +28,15 @@ export function generateItem(templateId: string, rarity: RarityId = 'common', lu
   const template = ITEM_BY_ID.get(templateId);
   if (!template) throw new Error(`Unknown item template: ${templateId}`);
   const rarityDef = RARITY_BY_ID.get(rarity) ?? RARITY_BY_ID.get('common')!;
-  const finalRarity = luck > 0 && chance(luck * 0.03) ? (RARITY_BY_ID.get(rollRarity(luck)) ?? rarityDef) : rarityDef;
+  // Luck may lift a rolled item's quality, never lower it: a drop that already
+  // rolled rare cannot become common because of the very luck that earned it.
+  let finalRarity = rarityDef;
+  if (luck > 0 && chance(luck * 0.03)) {
+    const candidate = RARITY_BY_ID.get(rollRarity(luck));
+    if (candidate && RARITIES.findIndex((r) => r.id === candidate.id) > RARITIES.findIndex((r) => r.id === rarityDef.id)) {
+      finalRarity = candidate;
+    }
+  }
   const affixes: AffixRoll[] = [];
   for (let i = 0; i < finalRarity.affixes; i++) {
     const roll = rollAffix(template.tier);

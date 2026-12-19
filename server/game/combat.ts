@@ -1238,7 +1238,11 @@ function settleWorldBossVictory(char: Character, state: EncounterState, logs: Lo
     logs.push({ text: `${state.enemy.name} has already fallen.`, kind: 'system' });
     return { xp: 0, gold: 0, items: [], levelUps: 0, titles: [], bossDamage: 0, bossDefeated: false };
   }
-  finishWorldBoss(row);
+  if (!finishWorldBoss(row)) {
+    run('DELETE FROM encounters WHERE char_id = ?', char.id);
+    logs.push({ text: `${state.enemy.name} has already fallen.`, kind: 'system' });
+    return { xp: 0, gold: 0, items: [], levelUps: 0, titles: [], bossDamage: 0, bossDefeated: false };
+  }
   const settled = settleWorldBoss(row);
   const mine = settled.payouts.find((p) => p.charId === char.id);
   const blocked = blockedPeerIds(char.id);
