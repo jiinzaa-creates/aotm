@@ -18,6 +18,7 @@ import { normalizeCustomization } from '../content/customization.ts';
 import { writeCustomization } from './appearance.ts';
 import { run, one, tx } from '../db.ts';
 import { nameIsTombstoned } from './tombstones.ts';
+import { isReservedName, isUniqueViolation } from './names.ts';
 import { markFirstStepsRules } from './firstSteps.ts';
 import { HttpError } from '../http.ts';
 import { ATTR_KEYS, type Attributes, type Character, type CharacterRow, uid, weightedPick } from '../core.ts';
@@ -41,7 +42,7 @@ export function validateCharacterName(name: unknown, excludeId?: string): string
   if (!NAME_RE.test(trimmed)) {
     throw new HttpError(400, 'Name must be 3-16 letters and may contain spaces, hyphens or apostrophes.', 'bad_name');
   }
-  if (/^(admin|system|gm|moderator|npc)$/i.test(trimmed)) {
+  if (isReservedName(trimmed)) {
     throw new HttpError(400, 'That name is reserved.', 'reserved_name');
   }
   const taken = one<{ id: string }>(
@@ -221,7 +222,8 @@ export function createCharacter(userId: string, input: CreateInput): Character {
   char.stamina = stats.maxStamina;
   char.power = stats.power;
 
-  tx(() => {
+  try {
+    tx(() => {
     run(
       `INSERT INTO characters (
         id, user_id, name, name_lower, species, origin, background, alignment,
@@ -268,7 +270,15 @@ export function createCharacter(userId: string, input: CreateInput): Character {
     if (origin.perk === 'Start with 2 extra Minor Healing Draughts') addItem(id, generateItem('minor-potion', 'common'), 2, kit);
     if (origin.perk === 'Start with Iron Ore x2') addItem(id, generateItem('iron-ore', 'common'), 2, kit);
     if (background.id === 'hunter-initiate') addItem(id, generateItem('hunter-tag', 'common'), 1, kit);
-  });
+    });
+  } catch (error) {
+    // Two players claiming the same name at once: the unique index decides the
+    // winner, and the loser hears the same refusal as any other taken name.
+    if (isUniqueViolation(error)) {
+      throw new HttpError(409, 'That name is already taken by another legend.', 'name_taken');
+    }
+    throw error;
+  }
 
   const row = one<CharacterRow>('SELECT * FROM characters WHERE id = ?', id)!;
   const created = characterFromRow(row);

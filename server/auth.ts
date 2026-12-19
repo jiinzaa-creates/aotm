@@ -4,6 +4,8 @@ import { one, run } from './db.ts';
 import { now, randomToken, sha256, uid } from './core.ts';
 import { config } from './config.ts';
 import { seedNotesSeen } from './game/notes.ts';
+import { isUniqueViolation } from './game/names.ts';
+import { HttpError } from './errors.ts';
 
 const SCRYPT_N = 16384;
 const SCRYPT_R = 8;
@@ -89,16 +91,28 @@ export function findUserByName(username: string): UserRow | undefined {
  */
 export function createUser(username: string, password: string, ageConfirmedAt: number | null): UserRow {
   const id = uid();
-  run(
-    `INSERT INTO users (id, username, username_lower, pass_hash, active_char, created_at, age_confirmed_at)
-     VALUES (?, ?, ?, ?, NULL, ?, ?)`,
-    id,
-    username,
-    String(username ?? '').normalize('NFC').trim().toLowerCase(),
-    hashPassword(password),
-    now(),
-    ageConfirmedAt,
-  );
+  try {
+    run(
+      `INSERT INTO users (id, username, username_lower, pass_hash, active_char, created_at, age_confirmed_at)
+       VALUES (?, ?, ?, ?, NULL, ?, ?)`,
+      id,
+      username,
+      String(username ?? '').normalize('NFC').trim().toLowerCase(),
+      hashPassword(password),
+      now(),
+      ageConfirmedAt,
+    );
+  } catch (error) {
+    // The unique index is the last word on a simultaneous registration race.
+    if (isUniqueViolation(error)) {
+      throw new HttpError(
+        409,
+        'That username cannot be used. Sign in if it is yours, or choose another.',
+        'username_taken',
+      );
+    }
+    throw error;
+  }
   // A first-day account is not greeted by a backlog of changes that predate it.
   // Its seen marker starts at the newest note; the archive stays readable.
   seedNotesSeen(id);

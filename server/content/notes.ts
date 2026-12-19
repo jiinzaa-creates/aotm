@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-one-owner-per-name',
+    date: '2026-12-19',
+    title: 'Lookalike names and name races stay honest',
+    body: 'Guild names now collapse extra spaces and treat curly and straight apostrophes as the same letter, so two guilds that look alike cannot both be founded. Guild names and tags now refuse the same reserved words as character names: admin, system, gm, moderator and npc. When two players ask for the same character name, username, guild name or guild tag at the same moment, exactly one gets it; the other is told the name or tag is taken and pays no guild fee.',
+    tags: ['play', 'reliability'],
+  },
+  {
     id: '2026-12-19-shelf-prices-stay-honest',
     date: '2026-12-19',
     title: 'Shelves charge what they show',

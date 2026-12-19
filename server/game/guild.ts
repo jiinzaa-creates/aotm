@@ -18,6 +18,7 @@ import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { activeCompanionsFor, type CompanionChipView } from './companions.ts';
 import { prestigePips, type PrestigePip } from '../content/prestige.ts';
+import { isReservedName, isUniqueViolation, normalizeGuildName } from './names.ts';
 
 function titlesOf(value: unknown): string[] {
   if (typeof value !== 'string') return [];
@@ -771,13 +772,15 @@ export function createGuild(char: Character, input: { name: string; tag: string;
   if (rowForChar(char.id)) {
     throw new HttpError(409, 'You are already in a guild. Leave it before founding another.', 'already_in_guild');
   }
-  const name = String(input.name ?? '').normalize('NFC').trim();
-  const tag = String(input.tag ?? '').normalize('NFC').trim();
+  const name = normalizeGuildName(input.name);
+  const tag = normalizeGuildName(input.tag);
   const motto = String(input.motto ?? '').normalize('NFC').trim();
   if (!NAME_PATTERN.test(name)) {
-    throw new HttpError(400, 'A guild name is 3-32 letters, numbers, spaces or apostrophes.', 'bad_guild_name');
+    throw new HttpError(400, 'A guild name is 3-32 letters, numbers, spaces, hyphens or apostrophes.', 'bad_guild_name');
   }
   if (!TAG_PATTERN.test(tag)) throw new HttpError(400, 'A guild tag is 2-5 letters.', 'bad_guild_tag');
+  if (isReservedName(name)) throw new HttpError(400, 'That guild name is reserved.', 'reserved_name');
+  if (isReservedName(tag)) throw new HttpError(400, 'That guild tag is reserved.', 'reserved_name');
   if (motto.length > 160) throw new HttpError(400, 'A motto is at most 160 characters.', 'bad_guild_motto');
   const nameLower = name.toLowerCase();
   const tagLower = tag.toLowerCase();
@@ -793,33 +796,47 @@ export function createGuild(char: Character, input: { name: string; tag: string;
 
   const id = randomUUID();
   const now = Date.now();
-  tx(() => {
-    spendGold(char, GUILD_CREATE_COST, { kind: 'guild', refType: 'guild_create', refId: id });
-    run(
-      `INSERT INTO guilds
-         (id, name, name_lower, tag, tag_lower, motto, leader_char_id, treasury, xp, member_limit, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`,
-      id,
-      name,
-      nameLower,
-      tag,
-      tagLower,
-      motto,
-      char.id,
-      GUILD_BASE_MEMBER_LIMIT,
-      now,
-      now,
-    );
-    // Leadership is stored on the guild row; the roster row carries the badge
-    // every other officer has, and the view derives "leader" from the guild.
-    run(
-      "INSERT INTO guild_members (guild_id, char_id, rank, contributed_gold, contributed_xp, joined_at) VALUES (?, ?, 'officer', 0, 0, ?)",
-      id,
-      char.id,
-      now,
-    );
-    fillMissions(id, now);
-  });
+  try {
+    tx(() => {
+      spendGold(char, GUILD_CREATE_COST, { kind: 'guild', refType: 'guild_create', refId: id });
+      run(
+        `INSERT INTO guilds
+           (id, name, name_lower, tag, tag_lower, motto, leader_char_id, treasury, xp, member_limit, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`,
+        id,
+        name,
+        nameLower,
+        tag,
+        tagLower,
+        motto,
+        char.id,
+        GUILD_BASE_MEMBER_LIMIT,
+        now,
+        now,
+      );
+      // Leadership is stored on the guild row; the roster row carries the badge
+      // every other officer has, and the view derives "leader" from the guild.
+      run(
+        "INSERT INTO guild_members (guild_id, char_id, rank, contributed_gold, contributed_xp, joined_at) VALUES (?, ?, 'officer', 0, 0, ?)",
+        id,
+        char.id,
+        now,
+      );
+      fillMissions(id, now);
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      const text = String((error as Error)?.message ?? error);
+      if (/leader_char_id/i.test(text)) {
+        throw new HttpError(409, 'You are already in a guild. Leave it before founding another.', 'already_in_guild');
+      }
+      if (/tag_lower|tag/i.test(text) && !/name_lower/i.test(text)) {
+        throw new HttpError(409, 'That guild tag is already taken.', 'guild_tag_taken');
+      }
+      throw new HttpError(409, 'That guild name is already taken.', 'guild_name_taken');
+    }
+    throw error;
+  }
 
   const guild = guildRow(id)!;
   const view = guildView(guild, char.id);

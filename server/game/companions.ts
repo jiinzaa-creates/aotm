@@ -14,6 +14,7 @@
  */
 import { all, audit, one, run, tx } from '../db.ts';
 import { HttpError } from '../http.ts';
+import { isReservedName } from './names.ts';
 import type { Character } from '../core.ts';
 import { ITEM_BY_ID } from '../content/items.ts';
 import { WORLD_BY_ID } from '../content/worlds.ts';
@@ -455,7 +456,7 @@ export function validateCompanionName(name: unknown): string {
       'bad_companion_name',
     );
   }
-  if (/^(admin|system|gm|moderator|npc)$/i.test(trimmed)) {
+  if (isReservedName(trimmed)) {
     throw new HttpError(400, 'That name is reserved.', 'reserved_name');
   }
   return trimmed;

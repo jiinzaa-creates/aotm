@@ -27,6 +27,7 @@ import { HttpError } from '../http.ts';
 import type { Character } from '../core.ts';
 import { loadCharacterOrThrow } from './character.ts';
 import { validateCharacterName } from './creation.ts';
+import { isUniqueViolation } from './names.ts';
 
 /** How long a chosen name stands before the player may change it again. */
 export const RENAME_COOLDOWN_DAYS = 30;
@@ -218,7 +219,7 @@ export function renameCharacter(char: Character, rawName: unknown, at = Date.now
     // The unique index on `characters.name_lower` is the last word in a race
     // between two players asking for the same free name: the loser hears the
     // same refusal as any other taken name.
-    if (/UNIQUE constraint failed|duplicate key value/i.test(String(error))) {
+    if (isUniqueViolation(error)) {
       throw new HttpError(409, NAME_TAKEN_MESSAGE, 'name_taken');
     }
     throw error;
