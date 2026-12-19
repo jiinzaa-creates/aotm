@@ -118,10 +118,11 @@ function addLog(
 }
 
 /** The whole ledger, walked exactly as the panel walks it. */
-function readWholeLog(charId: string): { ids: string[]; at: number[]; pages: number; total: number } {
+function readWholeLog(charId: string): { ids: string[]; seq: number[]; at: number[]; pages: number; total: number } {
   const char = loadCharacterOrThrow(charId);
   let page = guildBankLogPage(char);
   const ids = page.entries.map((entry) => entry.id);
+  const seq = page.entries.map((entry) => entry.seq);
   const at = page.entries.map((entry) => entry.at);
   const total = page.total;
   let pages = 1;
@@ -130,10 +131,11 @@ function readWholeLog(charId: string): { ids: string[]; at: number[]; pages: num
     guard += 1;
     page = guildBankLogPage(char, guildBankLogCursor(page.entries[page.entries.length - 1]!));
     ids.push(...page.entries.map((entry) => entry.id));
+    seq.push(...page.entries.map((entry) => entry.seq));
     at.push(...page.entries.map((entry) => entry.at));
     pages += 1;
   }
-  return { ids, at, pages, total };
+  return { ids, seq, at, pages, total };
 }
 
 /* ----------------------------------------------------------------- tests -- */
@@ -162,11 +164,10 @@ test('thirty-one movements are all reachable, in one fixed order', () => {
   assert.equal(whole.ids.length, 31, 'every movement arrived once');
   assert.equal(new Set(whole.ids).size, 31, 'no movement appears on two pages');
   assert.equal(whole.total, 31, 'the count covers the whole ledger, not just the page');
-  for (let index = 1; index < whole.at.length; index += 1) {
+  for (let index = 1; index < whole.seq.length; index += 1) {
     assert.ok(
-      whole.at[index - 1]! > whole.at[index]! ||
-        (whole.at[index - 1]! === whole.at[index]! && whole.ids[index - 1]! > whole.ids[index]!),
-      `order is at DESC, id DESC at ${index}`,
+      whole.seq[index - 1]! > whole.seq[index]!,
+      `order is seq DESC at ${index}`,
     );
   }
 

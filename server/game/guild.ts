@@ -140,6 +140,7 @@ export type GuildLogAction =
   | 'member_transfer';
 
 export interface GuildBankLogView {
+  seq: number;
   id: string;
   charName: string;
   action: GuildLogAction;
@@ -430,24 +431,21 @@ export const GUILD_LOG_PAGE_SIZE = 12;
 
 /** The cursor that reads the movements older than `entry`. */
 export function guildBankLogCursor(entry: GuildBankLogView): string {
-  return `${entry.at}:${entry.id}`;
+  return String(entry.seq);
 }
 
 /**
- * A cursor is a time plus a log id. Two movements can land in the same
- * millisecond — a gold deposit and the upgrade that spends it — so the id breaks
- * the tie; `at` alone would skip one entry and repeat another at a page
- * boundary. A cursor that does not parse is ignored, so a hand-edited link still
- * shows the newest page.
+ * A cursor is the monotonic log sequence number. Several movements can land in
+ * the same millisecond — a gold deposit and the upgrade that spends it — and
+ * random ids do not reflect insertion order, so `at` or `id` alone would skip
+ * one entry and repeat another at a page boundary. A cursor that does not parse
+ * is ignored, so a hand-edited link still shows the newest page.
  */
-function guildBankLogCursorOf(before: string | null | undefined): { at: number; id: string } | null {
+function guildBankLogCursorOf(before: string | null | undefined): { seq: number } | null {
   if (!before) return null;
-  const cut = before.indexOf(':');
-  if (cut <= 0 || cut === before.length - 1) return null;
-  const at = Number(before.slice(0, cut));
-  const id = before.slice(cut + 1);
-  if (!Number.isInteger(at) || at <= 0 || id.length > 64) return null;
-  return { at, id };
+  const seq = Number(before);
+  if (!Number.isInteger(seq) || seq <= 0) return null;
+  return { seq };
 }
 
 /**
@@ -468,11 +466,12 @@ function guildBankLogBlockFilter(viewerCharId: string): { sql: string; params: s
 
 function guildBankLogRows(
   guildId: string,
-  cursor: { at: number; id: string } | null,
+  cursor: { seq: number } | null,
   viewerCharId: string,
 ): GuildBankLogView[] {
   const block = guildBankLogBlockFilter(viewerCharId);
   return all<{
+    seq: number;
     id: string;
     char_name: string;
     action: GuildBankLogView['action'];
@@ -480,14 +479,15 @@ function guildBankLogRows(
     amount: number;
     at: number;
   }>(
-    'SELECT id, char_name, action, detail, amount, at FROM guild_bank_log WHERE guild_id = ?' +
+    'SELECT seq, id, char_name, action, detail, amount, at FROM guild_bank_log WHERE guild_id = ?' +
       block.sql +
-      (cursor ? ' AND (at < ? OR (at = ? AND id < ?))' : '') +
-      ' ORDER BY at DESC, id DESC LIMIT ?',
+      (cursor ? ' AND seq < ?' : '') +
+      ' ORDER BY seq DESC LIMIT ?',
     ...(cursor
-      ? [guildId, ...block.params, cursor.at, cursor.at, cursor.id, GUILD_LOG_PAGE_SIZE]
+      ? [guildId, ...block.params, cursor.seq, GUILD_LOG_PAGE_SIZE]
       : [guildId, ...block.params, GUILD_LOG_PAGE_SIZE]),
   ).map((row) => ({
+    seq: row.seq,
     id: row.id,
     charName: row.char_name,
     action: row.action,

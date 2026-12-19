@@ -2000,6 +2000,7 @@ export interface GuildBankItemView {
 }
 
 export interface GuildBankLogView {
+  seq: number;
   id: string;
   charName: string;
   action:
