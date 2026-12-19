@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { Glyph, RARITY_COLORS } from './glyphs.tsx';
 import type { ItemView } from './types.ts';
 import { normalizeBooleanPreference, UI_PREF_PREFIX } from './preferences.ts';
@@ -449,6 +449,32 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
   );
 }
 
+// Shared open-overlay bookkeeping: one body scroll lock and one topmost-only
+// escape stack, so nested overlays do not lock twice or all close at once.
+let scrollLockCount = 0;
+export function lockScroll() {
+  if (scrollLockCount === 0) document.body.style.overflow = 'hidden';
+  scrollLockCount += 1;
+}
+export function unlockScroll() {
+  scrollLockCount = Math.max(0, scrollLockCount - 1);
+  if (scrollLockCount === 0) document.body.style.overflow = '';
+}
+let modalStack: number[] = [];
+let modalSeq = 0;
+export function nextModalId(): number {
+  return ++modalSeq;
+}
+export function pushModal(id: number): void {
+  modalStack.push(id);
+}
+export function removeModal(id: number): void {
+  modalStack = modalStack.filter((entry) => entry !== id);
+}
+export function topModal(): number | undefined {
+  return modalStack[modalStack.length - 1];
+}
+
 export function Modal({
   open,
   onClose,
@@ -466,20 +492,30 @@ export function Modal({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const pushedRef = useRef(false);
+  const instanceId = useRef(0);
+  if (instanceId.current === 0) instanceId.current = ++modalSeq;
+  const titleId = useId();
 
   // A dialog is part of the browser's history: Back closes it instead of
   // leaving the page, and closing it through its own button removes that entry.
+  // Only the topmost open overlay answers a Back press, so nested dialogs do
+  // not all close at once.
   useEffect(() => {
     if (!open) return;
+    const id = instanceId.current;
+    modalStack.push(id);
     pushedRef.current = true;
     window.history.pushState({ aotmModal: true }, '');
     const onPop = () => {
+      if (modalStack[modalStack.length - 1] !== id) return;
       pushedRef.current = false;
+      modalStack = modalStack.filter((entry) => entry !== id);
       onCloseRef.current();
     };
     window.addEventListener('popstate', onPop);
     return () => {
       window.removeEventListener('popstate', onPop);
+      modalStack = modalStack.filter((entry) => entry !== id);
       if (pushedRef.current) {
         pushedRef.current = false;
         window.history.back();
@@ -488,8 +524,12 @@ export function Modal({
   }, [open]);
   useEffect(() => {
     if (!open) return;
+    const id = instanceId.current;
     const dialog = dialogRef.current;
     const previous = document.activeElement as HTMLElement | null;
+    // Lock the page behind the dialog so it cannot scroll while open; the
+    // counter keeps nested dialogs from unlocking too early.
+    lockScroll();
     // Move focus into the dialog so keyboard users start inside it.
     const focusable = dialog
       ? Array.from(
@@ -502,6 +542,9 @@ export function Modal({
     const preferred = dialog?.querySelector<HTMLElement>('[data-autofocus]');
     (preferred ?? focusable[0] ?? dialog)?.focus();
     const onKey = (e: KeyboardEvent) => {
+      // Only the topmost overlay answers keys, so a dialog behind another
+      // cannot be dismissed or tabbed into by accident.
+      if (modalStack[modalStack.length - 1] !== id) return;
       if (e.key === 'Escape') {
         onCloseRef.current();
         return;
@@ -520,8 +563,18 @@ export function Modal({
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
-      // Return focus to wherever it was before the dialog opened.
-      previous?.focus?.();
+      unlockScroll();
+      // Return focus to wherever it was before the dialog opened, if it is
+      // still on the page; otherwise land on a safe element, never nowhere.
+      if (previous && (previous.isConnected || document.contains(previous))) {
+        previous.focus();
+      } else {
+        const fallback =
+          document.querySelector<HTMLElement>('main, [role="main"]')?.querySelector<HTMLElement>(
+            'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])',
+          ) ?? document.querySelector<HTMLElement>('main, [role="main"]');
+        (fallback ?? document.body)?.focus?.();
+      }
     };
   }, [open]);
 
@@ -535,10 +588,11 @@ export function Modal({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={!title ? 'Dialog' : undefined}
       >
         <header className="modal-head">
-          <h3>{title}</h3>
+          <h3 id={titleId}>{title}</h3>
           <button className="btn ghost icon" onClick={onClose} aria-label="Close">
             ✕
           </button>

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { lockScroll, unlockScroll, nextModalId, pushModal, removeModal, topModal } from '../ui.tsx';
 import './Legal.css';
 
 /**
@@ -208,7 +209,7 @@ export function LegalDoc({ id }: { id: LegalDocId }) {
       <div className="legal-head">
         <div>
           <p className="kicker">{doc.kicker}</p>
-          <h2 className="display">{doc.title}</h2>
+          <h2 className="display" id={`legal-title-${doc.id}`}>{doc.title}</h2>
         </div>
         <span className="fineprint">Updated {doc.updated}</span>
       </div>
@@ -242,16 +243,23 @@ export function LegalOverlay({ id, onClose }: { id: LegalDocId; onClose: () => v
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const pushedRef = useRef(false);
+  const instanceId = useRef(0);
+  if (instanceId.current === 0) instanceId.current = nextModalId();
   useEffect(() => {
+    const id = instanceId.current;
+    pushModal(id);
     pushedRef.current = true;
     window.history.pushState({ aotmLegal: true }, '');
     const onPop = () => {
+      if (topModal() !== id) return;
       pushedRef.current = false;
+      removeModal(id);
       onCloseRef.current();
     };
     window.addEventListener('popstate', onPop);
     return () => {
       window.removeEventListener('popstate', onPop);
+      removeModal(id);
       if (pushedRef.current) {
         pushedRef.current = false;
         window.history.back();
@@ -259,8 +267,10 @@ export function LegalOverlay({ id, onClose }: { id: LegalDocId; onClose: () => v
     };
   }, []);
   useEffect(() => {
+    const id = instanceId.current;
     const sheet = sheetRef.current;
     const previous = document.activeElement as HTMLElement | null;
+    lockScroll();
     const focusable = sheet
       ? Array.from(
           sheet.querySelectorAll<HTMLElement>(
@@ -270,8 +280,9 @@ export function LegalOverlay({ id, onClose }: { id: LegalDocId; onClose: () => v
       : [];
     (focusable[0] ?? sheet)?.focus();
     const onKey = (event: KeyboardEvent) => {
+      if (topModal() !== id) return;
       if (event.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab' || focusable.length === 0) return;
@@ -288,15 +299,25 @@ export function LegalOverlay({ id, onClose }: { id: LegalDocId; onClose: () => v
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
-      previous?.focus?.();
+      unlockScroll();
+      if (previous && (previous.isConnected || document.contains(previous))) {
+        previous.focus();
+      } else {
+        const fallback =
+          document.querySelector<HTMLElement>('main, [role="main"]')?.querySelector<HTMLElement>(
+            'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])',
+          ) ?? document.querySelector<HTMLElement>('main, [role="main"]');
+        (fallback ?? document.body)?.focus?.();
+      }
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div
       className="legal-overlay"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={`legal-title-${id}`}
       aria-label={LEGAL_DOCS[id].title}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();

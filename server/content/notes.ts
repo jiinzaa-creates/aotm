@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-overlays-close-cleanly',
+    date: '2026-12-19',
+    title: 'Dialogs and sheets close cleanly',
+    body: 'Dialogs and legal sheets now lock the page behind them so it does not scroll, keep keyboard focus inside and return it when closed, name themselves to screen readers, and close one at a time when stacked. Back and Escape close only the topmost dialog.',
+    tags: ['play', 'access'],
+  },
+  {
     id: '2026-12-19-copy-says-what-it-does',
     date: '2026-12-19',
     title: 'Copy and share say what really happened',
