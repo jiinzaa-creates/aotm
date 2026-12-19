@@ -470,6 +470,16 @@ export function settleSharedVictory(
   enemyLevel: number,
 ): PartySettlement {
   const participants = fightersFor(fight.id);
+  // Only the killing blow that actually removes the shared fight settles it.
+  // A concurrent finish that arrives a moment later finds nothing to claim and
+  // pays nothing, so the group is never paid twice.
+  const claimed = run('DELETE FROM party_encounters WHERE id = ?', fight.id);
+  if (claimed.changes !== 1) {
+    return {
+      rewards: { xp: 0, gold: 0, items: [], levelUps: 0, titles: [] },
+      logs: ['That party fight had already been settled.'],
+    };
+  }
   const size = participants.length;
   const xpBase = def?.xp ?? Math.round(enemyLevel * 20);
   const goldBase = def?.gold ?? Math.round(enemyLevel * 5);
@@ -584,7 +594,6 @@ export function settleSharedVictory(
 
   deleteEncountersFor(participantsIds);
   run('DELETE FROM party_encounter_participants WHERE encounter_id = ?', fight.id);
-  run('DELETE FROM party_encounters WHERE id = ?', fight.id);
 
   const lootText =
     items.length === 0
