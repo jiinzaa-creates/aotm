@@ -1,7 +1,7 @@
 {
   "name": "Age of the Multiverse",
   "short_name": "AotM",
-  "description": "A persistent browser MMORPG across 13 worlds.",
+  "description": "A persistent browser MMORPG across 12 worlds.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#070a16",
