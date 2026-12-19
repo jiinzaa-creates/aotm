@@ -127,10 +127,22 @@ export interface GuildBankItemView {
   depositedAt: number;
 }
 
+export type GuildLogAction =
+  | 'deposit'
+  | 'withdraw'
+  | 'gold_deposit'
+  | 'gold_spend'
+  | 'founded'
+  | 'member_join'
+  | 'member_leave'
+  | 'member_kick'
+  | 'member_rank'
+  | 'member_transfer';
+
 export interface GuildBankLogView {
   id: string;
   charName: string;
-  action: 'deposit' | 'withdraw' | 'gold_deposit' | 'gold_spend';
+  action: GuildLogAction;
   detail: string;
   amount: number;
   at: number;
@@ -249,6 +261,21 @@ function requirePermission(guild: GuildRow, charId: string, permission: GuildPer
   if (!permissionsFor(guild, charId).includes(permission)) {
     throw new HttpError(403, message, 'not_allowed');
   }
+}
+
+/**
+ * Re-check the actor's permission inside the transaction that changes the
+ * roster or moves shared assets. A demotion, kick or leadership handover that
+ * committed first is seen here, so a stale panel check cannot authorize the
+ * write after the actor lost the right to make it.
+ */
+function requireFreshPermission(guildId: string, charId: string, permission: GuildPermission, message: string): GuildRow {
+  const guild = guildRow(guildId);
+  if (!guild) throw new HttpError(404, 'Guild not found.', 'no_guild');
+  if (!permissionsFor(guild, charId).includes(permission)) {
+    throw new HttpError(403, message, 'not_allowed');
+  }
+  return guild;
 }
 
 function rosterIds(guildId: string): string[] {
@@ -823,6 +850,7 @@ export function createGuild(char: Character, input: { name: string; tag: string;
         now,
       );
       fillMissions(id, now);
+      guildLog(id, char, 'founded', 'the guild', 0);
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -876,12 +904,18 @@ export function inviteToGuild(char: Character, name: string): { message: string 
     target.id,
   );
   tx(() => {
-    run('DELETE FROM guild_invites WHERE guild_id = ? AND invitee_char_id = ?', guild.id, target.id);
+    const freshGuild = requireFreshPermission(
+      guild.id,
+      char.id,
+      'invite',
+      'Only officers and the guild leader can invite.',
+    );
+    run('DELETE FROM guild_invites WHERE guild_id = ? AND invitee_char_id = ?', freshGuild.id, target.id);
     run(
       `INSERT INTO guild_invites (id, guild_id, inviter_char_id, invitee_char_id, created_at, expires_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
       inviteId,
-      guild.id,
+      freshGuild.id,
       char.id,
       target.id,
       now,
@@ -946,20 +980,28 @@ export function respondToGuildInvite(char: Character, inviteId: string, accept: 
 
   try {
     tx(() => {
+      const freshGuild = guildRow(guild.id);
+      if (!freshGuild) throw new HttpError(404, 'That invitation is no longer open.', 'no_invite');
+      const freshMembers = one<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM guild_members WHERE guild_id = ?',
+        freshGuild.id,
+      )!.n;
+      if (freshMembers >= freshGuild.member_limit) throw new HttpError(409, 'That guild is full.', 'guild_full');
       run(
         "INSERT INTO guild_members (guild_id, char_id, rank, contributed_gold, contributed_xp, joined_at) VALUES (?, ?, 'recruit', 0, 0, ?)",
-        guild.id,
+        freshGuild.id,
         char.id,
         Date.now(),
       );
       // The accepted invitation is consumed, and so is every other invitation
       // to this character: nobody should be waiting on someone already sworn in.
       run('DELETE FROM guild_invites WHERE invitee_char_id = ?', char.id);
+      guildLog(freshGuild.id, char, 'member_join', 'as a recruit', 0);
     });
   } catch (err) {
     const message = String((err as Error).message);
     if (/guild member limit reached/.test(message)) throw new HttpError(409, 'That guild is full.', 'guild_full');
-    if (/UNIQUE constraint failed/.test(message)) {
+    if (isUniqueViolation(err)) {
       throw new HttpError(409, 'You are already in a guild.', 'already_in_guild');
     }
     throw err;
@@ -979,38 +1021,46 @@ export function respondToGuildInvite(char: Character, inviteId: string, accept: 
 
 export function setGuildMotto(char: Character, motto: string): GuildView {
   const guild = requireGuild(char.id);
-  requirePermission(guild, char.id, 'settings', 'Only officers and the guild leader can change the motto.');
+  const message = 'Only officers and the guild leader can change the motto.';
+  requirePermission(guild, char.id, 'settings', message);
   const text = String(motto ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim();
   if (text.length > 160) throw new HttpError(400, 'A motto is at most 160 characters.', 'bad_guild_motto');
-  run('UPDATE guilds SET motto = ?, updated_at = ? WHERE id = ?', text, Date.now(), guild.id);
-  const view = guildView(guild, char.id);
+  tx(() => {
+    const freshGuild = requireFreshPermission(guild.id, char.id, 'settings', message);
+    run('UPDATE guilds SET motto = ?, updated_at = ? WHERE id = ?', text, Date.now(), freshGuild.id);
+  });
+  const view = guildView(guildRow(guild.id)!, char.id);
   notifyGuild(rosterIds(guild.id), 'settings', char);
   return view;
 }
 
 export function setGuildAnnouncement(char: Character, text: string): GuildView {
   const guild = requireGuild(char.id);
-  requirePermission(guild, char.id, 'settings', 'Only officers and the guild leader can post an announcement.');
+  const message = 'Only officers and the guild leader can post an announcement.';
+  requirePermission(guild, char.id, 'settings', message);
   const cleaned = String(text ?? '').normalize('NFC').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0000-\u001f\u007f-\u009f]/g, '').trim();
   const now = Date.now();
   if (cleaned.length > 500) throw new HttpError(400, 'An announcement is at most 500 characters.', 'bad_guild_announcement');
-  if (cleaned === '') {
-    run(
-      'UPDATE guilds SET announcement = ?, announcement_by = NULL, announcement_at = NULL, updated_at = ? WHERE id = ?',
-      '',
-      now,
-      guild.id,
-    );
-  } else {
-    run(
-      'UPDATE guilds SET announcement = ?, announcement_by = ?, announcement_at = ?, updated_at = ? WHERE id = ?',
-      cleaned,
-      char.id,
-      now,
-      now,
-      guild.id,
-    );
-  }
+  tx(() => {
+    const freshGuild = requireFreshPermission(guild.id, char.id, 'settings', message);
+    if (cleaned === '') {
+      run(
+        'UPDATE guilds SET announcement = ?, announcement_by = NULL, announcement_at = NULL, updated_at = ? WHERE id = ?',
+        '',
+        now,
+        freshGuild.id,
+      );
+    } else {
+      run(
+        'UPDATE guilds SET announcement = ?, announcement_by = ?, announcement_at = ?, updated_at = ? WHERE id = ?',
+        cleaned,
+        char.id,
+        now,
+        now,
+        freshGuild.id,
+      );
+    }
+  });
   const view = guildView(guildRow(guild.id)!, char.id);
   notifyGuild(rosterIds(guild.id), 'announcement', char);
   return view;
@@ -1018,19 +1068,29 @@ export function setGuildAnnouncement(char: Character, text: string): GuildView {
 
 export function transferGuildLeadership(char: Character, targetCharId: string): GuildView {
   const guild = requireGuild(char.id);
-  requirePermission(guild, char.id, 'disband', 'Only the guild leader can hand over leadership.');
+  const message = 'Only the guild leader can hand over leadership.';
+  requirePermission(guild, char.id, 'disband', message);
   if (targetCharId === char.id) throw new HttpError(400, 'You already lead this guild.', 'bad_input');
-  const target = one<{ rank: GuildMemberRank }>(
-    'SELECT rank FROM guild_members WHERE guild_id = ? AND char_id = ?',
-    guild.id,
-    targetCharId,
-  );
-  if (!target || pairBlocked(char.id, targetCharId)) throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
 
   try {
-    run('UPDATE guilds SET leader_char_id = ?, updated_at = ? WHERE id = ?', targetCharId, Date.now(), guild.id);
+    tx(() => {
+      const freshGuild = requireFreshPermission(guild.id, char.id, 'disband', message);
+      if (targetCharId === char.id) throw new HttpError(400, 'You already lead this guild.', 'bad_input');
+      const target = one<{ rank: GuildMemberRank; name: string }>(
+        `SELECT m.rank, c.name
+           FROM guild_members m JOIN characters c ON c.id = m.char_id
+          WHERE m.guild_id = ? AND m.char_id = ?`,
+        freshGuild.id,
+        targetCharId,
+      );
+      if (!target || pairBlocked(char.id, targetCharId)) {
+        throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
+      }
+      run('UPDATE guilds SET leader_char_id = ?, updated_at = ? WHERE id = ?', targetCharId, Date.now(), freshGuild.id);
+      guildLog(freshGuild.id, char, 'member_transfer', target.name, 0);
+    });
   } catch (err) {
-    if (/UNIQUE constraint failed/.test(String((err as Error).message))) {
+    if (isUniqueViolation(err)) {
       throw new HttpError(409, 'That character already leads another guild.', 'already_leads');
     }
     throw err;
@@ -1042,56 +1102,84 @@ export function transferGuildLeadership(char: Character, targetCharId: string): 
 
 export function setGuildRank(char: Character, targetCharId: string, rank: GuildMemberRank): GuildView {
   const guild = requireGuild(char.id);
-  requirePermission(guild, char.id, 'promote', 'Only officers and the guild leader can change ranks.');
+  const message = 'Only officers and the guild leader can change ranks.';
+  requirePermission(guild, char.id, 'promote', message);
   if (targetCharId === guild.leader_char_id) {
     throw new HttpError(400, 'The guild leader has no rank to change.', 'bad_input');
   }
-  const target = one<{ rank: GuildMemberRank }>(
-    'SELECT rank FROM guild_members WHERE guild_id = ? AND char_id = ?',
-    guild.id,
-    targetCharId,
-  );
-  if (!target || pairBlocked(char.id, targetCharId)) throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
 
-  const actor = GUILD_RANK_BY_ID.get(memberRank(guild, char.id) ?? 'recruit')!;
-  const targetDef = GUILD_RANK_BY_ID.get(target.rank)!;
-  const nextDef = GUILD_RANK_BY_ID.get(rank)!;
-  if (actor.order <= targetDef.order) {
-    throw new HttpError(403, 'You can only change the rank of someone below you.', 'not_allowed');
-  }
-  if (nextDef.order >= actor.order) {
-    throw new HttpError(403, 'You cannot grant a rank at or above your own.', 'not_allowed');
-  }
-  if (rank === 'officer' && actor.id !== 'leader') {
-    throw new HttpError(403, 'Only the guild leader can make an officer.', 'not_allowed');
-  }
+  tx(() => {
+    const freshGuild = requireFreshPermission(guild.id, char.id, 'promote', message);
+    if (targetCharId === freshGuild.leader_char_id) {
+      throw new HttpError(400, 'The guild leader has no rank to change.', 'bad_input');
+    }
+    const target = one<{ rank: GuildMemberRank; name: string }>(
+      `SELECT m.rank, c.name
+         FROM guild_members m JOIN characters c ON c.id = m.char_id
+        WHERE m.guild_id = ? AND m.char_id = ?`,
+      freshGuild.id,
+      targetCharId,
+    );
+    if (!target || pairBlocked(char.id, targetCharId)) {
+      throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
+    }
 
-  run('UPDATE guild_members SET rank = ? WHERE guild_id = ? AND char_id = ?', rank, guild.id, targetCharId);
-  const view = guildView(guild, char.id);
+    const actor = GUILD_RANK_BY_ID.get(memberRank(freshGuild, char.id) ?? 'recruit')!;
+    const targetDef = GUILD_RANK_BY_ID.get(target.rank)!;
+    const nextDef = GUILD_RANK_BY_ID.get(rank)!;
+    if (actor.order <= targetDef.order) {
+      throw new HttpError(403, 'You can only change the rank of someone below you.', 'not_allowed');
+    }
+    if (nextDef.order >= actor.order) {
+      throw new HttpError(403, 'You cannot grant a rank at or above your own.', 'not_allowed');
+    }
+    if (rank === 'officer' && actor.id !== 'leader') {
+      throw new HttpError(403, 'Only the guild leader can make an officer.', 'not_allowed');
+    }
+
+    if (target.rank !== rank) {
+      run('UPDATE guild_members SET rank = ? WHERE guild_id = ? AND char_id = ?', rank, freshGuild.id, targetCharId);
+      guildLog(freshGuild.id, char, 'member_rank', `${target.name} to ${nextDef.name}`, 0);
+    }
+  });
+  const view = guildView(guildRow(guild.id)!, char.id);
   notifyGuild(rosterIds(guild.id), 'promoted', char);
   return view;
 }
 
 export function kickFromGuild(char: Character, targetCharId: string): GuildView {
   const guild = requireGuild(char.id);
-  requirePermission(guild, char.id, 'kick', 'Only officers and the guild leader can remove a member.');
+  const message = 'Only officers and the guild leader can remove a member.';
+  requirePermission(guild, char.id, 'kick', message);
   if (targetCharId === guild.leader_char_id) {
     throw new HttpError(400, 'The guild leader cannot be removed. Disband instead.', 'bad_input');
   }
-  const target = one<{ rank: GuildMemberRank }>(
-    'SELECT rank FROM guild_members WHERE guild_id = ? AND char_id = ?',
-    guild.id,
-    targetCharId,
-  );
-  if (!target || pairBlocked(char.id, targetCharId)) throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
 
-  const actor = GUILD_RANK_BY_ID.get(memberRank(guild, char.id) ?? 'recruit')!;
-  if (actor.order <= GUILD_RANK_BY_ID.get(target.rank)!.order) {
-    throw new HttpError(403, 'You can only remove someone below you.', 'not_allowed');
-  }
+  tx(() => {
+    const freshGuild = requireFreshPermission(guild.id, char.id, 'kick', message);
+    if (targetCharId === freshGuild.leader_char_id) {
+      throw new HttpError(400, 'The guild leader cannot be removed. Disband instead.', 'bad_input');
+    }
+    const target = one<{ rank: GuildMemberRank; name: string }>(
+      `SELECT m.rank, c.name
+         FROM guild_members m JOIN characters c ON c.id = m.char_id
+        WHERE m.guild_id = ? AND m.char_id = ?`,
+      freshGuild.id,
+      targetCharId,
+    );
+    if (!target || pairBlocked(char.id, targetCharId)) {
+      throw new HttpError(404, 'That character is not in your guild.', 'not_in_guild');
+    }
 
-  run('DELETE FROM guild_members WHERE guild_id = ? AND char_id = ?', guild.id, targetCharId);
-  const view = guildView(guild, char.id);
+    const actor = GUILD_RANK_BY_ID.get(memberRank(freshGuild, char.id) ?? 'recruit')!;
+    if (actor.order <= GUILD_RANK_BY_ID.get(target.rank)!.order) {
+      throw new HttpError(403, 'You can only remove someone below you.', 'not_allowed');
+    }
+
+    run('DELETE FROM guild_members WHERE guild_id = ? AND char_id = ?', freshGuild.id, targetCharId);
+    guildLog(freshGuild.id, char, 'member_kick', `${target.name} from the guild`, 0);
+  });
+  const view = guildView(guildRow(guild.id)!, char.id);
   notifyGuild(rosterIds(guild.id), 'kicked', char);
   notifyGuild([targetCharId], 'kicked', char);
   return view;
@@ -1103,7 +1191,15 @@ export function leaveGuild(char: Character): { guild: GuildView | null } {
   if (guild.leader_char_id === char.id) {
     throw new HttpError(409, 'You lead this guild. Hand over leadership or disband it instead.', 'leader_must_disband');
   }
-  run('DELETE FROM guild_members WHERE guild_id = ? AND char_id = ?', guild.id, char.id);
+  tx(() => {
+    const freshGuild = rowForChar(char.id);
+    if (!freshGuild) throw new HttpError(400, 'You are not in a guild.', 'no_guild');
+    if (freshGuild.leader_char_id === char.id) {
+      throw new HttpError(409, 'You lead this guild. Hand over leadership or disband it instead.', 'leader_must_disband');
+    }
+    const deleted = run('DELETE FROM guild_members WHERE guild_id = ? AND char_id = ?', freshGuild.id, char.id);
+    if (deleted.changes === 1) guildLog(freshGuild.id, char, 'member_leave', 'the guild', 0);
+  });
   notifyGuild(rosterIds(guild.id), 'left', char);
   notifyGuild([char.id], 'left', char);
   return { guild: null };
@@ -1112,12 +1208,14 @@ export function leaveGuild(char: Character): { guild: GuildView | null } {
 export function disbandGuild(char: Character): { guild: null } {
   const guild = requireGuild(char.id);
   requirePermission(guild, char.id, 'disband', 'Only the guild leader can disband the guild.');
-  const roster = rosterIds(guild.id);
+  let roster: string[] = [];
   tx(() => {
+    const freshGuild = requireFreshPermission(guild.id, char.id, 'disband', 'Only the guild leader can disband the guild.');
+    roster = rosterIds(freshGuild.id);
     // The week's banked stages are paid before the guild row disappears, so a
     // disband cannot erase work the guild already earned.
-    settleForDisband(guild.id);
-    run('DELETE FROM guilds WHERE id = ?', guild.id);
+    settleForDisband(freshGuild.id);
+    run('DELETE FROM guilds WHERE id = ?', freshGuild.id);
   });
   notifyGuild(roster, 'disbanded', char);
   return { guild: null };
@@ -1125,10 +1223,10 @@ export function disbandGuild(char: Character): { guild: null } {
 
 /* ------------------------------------------------------------------ bank -- */
 
-function bankLog(
+function guildLog(
   guildId: string,
   char: Character,
-  action: GuildBankLogView['action'],
+  action: GuildLogAction,
   detail: string,
   amount: number,
 ): void {
@@ -1147,21 +1245,23 @@ function bankLog(
 
 export function depositGoldToGuild(char: Character, amount: number): GuildView {
   const guild = requireGuild(char.id);
-  requirePermission(guild, char.id, 'bank_deposit', 'You cannot deposit into this guild bank.');
+  const message = 'You cannot deposit into this guild bank.';
+  requirePermission(guild, char.id, 'bank_deposit', message);
   if (!Number.isInteger(amount) || amount <= 0) throw new HttpError(400, 'Deposit a positive amount.', 'bad_amount');
   if (char.gold < amount) throw new HttpError(400, 'Not enough gold.', 'insufficient_gold');
 
   tx(() => {
-    spendGold(char, amount, { kind: 'guild', refType: 'guild_deposit', refId: guild.id });
-    run('UPDATE guilds SET treasury = treasury + ?, updated_at = ? WHERE id = ?', amount, Date.now(), guild.id);
+    const freshGuild = requireFreshPermission(guild.id, char.id, 'bank_deposit', message);
+    spendGold(char, amount, { kind: 'guild', refType: 'guild_deposit', refId: freshGuild.id });
+    run('UPDATE guilds SET treasury = treasury + ?, updated_at = ? WHERE id = ?', amount, Date.now(), freshGuild.id);
     run(
       'UPDATE guild_members SET contributed_gold = contributed_gold + ? WHERE guild_id = ? AND char_id = ?',
       amount,
-      guild.id,
+      freshGuild.id,
       char.id,
     );
-    bankLog(guild.id, char, 'gold_deposit', `Banked ${amount} gold`, amount);
-    advanceMissions(guild.id, 'gold', amount, char.id);
+    guildLog(freshGuild.id, char, 'gold_deposit', `Banked ${amount} gold`, amount);
+    advanceMissions(freshGuild.id, 'gold', amount, char.id);
   });
 
   const view = guildView(guildRow(guild.id)!, char.id);
@@ -1171,7 +1271,8 @@ export function depositGoldToGuild(char: Character, amount: number): GuildView {
 
 export function depositItemToGuild(char: Character, inventoryId: string): GuildView {
   const guild = requireGuild(char.id);
-  requirePermission(guild, char.id, 'bank_deposit', 'You cannot deposit into this guild bank.');
+  const message = 'You cannot deposit into this guild bank.';
+  requirePermission(guild, char.id, 'bank_deposit', message);
   const row = one<{ id: string; item_json: string; qty: number }>(
     'SELECT id, item_json, qty FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL',
     inventoryId,
@@ -1180,8 +1281,7 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
   if (!row) throw new HttpError(404, 'That item is not in your bag, ready to deposit.', 'no_item');
 
   tx(() => {
-    const freshGuild = guildRow(guild.id);
-    if (!freshGuild) throw new HttpError(404, 'Guild not found.', 'no_guild');
+    const freshGuild = requireFreshPermission(guild.id, char.id, 'bank_deposit', message);
     if (
       bankSlotLimitFor(freshGuild) <=
       one<{ n: number }>('SELECT COUNT(*) AS n FROM guild_bank WHERE guild_id = ?', freshGuild.id)!.n
@@ -1211,7 +1311,7 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
       refType: 'guild_deposit_item',
       refId: freshGuild.id,
     });
-    bankLog(freshGuild.id, char, 'deposit', `Deposited ${item.name} x${freshRow.qty}`, freshRow.qty);
+    guildLog(freshGuild.id, char, 'deposit', `Deposited ${item.name} x${freshRow.qty}`, freshRow.qty);
     advanceMissions(freshGuild.id, 'items', freshRow.qty, char.id);
   });
 
@@ -1222,7 +1322,8 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
 
 export function withdrawItemFromGuild(char: Character, bankId: string): GuildView {
   const guild = requireGuild(char.id);
-  requirePermission(guild, char.id, 'bank_withdraw', 'Your rank can deposit but not withdraw.');
+  const message = 'Your rank can deposit but not withdraw.';
+  requirePermission(guild, char.id, 'bank_withdraw', message);
   const row = one<{ id: string; item_json: string; qty: number }>(
     'SELECT id, item_json, qty FROM guild_bank WHERE id = ? AND guild_id = ?',
     bankId,
@@ -1232,10 +1333,11 @@ export function withdrawItemFromGuild(char: Character, bankId: string): GuildVie
   const item = parseItem(row.item_json);
 
   tx(() => {
-    const deleted = run('DELETE FROM guild_bank WHERE id = ? AND guild_id = ?', row.id, guild.id);
+    const freshGuild = requireFreshPermission(guild.id, char.id, 'bank_withdraw', message);
+    const deleted = run('DELETE FROM guild_bank WHERE id = ? AND guild_id = ?', row.id, freshGuild.id);
     if (deleted.changes !== 1) throw new HttpError(409, 'That item is no longer in the vault.', 'no_item');
-    addItem(char.id, item, row.qty, { kind: 'guild', refType: 'guild_withdraw_item', refId: guild.id });
-    bankLog(guild.id, char, 'withdraw', `Withdrew ${item.name} x${row.qty}`, row.qty);
+    addItem(char.id, item, row.qty, { kind: 'guild', refType: 'guild_withdraw_item', refId: freshGuild.id });
+    guildLog(freshGuild.id, char, 'withdraw', `Withdrew ${item.name} x${row.qty}`, row.qty);
   });
 
   const view = guildView(guildRow(guild.id)!, char.id);
@@ -1247,13 +1349,13 @@ export function withdrawItemFromGuild(char: Character, bankId: string): GuildVie
 
 export function purchaseGuildUpgrade(char: Character, key: string): GuildView {
   const guild = requireGuild(char.id);
-  requirePermission(guild, char.id, 'upgrade', 'Only the guild leader can buy upgrades.');
+  const message = 'Only the guild leader can buy upgrades.';
+  requirePermission(guild, char.id, 'upgrade', message);
   const def = GUILD_UPGRADE_BY_KEY.get(key);
   if (!def) throw new HttpError(404, 'No such guild upgrade.', 'no_upgrade');
 
   tx(() => {
-    const freshGuild = guildRow(guild.id);
-    if (!freshGuild) throw new HttpError(404, 'Guild not found.', 'no_guild');
+    const freshGuild = requireFreshPermission(guild.id, char.id, 'upgrade', message);
     const owned = upgradeLevel(freshGuild.id, key);
     if (owned >= def.maxLevel) throw new HttpError(409, 'That upgrade is already at its highest level.', 'max_level');
     const cost = guildUpgradeCost(def, owned);
@@ -1284,7 +1386,7 @@ export function purchaseGuildUpgrade(char: Character, key: string): GuildView {
         key,
       );
     }
-    bankLog(freshGuild.id, char, 'gold_spend', `Bought ${def.name} level ${owned + 1}`, cost);
+    guildLog(freshGuild.id, char, 'gold_spend', `Bought ${def.name} level ${owned + 1}`, cost);
     syncMemberLimit(freshGuild.id);
   });
 

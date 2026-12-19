@@ -2002,7 +2002,17 @@ export interface GuildBankItemView {
 export interface GuildBankLogView {
   id: string;
   charName: string;
-  action: 'deposit' | 'withdraw' | 'gold_deposit' | 'gold_spend';
+  action:
+    | 'deposit'
+    | 'withdraw'
+    | 'gold_deposit'
+    | 'gold_spend'
+    | 'founded'
+    | 'member_join'
+    | 'member_leave'
+    | 'member_kick'
+    | 'member_rank'
+    | 'member_transfer';
   detail: string;
   amount: number;
   at: number;

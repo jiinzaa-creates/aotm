@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-guild-history-remembers-the-roster',
+    date: '2026-12-19',
+    title: 'Guild history now shows membership changes',
+    body: 'The guild history panel now keeps roster changes beside vault and treasury movements: who founded the guild, who joined as a recruit, who left, who was removed, who changed rank, and who received leadership. Every guild member can read the same history, actors cannot edit or delete their own entries, and entries stay until the guild is disbanded.',
+    tags: ['guild', 'play'],
+  },
+  {
     id: '2026-12-19-one-owner-per-name',
     date: '2026-12-19',
     title: 'Lookalike names and name races stay honest',

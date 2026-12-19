@@ -265,7 +265,9 @@ test('the database rejects impossible character state at write time', () => {
 test('the character state guard migration rolls back and reapplies cleanly on SQLite', () => {
   const db = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true });
   const first = applyMigrations(db);
-  assert.equal(first.applied.at(-1), '0054');
+  assert.equal(first.applied.at(-1), '0055');
+  assert.equal(rollbackMigration(db), '0055');
+  assert.equal(migrationStatus(db).current, '0054');
   assert.equal(rollbackMigration(db), '0054');
   assert.equal(migrationStatus(db).current, '0053');
   assert.equal(rollbackMigration(db), '0053');
@@ -278,7 +280,7 @@ test('the character state guard migration rolls back and reapplies cleanly on SQ
   db.exec('ALTER TABLE guilds DROP COLUMN announcement_by');
   db.exec('ALTER TABLE guilds DROP COLUMN announcement_at');
   const again = applyMigrations(db);
-  assert.deepEqual(again.applied, ['0052', '0053', '0054']);
+  assert.deepEqual(again.applied, ['0052', '0053', '0054', '0055']);
   const triggers = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_characters_state_guard%' ORDER BY name")
     .all() as { name: string }[];

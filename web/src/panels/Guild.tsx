@@ -56,6 +56,12 @@ const LOG_LABELS: Record<string, string> = {
   withdraw: 'withdrew',
   gold_deposit: 'banked',
   gold_spend: 'spent',
+  founded: 'founded',
+  member_join: 'joined',
+  member_leave: 'left',
+  member_kick: 'removed',
+  member_rank: 'changed the rank of',
+  member_transfer: 'handed leadership to',
 };
 
 type GuildTab = 'roster' | 'vault' | 'missions' | 'expedition' | 'manage';
@@ -920,11 +926,11 @@ export default function GuildPanel({ game }: PanelProps) {
               </Panel>
 
               <Panel
-                title="Vault history"
+                title="Guild history"
                 kicker={
                   logTotal > log.length
-                    ? `${log.length} of ${logTotal} movements`
-                    : `${logTotal} movement${logTotal === 1 ? '' : 's'}`
+                    ? `${log.length} of ${logTotal} entries`
+                    : `${logTotal} entr${logTotal === 1 ? 'y' : 'ies'}`
                 }
                 actions={
                   log.length > 8 ? (
@@ -935,7 +941,7 @@ export default function GuildPanel({ game }: PanelProps) {
                 }
               >
                 {logTotal === 0 ? (
-                  <Empty>No movements yet. Deposits, withdrawals and treasury spending appear here.</Empty>
+                  <Empty>No history yet. Membership changes, deposits, withdrawals and treasury spending appear here.</Empty>
                 ) : (
                   <>
                     <ul className="plain-list">
@@ -962,8 +968,8 @@ export default function GuildPanel({ game }: PanelProps) {
                     )}
                     <p className="fineprint">
                       {log.length < logTotal
-                        ? `You are looking at the newest ${log.length} of ${logTotal} movements. Every deposit, withdrawal and treasury spend is kept, so the rest is still here.`
-                        : 'That is every movement this guild has logged. The order is fixed: newest first, and two movements in the same moment keep a steady place.'}
+                        ? `You are looking at the newest ${log.length} of ${logTotal} entries. Every membership change and vault or treasury movement is kept, so the rest is still here.`
+                        : 'That is everything this guild has logged. The order is fixed: newest first, and two entries in the same moment keep a steady place.'}
                     </p>
                   </>
                 )}
