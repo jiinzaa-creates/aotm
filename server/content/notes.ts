@@ -41,6 +41,20 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-back-button-closes-dialogs',
+    date: '2026-12-19',
+    title: 'Back now closes dialogs and legal sheets',
+    body: 'Pressing the browser Back button while a dialog or legal sheet is open closes that dialog or sheet instead of leaving the page. Closing it from its own button still works as before.',
+    tags: ['play', 'navigation'],
+  },
+  {
+    id: '2026-12-19-missing-item-pictures-show-their-sigil',
+    date: '2026-12-19',
+    title: 'Missing item pictures show their sigil',
+    body: 'When an inventory item picture cannot be loaded, the item now shows its own sigil instead of an empty box.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-19-loot-table-tells-the-truth',
     date: '2026-12-19',
     title: 'The loot table tells the truth',

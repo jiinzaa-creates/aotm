@@ -465,6 +465,27 @@ export function Modal({
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const pushedRef = useRef(false);
+
+  // A dialog is part of the browser's history: Back closes it instead of
+  // leaving the page, and closing it through its own button removes that entry.
+  useEffect(() => {
+    if (!open) return;
+    pushedRef.current = true;
+    window.history.pushState({ aotmModal: true }, '');
+    const onPop = () => {
+      pushedRef.current = false;
+      onCloseRef.current();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      if (pushedRef.current) {
+        pushedRef.current = false;
+        window.history.back();
+      }
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const dialog = dialogRef.current;

@@ -239,6 +239,25 @@ export function LegalDoc({ id }: { id: LegalDocId }) {
  */
 export function LegalOverlay({ id, onClose }: { id: LegalDocId; onClose: () => void }) {
   const sheetRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const pushedRef = useRef(false);
+  useEffect(() => {
+    pushedRef.current = true;
+    window.history.pushState({ aotmLegal: true }, '');
+    const onPop = () => {
+      pushedRef.current = false;
+      onCloseRef.current();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      if (pushedRef.current) {
+        pushedRef.current = false;
+        window.history.back();
+      }
+    };
+  }, []);
   useEffect(() => {
     const sheet = sheetRef.current;
     const previous = document.activeElement as HTMLElement | null;
