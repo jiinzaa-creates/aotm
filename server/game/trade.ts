@@ -283,7 +283,13 @@ function buildView(trade: TradeRow, viewerId: string): TradeView {
 export function tradeViewFor(char: Character): TradeView | null {
   expireTrades();
   const trade = tradeFor(char.id);
-  return trade ? buildView(trade, char.id) : null;
+  if (!trade) return null;
+  const otherId = trade.inviter_char_id === char.id ? trade.invitee_char_id : trade.inviter_char_id;
+  if (pairBlocked(char.id, otherId)) {
+    endTrade(trade.id, 'cancelled', Date.now());
+    return null;
+  }
+  return buildView(trade, char.id);
 }
 
 /* ----------------------------------------------------------------- invite -- */
@@ -350,6 +356,14 @@ function activeMember(charId: string, allowed: TradeStatus[]): { member: MemberR
   if (!member) unavailable();
   const trade = tradeById(member.trade_id);
   if (!trade || !allowed.includes(trade.status)) unavailable();
+  // A block between the two traders ends the trade at once, even if the row
+  // was not swept yet: neither side may keep trading once one of them closes
+  // the door.
+  const otherId = trade.inviter_char_id === charId ? trade.invitee_char_id : trade.inviter_char_id;
+  if (pairBlocked(charId, otherId)) {
+    endTrade(trade.id, 'cancelled', Date.now());
+    unavailable();
+  }
   return { member, trade };
 }
 

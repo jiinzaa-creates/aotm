@@ -120,6 +120,25 @@ export function blockPlayer(
   clearPairNotices(charId, target.id);
   clearPairNotices(target.id, charId);
 
+  // A block ends any in-flight trade between the pair at once. Nothing moves:
+  // the trade is cancelled exactly as on an ordinary cancel, and the refusal
+  // reads the same as any other unavailable trade.
+  const openTrade = one<{ id: string }>(
+    `SELECT id FROM trades
+      WHERE status IN ('invited', 'open', 'locked')
+        AND ((inviter_char_id = ? AND invitee_char_id = ?)
+          OR (inviter_char_id = ? AND invitee_char_id = ?))
+      LIMIT 1`,
+    charId,
+    target.id,
+    target.id,
+    charId,
+  );
+  if (openTrade) {
+    run('UPDATE trades SET status = ?, updated_at = ? WHERE id = ?', 'cancelled', Date.now(), openTrade.id);
+    run('DELETE FROM trade_members WHERE trade_id = ?', openTrade.id);
+  }
+
   // A block also separates the pair from any party they already share: the
   // blocker leaves, exactly as on an ordinary leave. The blocked player is never
   // removed by the other side, so nothing names the block. In-flight combat
