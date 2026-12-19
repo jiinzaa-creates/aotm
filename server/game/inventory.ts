@@ -479,6 +479,13 @@ export function salvage(
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before salvaging it.', 'equipped');
     refuseKept(row);
+    // An item already on a trade table cannot be destroyed under the other
+    // side: the snapshot they agreed on must still resolve or cancel cleanly.
+    const onTrade = one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM trade_items ti JOIN trades t ON t.id = ti.trade_id WHERE ti.inventory_id = ? AND t.status IN ('open', 'locked', 'invited')`,
+      row.id,
+    );
+    if (onTrade && onTrade.n > 0) throw new HttpError(400, 'That item is on the trade table.', 'in_trade');
     const item = parseItem(row.item_json);
     refusePassOnly(item);
     if (item.kind === 'material') throw new HttpError(400, 'Materials cannot be salvaged.', 'bad_item');
