@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type ReactN
 import { Glyph, RARITY_COLORS } from './glyphs.tsx';
 import type { ItemView } from './types.ts';
 import { normalizeBooleanPreference, UI_PREF_PREFIX } from './preferences.ts';
+import { clockNow } from './time.ts';
 import { registerUnsaved, unregisterUnsaved, type UnsavedScope } from './unsaved.ts';
 import './ui.css';
 
@@ -49,7 +50,7 @@ export function RarityChip({ rarity, prefix }: { rarity: string; prefix?: string
 
 /* ------------------------------------------------------------------ small -- */
 
-export function timeAgo(at: number, now = Date.now()): string {
+export function timeAgo(at: number, now = clockNow()): string {
   if (!at) return 'unknown';
   const delta = Math.max(0, now - at);
   const minute = 60_000;

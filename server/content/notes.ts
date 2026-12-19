@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-times-use-server-clock',
+    date: '2026-12-19',
+    title: '"X ago" now uses the server clock',
+    body: 'Relative timestamps such as "5m ago" now follow the game server clock instead of your device clock, so a device set to the wrong time no longer makes messages or events look newer or older than they are.',
+    tags: ['play', 'access'],
+  },
+  {
     id: '2026-12-19-motion-respects-your-setting',
     date: '2026-12-19',
     title: 'Motion now respects your reduced-motion setting',

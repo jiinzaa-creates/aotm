@@ -2,7 +2,7 @@
 import type { ApiErrorBody } from '../../shared/api.ts';
 import { apiUrl, remoteServer, socketUrl } from './env.ts';
 import { RetryLoop, type SocketStatus } from './connection.ts';
-import { noteServerNow } from './time.ts';
+import { noteServerNow, clockNow } from './time.ts';
 
 /** A page left waiting on a dead backend should say so, not spin forever.
  * Render free tiers can take up to a minute to wake, so this must outlast a
@@ -191,7 +191,7 @@ export function formatGold(n: number): string {
 }
 
 export function timeAgo(ms: number): string {
-  const diff = Math.max(0, Date.now() - ms);
+  const diff = Math.max(0, clockNow() - ms);
   if (diff < 60_000) return 'just now';
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
