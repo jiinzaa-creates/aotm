@@ -690,13 +690,14 @@ export function joinFaction(char: Character, factionId: string): { message: stri
     char.faction = faction.id;
     char.factionRank = 0;
     char.factionRep = Math.max(char.factionRep, 10);
-    run(
-      'UPDATE characters SET faction = ?, faction_rank = ?, faction_rep = ? WHERE id = ?',
+    const updated = run(
+      'UPDATE characters SET faction = ?, faction_rank = ?, faction_rep = ? WHERE id = ? AND faction IS NULL',
       char.faction,
       char.factionRank,
       char.factionRep,
       char.id,
     );
+    if (updated.changes !== 1) throw new HttpError(400, 'You are already sworn to a faction.', 'already_sworn');
     const view = factionViews(char).find((f) => f.id === factionId)!;
     return { message: `You are sworn to the ${faction.name}.`, faction: view };
   });

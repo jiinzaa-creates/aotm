@@ -296,14 +296,22 @@ export function buyHouse(
     spendGold(char, def.price, { kind: 'shop', refType: 'house_buy', refId: def.id });
     saveCharacter(char);
     const now = Date.now();
-    run(
-      'INSERT INTO houses (char_id, house_type, price_paid, purchased_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-      char.id,
-      def.id,
-      def.price,
-      now,
-      now,
-    );
+    let inserted;
+    try {
+      inserted = run(
+        'INSERT INTO houses (char_id, house_type, price_paid, purchased_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        char.id,
+        def.id,
+        def.price,
+        now,
+        now,
+      );
+    } catch (err) {
+      throw new HttpError(400, 'You already own a house.', 'already_owned');
+    }
+    if (!inserted || inserted.changes !== 1) {
+      throw new HttpError(400, 'You already own a house.', 'already_owned');
+    }
     audit(char.id, 'house.buy', { houseType: def.id, price: def.price });
     awardFor(char.id);
     return { view: houseFor(char), message: `${def.name} bought for ${def.price} gold.`, character: char };
@@ -477,6 +485,14 @@ export function storeItem(charId: string, inventoryId: string): { view: HouseVie
       throw new HttpError(400, `Your chest holds ${type.storage} stacks.`, 'storage_full');
     }
 
+    const removed = run(
+      'DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL',
+      row.id,
+      char.id,
+    );
+    if (removed.changes !== 1) {
+      throw new HttpError(409, 'That item moved before it could be stored.', 'item_moved');
+    }
     run(
       `INSERT INTO house_storage (char_id, inventory_id, item_json, template_id, qty, stored_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -487,7 +503,6 @@ export function storeItem(charId: string, inventoryId: string): { view: HouseVie
       row.qty,
       Date.now(),
     );
-    run('DELETE FROM inventory WHERE id = ? AND char_id = ?', row.id, char.id);
     recordItem(char.id, row.template_id, row.qty, itemBalance(char.id, row.template_id), {
       kind: 'transfer',
       refType: 'house_store',
@@ -509,6 +524,14 @@ export function takeItem(charId: string, inventoryId: string): { view: HouseView
     );
     if (!row) throw new HttpError(404, 'That item is not in your chest.', 'no_storage_item');
 
+    const claimed = run(
+      'DELETE FROM house_storage WHERE char_id = ? AND inventory_id = ?',
+      char.id,
+      row.inventory_id,
+    );
+    if (claimed.changes !== 1) {
+      throw new HttpError(409, 'That item is no longer in your chest.', 'no_storage_item');
+    }
     run(
       `INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, created_at)
        VALUES (?, ?, ?, ?, NULL, ?, 0, ?)`,
@@ -519,7 +542,6 @@ export function takeItem(charId: string, inventoryId: string): { view: HouseView
       row.qty,
       Date.now(),
     );
-    run('DELETE FROM house_storage WHERE char_id = ? AND inventory_id = ?', char.id, row.inventory_id);
     recordItem(char.id, row.template_id, row.qty, itemBalance(char.id, row.template_id), {
       kind: 'transfer',
       refType: 'house_take',

@@ -119,7 +119,8 @@ export function setKept(
     if (row.listed) {
       throw new HttpError(400, 'Unlist the item before changing its kept state.', 'listed');
     }
-    run('UPDATE inventory SET kept = ? WHERE id = ?', kept ? 1 : 0, row.id);
+    const updated = run('UPDATE inventory SET kept = ? WHERE id = ? AND char_id = ? AND listed = 0', kept ? 1 : 0, row.id, charId);
+    if (updated.changes !== 1) throw new HttpError(404, 'Item not found in your inventory.', 'no_item');
     row.kept = kept ? 1 : 0;
     const cha = derivedFor(loadCharacterOrThrow(charId)).attrs.cha;
     const item = itemView(row, cha);
@@ -504,7 +505,8 @@ export function salvage(
     }
     const dust = 1 + item.tier + item.affixes.length + (tradeTier >= 4 ? 1 : 0);
     const gold = Math.round(sellValue(item) * 0.35);
-    run('DELETE FROM inventory WHERE id = ?', row.id);
+    const removed = run('DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0', row.id, charId);
+    if (removed.changes !== 1) throw new HttpError(409, 'That item moved before it could be salvaged.', 'item_moved');
     recordItem(charId, item.templateId, Math.max(1, row.qty), itemBalance(charId, item.templateId), {
       kind: 'salvage',
       refType: 'salvage_input',
@@ -641,8 +643,13 @@ function consumeMaterial(charId: string, templateId: string, qty: number): void 
     if (remaining <= 0) break;
     const take = Math.min(row.qty, remaining);
     remaining -= take;
-    if (take >= row.qty) run('DELETE FROM inventory WHERE id = ?', row.id);
-    else run('UPDATE inventory SET qty = qty - ? WHERE id = ?', take, row.id);
+    if (take >= row.qty) {
+      const removed = run('DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND qty = ?', row.id, charId, row.qty);
+      if (removed.changes !== 1) throw new HttpError(409, 'Materials moved before they could be used.', 'item_moved');
+    } else {
+      const updated = run('UPDATE inventory SET qty = qty - ? WHERE id = ? AND char_id = ? AND listed = 0 AND qty >= ?', take, row.id, charId, take);
+      if (updated.changes !== 1) throw new HttpError(409, 'Materials moved before they could be used.', 'item_moved');
+    }
   }
   if (remaining > 0) throw new HttpError(400, 'Not enough materials.', 'no_materials');
 }
