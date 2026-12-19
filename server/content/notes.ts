@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-guild-vault-keeps-what-is-yours',
+    date: '2026-12-19',
+    title: 'The guild vault keeps season rewards and kept items',
+    body: 'A season reward can no longer be moved into or out of a guild vault by anyone but the account that earned it, and a kept item must be unmarked before it can be deposited. Deposits that lose the race for the item now roll back instead of leaving a copy in both places, and a withdrawal records exactly the quantity that left. Nothing else about the vault, treasury or guild ranks changed.',
+    tags: ['guild', 'play'],
+  },
+  {
     id: '2026-12-19-arena-defense-ratings-hold-at-five',
     date: '2026-12-19',
     title: 'Defense ratings now hold at five rated bouts a day',

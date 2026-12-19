@@ -33,6 +33,7 @@ import { settleForDisband } from './expeditions.ts';
 import { awardFor } from './achievements.ts';
 import { clearNotice, notify, resolveNotice } from '../notices.ts';
 import { blockedPeerIds, pairBlocked } from './blocks.ts';
+import { isPassOnlyItem } from '../content/pass.ts';
 import { addItem, parseItem, removeItem, spendGold } from './character.ts';
 import {
   GUILD_ACTIVE_MISSIONS,
@@ -1273,12 +1274,15 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
   const guild = requireGuild(char.id);
   const message = 'You cannot deposit into this guild bank.';
   requirePermission(guild, char.id, 'bank_deposit', message);
-  const row = one<{ id: string; item_json: string; qty: number }>(
-    'SELECT id, item_json, qty FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL',
+  const row = one<{ id: string; item_json: string; qty: number; kept: number }>(
+    'SELECT id, item_json, qty, kept FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL',
     inventoryId,
     char.id,
   );
-  if (!row) throw new HttpError(404, 'That item is not in your bag, ready to deposit.', 'no_item');
+  if (!row || row.kept) throw new HttpError(404, 'That item is not in your bag, ready to deposit.', 'no_item');
+  if (isPassOnlyItem(parseItem(row.item_json).templateId)) {
+    throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
+  }
 
   tx(() => {
     const freshGuild = requireFreshPermission(guild.id, char.id, 'bank_deposit', message);
@@ -1290,13 +1294,16 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
     }
     // Re-read the whole row inside the transaction so a concurrent enhancement,
     // use or move cannot deposit a stale copy of it.
-    const freshRow = one<{ id: string; item_json: string; qty: number }>(
-      'SELECT id, item_json, qty FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL',
+    const freshRow = one<{ id: string; item_json: string; qty: number; kept: number }>(
+      'SELECT id, item_json, qty, kept FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL',
       row.id,
       char.id,
     );
-    if (!freshRow) throw new HttpError(404, 'That item is not in your bag, ready to deposit.', 'no_item');
+    if (!freshRow || freshRow.kept) throw new HttpError(404, 'That item is not in your bag, ready to deposit.', 'no_item');
     const item = parseItem(freshRow.item_json);
+    if (isPassOnlyItem(item.templateId)) {
+      throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
+    }
     run(
       'INSERT INTO guild_bank (id, guild_id, item_json, qty, deposited_by, deposited_at) VALUES (?, ?, ?, ?, ?, ?)',
       randomUUID(),
@@ -1306,11 +1313,13 @@ export function depositItemToGuild(char: Character, inventoryId: string): GuildV
       char.id,
       Date.now(),
     );
-    removeItem(char.id, freshRow.id, freshRow.qty, {
+    if (!removeItem(char.id, freshRow.id, freshRow.qty, {
       kind: 'guild',
       refType: 'guild_deposit_item',
       refId: freshGuild.id,
-    });
+    })) {
+      throw new HttpError(409, 'That item moved before it could be deposited.', 'item_moved');
+    }
     guildLog(freshGuild.id, char, 'deposit', `Deposited ${item.name} x${freshRow.qty}`, freshRow.qty);
     advanceMissions(freshGuild.id, 'items', freshRow.qty, char.id);
   });
@@ -1324,20 +1333,33 @@ export function withdrawItemFromGuild(char: Character, bankId: string): GuildVie
   const guild = requireGuild(char.id);
   const message = 'Your rank can deposit but not withdraw.';
   requirePermission(guild, char.id, 'bank_withdraw', message);
-  const row = one<{ id: string; item_json: string; qty: number }>(
-    'SELECT id, item_json, qty FROM guild_bank WHERE id = ? AND guild_id = ?',
+  const row = one<{ id: string; item_json: string; qty: number; deposited_by: string | null }>(
+    'SELECT id, item_json, qty, deposited_by FROM guild_bank WHERE id = ? AND guild_id = ?',
     bankId,
     guild.id,
   );
   if (!row) throw new HttpError(404, 'That item is no longer in the vault.', 'no_item');
   const item = parseItem(row.item_json);
+  if (isPassOnlyItem(item.templateId) && row.deposited_by !== char.id) {
+    throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
+  }
 
   tx(() => {
     const freshGuild = requireFreshPermission(guild.id, char.id, 'bank_withdraw', message);
-    const deleted = run('DELETE FROM guild_bank WHERE id = ? AND guild_id = ?', row.id, freshGuild.id);
+    const freshRow = one<{ id: string; item_json: string; qty: number; deposited_by: string | null }>(
+      'SELECT id, item_json, qty, deposited_by FROM guild_bank WHERE id = ? AND guild_id = ?',
+      row.id,
+      freshGuild.id,
+    );
+    if (!freshRow) throw new HttpError(409, 'That item is no longer in the vault.', 'no_item');
+    const freshItem = parseItem(freshRow.item_json);
+    if (isPassOnlyItem(freshItem.templateId) && freshRow.deposited_by !== char.id) {
+      throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
+    }
+    const deleted = run('DELETE FROM guild_bank WHERE id = ? AND guild_id = ?', freshRow.id, freshGuild.id);
     if (deleted.changes !== 1) throw new HttpError(409, 'That item is no longer in the vault.', 'no_item');
-    addItem(char.id, item, row.qty, { kind: 'guild', refType: 'guild_withdraw_item', refId: freshGuild.id });
-    guildLog(freshGuild.id, char, 'withdraw', `Withdrew ${item.name} x${row.qty}`, row.qty);
+    addItem(char.id, freshItem, freshRow.qty, { kind: 'guild', refType: 'guild_withdraw_item', refId: freshGuild.id });
+    guildLog(freshGuild.id, char, 'withdraw', `Withdrew ${freshItem.name} x${freshRow.qty}`, freshRow.qty);
   });
 
   const view = guildView(guildRow(guild.id)!, char.id);
