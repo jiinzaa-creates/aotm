@@ -1,10 +1,10 @@
 /** Shared world bosses: one HP pool, many players, contribution-weighted rewards. */
-import { all, one, run } from '../db.ts';
+import { all, one, run, tx } from '../db.ts';
 import { BOSS_BY_ID, WORLD_BOSSES, WORLD_BOSS_BY_BOSS_ID, type WorldBossDef } from '../content/enemies.ts';
 import { CROSS_BOSS_BY_ID, type CrossBossDef } from '../content/crossboss.ts';
 import { bossBoardPage, type BossBoardEntry } from './bossboard.ts';
 import { crossBossAtLocation, crossBossBoard } from './crossboss.ts';
-import { addItem, derivedFor, grantGold, hasBagRoom, loadCharacter, parseItem } from './character.ts';
+import { addItem, derivedFor, grantGold, hasBagRoom, loadCharacter, parseItem, saveCharacter } from './character.ts';
 import { dropLuckBonus, eventModifiers } from './events.ts';
 import { generateItem, rollRarity } from './loot.ts';
 import { grantXp } from './progression.ts';
@@ -134,6 +134,7 @@ export interface BossPayout {
 export function settleWorldBoss(row: WorldBossRow): {
   payouts: { charId: string; name: string; payout: BossPayout }[];
 } {
+  return tx(() => {
   const def = WORLD_BOSSES.find((w) => w.id === row.id) ?? CROSS_BOSS_BY_ID.get(row.id);
   const boss = BOSS_BY_ID.get(row.boss_id);
   if (!def || !boss) return { payouts: [] };
@@ -181,6 +182,10 @@ export function settleWorldBoss(row: WorldBossRow): {
       char.energy = stats.maxEnergy;
       char.stamina = stats.maxStamina;
     }
+    // XP, level, points and the level-up refill live on the character object.
+    // Save it in the settlement transaction or the payout is announced and
+    // receipted but never reaches the saved character.
+    saveCharacter(char);
     payouts.push({
       charId: char.id,
       name: char.name,
@@ -196,6 +201,7 @@ export function settleWorldBoss(row: WorldBossRow): {
     });
   }
   return { payouts };
+  });
 }
 
 function tierLabel(minDamage: number): string {

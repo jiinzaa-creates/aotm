@@ -98,5 +98,19 @@ UPDATE meta SET value = '<NNNN>' WHERE key = 'schema_version';
 
 UPDATE meta SET value = '<NNNN-1>' WHERE key = 'schema_version';
 ```
-EOF
-echo done
+
+## 9. Known rollback limitation on SQLite (Batch 261, 2026-12-19)
+
+Applied migrations `0052_guild_announcement.sql` and
+`0053_displayed_titles.sql` have SQLite down sections that deliberately leave
+their added columns in place (`guilds.announcement`, `guilds.announcement_by`,
+`guilds.announcement_at`, `characters.displayed_titles_json`). Rolling back
+0053 or 0052 removes the ledger row while the column stays, so the next
+`npm run db:migrate` fails with `duplicate column name`. Do not use
+`npm run db:rollback` on SQLite as a production rollback for either version.
+If one was rolled back, restore the verified pre-rollback snapshot before
+starting the server, or drop the listed leftover columns before running
+migrate again. Editing those down sections now would change their checksums
+and make already-migrated databases report a ledger mismatch; changing them is
+an owner decision. Postgres drops the columns in its down sections and
+re-applies cleanly.

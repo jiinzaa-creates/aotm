@@ -200,3 +200,17 @@ These need an owner decision or money; they are not done in this batch.
 - The Render service's current environment values, schedule or disk state.
 - Whether `pg_dump` and `pg_restore` are installed on the operator's machine.
 - The exact Supabase pooler host and password for the live project.
+
+## 6. Batch 261 re-check (2026-12-19)
+
+Re-read of the repository confirms the state above is unchanged: SQLite has
+tested `backup.mjs`, `restore.mjs` and the synthetic round-trip rehearsal;
+production Postgres on the Supabase free tier has no automated backup and no
+Production restore has ever been rehearsed from repo artifacts. The smallest
+free-tier-compatible proposal (owner decision, not enabled) is a manual
+daily `pg_dump --format=custom --no-owner --file=<offsite path> "$DATABASE_URL"`
+run by the operator, retaining at least 7 daily files off-site, with a monthly
+`pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" <dump>`
+rehearsal against a separate scratch database followed by the checklist in
+§2.3. Commands use only the environment variable name; no connection string or
+secret belongs in the repository.

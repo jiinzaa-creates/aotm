@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-rewards-stay-saved',
+    date: '2026-12-19',
+    title: 'World boss rewards now stay saved',
+    body: 'Experience from a world boss victory is now kept on every contributor’s character instead of disappearing after the next reload. Arena season payouts are written in one step, so a dropped connection or failed save cannot leave a payout half-recorded; the next read finishes it or pays it once. Character gold, experience, level and similar saved values now reject impossible negative writes at the database.',
+    tags: ['play', 'reliability'],
+  },
+  {
     id: '2026-12-19-recovery-doors-stay-open',
     date: '2026-12-19',
     title: 'Failed guesses cannot hold your door shut',

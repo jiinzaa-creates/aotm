@@ -91,9 +91,14 @@ test('a fight resolves once: a second action after victory is refused', () => {
   let result = performAction(charId, { action: 'attack' });
   assert.equal(result.outcome, 'ongoing');
 
-  // Bring the enemy within one blow, then finish.
+  // Bring the enemy within one blow, then finish. An attack can miss, so keep
+  // swinging until the fight resolves; the refusal after victory is the point.
   setEnemyHp(charId, 1);
-  result = performAction(charId, { action: 'attack' });
+  let guard = 0;
+  do {
+    result = performAction(charId, { action: 'attack' });
+    guard += 1;
+  } while (result.outcome === 'ongoing' && guard < 20);
   assert.equal(result.outcome, 'victory');
 
   assert.equal(codeOf(() => performAction(charId, { action: 'attack' })), 'no_encounter');
@@ -114,7 +119,12 @@ test('mid-fight relog keeps the same encounter and resolves once', () => {
   assert.ok(encounterForChar(charId));
 
   setEnemyHp(charId, 1);
-  const second = performAction(charId, { action: 'attack' });
+  let second = performAction(charId, { action: 'attack' });
+  let guard = 0;
+  while (second.outcome === 'ongoing' && guard < 20) {
+    second = performAction(charId, { action: 'attack' });
+    guard += 1;
+  }
   assert.equal(second.outcome, 'victory');
   assert.equal(encounterForChar(charId), null);
 });

@@ -137,9 +137,9 @@ async function postgresCheck() {
     }
     if (!checks.counts) pass('counts', counts);
 
-    // Physical integrity is the provider's job; we only report that no
-    // backup is recorded in meta, which is expected on Postgres.
-    pass('backup', 'provider-owned; not recorded by this process');
+    // This process does not record Postgres backups, and a free-tier provider
+    // may have none. Say what is known instead of implying a backup exists.
+    pass('backup', 'no backup recorded by this process; provider backups are unverified');
   } finally {
     closeDb();
   }

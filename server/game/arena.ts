@@ -1070,6 +1070,7 @@ function credit(
   xp: number,
 ): void {
   if (gold <= 0 && xp <= 0) return;
+  tx(() => {
   const existing = one<{ match_id: string }>(
     'SELECT match_id FROM pvp_payouts WHERE match_id = ? AND char_id = ? AND kind = ?',
     matchId,
@@ -1114,6 +1115,7 @@ function credit(
     );
   }
   saveCharacter(char);
+  });
 }
 
 function rewardFor(level: number, won: boolean): { gold: number; xp: number } {
