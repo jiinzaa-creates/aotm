@@ -114,6 +114,10 @@ export function recentPlayerReports(limit = 50, before?: string | null): PlayerR
     // under the live name. The stored snapshot is the fallback for a character
     // that no longer exists.
     const targetId = typeof detail.targetCharId === 'string' ? detail.targetCharId : null;
+    // The name stored at report time wins: a later rename or deletion cannot
+    // obscure who was reported. The live name is only a fallback for rows that
+    // predate the snapshot.
+    const storedTarget = typeof detail.targetName === 'string' ? detail.targetName : undefined;
     const live = targetId
       ? one<{ name: string }>('SELECT name FROM characters WHERE id = ?', targetId)?.name
       : undefined;
@@ -131,7 +135,7 @@ export function recentPlayerReports(limit = 50, before?: string | null): PlayerR
       id: row.id,
       at: row.at,
       reporter: row.reporter,
-      target: live ?? (typeof detail.targetName === 'string' ? detail.targetName : 'unknown'),
+      target: storedTarget ?? live ?? 'unknown',
       reason: typeof detail.reason === 'string' ? detail.reason : 'unknown',
       note: typeof detail.note === 'string' ? detail.note : '',
       evidence,
@@ -202,6 +206,10 @@ export function recentPlayerReportsPage(limit = 50, before?: string | null): {
       /* a report is still a report without a parseable detail */
     }
     const targetId = typeof detail.targetCharId === 'string' ? detail.targetCharId : null;
+    // The name stored at report time wins: a later rename or deletion cannot
+    // obscure who was reported. The live name is only a fallback for rows that
+    // predate the snapshot.
+    const storedTarget = typeof detail.targetName === 'string' ? detail.targetName : undefined;
     const live = targetId
       ? one<{ name: string }>('SELECT name FROM characters WHERE id = ?', targetId)?.name
       : undefined;
@@ -219,7 +227,7 @@ export function recentPlayerReportsPage(limit = 50, before?: string | null): {
       id: row.id,
       at: row.at,
       reporter: row.reporter,
-      target: live ?? (typeof detail.targetName === 'string' ? detail.targetName : 'unknown'),
+      target: storedTarget ?? live ?? 'unknown',
       reason: typeof detail.reason === 'string' ? detail.reason : 'unknown',
       note: typeof detail.note === 'string' ? detail.note : '',
       evidence,

@@ -132,6 +132,23 @@ function banIsLive(row: { banned_at: number | null; banned_until: number | null 
   return row.banned_until === null || row.banned_until > now;
 }
 
+/** Clear ban columns once a temporary ban has expired, so no stale flags remain. */
+function clearExpiredBan(userId: string, at = Date.now()): void {
+  run(
+    'UPDATE users SET banned_at = NULL, banned_until = NULL, ban_reason = NULL, banned_by = NULL WHERE id = ? AND banned_at IS NOT NULL AND banned_until IS NOT NULL AND banned_until <= ?',
+    userId,
+    at,
+  );
+}
+
+/** Clear every expired temporary ban, so list reads never carry stale flags. */
+function clearAllExpiredBans(at = Date.now()): void {
+  run(
+    'UPDATE users SET banned_at = NULL, banned_until = NULL, ban_reason = NULL, banned_by = NULL WHERE banned_at IS NOT NULL AND banned_until IS NOT NULL AND banned_until <= ?',
+    at,
+  );
+}
+
 function characterIdsForUsers(userIds: string[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   if (userIds.length === 0) return out;
@@ -259,8 +276,8 @@ function playerRowsToSummaries(
     role: row.role,
     createdAt: row.created_at,
     banned: banIsLive(row),
-    banReason: row.ban_reason,
-    bannedUntil: row.banned_until,
+    banReason: banIsLive(row) ? row.ban_reason : null,
+    bannedUntil: banIsLive(row) ? row.banned_until : null,
     characterCount: (charsByUser.get(row.id) ?? []).length,
     topLevel: row.top_level ?? null,
     activeName: row.active_name ?? null,
@@ -270,6 +287,7 @@ function playerRowsToSummaries(
 }
 
 export function listPlayersPage(...args: unknown[]): { players: PlayerSummary[]; total: number; pageSize: number } {
+  clearAllExpiredBans();
   let query = '';
   let limit = 25;
   let before: string | null = null;
@@ -337,6 +355,7 @@ function characterView(row: CharacterAdminRow, online: Set<string>): PlayerChara
 }
 
 export function playerDetail(userId: string): PlayerDetail {
+  clearExpiredBan(userId);
   const user = one<UserAdminRow>('SELECT * FROM users WHERE id = ?', userId);
   if (!user) throw new HttpError(404, 'Player not found.', 'player_not_found');
   const characters = all<CharacterAdminRow>(
@@ -353,8 +372,8 @@ export function playerDetail(userId: string): PlayerDetail {
       role: user.role,
       createdAt: user.created_at,
       banned: banIsLive(user),
-      banReason: user.ban_reason,
-      bannedUntil: user.banned_until,
+      banReason: banIsLive(user) ? user.ban_reason : null,
+      bannedUntil: banIsLive(user) ? user.banned_until : null,
       sessions,
     },
     characters: characters.map((row) => ({
