@@ -379,10 +379,14 @@ export default function InventoryPanel({ game }: PanelProps) {
   // The layered look and the wardrobe overrides come from the server's avatar
   // view, so a thumbnail here is the same art the character sheet draws.
   const [avatarView, setAvatarView] = useState<AvatarView | null>(null);
+  const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set());
   const [lookSlot, setLookSlot] = useState<string | null>(null);
   const loadAvatar = useCallback(() => {
     http<{ avatar: AvatarView }>(`/api/profile/${encodeURIComponent(state.character.name)}`)
-      .then((data) => setAvatarView(data.avatar))
+      .then((data) => {
+        setAvatarView(data.avatar);
+        setFailedThumbs(new Set());
+      })
       .catch(() => setAvatarView(null));
   }, [state.character.name]);
   useEffect(() => {
@@ -708,15 +712,15 @@ export default function InventoryPanel({ game }: PanelProps) {
                         onClick={() => selectItem(item, true)}
                         title={`${item.name} · ${rarityLabel(item.rarity)}`}
                       >
-                        {shown ? (
+                        {shown && !failedThumbs.has(shown.art) ? (
                           <img
                             className="equip-thumb"
                             src={`/art/avatar/${shown.art}`}
                             alt=""
                             loading="lazy"
                             decoding="async"
-                            onError={(event) => {
-                              event.currentTarget.style.display = 'none';
+                            onError={() => {
+                              setFailedThumbs((prev) => new Set(prev).add(shown.art));
                             }}
                           />
                         ) : (
