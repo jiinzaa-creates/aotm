@@ -798,14 +798,14 @@ export default function HousingPanel({ game }: PanelProps) {
             ))}
           </div>
 
-          <h3 className="panel-title" style={{ fontSize: 16, marginTop: 16 }}>
+          <h3 className="panel-title" style={{ marginTop: 16 }}>
             Guestbook · {visit.guestbookCount} note{visit.guestbookCount === 1 ? '' : 's'}
           </h3>
           <div className="shop-grid">{guestbookList([...visit.guestbook, ...olderVisit], visit.guestbookCount, false, loadingVisitBook, visitBookError, () => visit && void loadOlderVisit(visit.owner.name))}</div>
 
           {visit.owner.name !== game.state?.character.name ? (
             <div style={{ marginTop: 10 }}>
-              <h3 className="panel-title" style={{ fontSize: 16 }}>
+              <h3 className="panel-title">
                 Leave a note
               </h3>
               <div style={{ display: 'flex', gap: 8 }}>
