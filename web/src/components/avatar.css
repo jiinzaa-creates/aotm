@@ -331,7 +331,9 @@
 @media (prefers-reduced-motion: reduce) {
   .avatar-base-aura,
   .avatar-base-aura::before,
-  .avatar-base-aura::after {
+  .avatar-base-aura::after,
+  .avatar-flame,
+  .avatar-orbit {
     animation: none !important;
   }
 }

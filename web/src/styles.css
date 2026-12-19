@@ -4659,17 +4659,29 @@ html.reduce-motion .orbit-ring {
   .quest-tracker.ready,
   .splash-rune,
   .socket-dot.connecting,
-  .toast {
+  .toast,
+  .orbit-ring,
+  .pulse,
+  .float-num {
     animation: none;
   }
   .bar-fill,
   .btn,
   .topnav-btn,
-  .topnav-item {
+  .topnav-item,
+  .float-num {
     transition: none;
   }
   .splash-rune {
     transform: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-motion-respects-your-setting',
+    date: '2026-12-19',
+    title: 'Motion now respects your reduced-motion setting',
+    body: 'Every remaining animation and transition, including orbit rings, pulsing trackers, floating damage numbers and avatar effects, now stops when your device asks for reduced motion. Information and actions are unchanged.',
+    tags: ['play', 'access'],
+  },
+  {
     id: '2026-12-19-overlays-close-cleanly',
     date: '2026-12-19',
     title: 'Dialogs and sheets close cleanly',
