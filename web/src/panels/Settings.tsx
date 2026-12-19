@@ -159,6 +159,10 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
 
   async function copyRecoveryCodes() {
     if (!codes) return;
+    if (!navigator?.clipboard) {
+      setCodeNotice('Copy did not work in this browser. Write the codes down before you close this.');
+      return;
+    }
     try {
       await navigator.clipboard.writeText(codes.join('\n'));
       setCodeNotice('Copied. Store them away from this browser.');
@@ -335,7 +339,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
                       I saved them
                     </button>
                   </div>
-                  {codeNotice && <p className="fineprint">{codeNotice}</p>}
+                  {codeNotice && <p className="fineprint" role="status" aria-live="polite">{codeNotice}</p>}
                 </div>
               ) : (
                 <>

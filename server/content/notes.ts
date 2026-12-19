@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-copy-says-what-it-does',
+    date: '2026-12-19',
+    title: 'Copy and share say what really happened',
+    body: 'A copied rift link now shows its full text you can copy by hand when copying is not available, and the recovery-code copy message is announced to screen readers. Success is only reported once the text is actually on the clipboard.',
+    tags: ['play', 'access'],
+  },
+  {
     id: '2026-12-19-back-button-closes-dialogs',
     date: '2026-12-19',
     title: 'Back now closes dialogs and legal sheets',

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
-import { Bar, Chip, Empty, Group, Panel, useCollapse } from '../ui.tsx';
+import { Bar, Chip, Empty, Group, Modal, Panel, useCollapse } from '../ui.tsx';
 import { http } from '../api.ts';
 import type { BossBoardEntry, BossBoardPage } from '../types.ts';
 import { localText, relativeText } from '../time.ts';
@@ -59,6 +59,7 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
   const [loadingTop, setLoadingTop] = useState('');
   const [topError, setTopError] = useState('');
   const [topDone, setTopDone] = useState<Record<string, boolean>>({});
+  const [shareText, setShareText] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -130,18 +131,15 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
 
   async function share(boss: CrossBoss, door: Rendezvous) {
     const text = `${boss.name} — ${boss.bossName} level ${boss.bossLevel}, door in ${door.worldName} at ${door.locationName}. ${Math.round((boss.hp / Math.max(1, boss.maxHp)) * 100)}% health left.`;
-    const fallback = () => {
-      game.toast(`Rift: ${boss.name} · ${door.worldName} — ${door.locationName}`, 'info');
-    };
+    if (!navigator?.clipboard) {
+      setShareText(text);
+      return;
+    }
     try {
-      if (!navigator.clipboard) {
-        fallback();
-        return;
-      }
       await navigator.clipboard.writeText(text);
       game.toast('Rift details copied. Paste them in chat.', 'good');
     } catch {
-      fallback();
+      setShareText(text);
     }
   }
 
@@ -176,6 +174,7 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
   }
 
   return (
+    <>
     <Panel
       title="Rifts"
       kicker="one health pool, doors in several worlds"
@@ -407,5 +406,18 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
         </div>
       )}
     </Panel>
-  );
+      <Modal open={Boolean(shareText)} onClose={() => setShareText(null)} title="Rift details">
+        <p className="fineprint" role="status" aria-live="polite">
+          Copy did not work in this browser. Select the text below and copy it manually.
+        </p>
+        <textarea
+          readOnly
+          value={shareText ?? ''}
+          aria-label="Rift details"
+          rows={3}
+          style={{ width: '100%' }}
+          onFocus={(e) => e.target.select()}
+        />
+      </Modal>
+  </>);
 }
