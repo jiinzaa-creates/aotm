@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-19-arena-defense-ratings-hold-at-five',
+    date: '2026-12-19',
+    title: 'Defense ratings now hold at five rated bouts a day',
+    body: 'A defense team moves rating in at most five rated defenses per UTC day, win or lose; later defenses still fight for their rewards but move no rating. Bouts that lapse for time no longer count toward that daily limit.',
+    tags: ['play', 'arena'],
+  },
+  {
     id: '2026-12-19-guild-history-remembers-the-roster',
     date: '2026-12-19',
     title: 'Guild history now shows membership changes',

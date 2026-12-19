@@ -463,7 +463,8 @@ function sameGuild(a: string, b: string): boolean {
 function defenseCountToday(charId: string, now = Date.now()): number {
   const row = one<{ n: number }>(
     `SELECT COUNT(*) AS n FROM pvp_matches
-     WHERE defender_char_id = ? AND mode = 'async' AND rated = 1 AND finished_at >= ?`,
+     WHERE defender_char_id = ? AND mode = 'async' AND rated = 1
+       AND status IN ('finished', 'forfeit') AND finished_at >= ?`,
     charId,
     dayStart(now),
   );
@@ -1172,7 +1173,7 @@ function settleMatch(
 
     if (!winnerCharId || status === 'expired') {
       run(
-        'UPDATE pvp_matches SET status = ?, state_json = ?, finished_at = ?, last_action_at = ? WHERE id = ?',
+        "UPDATE pvp_matches SET status = ?, state_json = ?, winner_char_id = NULL, attacker_delta = 0, defender_delta = 0, rated = 0, finished_at = ?, last_action_at = ? WHERE id = ?",
         status,
         JSON.stringify(state),
         now,
@@ -1194,7 +1195,6 @@ function settleMatch(
     const pair = pairMultiplier(match.season, attacker.id, defender.id, now);
     const defenseCapHit =
       match.mode === 'async' &&
-      winnerCharId !== defender.id &&
       defenseCountToday(defender.id, now) >= ARENA_ANTI_FARM.ratedDefensesPerDay;
     const rated = match.rated === 1 && pair > 0 && !defenseCapHit;
 
