@@ -319,6 +319,11 @@ export function cleanupCharacters(charIds: string[]): { listings: number; chat: 
   run(`DELETE FROM loot_roll_votes WHERE char_id IN (${list})`, ...charIds);
   run(`DELETE FROM loot_roll_eligible WHERE char_id IN (${list})`, ...charIds);
   run(`DELETE FROM guild_expedition_daily WHERE char_id IN (${list})`, ...charIds);
+  // Guild expedition contributions and payouts are keyed to the character but
+  // have no foreign key, so they must be removed here or a deleted member's
+  // points and unpaid share stay in the ledger.
+  run(`DELETE FROM guild_expedition_contributions WHERE char_id IN (${list})`, ...charIds);
+  run(`DELETE FROM guild_expedition_payouts WHERE char_id IN (${list})`, ...charIds);
   return { listings, chat };
 }
 
