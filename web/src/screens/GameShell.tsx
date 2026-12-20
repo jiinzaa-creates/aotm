@@ -590,8 +590,10 @@ export default function GameShell({
             <span className="header-level mono" title={`Level ${state.character.level}`}>
               L{state.character.level}
             </span>
-            <div className="header-gold mono">
-              <Glyph name="tag" size={14} /> {state.character.gold.toLocaleString()}
+            <div className="header-gold mono" title="Gold">
+              <Glyph name="coin" size={14} />
+              <span className="sr-only">Gold: </span>
+              {state.character.gold.toLocaleString()}
             </div>
             <button className="header-avatar" onClick={() => requestTab('character')} title={state.character.name}>
               <AvatarCard avatar={meAvatar} size="sm" />

@@ -10,6 +10,7 @@ const ALIASES: Record<string, string> = {
   construct: 'fist',
   step: 'step',
   flow: 'step',
+  ward: 'ward',
   shield: 'ward',
   barrier: 'ward',
   sanctuary: 'ward',
@@ -23,9 +24,11 @@ const ALIASES: Record<string, string> = {
   greatsword: 'blade',
   spear: 'blade',
   slash: 'blade',
+  eye: 'eye',
   echo: 'blade',
   assassin: 'blade',
   knight: 'blade',
+  bolt: 'bolt',
   blast: 'bolt',
   thunder: 'bolt',
   ember: 'bolt',
@@ -36,10 +39,12 @@ const ALIASES: Record<string, string> = {
   thread: 'thread',
   bind: 'thread',
   chain2: 'thread',
+  mask: 'mask',
   clone: 'mask',
   ninja: 'mask',
   thief: 'mask',
   paper: 'mask',
+  aura: 'aura',
   surge: 'aura',
   wings: 'aura',
   ascension: 'aura',
@@ -55,6 +60,7 @@ const ALIASES: Record<string, string> = {
   flask: 'mend',
   vial: 'mend',
   gravity: 'orb',
+  bomb: 'orb',
   orbit: 'orb',
   orb: 'orb',
   singularity: 'orb',
@@ -87,6 +93,7 @@ const ALIASES: Record<string, string> = {
   serpent: 'beast',
   dragon: 'beast',
   wraith: 'beast',
+  undead: 'beast',
   treant: 'beast',
   unnameable: 'beast',
   sovereign: 'beast',
@@ -183,6 +190,13 @@ function shape(kind: string): React.ReactNode {
       );
     case 'bolt':
       return <path d="M13 2 5 14h5l-1 8 10-13h-6l1-7Z" />;
+    case 'eye':
+      return (
+        <>
+          <path d="M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7Z" />
+          <circle cx="12" cy="12" r="3" />
+        </>
+      );
     case 'thread':
       return (
         <>

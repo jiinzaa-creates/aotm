@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-20-icon-marks-match-labels',
+    date: '2026-12-20',
+    title: 'Marks and labels now line up',
+    body: 'The gold counter in the header now uses the same coin mark as the market. The daily ladder now writes "done" and "+ cosmetic" in words instead of a symbol alone. Screen readers now hear whether each First Steps step is done. Several shield, aura, mask, eye and creature icons now draw their intended mark instead of the generic rune.',
+    tags: ['play', 'access'],
+  },
+  {
     id: '2026-12-20-bounty-meter-fill',
     date: '2026-12-20',
     title: 'Bounty progress no longer looks full too early',

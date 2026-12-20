@@ -64,6 +64,7 @@ export default function FirstStepsCard({ game, navigate }: { game: GameApi; navi
             <span className="first-steps-mark" aria-hidden="true">
               {step.done ? '✓' : '·'}
             </span>
+            <span className="sr-only">{step.done ? 'done: ' : 'to do: '}</span>
             <span>{step.label}</span>
             {step.id === card.nextId && <small>next</small>}
           </li>

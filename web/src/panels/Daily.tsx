@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import { Bar, Chip, ConfirmDialog, Empty, Panel, formatCount } from '../ui.tsx';
-import { Glyph } from '../glyphs.tsx';
 import { http } from '../api.ts';
 import { localText, relativeText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
@@ -265,10 +264,10 @@ export default function DailyPanel({ game }: PanelProps) {
             <small className="mono">{formatCount(rung.xp)} xp</small>
             {rung.cosmetic && (
               <span className="daily-cosmetic" title="Also grants one cosmetic">
-                <Glyph name="moth" size={15} />
+                + cosmetic
               </span>
             )}
-            {rung.done && <Chip color="var(--good)">✓</Chip>}
+            {rung.done && <Chip color="var(--good)">✓ done</Chip>}
             {rung.upcoming && <Chip color="var(--gold)">next</Chip>}
           </div>
         ))}

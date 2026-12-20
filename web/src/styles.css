@@ -1146,6 +1146,17 @@ textarea {
   font-size: 0.78125rem;
   color: var(--gold);
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .socket-dot {
   width: 8px;
   height: 8px;
