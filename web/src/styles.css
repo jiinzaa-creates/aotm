@@ -3525,6 +3525,11 @@ html.reduce-motion *::after {
 html.reduce-motion .orbit-ring {
   display: none;
 }
+/* Keep the number on screen for its short lifetime; the float-up keyframe ends
+   at opacity 0, so a near-zero duration would hide it instead of stilling it. */
+html.reduce-motion .float-num {
+  animation: none;
+}
 
 /* ------------------------------------------------------------- responsive -- */
 

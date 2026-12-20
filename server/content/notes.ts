@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-20-motion-matches-events',
+    date: '2026-12-20',
+    title: 'Combat numbers stay honest and readable',
+    body: 'A healing art used at full health no longer shows a zero heal number or a heal flash. With Reduce motion turned on in Settings, damage and heal numbers now stay on screen as still text for a moment instead of fading out instantly.',
+    tags: ['play', 'access'],
+  },
+  {
     id: '2026-12-20-cues-match-outcomes',
     date: '2026-12-20',
     title: 'Sound cues now match what happened',

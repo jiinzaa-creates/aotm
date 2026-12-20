@@ -791,7 +791,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           const applied = Math.min(healed, stats.maxHp - char.hp);
           char.hp += applied;
           logs.push({ text: `${ability.name} closes ${applied} health in wounds.`, kind: 'damage' });
-          numbers.push({ target: 'player', amount: applied, kind: 'heal' });
+          if (applied > 0) numbers.push({ target: 'player', amount: applied, kind: 'heal' });
         }
         if (ability.selfStatus) applyStatus(state.playerStatuses as TimedStatus[], ability.selfStatus, logs, 'You');
 

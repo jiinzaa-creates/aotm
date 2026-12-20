@@ -4,6 +4,7 @@ import type { AbilityView, CombatRewards, CombatView } from '../types.ts';
 import { Bar, Chip, Empty, Group, Segmented, Sigil, useBooleanPref, useCollapse, useUiPref } from '../ui.tsx';
 import { Glyph, ELEMENT_COLORS, TREE_COLORS } from '../glyphs.tsx';
 import { playCue } from '../sound.ts';
+import { appliedDamageNumbers } from '../combat-motion.ts';
 import { actionForKey, isTypingTarget, keyAllowed } from '../keys.ts';
 import './gameplay.css';
 
@@ -102,7 +103,9 @@ export default function CombatStage({
       if (remember) lastAction.current = { action, extra };
       const res = await game.act('/api/combat/action', { action, ...extra });
       if (!res) return;
-      const damage = (res.damage as { target: 'player' | 'enemy'; amount: number; kind: string }[] | undefined) ?? [];
+      const damage = appliedDamageNumbers(
+        (res.damage as { target: 'player' | 'enemy'; amount: number; kind: string }[] | undefined) ?? [],
+      );
       if (damage.length) {
         const next = damage.map((d) => ({ id: fxSeq++, ...d, offset: Math.round((Math.random() - 0.5) * 70) }));
         setFx((prev) => [...prev, ...next]);
