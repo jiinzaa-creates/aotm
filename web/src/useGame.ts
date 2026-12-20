@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, ConnectionError, connectGameSocket, http } from './api.ts';
-import { playCue, toastCue } from './sound.ts';
+import { actLevelUps, actToastKind, playCue, toastCue } from './sound.ts';
 import {
   connectionBanner,
   createReconnectGate,
@@ -164,15 +164,11 @@ export function useGame(initial: GameState | null): GameApi {
         if (result && typeof result === 'object' && 'state' in result) {
           setState(result.state as GameState);
         }
-        if (result && typeof result === 'object' && (result as { rewards?: { levelUps?: number } }).rewards?.levelUps) {
+        if (result && typeof result === 'object' && actLevelUps(result) > 0) {
           playCue('reward.levelup');
         }
         if (result && typeof result === 'object' && typeof result.message === 'string') {
-          const kind: Toast['kind'] = /fail|reject|cannot|no /i.test(result.message)
-            ? 'bad'
-            : result.rewards
-              ? 'loot'
-              : 'good';
+          const kind: Toast['kind'] = actToastKind(result);
           toast(result.message, kind);
         }
         return result;

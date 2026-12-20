@@ -3107,7 +3107,7 @@ export const routes: RouteDef[] = [
       rateLimit(`pass:${char.id}`, 30, 60_000);
       const body = validateBody(passClaimSchema, ctx.body);
       const result = claimPassTier(char.id, body.tier);
-      return { state: buildState(char.id), message: result.message };
+      return { state: buildState(char.id), message: result.message, rewards: { tier: body.tier } };
     },
   },
   /* ---------------------------------------------------------- daily reward --- */

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-20-cues-match-outcomes',
+    date: '2026-12-20',
+    title: 'Sound cues now match what happened',
+    body: 'A collapsed enhancement and an abandoned quest now play the warning tone instead of a positive one. Claiming a bounty or pass tier plays the reward cue. A level gained from a daily reward or a consumable plays the level-up cue. Rejected actions still play no success cue.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-20-icon-marks-match-labels',
     date: '2026-12-20',
     title: 'Marks and labels now line up',

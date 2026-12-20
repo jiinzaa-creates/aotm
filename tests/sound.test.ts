@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   CUES,
+  actLevelUps,
+  actToastKind,
   getMasterGain,
   playCue,
   readSoundPrefs,
@@ -196,6 +199,43 @@ test('every cue is short and quiet', () => {
     assert.ok(spec.peakGain <= 0.5, `${name} is too loud`);
     assert.ok(spec.notes.length > 0 || spec.noise, `${name} has no sound`);
   }
+});
+
+test('a failed or loss response never resolves to the good-news cue', () => {
+  assert.equal(
+    actToastKind({ message: 'The enhancement collapses. Ember Blade drops to +4.', success: false }),
+    'bad',
+    'a collapsed enhancement is a loss, not good news',
+  );
+  assert.equal(actToastKind({ message: 'The enhancement fails. Ember Blade is unchanged.' }), 'bad');
+  assert.equal(actToastKind({ message: 'Set down Old Debt. Its waiting rewards are forfeited.' }), 'bad');
+  assert.equal(actToastKind({ message: 'Ember Blade glows and settles at +2.', success: true }), 'good');
+});
+
+test('confirmed reward and level-up shapes are read wherever the server sends them', () => {
+  const bounty = { message: 'Dusk Hunt claimed: 50 gold and 60 experience. Level 2 reached.', gold: 50, xp: 60, levelUps: 1 };
+  assert.equal(actToastKind(bounty), 'loot', 'a top-level bounty reward uses the reward cue');
+  assert.equal(actLevelUps(bounty), 1, 'a top-level level-up count fires the level-up cue');
+  assert.equal(actLevelUps({ message: 'Quest complete.', rewards: { levelUps: 2 } }), 2);
+  assert.equal(actLevelUps({ message: 'You use a tonic.', use: { levelUps: 1 } }), 1);
+  assert.equal(actLevelUps({ message: 'The enhancement fails.', success: false, levelUps: 1 }), 0);
+});
+
+test('daily claim rewards carry their level-up count so the cue can fire', () => {
+  const daily = readFileSync(new URL('../server/game/daily.ts', import.meta.url), 'utf8');
+  assert.match(daily, /reward: \{ gold, xp, cosmetic, levelUps: levelResult\.levelUps \}/);
+  assert.match(daily, /reward: \{ gold: reward\.gold, xp: reward\.xp, levelUps: levelResult\.levelUps \}/);
+});
+
+test('pass claim answers as a reward and useGame sends cues from the shared helpers', () => {
+  const routes = readFileSync(new URL('../server/routes.ts', import.meta.url), 'utf8');
+  assert.match(
+    routes,
+    /claimPassTier\(char\.id, body\.tier\);\s*return \{ state: buildState\(char\.id\), message: result\.message, rewards: \{ tier: body\.tier \} \}/,
+  );
+  const game = readFileSync(new URL('../web/src/useGame.ts', import.meta.url), 'utf8');
+  assert.match(game, /actLevelUps\(result\) > 0/, 'level-up cue reads the shared helper');
+  assert.match(game, /actToastKind\(result\)/, 'toast cue reads the shared helper');
 });
 
 test('mapped toast kinds resolve to a cue or null', async () => {

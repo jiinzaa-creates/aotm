@@ -420,7 +420,7 @@ export function dailySummary(char: Character, now = Date.now()): DailySummary {
 export interface DailyClaimResult {
   view: DailyView;
   message: string;
-  reward: { gold: number; xp: number; cosmetic: string | null };
+  reward: { gold: number; xp: number; cosmetic: string | null; levelUps: number };
   character: Character;
 }
 
@@ -542,7 +542,7 @@ export function claimDaily(charId: string, now = Date.now()): DailyClaimResult {
     return {
       view: dailyFor(char, now),
       message: `${parts.join(' ')}.${extras.length ? ` ${extras.join(' ')}` : ''}`,
-      reward: { gold, xp, cosmetic },
+      reward: { gold, xp, cosmetic, levelUps: levelResult.levelUps },
       character: char,
     };
   });
@@ -551,7 +551,7 @@ export function claimDaily(charId: string, now = Date.now()): DailyClaimResult {
 export interface WelcomeClaimResult {
   view: DailyView;
   message: string;
-  reward: { gold: number; xp: number };
+  reward: { gold: number; xp: number; levelUps: number };
   character: Character;
 }
 
@@ -599,7 +599,7 @@ export function claimWelcomeBundle(charId: string, now = Date.now()): WelcomeCla
       message: `Welcome back: +${reward.gold} gold, +${reward.xp} XP.${
         levelResult.levelUps > 0 ? ` Level ${char.level} reached.` : ''
       }`,
-      reward,
+      reward: { gold: reward.gold, xp: reward.xp, levelUps: levelResult.levelUps },
       character: char,
     };
   });

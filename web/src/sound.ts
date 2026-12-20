@@ -504,6 +504,34 @@ export function cueFor(kind: string, text?: string): string | null {
 }
 export const CUE_FOR_TOAST = toastCue;
 
+/**
+ * What a server response means for the toast and its cue. A response with
+ * `success: false` is a failure even when the HTTP call succeeded, and a loss
+ * message (collapse, forfeit) never gets the good-news cue.
+ */
+export function actToastKind(result: Record<string, unknown>): 'bad' | 'loot' | 'good' {
+  const message = typeof result.message === 'string' ? result.message : '';
+  if (result.success === false) return 'bad';
+  if (/fail|reject|cannot|no |collaps|forfeit|lost/i.test(message)) return 'bad';
+  if (result.rewards || Number(result.gold) > 0 || Number(result.xp) > 0 || actLevelUps(result) > 0) {
+    return 'loot';
+  }
+  return 'good';
+}
+
+/** Level-ups reported anywhere in a confirmed response, never on a refusal. */
+export function actLevelUps(result: Record<string, unknown>): number {
+  if (!result || typeof result !== 'object') return 0;
+  if (result.success === false) return 0;
+  const rewards = result.rewards as { levelUps?: unknown } | null | undefined;
+  const use = result.use as { levelUps?: unknown } | null | undefined;
+  for (const value of [rewards?.levelUps, result.levelUps, use?.levelUps]) {
+    const count = Number(value ?? 0);
+    if (Number.isFinite(count) && count > 0) return count;
+  }
+  return 0;
+}
+
 export function cueForEvent(event: { type?: string; reason?: string }): string | null {
   if (!event) return null;
   if (event.type === 'loot') return 'reward.loot';
