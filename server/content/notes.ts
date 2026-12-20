@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-20-bounty-meter-fill',
+    date: '2026-12-20',
+    title: 'Bounty progress no longer looks full too early',
+    body: 'A bounty progress bar now fills in proportion to the kills counted and only reaches full when the target is met. The kills figure beside it is unchanged.',
+    tags: ['play'],
+  },
+  {
     id: '2026-12-19-crash-recovery',
     date: '2026-12-19',
     title: 'A crash no longer takes the whole game with it',

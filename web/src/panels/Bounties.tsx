@@ -31,7 +31,7 @@ function BountyCard({
       </p>
       <div className="bounty-progress" aria-label={`${bounty.progress} of ${bounty.count} kills`}>
         <span className="bounty-meter">
-          <i style={{ width: `${Math.min(100, Math.round((bounty.progress / bounty.count) * 100))}%` }} />
+          <i style={{ width: `${Math.max(0, Math.min(100, (bounty.progress / Math.max(1, bounty.count)) * 100))}%` }} />
         </span>
         <span className="bounty-count">
           {bounty.progress} / {bounty.count} kills

@@ -9,6 +9,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { all, one, run } from '../server/db.ts';
 import {
   BOUNTY_DAY_ANCHOR,
@@ -320,6 +321,12 @@ test('an unknown or foreign bounty id is the same 404', () => {
 });
 
 /* ------------------------------------------------------------------ clock -- */
+
+test('the bounty meter never rounds to full before the count is reached', () => {
+  const panel = readFileSync(new URL('../web/src/panels/Bounties.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /Math\.max\(0, Math\.min\(100, \(bounty\.progress \/ Math\.max\(1, bounty\.count\)\) \* 100\)\)/);
+  assert.doesNotMatch(panel, /Math\.round\(\(bounty\.progress \/ bounty\.count\) \* 100\)/);
+});
 
 test('the anchors are the UTC day and Monday UTC, and the tier bands are exact', () => {
   const wednesday = Date.UTC(2026, 6, 1, 12, 0, 0);
