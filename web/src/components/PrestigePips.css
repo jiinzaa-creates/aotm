@@ -14,6 +14,13 @@
   color: var(--muted);
 }
 
+/* The vow count in words beside the pips, so the square never stands alone. */
+.prestige-vow {
+  font-size: 0.625rem;
+  line-height: 1;
+  color: var(--muted);
+}
+
 .prestige-pip {
   width: 6px;
   height: 6px;
@@ -22,10 +29,12 @@
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35) inset;
 }
 
+/* A vow is a square with clear corners at this size, distinct from the round
+   journey pip, and the row prints the vow count in words beside it. */
 .prestige-pip.constraint {
   width: 7px;
   height: 7px;
-  border-radius: 2px;
+  border-radius: 1px;
 }
 
 .prestige-line {

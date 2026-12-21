@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-shape-marks-say-what-they-mean',
+    date: '2026-12-21',
+    title: 'Shape marks now say what they mean',
+    body: 'Pips beside a name now say in words how many vows they include, and a vow pip has clear square corners so it no longer reads as a near-circle. The appearance picker now explains its circle and diamond marks. The Codex rarity list now shows the same rarity dot as item chips elsewhere. Pips and picker marks are appearance only; they grant no stat, gold or experience.',
+    tags: ['play', 'ui', 'access'],
+  },
+  {
     id: '2026-12-21-size-switches-fit-their-rows',
     date: '2026-12-21',
     title: 'Icon sizes now fit their rows on every screen',

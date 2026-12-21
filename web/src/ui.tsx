@@ -42,13 +42,21 @@ function toneBorder(color: string): string {
 }
 
 /** A rarity shown by colour and by name, so colour is never the only cue. */
-export function RarityChip({ rarity, prefix }: { rarity: string; prefix?: string }) {
+export function RarityChip({
+  rarity,
+  prefix,
+  suffix,
+}: {
+  rarity: string;
+  prefix?: string;
+  suffix?: string;
+}) {
   const color = rarityColor(rarity);
+  const label = `${prefix ? `${prefix} ` : ''}${rarityLabel(rarity)}${suffix ? ` ${suffix}` : ''}`;
   return (
-    <span className="chip ui-rarity" style={{ borderColor: toneBorder(color), color }} title={rarityLabel(rarity)}>
+    <span className="chip ui-rarity" style={{ borderColor: toneBorder(color), color }} title={label}>
       <i className="ui-rarity-dot" style={{ background: color }} aria-hidden="true" />
-      {prefix ? `${prefix} ` : ''}
-      {rarityLabel(rarity)}
+      {label}
     </span>
   );
 }

@@ -170,6 +170,7 @@ export function AppearancePicker({
   disabled?: boolean;
 }) {
   const locked = catalog.earsLocked.includes(species);
+  const hasMarks = catalog.fields.some((field) => field.options.some((option) => option.art || option.tint));
   return (
     <div className="appearance-picker">
       {PICKER_GROUPS.map((group) => {
@@ -211,6 +212,11 @@ export function AppearancePicker({
           </section>
         );
       })}
+      {hasMarks && (
+        <p className="fineprint appearance-key">
+          A circle marks a colour choice and a diamond marks a drawn art choice. Any other choice has no mark.
+        </p>
+      )}
     </div>
   );
 }

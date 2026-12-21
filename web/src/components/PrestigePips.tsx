@@ -9,6 +9,7 @@ export function PrestigePips({ count, pips, label }: { count: number; pips?: Pre
   if (!count || count < 1) return null;
   const text = label ?? `Journey ${count}`;
   const journeyShown = (pips ?? []).filter((pip) => pip.kind === 'journey').length;
+  const vowCount = (pips ?? []).filter((pip) => pip.kind === 'constraint').length;
   const hiddenJourneys = Math.max(0, count - journeyShown);
   const pipLabels = (pips ?? []).map((pip) => pip.label).join(' · ');
   const overflow = hiddenJourneys > 0 ? ` · +${hiddenJourneys} more` : '';
@@ -24,6 +25,11 @@ export function PrestigePips({ count, pips, label }: { count: number; pips?: Pre
           aria-hidden="true"
         />
       ))}
+      {vowCount > 0 && (
+        <span className="prestige-vow mono">
+          {vowCount} vow{vowCount === 1 ? '' : 's'}
+        </span>
+      )}
     </span>
   );
 }

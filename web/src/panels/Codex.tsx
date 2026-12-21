@@ -12,7 +12,6 @@ import {
   SortSelect,
   Toolbar,
   makeMatcher,
-  rarityColor,
   rarityRank,
   useCollapse,
   useUiPref,
@@ -336,9 +335,7 @@ export default function CodexPanel({ boot, game }: PanelProps) {
                 <p className="fineprint">Higher rarity means more affixes and a larger value multiplier.</p>
                 <div className="chips mt">
                   {codex.rarities.map((rarity) => (
-                    <Chip key={rarity.id} color={rarityColor(rarity.id)}>
-                      {rarity.name} · {rarity.affixes} affixes
-                    </Chip>
+                    <RarityChip key={rarity.id} rarity={rarity.id} suffix={`· ${rarity.affixes} affixes`} />
                   ))}
                 </div>
               </div>
