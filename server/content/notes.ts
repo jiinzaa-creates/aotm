@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-size-switches-fit-their-rows',
+    date: '2026-12-21',
+    title: 'Icon sizes now fit their rows on every screen',
+    body: 'Cosmetic previews, furniture and housing slots, season pass rewards and rift emblems now draw their colour switch at a full, steady size instead of a tiny dot. The ability icon uses the same shared sigil as the rest of the game. Achievement and Ambition icons stay inside their own column on narrow screens. Size still never stands for power, rarity or rank: those always have a label or number beside them.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-orders-match-their-labels',
     date: '2026-12-21',
     title: 'Lists now follow the order their labels promise',

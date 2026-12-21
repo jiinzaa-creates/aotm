@@ -119,7 +119,8 @@
 
 @media (max-width: 760px) {
   .goal-row {
-    grid-template-columns: 30px minmax(0, 1fr);
+    /* The icon box is 34px; the column keeps that width so the icon fits it. */
+    grid-template-columns: 34px minmax(0, 1fr);
   }
 
   /* The reward and the button move under the bar so nothing is cut off. */

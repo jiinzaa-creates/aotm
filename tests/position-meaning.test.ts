@@ -203,8 +203,9 @@ test('rules that move a row ahead of the chosen sort are printed on the panel', 
 });
 
 test('the What\'s New feed names the order fixes', () => {
-  assert.equal(NOTES[0]!.id, '2026-12-21-orders-match-their-labels');
-  assert.equal(NOTES[0]!.date, '2026-12-21');
-  assert.match(NOTES[0]!.body, /newest turn-in first/);
-  assert.match(NOTES[0]!.body, /pickup order/);
+  const orderNote = NOTES.find((note) => note.id === '2026-12-21-orders-match-their-labels');
+  assert.ok(orderNote, 'the order note stays in the What\'s New feed');
+  assert.equal(orderNote.date, '2026-12-21');
+  assert.match(orderNote.body, /newest turn-in first/);
+  assert.match(orderNote.body, /pickup order/);
 });

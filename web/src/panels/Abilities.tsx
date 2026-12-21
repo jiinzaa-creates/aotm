@@ -11,6 +11,7 @@ import {
   RarityChip,
   SearchInput,
   Segmented,
+  Sigil,
   SortSelect,
   Toolbar,
   makeMatcher,
@@ -79,9 +80,7 @@ function AbilityCard({ ability }: { ability: AbilityView }) {
   return (
     <article className="ability-card" style={{ borderColor: `${treeColor}44` }}>
       <div className="ability-card-head">
-        <span className="sigil" style={{ color: treeColor, width: 44, height: 44 }}>
-          <Glyph name={ability.icon} size={27} />
-        </span>
+        <Sigil icon={ability.icon} size={44} color={treeColor} />
         <div>
           <h3>{ability.name}</h3>
           <p className="fineprint">

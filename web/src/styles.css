@@ -433,10 +433,15 @@ textarea {
   color: var(--good);
 }
 
+/* One default box for every sigil, matching the Sigil component's default size
+   of 44px. Plain colour-switch sigils (cosmetics, furniture, pass rewards,
+   rifts) have no children, so the box must come from this rule. */
 .sigil {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid currentColor;
   background: radial-gradient(circle at 35% 25%, #ffffff14, transparent 65%), #0b0b16;
@@ -444,6 +449,11 @@ textarea {
     0 0 22px -8px currentColor,
     inset 0 0 18px -12px currentColor;
   flex: none;
+}
+/* A shop row's sigil matches the 34px stock sigil in the same row layout. */
+.shop-entry .sigil {
+  width: 34px;
+  height: 34px;
 }
 
 .item-card {
