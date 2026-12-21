@@ -784,7 +784,7 @@ export default function GameShell({
                     />
                   ))}
                   <button className="btn tiny" onClick={() => requestTab('quests')}>
-                    {pinnedQuest.status === 'complete' ? 'Claim it' : 'Open quests'}
+                    {pinnedQuest.status === 'complete' ? 'Open quests to claim' : 'Open quests'}
                   </button>
                 </section>
               )}

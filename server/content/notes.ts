@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-claim-button-says-where-it-goes',
+    date: '2026-12-21',
+    title: 'Claim buttons say where they lead',
+    body: 'A pinned quest that is ready to claim now says "Open quests to claim" instead of "Claim it," because tapping it opens the quests tab rather than granting the reward on the spot.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-progress-bar-states-its-floor',
     date: '2026-12-21',
     title: 'Progress bars state their floor',
