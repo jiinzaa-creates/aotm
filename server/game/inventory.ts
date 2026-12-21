@@ -506,8 +506,11 @@ export function salvage(
       const name = learnRecipe(charId, recipe.id, 'salvage');
       if (name) learned.push(name);
     }
-    const dust = 1 + item.tier + item.affixes.length + (tradeTier >= 4 ? 1 : 0);
-    const gold = Math.round(sellValue(item) * 0.35);
+    const perUnitDust = 1 + item.tier + item.affixes.length + (tradeTier >= 4 ? 1 : 0);
+    const perUnitGold = Math.round(sellValue(item) * 0.35);
+    const units = Math.max(1, row.qty);
+    const dust = perUnitDust * units;
+    const gold = perUnitGold * units;
     const removed = run('DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0', row.id, charId);
     if (removed.changes !== 1) throw new HttpError(409, 'That item moved before it could be salvaged.', 'item_moved');
     recordItem(charId, item.templateId, Math.max(1, row.qty), itemBalance(charId, item.templateId), {
@@ -524,7 +527,7 @@ export function salvage(
     const award = equipment && item.tier >= 2 ? grantProfessionPoints(char, 'smithing', 1) : null;
     saveCharacter(char);
     audit(charId, 'salvage', { item: item.name, dust, gold, points: equipment && item.tier >= 2 ? 1 : 0 });
-    const parts = [`Salvaged ${item.name} into ${dust} Aether Dust and ${gold} gold.`];
+    const parts = [`Salvaged ${units > 1 ? `${units} × ` : ''}${item.name} into ${dust} Aether Dust and ${gold} gold.`];
     if (award?.tierUp) parts.push(`${PROFESSION_LABELS.smithing} reached ${award.tierName}.`);
     if (learned.length > 0) parts.push(`New recipe: ${learned.join(', ')}.`);
     return {

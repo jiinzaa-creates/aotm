@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-dismantle-means-taken-apart',
+    date: '2026-12-21',
+    title: 'Salvage now pays for the whole stack',
+    body: 'Salvaging a stack now returns Aether Dust and gold for every unit in it, instead of one unit\'s worth while the whole stack disappears. Single items are unchanged.',
+    tags: ['play', 'gear'],
+  },
+  {
     id: '2026-12-21-upgrade-means-improved',
     date: '2026-12-21',
     title: 'Enhancement now waits for its materials',
