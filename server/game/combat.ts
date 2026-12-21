@@ -220,6 +220,8 @@ export function startRaid(charId: string, raidId: string): EncounterState {
 }
 
 export function startLocationBoss(charId: string): EncounterState {
+  const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
+  if (inFight) throw new HttpError(409, 'Finish the fight before challenging the boss.', 'in_encounter');
   const char = loadCharacterOrThrow(charId);
   const location = LOCATION_BY_ID.get(char.locationId);
   if (!location?.boss) throw new HttpError(400, 'There is no boss here.', 'no_boss');
@@ -239,6 +241,8 @@ export function startWorldBossFight(charId: string): {
   state: EncounterState;
   boss: ReturnType<typeof bossStateFor>;
 } {
+  const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
+  if (inFight) throw new HttpError(409, 'Finish the fight before challenging the boss.', 'in_encounter');
   const char = loadCharacterOrThrow(charId);
   const wb = worldBossAtLocation(char.locationId);
   if (!wb) throw new HttpError(400, 'No world boss is present here right now.', 'no_world_boss');
