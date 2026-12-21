@@ -159,5 +159,9 @@ test("other pattern cues keep their words, and the What's New feed names the pat
   assert.match(note.body, /dashed outline/);
   assert.match(note.body, /nearby player row now says in words/);
   assert.doesNotMatch(`${note.title} ${note.body}`, /batch|commit|migration/i);
-  assert.equal(NOTES[0]?.id, note.id, 'the pattern note is newest');
+  assert.ok(
+    NOTES.findIndex((entry) => entry.id === note.id) <
+      NOTES.findIndex((entry) => entry.id === '2026-12-21-shape-marks-say-what-they-mean'),
+    'the pattern note stays in the 2026-12-21 run ahead of the shape note',
+  );
 });

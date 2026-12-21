@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-empty-loadout-slots-say-what-they-do',
+    date: '2026-12-21',
+    title: 'Empty loadout slots now say what they do',
+    body: 'Empty slots in a saved loadout no longer look faded like disabled controls. Each slot keeps its full-strength label, and the Loadouts panel now says that an empty slot takes that piece off when you apply the loadout. The slot tooltip names the same action. Applying a loadout works as before: a slot with a missing, listed or out-levelled piece is still reported and left off.',
+    tags: ['play', 'ui', 'access'],
+  },
+  {
     id: '2026-12-21-patterns-keep-one-meaning',
     date: '2026-12-21',
     title: 'Patterns now keep one meaning',

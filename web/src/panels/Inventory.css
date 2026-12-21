@@ -61,8 +61,10 @@
   color: #ffb4a8;
   border-color: #7a3630;
 }
+/* An empty saved slot is an instruction to take that piece off on apply,
+   not a disabled slot: keep it at full strength and let the panel legend say so. */
 .loadout-slot.empty {
-  opacity: 0.55;
+  color: var(--ink-3);
 }
 .loadout-slot-name {
   overflow: hidden;

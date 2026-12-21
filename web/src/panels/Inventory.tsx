@@ -247,7 +247,8 @@ function LoadoutStrip({ game }: { game: PanelProps['game'] }) {
       <p className="fineprint">
         A loadout remembers where your gear sat, not the gear itself. Save what you wear now, then swap arrangements
         without touching the bag nine times. Only items you still own can go on. A missing, listed or out-levelled
-        piece is reported and left off; the slot you wear stays as it was.
+        piece is reported and left off; the slot you wear stays as it was. An empty slot takes that piece off when you
+        apply the loadout.
       </p>
       <div className="loadout-grid">
         {Array.from({ length: view.max }, (_, position) => {
@@ -266,12 +267,19 @@ function LoadoutStrip({ game }: { game: PanelProps['game'] }) {
                       <span
                         key={slot.slot}
                         className={`loadout-slot ${slot.status}`}
-                        title={`${slot.label}: ${slot.savedName ?? 'empty'}${slot.reason ? ` — ${slot.reason}` : ''}`}
+                        title={
+                          slot.status === 'empty'
+                            ? `${slot.label}: empty — takes this piece off when applied`
+                            : `${slot.label}: ${slot.savedName ?? 'empty'}${slot.reason ? ` — ${slot.reason}` : ''}`
+                        }
                       >
                         {slot.item ? (
                           <Glyph name={slot.item.icon} size={16} />
                         ) : (
                           <span aria-hidden="true">{slot.status === 'empty' ? '·' : '!'}</span>
+                        )}
+                        {slot.status === 'empty' && (
+                          <span className="sr-only">empty, takes this piece off when applied: </span>
                         )}
                         <span className="loadout-slot-name">{slot.label}</span>
                       </span>
