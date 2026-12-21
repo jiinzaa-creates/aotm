@@ -440,7 +440,7 @@ export function Bar({
           <span className="mono">{right ?? `${Math.round(value)} / ${Math.round(max)}`}</span>
         </div>
       )}
-      <div className="bar" role="progressbar" aria-valuenow={Math.round(value)} aria-valuemax={Math.round(max)}>
+      <div className="bar" role="progressbar" aria-valuemin={0} aria-valuenow={Math.round(value)} aria-valuemax={Math.round(max)}>
         <div className="bar-fill" style={{ width: `${pct}%`, background: color }} />
       </div>
     </div>

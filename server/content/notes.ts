@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-progress-bar-states-its-floor',
+    date: '2026-12-21',
+    title: 'Progress bars state their floor',
+    body: 'A progress bar now reports its minimum as well as its value and maximum, so assistive technology reads the full range.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-focus-stays-visible-in-key-help',
     date: '2026-12-21',
     title: 'Focus stays visible in the key help',
