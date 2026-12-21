@@ -434,7 +434,7 @@ export default function CodexPanel({ boot, game }: PanelProps) {
                     </Chip>
                   ))}
                   {enemy.resist.map((element) => (
-                    <Chip key={`r-${element}`} color="#6b7280">
+                    <Chip key={`r-${element}`} color="var(--muted)">
                       resists {element}
                     </Chip>
                   ))}
@@ -644,7 +644,7 @@ export default function CodexPanel({ boot, game }: PanelProps) {
                       {food.name} · +{food.value}
                     </Chip>
                   ))}
-                  <Chip color="#8b93a7">{entry.pose.label} at tier 3</Chip>
+                  <Chip color="var(--muted)">{entry.pose.label} at tier 3</Chip>
                 </div>
               </div>
             </article>

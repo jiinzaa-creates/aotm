@@ -73,7 +73,7 @@ function RewardChips({
     <div className="reward-chips">
       <Chip color="var(--gold)">{rewards.xp.toLocaleString()} XP</Chip>
       <Chip color="var(--gold)">{rewards.gold.toLocaleString()} gold</Chip>
-      {rewards.item && <Chip color="var(--epic)">item: {resolve('item', rewards.item)}</Chip>}
+      {rewards.item && <Chip color="var(--accent)">item: {resolve('item', rewards.item)}</Chip>}
       {rewards.ability && <Chip color="var(--energy)">technique: {resolve('ability', rewards.ability)}</Chip>}
       {rewards.title && <Chip color="var(--gold)">title: {rewards.title}</Chip>}
       {rewards.reputation ? <Chip color="var(--accent)">+{rewards.reputation.toLocaleString()} reputation</Chip> : null}
@@ -396,7 +396,7 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
                       </p>
                     </div>
                     {quest.locked ? (
-                      <Chip color="#6b7280">{quest.locked}</Chip>
+                      <Chip color="var(--muted)">{quest.locked}</Chip>
                     ) : (
                       <Chip color="var(--good)">available</Chip>
                     )}

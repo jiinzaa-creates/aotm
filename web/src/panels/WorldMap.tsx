@@ -297,14 +297,14 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
                   <h3>{meta.name}</h3>
                   <p className="fineprint">{meta.tagline}</p>
                   <div className="chips">
-                    <Chip color={here ? 'var(--accent)' : locked ? '#ff8a5c' : closed ? '#ffb27a' : '#7ff5b0'}>
+                    <Chip color={here ? 'var(--accent)' : locked || closed ? 'var(--stamina)' : 'var(--good)'}>
                       {here ? 'Here' : locked ? 'Locked' : closed ? 'Closed' : 'Open'}
                     </Chip>
                     <Chip title="Power needed to enter. Power counts your level, attributes, gear and mastery.">
                       gate {meta.minPower} power
                     </Chip>
-                    {needPower > 0 && <Chip color="#ff8a5c">need +{needPower}</Chip>}
-                    {closed && <Chip color="#ffb27a">opens {gate?.opensOn}</Chip>}
+                    {needPower > 0 && <Chip color="var(--danger)">need +{needPower}</Chip>}
+                    {closed && <Chip color="var(--stamina)">opens {gate?.opensOn}</Chip>}
                   </div>
                   {canTravel && door ? (
                     <button
@@ -369,10 +369,10 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
                     </small>
                   </span>
                   <span className="row-between" style={{ gap: 8, alignItems: 'center' }}>
-                    <Chip color={entry.open ? '#7ff5b0' : '#ffb27a'}>
+                    <Chip color={entry.open ? 'var(--good)' : 'var(--stamina)'}>
                       {entry.open ? 'open' : `${entry.daysLeft} day${entry.daysLeft === 1 ? '' : 's'}`}
                     </Chip>
-                    {!entry.onSchedule && <Chip color="#ffb27a">{entry.reason}</Chip>}
+                    {!entry.onSchedule && <Chip color="var(--stamina)">{entry.reason}</Chip>}
                     {admin && (
                       <>
                         <button

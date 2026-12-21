@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-colours-match-meaning',
+    date: '2026-12-21',
+    title: 'Colours now mean the same thing on every screen',
+    body: 'Quest reward item chips no longer claim the epic purple; they use the neutral accent colour instead. Rift health and boss chips now use the same red as enemy health bars, and world gate states use the same green and amber as raids. Locked, closed, pending and cleared labels share one neutral colour that stays readable in High contrast. Chip outlines now follow their chip colour correctly.',
+    tags: ['play', 'ui', 'access'],
+  },
+  {
     id: '2026-12-20-motion-matches-events',
     date: '2026-12-20',
     title: 'Combat numbers stay honest and readable',
@@ -1078,7 +1085,7 @@ export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
 /** The seed for accounts that existed before this screen: they see one badge. */
 export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
 /** UTC day of the newest player-visible change this batch ships; the freshness guard fails if the newest note is older. */
-export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-19';
+export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-21';
 
 export function isNoteId(value: unknown): value is string {
   return typeof value === 'string' && NOTE_BY_ID.has(value);

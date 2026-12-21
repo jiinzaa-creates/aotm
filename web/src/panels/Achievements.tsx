@@ -140,7 +140,7 @@ export default function AchievementsPanel({ game, navigate }: PanelProps) {
           <strong>
             {entry.name}
             {entry.socialNeed && (
-              <Chip color="#8b93a7">
+              <Chip color="var(--muted)">
                 {entry.socialNeed === 'guild' ? 'needs a guild' : 'needs a friend'}
               </Chip>
             )}

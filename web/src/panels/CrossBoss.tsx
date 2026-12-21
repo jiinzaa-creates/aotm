@@ -219,11 +219,11 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
                 <strong>{boss.name}</strong>
                 <small>{boss.tagline}</small>
                 <div className="chips">
-                  <Chip color="#ff8a8a">
+                  <Chip color="var(--danger)">
                     {boss.bossName} · level {boss.bossLevel}
                   </Chip>
-                  <Chip color="#9aa4b2">{boss.contributors} fighters</Chip>
-                  <Chip color={healthPct <= 25 ? 'var(--gold)' : '#9fd6b4'}>{healthPct}% health</Chip>
+                  <Chip color="var(--ink-2)">{boss.contributors} fighters</Chip>
+                  <Chip color="var(--danger)">{healthPct}% health</Chip>
                   {door?.here && <Chip color="var(--good)">a door is here</Chip>}
                 </div>
               </div>
@@ -286,7 +286,7 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
                         {entry.worldName} · {entry.locationName}
                       </span>
                       <span className="rift-door-side">
-                        <Chip color={entry.here ? 'var(--good)' : '#9aa4b2'}>
+                        <Chip color={entry.here ? 'var(--good)' : 'var(--ink-2)'}>
                           {entry.here ? 'you are here' : 'another world'}
                         </Chip>
                         {!entry.here && (

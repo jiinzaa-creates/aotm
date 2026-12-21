@@ -41,8 +41,8 @@ const RANK_ORDER: Record<string, number> = { leader: 4, officer: 3, member: 2, r
 const RANK_TONE: Record<string, string> = {
   leader: 'var(--gold)',
   officer: 'var(--accent)',
-  member: '#8fb4ff',
-  recruit: '#8b93a7',
+  member: 'var(--accent)',
+  recruit: 'var(--muted)',
 };
 
 const RANK_LABELS: Record<string, string> = {
@@ -616,8 +616,8 @@ export default function GuildPanel({ game }: PanelProps) {
             <Chip color="var(--accent)">
               vault {guild.bankSlotsUsed}/{guild.bankSlotLimit}
             </Chip>
-            <Chip color={RANK_TONE[guild.rank] ?? '#8b93a7'}>your rank: {guild.rank}</Chip>
-            {guild.rank === 'recruit' && <Chip color="#8b93a7">deposit only</Chip>}
+            <Chip color={RANK_TONE[guild.rank] ?? 'var(--muted)'}>your rank: {guild.rank}</Chip>
+            {guild.rank === 'recruit' && <Chip color="var(--muted)">deposit only</Chip>}
             {guild.leaderName && <Chip color="var(--ink-3)">led by {guild.leaderName}</Chip>}
           </div>
 
@@ -745,7 +745,7 @@ export default function GuildPanel({ game }: PanelProps) {
                         </small>
                         {member.companion && <CompanionChip companion={member.companion} />}
                       </div>
-                      <Chip color={RANK_TONE[member.rank] ?? '#8b93a7'}>{member.rankName}</Chip>
+                      <Chip color={RANK_TONE[member.rank] ?? 'var(--muted)'}>{member.rankName}</Chip>
                       {(canRank || canKick || canTransfer) && (
                         <div className="ps-row-actions">
                           {canRank && (
@@ -1023,7 +1023,7 @@ export default function GuildPanel({ game }: PanelProps) {
                 <p className="kicker mt">stages</p>
                 <div className="chips">
                   {expedition.stages.map((stage) => (
-                    <Chip key={stage.label} color={stage.reached ? 'var(--good)' : '#8b93a7'}>
+                    <Chip key={stage.label} color={stage.reached ? 'var(--good)' : 'var(--muted)'}>
                       {stage.label} · {stage.at} points{stage.reached ? ' · banked' : ''}
                     </Chip>
                   ))}
@@ -1209,7 +1209,7 @@ export default function GuildPanel({ game }: PanelProps) {
                                 {relativeText(pendingInvite.expiresAt, now, 'lapses', 'lapsed')}
                               </small>
                             </div>
-                            <Chip color="#8b93a7">pending</Chip>
+                            <Chip color="var(--muted)">pending</Chip>
                           </div>
                         ))}
                       </div>

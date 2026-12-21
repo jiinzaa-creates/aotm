@@ -974,7 +974,7 @@ export default function InventoryPanel({ game }: PanelProps) {
                     <RarityChip rarity={selected.rarity} />
                     {selected.element && <Chip color="var(--energy)">{selected.element}</Chip>}
                     {selected.qty > 1 && <Chip>×{selected.qty}</Chip>}
-                    {selected.equipped && <Chip color="#7ff5b0">EQUIPPED</Chip>}
+                    {selected.equipped && <Chip color="var(--good)">EQUIPPED</Chip>}
                     {selected.kept && <Chip color="var(--accent, #b8a9ff)">Kept</Chip>}
                     {selected.minLevel > state.character.level && (
                       <Chip color="var(--danger)">needs level {selected.minLevel}</Chip>

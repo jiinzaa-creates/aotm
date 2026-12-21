@@ -708,7 +708,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
             </div>
           </div>
           <div className="chips mt">
-            <Chip color="#7ff5b0">
+            <Chip color="var(--good)">
               <Glyph name="ward" size={12} /> server-authoritative
             </Chip>
             <Chip color="var(--accent)">

@@ -225,7 +225,7 @@ export default function CombatStage({
                 </Chip>
               ))}
               {enemy.resist.map((element) => (
-                <Chip key={`r-${element}`} color="#6b7280">
+                <Chip key={`r-${element}`} color="var(--muted)">
                   resists: {element}
                 </Chip>
               ))}
@@ -310,7 +310,7 @@ export default function CombatStage({
             <Bar value={player.stamina} max={player.maxStamina} color="var(--stamina)" label="Stamina" />
           </div>
           <div className="chips">
-            {player.guarding && <Chip color="#7ff5b0">guarding</Chip>}
+            {player.guarding && <Chip color="var(--good)">guarding</Chip>}
             {player.evading && <Chip color="#6ee7ff">evading</Chip>}
             {player.statuses.map((status) => (
               <Chip key={status.id} color="#ff9ec4" title={status.description}>

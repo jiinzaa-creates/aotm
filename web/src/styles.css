@@ -14,6 +14,8 @@
   --ink: #e9e6f5;
   --ink-2: #b6b1ca;
   --ink-3: #7d7896;
+  /* One neutral tone for muted text and inactive or locked states. */
+  --muted: #8b93a7;
   --accent: #8fb4ff;
   --accent-2: #c8a6ff;
   --gold: #f5cf7a;
@@ -28,7 +30,7 @@
   --rare: #4aa8ff;
   --epic: #b06bff;
   --legendary: #ffb347;
-  --mythic: #ff5ea8;
+  --mythical: #ff5ea8;
   --divine: #ffe066;
   --transcendent: #7ff5ff;
   --unique: #ff3d3d;
@@ -1161,7 +1163,7 @@ textarea {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #6b7280;
+  background: var(--muted);
 }
 .socket-dot.online {
   background: var(--good);
@@ -4731,7 +4733,7 @@ html.reduce-motion .float-num {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.03);
   font-size: 0.82rem;
-  color: var(--muted, #9aa4b2);
+  color: var(--muted);
 }
 
 .companion-grid {
@@ -4751,7 +4753,7 @@ html.reduce-motion .float-num {
 }
 
 .companion-card.active {
-  border-color: var(--good, #7fd6a4);
+  border-color: var(--good);
 }
 
 .companion-card.locked {
@@ -4772,7 +4774,7 @@ html.reduce-motion .float-num {
 }
 
 .companion-head small {
-  color: var(--muted, #9aa4b2);
+  color: var(--muted);
   font-size: 0.75rem;
 }
 
@@ -4803,7 +4805,7 @@ html.reduce-motion .float-num {
   border: 1px solid var(--line, #2a3142);
   border-radius: 999px;
   font-size: 0.72rem;
-  color: var(--muted, #9aa4b2);
+  color: var(--muted);
   width: fit-content;
 }
 
@@ -4920,7 +4922,7 @@ html.reduce-motion .float-num {
 }
 
 .paperdoll-report span {
-  color: var(--muted, #9aa4b2);
+  color: var(--muted);
   font-size: 0.78rem;
 }
 
@@ -4982,7 +4984,7 @@ html.reduce-motion .float-num {
   display: grid;
   place-items: center;
   font-size: 0.7rem;
-  color: var(--muted, #9aa4b2);
+  color: var(--muted);
   border: 1px dashed var(--line, #2a2f3d);
   border-radius: 6px;
 }
@@ -5115,6 +5117,7 @@ html.text-xl {
   --ink: #ffffff;
   --ink-2: #dcd9ea;
   --ink-3: #b0abc4;
+  --muted: #c9c4dd;
   --line: #4a4a6e;
   --line-soft: #3a3a5a;
 }

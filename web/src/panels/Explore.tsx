@@ -155,7 +155,7 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
           <div className="chips">
             <Chip color={world.palette[0]}>{world.tagline}</Chip>
             <Chip>{location.kind}</Chip>
-            {location.resting && <Chip color="#7ff5b0">safe to rest</Chip>}
+            {location.resting && <Chip color="var(--good)">safe to rest</Chip>}
             {world.hazards.map((hazard) => (
               <Chip key={hazard} color="#ff8a5c" title="Environmental hazard">
                 {hazard}

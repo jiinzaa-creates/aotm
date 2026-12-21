@@ -50,8 +50,8 @@ function nameList(names: string[]): string {
 
 const STATUS_TONE: Record<string, string> = {
   open: 'var(--good)',
-  closed: '#8b93a7',
-  disbanded: '#8b93a7',
+  closed: 'var(--muted)',
+  disbanded: 'var(--muted)',
 };
 
 type RuleFilter = 'all' | 'need_greed' | 'round_robin' | 'leader';
@@ -424,7 +424,7 @@ export default function PartyPanel({ game }: PanelProps) {
             <div className="player-list">
               {spoilsAll.map((entry) => (
                 <div key={entry.id} className="player-row">
-                  <Sigil icon="orb" size={34} color={entry.unclaimed ? '#8b93a7' : 'var(--gold)'} />
+                  <Sigil icon="orb" size={34} color={entry.unclaimed ? 'var(--muted)' : 'var(--gold)'} />
                   <div className="player-meta">
                     <strong>{entry.item.name}</strong>
                     <small>
@@ -521,7 +521,7 @@ export default function PartyPanel({ game }: PanelProps) {
                 <Chip color="var(--gold)">
                   {readyCount}/{party.members.length} ready
                 </Chip>
-                <Chip color="#8b93a7">formed {timeAgo(party.createdAt)}</Chip>
+                <Chip color="var(--muted)">formed {timeAgo(party.createdAt)}</Chip>
               </div>
 
               <div className="player-list">
@@ -540,7 +540,7 @@ export default function PartyPanel({ game }: PanelProps) {
                       </div>
                       <div className="chips">
                         {member.leader && <Chip color="var(--gold)">leader</Chip>}
-                        <Chip color={member.ready ? 'var(--good)' : '#6b7280'}>
+                        <Chip color={member.ready ? 'var(--good)' : 'var(--muted)'}>
                           {member.ready ? 'ready' : 'waiting'}
                         </Chip>
                       </div>

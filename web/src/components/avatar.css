@@ -356,7 +356,7 @@
 }
 
 .avatar-level {
-  color: var(--ink-3, #8b93a7);
+  color: var(--ink-3);
   font-weight: 500;
   font-size: 0.85em;
 }
@@ -377,7 +377,7 @@
   padding: 1px 7px 1px 3px;
   border: 1px solid var(--line, #2a2f3d);
   border-radius: 999px;
-  color: var(--ink-3, #8b93a7);
+  color: var(--ink-3);
   font-size: 0.7rem;
   line-height: 1.4;
 }
@@ -399,7 +399,7 @@
 
 .avatar-titles,
 .avatar-mount {
-  color: var(--ink-3, #8b93a7);
+  color: var(--ink-3);
   font-size: 0.78rem;
   line-height: 1.25;
   white-space: nowrap;

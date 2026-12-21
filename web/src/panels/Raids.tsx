@@ -67,14 +67,14 @@ function RaidCard({
   return (
     <article className={`ability-card raid-card ${raid.locked ? 'locked' : ''}`}>
       <div className="ability-card-head">
-        <Sigil icon="step" size={28} color={raid.locked ? '#8b93a7' : 'var(--gold)'} />
+        <Sigil icon="step" size={28} color={raid.locked ? 'var(--muted)' : 'var(--gold)'} />
         <div>
           <h3>{raid.name}</h3>
           <small>
             {raid.worldName} · {raid.locationName}
           </small>
         </div>
-        <Chip color={state === 'cleared' ? '#8b93a7' : state === 'open' ? 'var(--good)' : 'var(--stamina)'}>
+        <Chip color={state === 'cleared' ? 'var(--muted)' : state === 'open' ? 'var(--good)' : 'var(--stamina)'}>
           {state === 'cleared' ? 'cleared' : state === 'open' ? 'open' : 'locked'}
         </Chip>
       </div>

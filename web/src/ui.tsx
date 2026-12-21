@@ -36,11 +36,16 @@ export function rarityRank(rarity: string): number {
   return index < 0 ? -1 : index;
 }
 
+/** A soft border that works for hex colours and CSS tokens alike. */
+function toneBorder(color: string): string {
+  return `color-mix(in srgb, ${color} 40%, transparent)`;
+}
+
 /** A rarity shown by colour and by name, so colour is never the only cue. */
 export function RarityChip({ rarity, prefix }: { rarity: string; prefix?: string }) {
   const color = rarityColor(rarity);
   return (
-    <span className="chip ui-rarity" style={{ borderColor: `${color}66`, color }} title={rarityLabel(rarity)}>
+    <span className="chip ui-rarity" style={{ borderColor: toneBorder(color), color }} title={rarityLabel(rarity)}>
       <i className="ui-rarity-dot" style={{ background: color }} aria-hidden="true" />
       {prefix ? `${prefix} ` : ''}
       {rarityLabel(rarity)}
@@ -436,7 +441,7 @@ export function Bar({
 
 export function Chip({ children, color, title }: { children: ReactNode; color?: string; title?: string }) {
   return (
-    <span className="chip" style={color ? { borderColor: `${color}66`, color } : undefined} title={title}>
+    <span className="chip" style={color ? { borderColor: toneBorder(color), color } : undefined} title={title}>
       {children}
     </span>
   );

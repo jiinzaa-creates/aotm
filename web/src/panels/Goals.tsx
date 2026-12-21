@@ -147,7 +147,7 @@ export default function GoalsPanel({ game, navigate }: PanelProps) {
           <strong>
             {entry.name}
             {entry.pinned && !entry.completed && <span className="goal-pin">pinned</span>}
-            {entry.needsGuild && <Chip color="#8b93a7">needs a guild</Chip>}
+            {entry.needsGuild && <Chip color="var(--muted)">needs a guild</Chip>}
             {entry.title && <Chip color="var(--gold)">{entry.title}</Chip>}
           </strong>
           <small>{entry.desc}</small>

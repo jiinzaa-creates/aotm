@@ -274,7 +274,7 @@
 }
 
 .account-deleted-notice {
-  color: var(--good, #7ff5b0);
+  color: var(--good);
 }
 
 /* Batch 53: account security. A form stack beside the session facts, and the
@@ -304,7 +304,7 @@
 }
 
 .account-security-ok {
-  color: var(--good, #7ff5b0);
+  color: var(--good);
 }
 
 .recovery-list {

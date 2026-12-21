@@ -159,7 +159,7 @@ function OfferRow({
         {offer.known ? (
           <Chip color="var(--good)">known · mastery {offer.mastery}</Chip>
         ) : offer.locked ? (
-          <Chip color="#6b7280">{offer.locked}</Chip>
+          <Chip color="var(--muted)">{offer.locked}</Chip>
         ) : (
           <>
             <button className="btn small" disabled={busy || !affordable} onClick={() => onLearn('gold')}>
