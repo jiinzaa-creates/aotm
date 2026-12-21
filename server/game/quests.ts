@@ -334,19 +334,42 @@ export function abandonQuest(char: Character, questId: string): { name: string; 
 export function claimQuest(char: Character, questId: string): ClaimResult {
   const def = QUEST_BY_ID.get(questId);
   if (!def) throw new HttpError(404, 'Unknown quest.', 'no_quest');
-  const row = questRow(char.id, questId);
-  if (!row) throw new HttpError(400, 'You have not taken that quest.', 'no_quest');
-  if (row.status === 'active') throw new HttpError(400, 'Objectives are not complete yet.', 'incomplete');
-  if (row.status === 'claimed') throw new HttpError(400, 'Already claimed.', 'claimed');
+  const existing = questRow(char.id, questId);
+  if (!existing) throw new HttpError(400, 'You have not taken that quest.', 'no_quest');
+  if (existing.status === 'claimed') throw new HttpError(400, 'Already claimed.', 'claimed');
+
+  const existingProgress = safeJson<Record<string, number>>(existing.progress_json, {});
+  const missingObjectives = def.objectives.filter(
+    (objective) => (existingProgress[objective.id] ?? 0) < objective.count,
+  );
+  if (existing.status !== 'complete' || missingObjectives.length > 0) {
+    const detail =
+      missingObjectives.length > 0
+        ? `: ${missingObjectives.map((objective) => objective.text).join(', ')}`
+        : '';
+    throw new HttpError(400, `Objectives are not complete yet${detail}.`, 'incomplete');
+  }
 
   const result: ClaimResult = { xp: 0, gold: 0, items: [], reputation: 0 };
   // A later journey pays the full experience and half the gold. The item reward
   // is never paid again, so re-running the story cannot farm gear. A repeatable
   // quest keeps its own rules.
-  const laterJourney = row.journey > 0 && !def.repeatable;
+  const laterJourney = existing.journey > 0 && !def.repeatable;
   const receipt = { kind: 'quest' as const, refType: 'quest', refId: def.id };
 
   tx(() => {
+    // Re-read the row inside the transaction: a stale screen or a racing claim
+    // must not grant rewards for a quest that is no longer waiting to be turned in.
+    const row = questRow(char.id, questId);
+    if (!row || row.status !== 'complete') throw new HttpError(409, 'Already claimed.', 'claimed');
+    const progress = safeJson<Record<string, number>>(row.progress_json, {});
+    const stillMissing = def.objectives.filter(
+      (objective) => (progress[objective.id] ?? 0) < objective.count,
+    );
+    if (stillMissing.length > 0) {
+      throw new HttpError(400, 'Objectives are not complete yet.', 'incomplete');
+    }
+
     const levelResult = grantXp(char, def.rewards.xp, { ledger: receipt });
     result.xp = levelResult.xpGained;
     result.levelUps = levelResult.levelUps;
