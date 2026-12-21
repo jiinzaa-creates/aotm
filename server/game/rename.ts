@@ -202,7 +202,10 @@ export function renameCharacter(char: Character, rawName: unknown, at = Date.now
 
   try {
     tx(() => {
-      run('UPDATE characters SET name = ?, name_lower = ? WHERE id = ?', next, next.toLowerCase(), char.id);
+      const updated = run('UPDATE characters SET name = ?, name_lower = ? WHERE id = ? AND name = ?', next, next.toLowerCase(), char.id, char.name);
+      if (updated.changes !== 1) {
+        throw new HttpError(409, 'Your name changed before this could be saved.', 'name_changed');
+      }
       if (!caseOnly) {
         recordVacatedName(char.id, char.name, 'player', at);
         stampPlayerRename(char.id, at);
