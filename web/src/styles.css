@@ -1283,10 +1283,6 @@ textarea {
   gap: 2px;
   min-height: 44px;
   overflow-x: auto;
-  scrollbar-width: none;
-}
-.topnav-row::-webkit-scrollbar {
-  display: none;
 }
 .topnav-btn {
   position: relative;

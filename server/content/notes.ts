@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-overflow-carries-its-own-signal',
+    date: '2026-12-21',
+    title: 'Overflow carries its own signal',
+    body: 'The tab row now shows its scrollbar when it overflows, so a hidden tab is discoverable instead of silent.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-slot-names-use-one-case',
     date: '2026-12-21',
     title: 'Slot names use one case everywhere',
