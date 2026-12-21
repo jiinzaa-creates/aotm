@@ -451,6 +451,43 @@ export function sendMail(char: Character, input: MailSendInput): MailSendResult 
     }
 
     for (const [inventoryId, qty] of totals) {
+      // Re-read the whole row inside the transaction so a concurrent equip,
+      // list, keep, enhance or move cannot mail a stale copy of it.
+      const fresh = one<{
+        id: string;
+        item_json: string;
+        template_id: string;
+        slot: string | null;
+        qty: number;
+        listed: number;
+        kept: number;
+      }>(
+        'SELECT id, item_json, template_id, slot, qty, listed, kept FROM inventory WHERE id = ? AND char_id = ?',
+        inventoryId,
+        sender.id,
+      );
+      if (!fresh || fresh.listed || fresh.slot || fresh.kept) {
+        throw new HttpError(409, 'The item moved before it could be mailed.', 'item_moved');
+      }
+      if (fresh.qty < qty) {
+        throw new HttpError(409, 'The item moved before it could be mailed.', 'item_moved');
+      }
+      const freshItem = JSON.parse(fresh.item_json) as {
+        templateId: string;
+        kind: string;
+        rarity: string;
+        upgrade: number;
+        affixes: unknown[];
+      };
+      if (
+        isPassOnlyItem(freshItem.templateId) ||
+        freshItem.upgrade > 0 ||
+        (Array.isArray(freshItem.affixes) && freshItem.affixes.length > 0) ||
+        (freshItem.kind !== 'material' && freshItem.kind !== 'consumable') ||
+        freshItem.rarity !== 'common'
+      ) {
+        throw new HttpError(409, 'The item moved before it could be mailed.', 'item_moved');
+      }
       if (!removeItem(sender.id, inventoryId, qty)) {
         throw new HttpError(409, 'The item moved before it could be mailed.', 'item_moved');
       }
