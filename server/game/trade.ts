@@ -375,13 +375,16 @@ function activeMember(charId: string, allowed: TradeStatus[]): { member: MemberR
 export function acceptTrade(char: Character): TradeView {
   const { member, trade } = activeMember(char.id, ['invited']);
   if (member.side !== 'invitee') unavailable();
+  const otherId = trade.inviter_char_id === char.id ? trade.invitee_char_id : trade.inviter_char_id;
+  if (inCombat(char.id) || inCombat(otherId)) unavailable();
   const now = Date.now();
-  run(
+  const updated = run(
     "UPDATE trades SET status = 'open', updated_at = ?, expires_at = ? WHERE id = ? AND status = 'invited'",
     now,
     now + TRADE_INACTIVITY_MS,
     trade.id,
   );
+  if (updated.changes !== 1) throw new HttpError(409, 'That trade was already answered.', 'trade_answered');
   audit(char.id, 'trade.accept', { tradeId: trade.id });
   return buildView(tradeById(trade.id)!, char.id);
 }

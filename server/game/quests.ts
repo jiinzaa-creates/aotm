@@ -192,29 +192,39 @@ export function acceptQuest(char: Character, questId: string): QuestView {
     throw new HttpError(409, 'You already turned this quest in on this journey.', 'claimed');
   }
 
-  tx(() => {
-    if (existing) {
-      run(
-        'UPDATE quests SET status = ?, progress_json = ?, accepted_at = ?, completed_at = NULL, journey = ? WHERE id = ?',
-        'active',
-        '{}',
-        Date.now(),
-        char.prestige,
-        existing.id,
-      );
-    } else {
-      run(
-        'INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at, journey, claimed_journey) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL)',
-        `${char.id}:${questId}`,
-        char.id,
-        questId,
-        'active',
-        '{}',
-        Date.now(),
-        char.prestige,
-      );
+  try {
+    tx(() => {
+      if (existing) {
+        const updated = run(
+          'UPDATE quests SET status = ?, progress_json = ?, accepted_at = ?, completed_at = NULL, journey = ? WHERE id = ? AND status = ?',
+          'active',
+          '{}',
+          Date.now(),
+          char.prestige,
+          existing.id,
+          'claimed',
+        );
+        if (updated.changes !== 1) throw new HttpError(409, 'Quest already taken.', 'quest_taken');
+      } else {
+        run(
+          'INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at, journey, claimed_journey) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL)',
+          `${char.id}:${questId}`,
+          char.id,
+          questId,
+          'active',
+          '{}',
+          Date.now(),
+          char.prestige,
+        );
+      }
+    });
+  } catch (err) {
+    const message = String((err as Error).message);
+    if (/UNIQUE constraint failed/.test(message) || /quest already taken/i.test(message)) {
+      throw new HttpError(409, 'Quest already taken.', 'quest_taken');
     }
-  });
+    throw err;
+  }
 
   const progress = questRow(char.id, questId)!;
   return {
