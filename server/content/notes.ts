@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-patterns-keep-one-meaning',
+    date: '2026-12-21',
+    title: 'Patterns now keep one meaning',
+    body: 'Undiscovered crafting recipes now use the same dimmed row as every other locked entry instead of a dashed outline that also marks empty slots, placeholders and optional pickers. Locked rows still name their unlock condition and say Locked. In the World side panel, each nearby player row now says in words whether they are here or names their place, so the glowing dot is no longer the only clue to where someone stands.',
+    tags: ['play', 'ui', 'access'],
+  },
+  {
     id: '2026-12-21-shape-marks-say-what-they-mean',
     date: '2026-12-21',
     title: 'Shape marks now say what they mean',

@@ -818,13 +818,17 @@ export default function GameShell({
                 </p>
                 <div className="presence-list">
                   {state.nearby.length === 0 && <p className="fineprint">Nobody else here right now.</p>}
-                  {state.nearby.slice(0, 8).map((player) => (
-                    <button key={player.name} className="presence-row" onClick={() => requestTab('social')}>
-                      <span className={`presence ${player.locationId === state.location.id ? 'here' : ''}`} />
-                      <span>{player.name}</span>
-                      <span className="mono">L{player.level}</span>
-                    </button>
-                  ))}
+                  {state.nearby.slice(0, 8).map((player) => {
+                    const here = player.locationId === state.location.id;
+                    return (
+                      <button key={player.name} className="presence-row" onClick={() => requestTab('social')}>
+                        <span className={`presence ${here ? 'here' : ''}`} aria-hidden="true" />
+                        <span>{player.name}</span>
+                        <span className="presence-where mono">{here ? 'here' : player.locationName}</span>
+                        <span className="mono">L{player.level}</span>
+                      </button>
+                    );
+                  })}
                 </div>
                 <button className="btn tiny ghost" onClick={() => requestTab('social')}>
                   {state.nearby.length > 8 ? `See all ${state.nearby.length} in People` : 'Open People'}

@@ -1890,6 +1890,15 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.presence-row .presence-where {
+  flex: 0 1 auto;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-3);
+  font-size: 0.625rem;
+}
 
 /* ------------------------------------------------------------------ chat -- */
 

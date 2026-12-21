@@ -271,9 +271,10 @@
   background: linear-gradient(180deg, #12241c, #0d1613);
 }
 /* A recipe the character has not found yet: the condition is printed, the
-   ingredients and the output are not. */
+   ingredients and the output are not. Locked rows share the one locked
+   treatment (dimmed solid row with an explicit label); a dashed border is
+   kept for empty slots, placeholders and optional pickers. */
 .craft-row.locked {
-  border-style: dashed;
   opacity: 0.72;
 }
 .craft-actions {

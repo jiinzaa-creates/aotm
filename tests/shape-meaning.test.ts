@@ -182,5 +182,8 @@ test("other shape marks keep their words, and the What's New feed names the shap
   assert.match(note.body, /vow pip/);
   assert.match(note.body, /diamond marks/);
   assert.match(note.body, /rarity dot/);
-  assert.equal(NOTES[0]?.id, note.id, 'the shape note is newest');
+  assert.ok(
+    NOTES.findIndex((entry) => entry.id === note.id) < NOTES.findIndex((entry) => entry.id === '2026-12-21-colours-match-meaning'),
+    'the shape note stays in the 2026-12-21 run ahead of the colour note',
+  );
 });
