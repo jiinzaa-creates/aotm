@@ -58,7 +58,7 @@ test('dialogs and the legal page share one layer and depth, above toasts', () =>
   assert.equal(legalLayer, modal, 'the legal overlay sits in the same dialog layer as Modal');
   assert.ok(toasts < modal, 'toasts stay below dialogs');
   assert.ok(toasts > header, 'toasts still sit above the game header');
-  assert.ok(connection > modal, 'the connection strip stays above dialogs');
+  assert.ok(connection < modal, 'the connection strip stays below blocking dialogs (Batch 667)');
 
   const modalShadow = /box-shadow:\s*([^;]+);/.exec(rule(styles, '.modal'))?.[1]?.trim();
   const legalShadow = /box-shadow:\s*([^;]+);/.exec(rule(legal, '.legal-sheet'))?.[1]?.trim();

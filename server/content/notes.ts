@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-on-top-means-something',
+    date: '2026-12-21',
+    title: 'Connection status steps aside for dialogs',
+    body: 'The connection status banner now sits below confirmation dialogs, so a dialog\'s buttons stay reachable while the connection is being restored. Status still shows whenever no dialog is open.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-gradient-points-the-same-way',
     date: '2026-12-21',
     title: 'Swatch gradients point the same way',
