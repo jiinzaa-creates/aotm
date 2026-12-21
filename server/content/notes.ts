@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-slot-names-use-one-case',
+    date: '2026-12-21',
+    title: 'Slot names use one case everywhere',
+    body: 'Equipment slot names now keep the same capitalisation on a profile as they do in the bag, so a slot no longer changes voice depending on where you read it.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-advance-stays-on-the-same-side',
     date: '2026-12-21',
     title: 'The main button stays on the same side',

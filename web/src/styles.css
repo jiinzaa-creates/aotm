@@ -3275,7 +3275,6 @@ textarea {
 .equip-readout .mono {
   color: var(--ink-3);
   font-size: 0.65625rem;
-  text-transform: uppercase;
 }
 
 /* ------------------------------------------------------------- rankings -- */
