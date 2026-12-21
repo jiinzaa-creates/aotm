@@ -690,7 +690,7 @@ export function ItemCard({
   return (
     <button
       className={`item-card ${compact ? 'compact' : ''} ${selected ? 'selected' : ''}`}
-      style={{ borderColor: `${color}55`, boxShadow: selected ? `0 0 0 1px ${color}` : undefined }}
+      style={{ borderColor: `${color}55` }}
       onClick={onClick}
       title={`${item.name} — ${rarityLabel(item.rarity)}`}
     >

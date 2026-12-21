@@ -258,7 +258,7 @@
 
 /* Batch 44: the danger zone. Deleting an account is one panel, two steps. */
 .danger-zone {
-  border: 1px solid var(--bad, #b4442a);
+  border: 1px solid var(--danger);
   border-radius: 10px;
   padding: 12px 14px;
 }

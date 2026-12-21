@@ -114,7 +114,7 @@
 }
 
 .appearance-mirror-error {
-  color: var(--bad, #ff6b7a);
+  color: var(--danger);
   font-size: 0.78125rem;
 }
 

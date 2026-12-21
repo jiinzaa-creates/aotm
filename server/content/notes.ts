@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-danger-edges-use-one-red',
+    date: '2026-12-21',
+    title: 'Danger edges now use one red',
+    body: 'The account danger zone border and the appearance preview error now use the shared danger red instead of one-off shades. Focus outlines, selection rings and rarity borders stay separate: keyboard focus is drawn outside the control, selection uses its own ring or fill, and rarity keeps its rarity colour.',
+    tags: ['play', 'ui', 'access'],
+  },
+  {
     id: '2026-12-21-market-level-tags-say-buy-or-use',
     date: '2026-12-21',
     title: 'Market level tags now say buy or use',

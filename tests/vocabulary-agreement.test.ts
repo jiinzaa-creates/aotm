@@ -137,6 +137,10 @@ test("the What's New feed names the vocabulary fix", () => {
   assert.match(note.body, /needs level/);
   assert.match(note.body, /still buy them/);
   assert.doesNotMatch(`${note.title} ${note.body}`, /batch|commit|migration/i);
-  assert.equal(NOTES[0]?.id, note.id, 'the vocabulary note is newest');
+  assert.ok(
+    NOTES.findIndex((entry) => entry.id === note.id) <
+      NOTES.findIndex((entry) => entry.id === '2026-12-21-empty-loadout-slots-say-what-they-do'),
+    'the vocabulary note stays ahead of the opacity note in the 2026-12-21 run',
+  );
   assert.ok(existsSync(resolve(ROOT, 'tests/vocabulary-agreement.test.ts')));
 });

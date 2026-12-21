@@ -474,6 +474,7 @@ textarea {
 }
 .item-card.selected {
   background: #171732;
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .item-icon {
   display: inline-flex;
