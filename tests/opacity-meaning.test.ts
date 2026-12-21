@@ -134,5 +134,9 @@ test("the What's New feed names the opacity fix", () => {
   assert.match(note.body, /no longer look faded/);
   assert.match(note.body, /takes that piece off/);
   assert.doesNotMatch(`${note.title} ${note.body}`, /batch|commit|migration/i);
-  assert.equal(NOTES[0]?.id, note.id, 'the opacity note is newest');
+  assert.ok(
+    NOTES.findIndex((entry) => entry.id === note.id) <
+      NOTES.findIndex((entry) => entry.id === '2026-12-21-patterns-keep-one-meaning'),
+    'the opacity note stays in the 2026-12-21 run ahead of the pattern note',
+  );
 });

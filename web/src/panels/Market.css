@@ -133,7 +133,7 @@
 }
 .shop-entry.locked {
   opacity: 0.7;
-  border-color: #4a2a26;
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
 }
 .shop-meta {
   display: flex;

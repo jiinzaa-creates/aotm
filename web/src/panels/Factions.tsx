@@ -315,8 +315,8 @@ export default function FactionsPanel({ game }: PanelProps) {
             <p className="faction-desc">“{vendor.greeting}”</p>
             <div>
               <Chip color={vendor.color}>{vendor.factionName} quartermaster</Chip>
-              {vendor.discount && <Chip color="#8fdc8a">territory discount −10%</Chip>}
-              {vendor.rankDiscount && <Chip color="#ffd98a">rank perk −5%</Chip>}
+              {vendor.discount && <Chip color="var(--good)">territory discount −10%</Chip>}
+              {vendor.rankDiscount && <Chip color="var(--gold)">rank perk −5%</Chip>}
             </div>
           </div>
           <p className={`fineprint ${vendor.accessible ? 'war-open' : ''}`}>{vendor.reason}</p>

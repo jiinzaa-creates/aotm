@@ -366,7 +366,7 @@ function ListingInspect({
               <div className="chips">
                 <RarityChip rarity={item.rarity} />
                 {item.qty > 1 && <Chip>×{item.qty}</Chip>}
-                {row.locked && <Chip color="var(--danger)">needs level {item.minLevel}</Chip>}
+                {row.locked && <Chip color="var(--danger)">use at level {item.minLevel}</Chip>}
                 {row.deal && <Chip color="var(--good)">below sell value</Chip>}
               </div>
             </div>
@@ -723,7 +723,7 @@ export default function MarketPanel({ game }: PanelProps) {
                           <Chip>tier {row.listing.item.tier}</Chip>
                           {row.listing.item.qty > 1 && <Chip>{formatCount(row.perUnit)}g per unit</Chip>}
                           {row.deal && <Chip color="var(--good)">deal</Chip>}
-                          {row.locked && <Chip color="var(--danger)">needs level {row.listing.item.minLevel}</Chip>}
+                          {row.locked && <Chip color="var(--danger)">use at level {row.listing.item.minLevel}</Chip>}
                         </span>
                       </div>
                       <div className="listing-buy">

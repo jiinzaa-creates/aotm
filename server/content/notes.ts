@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-market-level-tags-say-buy-or-use',
+    date: '2026-12-21',
+    title: 'Market level tags now say buy or use',
+    body: 'Player market listings now say "use at level" instead of "needs level", because you can still buy them and only use them once you reach that level. The listing details say the same. Merchant stock still says "needs level", where the level really does block the purchase. Level-lock tags now use the shared danger colour, and faction discount tags use the shared good and gold colours.',
+    tags: ['play', 'ui', 'market'],
+  },
+  {
     id: '2026-12-21-empty-loadout-slots-say-what-they-do',
     date: '2026-12-21',
     title: 'Empty loadout slots now say what they do',
