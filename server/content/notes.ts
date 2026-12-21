@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-equipped-means-worn',
+    date: '2026-12-21',
+    title: 'Equipped gear shows its own look',
+    body: 'A slot you just equipped or unequipped now shows that item\'s look in the bag and on the sheet, instead of keeping the previous piece\'s thumbnail. The stats, the loadout and the item itself are unchanged.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-claim-button-says-where-it-goes',
     date: '2026-12-21',
     title: 'Claim buttons say where they lead',

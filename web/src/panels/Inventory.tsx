@@ -389,6 +389,9 @@ export default function InventoryPanel({ game }: PanelProps) {
   const [avatarView, setAvatarView] = useState<AvatarView | null>(null);
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set());
   const [lookSlot, setLookSlot] = useState<string | null>(null);
+  // The equipped rows are the truth of what is worn: re-read the portrait when
+  // they change so a slot never keeps showing the piece that was just taken off.
+  const equippedKey = SLOTS.map((slot) => state.inventory.equipped[slot]?.inventoryId ?? '').join(',');
   const loadAvatar = useCallback(() => {
     http<{ avatar: AvatarView }>(`/api/profile/${encodeURIComponent(state.character.name)}`)
       .then((data) => {
@@ -399,7 +402,7 @@ export default function InventoryPanel({ game }: PanelProps) {
   }, [state.character.name]);
   useEffect(() => {
     loadAvatar();
-  }, [loadAvatar]);
+  }, [loadAvatar, equippedKey]);
 
   async function setLook(slot: string, inventoryId: string) {
     await game.act('/api/wardrobe/set', { slot, source: 'item', sourceId: inventoryId });
