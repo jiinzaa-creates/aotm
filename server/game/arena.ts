@@ -760,7 +760,7 @@ function applyAbility(state: MatchState, actor: Fighter, target: Fighter, abilit
       (ability.physical ? actor.attack : actor.spellPower) * (1 + ability.coeff * 0.15) + ability.power * ability.coeff;
     strike(state, actor, target, base, { label: `unleashes ${ability.name} on`, element: ability.element });
   } else if (ability.heal) {
-    const healed = Math.min(actor.maxHp - actor.hp, Math.round(ability.heal * (1 + actor.spellPower / 100)));
+    const healed = Math.min(actor.maxHp - actor.hp, Math.round(actor.maxHp * ability.heal * (1 + actor.spellPower / 100)));
     actor.hp += healed;
     state.log.push({ text: `${actor.name} weaves ${ability.name} and recovers ${healed} health.`, kind: 'heal' });
   }

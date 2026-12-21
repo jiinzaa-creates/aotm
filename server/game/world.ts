@@ -310,6 +310,8 @@ export function gather(charId: string, itemId: string): GatherResult {
 
 export function rest(charId: string): { hp: number; energy: number; stamina: number; message: string } {
   return tx(() => {
+    const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
+    if (inFight) throw new HttpError(409, 'Finish the fight before resting.', 'in_encounter');
     const char = loadCharacterOrThrow(charId);
     const location = LOCATION_BY_ID.get(char.locationId);
     if (!location?.resting) throw new HttpError(400, 'You cannot rest here. Find an inn or a town.', 'no_rest');

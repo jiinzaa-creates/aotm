@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-recovery-means-recovery',
+    date: '2026-12-21',
+    title: 'Recovery now does what it says',
+    body: 'A healing art used in an arena bout now restores the share of health its description promises, scaled by your spell power, instead of rounding down to nothing. Resting also waits until the fight is over, so a rest cannot be slipped in mid-bout.',
+    tags: ['play', 'arena', 'world'],
+  },
+  {
     id: '2026-12-21-gone-means-gone',
     date: '2026-12-21',
     title: 'A destroyed item now leaves your bag for certain',
