@@ -244,6 +244,17 @@ export function statusMods(statuses: StatusInstance[]): StatusMods {
       case 'clones':
         mods.evasionAdd += s.power ?? 0.1;
         break;
+      case 'haste':
+        mods.evasionAdd += s.power ?? 0.25;
+        break;
+      case 'slow':
+      case 'bound':
+        mods.evasionAdd -= s.power ?? 0.25;
+        break;
+      case 'stagger':
+        mods.defenseMult -= s.power ?? 0.15;
+        mods.evasionAdd -= s.power ?? 0.15;
+        break;
       case 'mark':
         mods.damageTakenMult += s.power ?? 0.15;
         break;
@@ -261,6 +272,8 @@ export function statusMods(statuses: StatusInstance[]): StatusMods {
     }
   }
   mods.attackMult = Math.max(0.1, mods.attackMult);
+  mods.defenseMult = Math.max(0.1, mods.defenseMult);
+  mods.evasionAdd = Math.max(-0.9, mods.evasionAdd);
   return mods;
 }
 

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-stronger-weaker-honestly',
+    date: '2026-12-21',
+    title: 'Stronger, weaker, honestly',
+    body: 'Overclock now improves evasion as it says. Slowed, Bound and Staggered now reduce evasion or defence as their descriptions say. A modifier that was applied but did nothing no longer looks active.',
+    tags: ['play', 'combat'],
+  },
+  {
     id: '2026-12-21-ward-means-ward',
     date: '2026-12-21',
     title: 'A ward wards',
