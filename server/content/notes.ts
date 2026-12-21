@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-amount-means-amount',
+    date: '2026-12-21',
+    title: 'The amount you type is the amount that moves',
+    body: 'A bank deposit, a market price and a mail attachment now use the exact number in the field instead of quietly rounding or clamping it. Out-of-range amounts are refused rather than charged at a different value.',
+    tags: ['play', 'inventory', 'guild', 'mail'],
+  },
+  {
     id: '2026-12-21-recovery-means-recovery',
     date: '2026-12-21',
     title: 'Recovery and travel wait for the fight',

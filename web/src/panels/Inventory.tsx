@@ -1213,7 +1213,7 @@ export default function InventoryPanel({ game }: PanelProps) {
                     type="number"
                     min={1}
                     value={price}
-                    onChange={(e) => setPrice(Math.max(0, Math.floor(Number(e.target.value))))}
+                    onChange={(e) => setPrice(Number(e.target.value))}
                   />
                 </label>
                 <p className="fineprint">
@@ -1225,7 +1225,7 @@ export default function InventoryPanel({ game }: PanelProps) {
                 </p>
                 <button
                   className="btn small"
-                  disabled={game.busy || selected.equipped || price < 1 || Boolean(selected.kept)}
+                  disabled={game.busy || selected.equipped || !Number.isInteger(price) || price < 1 || price > 5000000 || Boolean(selected.kept)}
                   title={
                     selected.kept
                       ? 'Kept — unmark to list'

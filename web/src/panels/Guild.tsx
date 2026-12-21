@@ -831,7 +831,7 @@ export default function GuildPanel({ game }: PanelProps) {
                     className="party-create"
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      await run('gold', '/api/guild/bank/gold', { amount: Math.max(1, Math.round(gold)) });
+                      await run('gold', '/api/guild/bank/gold', { amount: gold });
                     }}
                   >
                     <label className="field">
@@ -844,7 +844,7 @@ export default function GuildPanel({ game }: PanelProps) {
                         onChange={(e) => setGold(Number(e.target.value))}
                       />
                     </label>
-                    <button className="btn" disabled={pending === 'gold' || character.gold < 1}>
+                    <button className="btn" disabled={pending === 'gold' || !Number.isInteger(gold) || gold < 1 || gold > character.gold}>
                       Bank gold
                     </button>
                   </form>

@@ -549,7 +549,7 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
     editCompose({
       ...compose,
       items: compose.items.map((entry) =>
-        entry.inventoryId === inventoryId ? { ...entry, qty: Math.max(1, Math.floor(qty) || 1) } : entry,
+        entry.inventoryId === inventoryId ? { ...entry, qty } : entry,
       ),
     });
   }
