@@ -632,7 +632,6 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  outline: none;
 }
 .key-combo {
   display: inline-flex;

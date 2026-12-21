@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-focus-stays-visible-in-key-help',
+    date: '2026-12-21',
+    title: 'Focus stays visible in the key help',
+    body: 'The keyboard-shortcut panel no longer hides its focus ring, so a keyboard user can always see where focus landed.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-overflow-carries-its-own-signal',
     date: '2026-12-21',
     title: 'Overflow carries its own signal',
