@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-craft-means-created',
+    date: '2026-12-21',
+    title: 'The bench now respects kept materials',
+    body: 'A recipe that looks craftable because enough material is owned, but some of it is marked kept, now shows as not ready and refuses before spending anything. The usable count is shown on each material chip.',
+    tags: ['play', 'crafting'],
+  },
+  {
     id: '2026-12-21-used-means-consumed',
     date: '2026-12-21',
     title: 'A draught now says when it cannot be used',

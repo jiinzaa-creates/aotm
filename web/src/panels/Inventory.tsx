@@ -616,6 +616,11 @@ export default function InventoryPanel({ game }: PanelProps) {
     for (const item of items) owned.set(item.templateId, (owned.get(item.templateId) ?? 0) + item.qty);
     return owned;
   }, [items]);
+  const unkeptByTemplate = useMemo(() => {
+    const owned = new Map<string, number>();
+    for (const item of items) if (!item.kept) owned.set(item.templateId, (owned.get(item.templateId) ?? 0) + item.qty);
+    return owned;
+  }, [items]);
 
   const itemName = useMemo(() => new Map((codex?.items ?? []).map((entry) => [entry.id, entry.name])), [codex]);
 
@@ -635,8 +640,9 @@ export default function InventoryPanel({ game }: PanelProps) {
         name: itemName.get(material.id) ?? material.id,
         qty: material.qty,
         owned: ownedByTemplate.get(material.id) ?? 0,
+        unkept: unkeptByTemplate.get(material.id) ?? 0,
       }));
-      const missing = materials.filter((material) => material.owned < material.qty);
+      const missing = materials.filter((material) => material.unkept < material.qty);
       const levelOk = state.character.level >= recipe.minLevel;
       const goldOk = state.character.gold >= recipe.gold;
       const tradeTier = tradeTiers.get(recipe.profession) ?? 1;
@@ -1314,10 +1320,10 @@ export default function InventoryPanel({ game }: PanelProps) {
                     {recipe.materials.map((material) => (
                       <Chip
                         key={material.id}
-                        color={material.owned >= material.qty ? 'var(--good)' : 'var(--danger)'}
-                        title={`${material.owned} owned, ${material.qty} needed`}
+                        color={material.unkept >= material.qty ? 'var(--good)' : 'var(--danger)'}
+                        title={`${material.owned} owned (${material.unkept} usable), ${material.qty} needed`}
                       >
-                        {material.name} {material.owned}/{material.qty}
+                        {material.name} {material.unkept}/{material.qty}
                       </Chip>
                     ))}
                   </div>
