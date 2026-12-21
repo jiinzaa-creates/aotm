@@ -213,16 +213,21 @@ function offeredItems(tradeId: string, side: Side): TradeItemView[] {
     tradeId,
     side,
   ).map((row) => {
-    // The offered row still owns its quantity until the swap commits, so read
-    // it from the inventory row rather than guessing one unit per row.
-    const stored = one<{ qty: number }>('SELECT qty FROM inventory WHERE id = ?', row.inventory_id);
+    // The agreed quantity is the one snapshotted when the offer was saved, so
+    // a later change to the live row cannot make the two sides read different
+    // numbers before settlement fails the swap.
+    const snapshot = JSON.parse(row.item_json) as { qty?: unknown };
+    const agreedQty =
+      typeof snapshot.qty === 'number' && Number.isInteger(snapshot.qty) && snapshot.qty >= 1
+        ? snapshot.qty
+        : 1;
     return itemView({
       id: row.inventory_id,
       char_id: '',
       item_json: row.item_json,
       template_id: '',
       slot: null,
-      qty: stored?.qty ?? 1,
+      qty: agreedQty,
       listed: 0,
       kept: 0,
       created_at: 0,

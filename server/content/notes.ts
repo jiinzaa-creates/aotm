@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-trade-means-traded',
+    date: '2026-12-21',
+    title: 'A trade now shows the agreed quantity',
+    body: 'While a trade is open, both sides see the quantity that was offered, even if the item changes before the swap fails. The swap still moves only what was confirmed.',
+    tags: ['play', 'social'],
+  },
+  {
     id: '2026-12-21-buy-means-bought',
     date: '2026-12-21',
     title: 'A merchant purchase now counts its quantity safely',
