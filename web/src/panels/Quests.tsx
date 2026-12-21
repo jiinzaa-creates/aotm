@@ -252,6 +252,7 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
             />
             <FilterChips value={world} onChange={setWorld} options={worldOptions} label="Filter by world" />
           </div>
+          <p className="fineprint">Grouped by world. Ready-to-claim quests come first inside each world, then the chosen sort.</p>
 
           {filteredActive.length === 0 ? (
             <Empty
@@ -430,7 +431,7 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
         </Panel>
       </div>
 
-      <Panel title="Completed" kicker={`${completed.length} turned in`}>
+      <Panel title="Completed" kicker={`${completed.length} turned in${completed.length > 1 ? ' · newest first' : ''}`}>
         {filteredCompleted.length === 0 ? (
           <Empty
             action={

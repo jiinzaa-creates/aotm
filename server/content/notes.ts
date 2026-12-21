@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-orders-match-their-labels',
+    date: '2026-12-21',
+    title: 'Lists now follow the order their labels promise',
+    body: 'Completed quests now list the newest turn-in first. Active quests say that they are grouped by world and keep ready-to-claim quests on top. The Inventory Newest sort and the Explore bag strip follow true pickup order, worn gear included, and Craftable first puts craftable recipes at the top of the crafting bench. Rifts with a door in your world come first and say so. Guild expedition contributors and your own market listings keep a steady order when two rows share a point count or a moment.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-colours-match-meaning',
     date: '2026-12-21',
     title: 'Colours now mean the same thing on every screen',

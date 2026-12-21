@@ -487,8 +487,9 @@ export default function InventoryPanel({ game }: PanelProps) {
         case 'name':
           return a.name.localeCompare(b.name);
         case 'newest':
-          // No per-instance timestamp reaches the client; bag order is the newest-last order the server sends.
-          return (order.get(b.inventoryId) ?? 0) - (order.get(a.inventoryId) ?? 0);
+          // No per-instance timestamp reaches the client; the server sends every
+          // owned row in pickup order, oldest first and newest last.
+          return (order.get(b.inventoryId) ?? 0) - (order.get(a.inventoryId) ?? 0) || a.name.localeCompare(b.name);
         case 'rarity':
         default:
           return rarityRank(b.rarity) - rarityRank(a.rarity) || b.tier - a.tier || a.name.localeCompare(b.name);
@@ -661,6 +662,9 @@ export default function InventoryPanel({ game }: PanelProps) {
   const orderedRecipes = useMemo(() => {
     const rows = recipes.filter((recipe) => craftTrade === 'all' || recipe.profession === craftTrade);
     rows.sort((a, b) => {
+      // Under "Craftable first" the craftable recipes hold the top of the whole
+      // list, not only the top of their own trade and tier.
+      if (craftOrder === 'ready' && a.can !== b.can) return a.can ? -1 : 1;
       if (a.profession !== b.profession) return a.profession.localeCompare(b.profession);
       if (a.tier !== b.tier) return a.tier - b.tier;
       if (a.locked !== b.locked) return a.locked ? 1 : -1;

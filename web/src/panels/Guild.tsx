@@ -197,6 +197,22 @@ export default function GuildPanel({ game }: PanelProps) {
     return onSocial(() => void load());
   }, [load, onSocial]);
 
+  /** The character id inside a contributor cursor (`points:charId`). */
+  function contributorId(entry: ExpeditionContributorView): string {
+    const cursor = entry.cursor ?? '';
+    const cut = cursor.indexOf(':');
+    return cut >= 0 ? cursor.slice(cut + 1) : '';
+  }
+
+  /**
+   * The server's own order: points highest first, ties by character id. The
+   * cursor points at that id, so the last row on screen is also the last row in
+   * server order and the next page never repeats or skips a tied contributor.
+   */
+  function compareContributors(a: ExpeditionContributorView, b: ExpeditionContributorView): number {
+    return b.points - a.points || contributorId(a).localeCompare(contributorId(b));
+  }
+
   /** The current week's contributors, newest page first then any older page. */
   function currentContributorRows(): ExpeditionContributorView[] {
     const seen = new Set<string>();
@@ -205,7 +221,7 @@ export default function GuildPanel({ game }: PanelProps) {
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    }).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+    }).sort(compareContributors);
   }
 
   /** One settled week's contributors, newest page first then any older page. */
@@ -217,7 +233,7 @@ export default function GuildPanel({ game }: PanelProps) {
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    }).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+    }).sort(compareContributors);
   }
 
   /** Read contributors below the last one on screen for the current week. */
@@ -1084,7 +1100,8 @@ export default function GuildPanel({ game }: PanelProps) {
                 )}
                 {currentContributorRows().length > 0 && (
                   <p className="fineprint">
-                    Showing {currentContributorRows().length} of {expedition.contributorsTotal} contributors this week.
+                    Showing {currentContributorRows().length} of {expedition.contributorsTotal} contributors this week,
+                    ordered by points, highest first.
                   </p>
                 )}
                 {!contributorsDone && currentContributorRows().length < expedition.contributorsTotal && (

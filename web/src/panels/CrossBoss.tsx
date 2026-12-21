@@ -186,8 +186,8 @@ export default function CrossBossPanel({ game, navigate }: PanelProps) {
     >
       <p className="lede">
         A cross-server boss is one enemy that players from several worlds fight together. Every blow lands on the same
-        health bar, and every contributor is paid when it falls. Rifts that are already down sit at the bottom of this
-        page.
+        health bar, and every contributor is paid when it falls. Rifts with a door in your world come first, and rifts
+        that are already down sit at the bottom of this page.
       </p>
 
       {living.length === 0 && (

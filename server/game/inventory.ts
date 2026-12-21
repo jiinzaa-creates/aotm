@@ -129,8 +129,11 @@ export function setKept(
 }
 
 export function inventoryView(charId: string): { items: ItemView[]; equipped: Record<string, ItemView | null> } {
+  // One pickup order for every owned row, worn or carried: oldest first, newest
+  // last, with the row id breaking a same-millisecond tie. Panels that promise
+  // "newest last" or sort by Newest read this order instead of guessing it.
   const rows = all<InventoryRow>(
-    'SELECT * FROM inventory WHERE char_id = ? AND listed = 0 ORDER BY slot IS NULL, created_at ASC',
+    'SELECT * FROM inventory WHERE char_id = ? AND listed = 0 ORDER BY created_at ASC, id ASC',
     charId,
   );
   const cha = derivedFor(loadCharacterOrThrow(charId)).attrs.cha;
@@ -1091,7 +1094,7 @@ export function myListings(charId: string): MarketListing[] {
   }>(
     `SELECT m.id, m.seller_name, m.price, m.created_at, i.item_json, i.qty, i.slot, i.id AS item_row_id, i.template_id
      FROM market m JOIN inventory i ON i.id = m.item_id
-     WHERE m.seller_char_id = ? AND m.status = 'open' ORDER BY m.created_at DESC`,
+     WHERE m.seller_char_id = ? AND m.status = 'open' ORDER BY m.created_at DESC, m.id DESC`,
     charId,
   );
   return rows.map((r) => {

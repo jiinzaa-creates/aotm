@@ -104,9 +104,15 @@ export function activeQuestViews(charId: string): QuestView[] {
 }
 
 export function completedQuestViews(charId: string): QuestView[] {
+  // Newest turn-in first, the same reading order the mail, notices and guild
+  // log use; the quest id breaks a same-millisecond tie so the list holds still.
   const rows = questsFor(charId)
     .filter((row) => row.status === 'claimed')
-    .sort((a, b) => (a.completed_at ?? a.accepted_at) - (b.completed_at ?? b.accepted_at));
+    .sort(
+      (a, b) =>
+        (b.completed_at ?? b.accepted_at) - (a.completed_at ?? a.accepted_at) ||
+        a.quest_id.localeCompare(b.quest_id),
+    );
   const out: QuestView[] = [];
   for (const row of rows) {
     const def = QUEST_BY_ID.get(row.quest_id);
