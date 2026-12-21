@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-upgrade-means-improved',
+    date: '2026-12-21',
+    title: 'Enhancement now waits for its materials',
+    body: 'An enhancement button is disabled when you lack the gold or unkept Aether Dust it needs, instead of letting you click into a refused charge. The stated cost, chance and downgrade risk stay the same.',
+    tags: ['play', 'gear'],
+  },
+  {
     id: '2026-12-21-craft-means-created',
     date: '2026-12-21',
     title: 'The bench now respects kept materials',

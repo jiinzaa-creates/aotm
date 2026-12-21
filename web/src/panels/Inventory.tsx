@@ -608,6 +608,12 @@ export default function InventoryPanel({ game }: PanelProps) {
   const enhanceDust = selected ? 1 + Math.floor(selected.upgrade / 2) + selected.tier : 0;
   const enhanceChance = selected ? Math.max(35, Math.round((0.95 - selected.upgrade * 0.06) * 100)) : 0;
   const enhanceMaxed = selected ? selected.upgrade >= 10 : false;
+  const enhanceDustOwned = items
+    .filter((item) => item.templateId === 'aether-dust' && !item.kept)
+    .reduce((sum, item) => sum + item.qty, 0);
+  const enhanceGoldOk = selected ? state.character.gold >= enhanceCost : true;
+  const enhanceDustOk = selected ? enhanceDustOwned >= enhanceDust : true;
+  const enhanceBlocked = selected ? !enhanceGoldOk || !enhanceDustOk : false;
 
   /* ------------------------------------------------------------- crafting -- */
 
@@ -1131,7 +1137,8 @@ export default function InventoryPanel({ game }: PanelProps) {
                 <>
                   <button
                     className="btn"
-                    disabled={game.busy || enhanceMaxed}
+                    disabled={game.busy || enhanceMaxed || enhanceBlocked}
+                    title={enhanceMaxed ? 'Maximum +10' : enhanceBlocked ? `Needs ${enhanceGoldOk ? 'Aether Dust' : 'gold'}` : 'Enhance'}
                     onClick={() => {
                       const target = selected;
                       if (target.upgrade >= 5) {
