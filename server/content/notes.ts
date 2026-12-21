@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-advance-stays-on-the-same-side',
+    date: '2026-12-21',
+    title: 'The main button stays on the same side',
+    body: 'The delete confirmation now puts the destructive button on the same side as every other confirmation in the game, so the eye learns one place to look for the action that changes things.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-same-dot-means-same-thing',
     date: '2026-12-21',
     title: 'The side dot says which kind of news',

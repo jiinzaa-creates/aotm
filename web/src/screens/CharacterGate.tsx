@@ -163,15 +163,15 @@ export default function CharacterGate({
           />
         </label>
         <div className="modal-actions">
-          <button className="btn ghost" onClick={() => { setDeleting(null); setConfirmName(''); }}>
-            Keep them
-          </button>
           <button
             className="btn danger"
             onClick={() => deleting && remove(deleting)}
             disabled={busy === deleting?.id || confirmName.trim().toLowerCase() !== (deleting?.name ?? '').trim().toLowerCase()}
           >
             Delete permanently
+          </button>
+          <button className="btn ghost" onClick={() => { setDeleting(null); setConfirmName(''); }}>
+            Keep them
           </button>
         </div>
       </Modal>
