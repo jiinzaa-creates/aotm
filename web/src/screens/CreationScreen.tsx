@@ -235,7 +235,12 @@ export default function CreationScreen({
           <p className="kicker mt">Alignment</p>
           <div className="segmented">
             {(['order', 'balance', 'chaos'] as const).map((value) => (
-              <button key={value} className={alignment === value ? 'active' : ''} onClick={() => setAlignment(value)}>
+              <button
+                key={value}
+                className={alignment === value ? 'active' : ''}
+                aria-pressed={alignment === value}
+                onClick={() => setAlignment(value)}
+              >
                 {value}
               </button>
             ))}
@@ -259,6 +264,7 @@ export default function CreationScreen({
                 <button
                   key={option.id}
                   className={`choice ${origin === option.id ? 'active' : ''} ${closed ? 'closed' : ''}`}
+                  aria-pressed={origin === option.id}
                   disabled={closed}
                   title={closed ? `${option.name} is closed until ${option.opensOn}.` : undefined}
                   onClick={() => setOrigin(option.id)}
@@ -286,6 +292,7 @@ export default function CreationScreen({
               <button
                 key={option.id}
                 className={`species-card ${species === option.id ? 'active' : ''}`}
+                aria-pressed={species === option.id}
                 style={{ borderColor: species === option.id ? option.palette[0] : undefined }}
                 onClick={() => {
                   setSpecies(option.id);
@@ -348,6 +355,7 @@ export default function CreationScreen({
               <button
                 key={option.id}
                 className={`choice ${background === option.id ? 'active' : ''}`}
+                aria-pressed={background === option.id}
                 onClick={() => setBackground(option.id)}
               >
                 <span className="choice-title">{option.name}</span>

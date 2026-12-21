@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-dialogs-sit-above-toasts',
+    date: '2026-12-21',
+    title: 'Dialogs sit above toasts',
+    body: 'Pop-up dialogs and legal pages now share one top layer above notifications, so a toast can no longer cover a dialog or legal page button on small screens. The legal page sheet now uses the same shadow depth as other dialogs. In character creation, the alignment, origin, species and background buttons now tell screen readers which choice is selected.',
+    tags: ['play', 'ui', 'access'],
+  },
+  {
     id: '2026-12-21-danger-edges-use-one-red',
     date: '2026-12-21',
     title: 'Danger edges now use one red',

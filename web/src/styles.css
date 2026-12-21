@@ -574,11 +574,13 @@ textarea {
 
 /* ---------------------------------------------------------------- toasts -- */
 
+/* Toasts stay above the page and below dialogs, so a notification can never
+   cover a dialog's buttons or take the tap meant for the dialog on a phone. */
 .toasts {
   position: fixed;
   right: 18px;
   bottom: 18px;
-  z-index: 90;
+  z-index: 70;
   display: flex;
   flex-direction: column;
   gap: 8px;

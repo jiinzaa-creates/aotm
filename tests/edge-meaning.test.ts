@@ -161,5 +161,9 @@ test("the What's New feed names the edge fix", () => {
   assert.match(note.body, /appearance preview error/);
   assert.match(note.body, /shared danger red/);
   assert.doesNotMatch(`${note.title} ${note.body}`, /batch|commit|migration/i);
-  assert.equal(NOTES[0]?.id, note.id, 'the edge note is newest');
+  assert.ok(
+    NOTES.findIndex((entry) => entry.id === note.id) <
+      NOTES.findIndex((entry) => entry.id === '2026-12-21-market-level-tags-say-buy-or-use'),
+    'the edge note stays ahead of the market note',
+  );
 });
