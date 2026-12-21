@@ -436,13 +436,31 @@ export function placeFurniture(
       throw new HttpError(400, 'Every piece you own of that furniture is already placed.', 'none_spare');
     }
 
-    run(
-      'INSERT INTO house_furniture_placed (char_id, slot, furniture_id, placed_at) VALUES (?, ?, ?, ?)',
+    const inserted = run(
+      `INSERT INTO house_furniture_placed (char_id, slot, furniture_id, placed_at)
+       SELECT ?, ?, ?, ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM house_furniture_placed WHERE char_id = ? AND slot = ?
+       )
+       AND (
+         SELECT COUNT(*) FROM house_furniture_placed WHERE char_id = ? AND furniture_id = ?
+       ) < (
+         SELECT qty FROM house_furniture_owned WHERE char_id = ? AND furniture_id = ?
+       )`,
       char.id,
       slot,
       def.id,
       Date.now(),
+      char.id,
+      slot,
+      char.id,
+      def.id,
+      char.id,
+      def.id,
     );
+    if (inserted.changes !== 1) {
+      throw new HttpError(409, 'That slot or piece moved before it could be placed.', 'item_moved');
+    }
     audit(char.id, 'house.place', { furnitureId: def.id, slot });
     return { view: houseFor(char), message: `${def.name} placed in slot ${slot}.` };
   });
