@@ -249,6 +249,13 @@ export function sell(
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before selling it.', 'equipped');
     refuseKept(row);
+    // An item already on a trade table cannot be sold under the other side:
+    // the snapshot they agreed on must still resolve or cancel cleanly.
+    const onTrade = one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM trade_items ti JOIN trades t ON t.id = ti.trade_id WHERE ti.inventory_id = ? AND t.status IN ('open', 'locked', 'invited')`,
+      row.id,
+    );
+    if (onTrade && onTrade.n > 0) throw new HttpError(400, 'That item is on the trade table.', 'in_trade');
     const item = parseItem(row.item_json);
     refusePassOnly(item);
     const cha = derivedFor(char).attrs.cha;
@@ -914,6 +921,12 @@ export function listOnMarket(charId: string, inventoryId: string, price: number)
     const row = ownedRow(charId, inventoryId);
     if (row.slot) throw new HttpError(400, 'Unequip the item before listing it.', 'equipped');
     refuseKept(row);
+    // An item already on a trade table cannot be listed under the other side.
+    const onTrade = one<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM trade_items ti JOIN trades t ON t.id = ti.trade_id WHERE ti.inventory_id = ? AND t.status IN ('open', 'locked', 'invited')`,
+      row.id,
+    );
+    if (onTrade && onTrade.n > 0) throw new HttpError(400, 'That item is on the trade table.', 'in_trade');
     refusePassOnly(parseItem(row.item_json));
     const marked = run(
       'UPDATE inventory SET listed = 1 WHERE id = ? AND char_id = ? AND listed = 0',

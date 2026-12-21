@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-sell-means-sold',
+    date: '2026-12-21',
+    title: 'A sale now respects an open trade',
+    body: 'Selling or listing an item that is currently on a trade table is refused instead of removing it from under the other side. The trade still resolves or cancels as agreed, and every other sale works as before.',
+    tags: ['play', 'inventory'],
+  },
+  {
     id: '2026-12-21-dismantle-means-taken-apart',
     date: '2026-12-21',
     title: 'Salvage now pays for the whole stack',

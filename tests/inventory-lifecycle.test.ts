@@ -192,7 +192,7 @@ test('maximum enhancement +10 is finished and refuses +11, and the panel disable
   assert.equal(loadCharacterOrThrow(charId).gold, beforeGold, 'no gold is spent on the refusal');
   const panel = readFileSync('web/src/panels/Inventory.tsx', 'utf8');
   assert.match(panel, /selected\.upgrade >= 10/);
-  assert.match(panel, /disabled=\{game\.busy \|\| enhanceMaxed\}/);
+  assert.match(panel, /disabled=\{game\.busy \|\| enhanceMaxed \|\| enhanceBlocked\}/);
   assert.match(panel, /Maximum \+10/);
   assert.match(panel, /No further enhancement/);
 });
