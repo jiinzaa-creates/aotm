@@ -363,6 +363,26 @@ function damageEnemy(state: EncounterState, amount: number): void {
   state.enemy.hp -= amount;
 }
 
+// A ward is a finite pool: it absorbs damage up to its remaining power and
+// is consumed as it does so. Returns the damage that still gets through.
+function absorbWithShield(statuses: TimedStatus[], damage: number, logs: LogEntry[], who: string): number {
+  if (damage <= 0) return 0;
+  let remaining = damage;
+  for (const s of statuses) {
+    if (s.id === 'shield' && s.kind === 'buff' && (s.power ?? 0) > 0 && remaining > 0) {
+      const pool = s.power ?? 0;
+      const absorbed = Math.min(pool, remaining);
+      s.power = pool - absorbed;
+      remaining -= absorbed;
+      logs.push({ text: `${who}'s ward absorbs ${absorbed} damage.`, kind: 'status' });
+    }
+  }
+  for (let i = statuses.length - 1; i >= 0; i--) {
+    if (statuses[i].id === 'shield' && (statuses[i].power ?? 0) <= 0) statuses.splice(i, 1);
+  }
+  return remaining;
+}
+
 /* ------------------------------------------------------------------ view --- */
 
 export interface CombatView {
@@ -617,13 +637,19 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           attackMult: playerMods.attackMult,
           damageTakenMult: enemyMods.damageTakenMult,
         });
-        damageEnemy(state, res.amount);
-        logs.push({
-          text: `You strike ${enemyStats.name} for ${res.amount}${res.crit ? ' — critical' : ''}.`,
-          kind: 'damage',
-        });
-        noteElement(logs, enemyStats, weaponElement);
-        numbers.push({ target: 'enemy', amount: res.amount, kind: res.crit ? 'crit' : weaponElement });
+        const dealt0 = absorbWithShield(state.enemy.statuses as TimedStatus[], res.amount, logs, enemyStats.name);
+        if (dealt0 > 0) {
+          damageEnemy(state, dealt0);
+          logs.push({
+            text: `You strike ${enemyStats.name} for ${dealt0}${res.crit ? ' — critical' : ''}.`,
+            kind: 'damage',
+          });
+          noteElement(logs, enemyStats, weaponElement);
+          numbers.push({ target: 'enemy', amount: dealt0, kind: res.crit ? 'crit' : weaponElement });
+        } else {
+          logs.push({ text: `${enemyStats.name}'s ward holds.`, kind: 'status' });
+          numbers.push({ target: 'enemy', amount: 0, kind: res.crit ? 'crit' : weaponElement });
+        }
         state.comboSetup = null;
         break;
       }
@@ -647,11 +673,22 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           attackMult: playerMods.attackMult,
           damageTakenMult: enemyMods.damageTakenMult,
         });
-        damageEnemy(state, res.amount);
-        logs.push({
-          text: `You bring down a heavy blow for ${res.amount}${res.crit ? ' — critical' : ''}.`,
-          kind: 'damage',
-        });
+        const dealtH = absorbWithShield(state.enemy.statuses as TimedStatus[], res.amount, logs, enemyStats.name);
+        if (dealtH > 0) {
+          damageEnemy(state, dealtH);
+          logs.push({
+            text: `You bring down a heavy blow for ${dealtH}${res.crit ? ' — critical' : ''}.`,
+            kind: 'damage',
+          });
+        } else {
+          logs.push({ text: `${enemyStats.name}'s ward holds.`, kind: 'status' });
+        }
+        if (dealtH > 0) {
+          noteElement(logs, enemyStats, weaponElement);
+          numbers.push({ target: 'enemy', amount: dealtH, kind: res.crit ? 'crit' : 'heavy' });
+        } else {
+          numbers.push({ target: 'enemy', amount: 0, kind: res.crit ? 'crit' : 'heavy' });
+        }
         noteElement(logs, enemyStats, weaponElement);
         numbers.push({ target: 'enemy', amount: res.amount, kind: res.crit ? 'crit' : 'heavy' });
         break;
@@ -819,12 +856,18 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
               attackMult: playerMods.attackMult * masteryMult,
               damageTakenMult: enemyMods.damageTakenMult,
             });
-            damageEnemy(state, res.amount);
-            logs.push({
-              text: `${ability.name} lands for ${res.amount}${res.crit ? ' — critical' : ''}.`,
-              kind: 'damage',
-            });
-            numbers.push({ target: 'enemy', amount: res.amount, kind: ability.element });
+            const dealtA = absorbWithShield(state.enemy.statuses as TimedStatus[], res.amount, logs, enemyStats.name);
+            if (dealtA > 0) {
+              damageEnemy(state, dealtA);
+              logs.push({
+                text: `${ability.name} lands for ${dealtA}${res.crit ? ' — critical' : ''}.`,
+                kind: 'damage',
+              });
+              numbers.push({ target: 'enemy', amount: dealtA, kind: ability.element });
+            } else {
+              logs.push({ text: `${enemyStats.name}'s ward holds.`, kind: 'status' });
+              numbers.push({ target: 'enemy', amount: 0, kind: ability.element });
+            }
             const elemMult = elementMultiplier(ability.element, enemyStats.weak, enemyStats.resist);
             if (elemMult > 1) logs.push({ text: `${enemyStats.name} is weak to ${ability.element}.`, kind: 'system' });
             else if (elemMult < 1)
@@ -879,13 +922,19 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
 
       const enemyDot = tickDots(state.enemy.statuses as TimedStatus[], logs, state.enemy.name);
       if (enemyDot > 0) {
-        // damage over time does not count toward world-boss contributions
-        if (state.kind === 'worldboss') {
-          state.enemy.hp = Math.max(0, state.enemy.hp - enemyDot);
+        const dealtDot = absorbWithShield(state.enemy.statuses as TimedStatus[], enemyDot, logs, state.enemy.name);
+        if (dealtDot > 0) {
+          // damage over time does not count toward world-boss contributions
+          if (state.kind === 'worldboss') {
+            state.enemy.hp = Math.max(0, state.enemy.hp - dealtDot);
+          } else {
+            damageEnemy(state, dealtDot);
+          }
+          numbers.push({ target: 'enemy', amount: dealtDot, kind: 'dot' });
         } else {
-          damageEnemy(state, enemyDot);
+          logs.push({ text: `${state.enemy.name}'s ward absorbs the affliction.`, kind: 'status' });
+          numbers.push({ target: 'enemy', amount: 0, kind: 'dot' });
         }
-        numbers.push({ target: 'enemy', amount: enemyDot, kind: 'dot' });
       }
       decayStatuses(state.enemy.statuses as TimedStatus[]);
       if (state.enemy.hp <= 0) {
@@ -898,8 +947,13 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         const rawDot = tickDots(state.playerStatuses as TimedStatus[], logs, 'You');
         const playerDot = Math.round(rawDot * (1 - stats.dotResist));
         if (playerDot > 0) {
-          char.hp -= playerDot;
-          numbers.push({ target: 'player', amount: playerDot, kind: 'dot' });
+          const takenDot = absorbWithShield(state.playerStatuses as TimedStatus[], playerDot, logs, 'You');
+          if (takenDot > 0) {
+            char.hp -= takenDot;
+            numbers.push({ target: 'player', amount: takenDot, kind: 'dot' });
+          } else {
+            logs.push({ text: 'Your ward absorbs the affliction.', kind: 'status' });
+          }
         }
         const regen = statusMods(state.playerStatuses).regen;
         if (regen > 0) {
@@ -1071,12 +1125,18 @@ function enemyTurn(
     damageTakenMult: playerMods.damageTakenMult,
   });
   const finalDamage = state.guarding ? Math.max(1, Math.round(res.amount * 0.55)) : res.amount;
-  char.hp -= finalDamage;
-  logs.push({
-    text: `${label} ${finalDamage} damage taken${state.guarding ? ' (guarded)' : ''}${res.crit ? ' — critical' : ''}.`,
-    kind: 'damage',
-  });
-  numbers.push({ target: 'player', amount: finalDamage, kind: res.crit ? 'crit' : element });
+  const taken = absorbWithShield(state.playerStatuses as TimedStatus[], finalDamage, logs, 'You');
+  if (taken > 0) {
+    char.hp -= taken;
+    logs.push({
+      text: `${label} ${taken} damage taken${state.guarding ? ' (guarded)' : ''}${res.crit ? ' — critical' : ''}.`,
+      kind: 'damage',
+    });
+    numbers.push({ target: 'player', amount: taken, kind: res.crit ? 'crit' : element });
+  } else {
+    logs.push({ text: `${label} Your ward holds — no damage taken.`, kind: 'status' });
+    numbers.push({ target: 'player', amount: 0, kind: res.crit ? 'crit' : element });
+  }
 
   if (status && chance(state.guarding ? 0.4 : 0.8)) {
     applyStatus(state.playerStatuses as TimedStatus[], status, logs, 'You');

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-ward-means-ward',
+    date: '2026-12-21',
+    title: 'A ward wards',
+    body: 'A ward, barrier or shell now absorbs damage up to its stated strength before it breaks, for you and your enemies alike. A hit that breaks through deals only the remainder, and a depleted ward falls away instead of staying up.',
+    tags: ['play', 'combat'],
+  },
+  {
     id: '2026-12-21-amount-means-amount',
     date: '2026-12-21',
     title: 'The amount you type is the amount that moves',
