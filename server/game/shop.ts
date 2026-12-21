@@ -127,7 +127,9 @@ export function buyFromMerchant(
     const template = ITEM_BY_ID.get(templateId);
     if (!template) throw new HttpError(404, 'Unknown item.', 'no_item');
     if (char.level < template.minLevel) throw new HttpError(400, `Requires level ${template.minLevel}.`, 'low_level');
-    const amount = Math.max(1, Math.min(10, Math.round(qty)));
+    const amount = Number.isFinite(qty)
+      ? Math.max(1, Math.min(10, Math.round(qty)))
+      : 1;
     const price = unitPriceFor(templateId, derivedFor(char).attrs.cha) * amount;
     if (char.gold < price) throw new HttpError(400, `That costs ${price} gold.`, 'insufficient_gold');
 

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-buy-means-bought',
+    date: '2026-12-21',
+    title: 'A merchant purchase now counts its quantity safely',
+    body: 'Choosing a quantity to buy from a merchant now charges and delivers for exactly that many units, even if the request is mistyped or empty. The price shown is the price charged.',
+    tags: ['play', 'inventory'],
+  },
+  {
     id: '2026-12-21-sell-means-sold',
     date: '2026-12-21',
     title: 'A sale now respects an open trade',
