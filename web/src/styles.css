@@ -4725,6 +4725,20 @@ html.reduce-motion .float-num {
   }
 }
 
+/* Reduced transparency: drop the frosted blur on glass and scrim surfaces so
+   the page behind them stays solid for players who need it. Backgrounds are
+   already opaque enough to stand on their own. */
+@media (prefers-reduced-transparency: reduce) {
+  .modal-backdrop,
+  .legal-overlay,
+  .game-header,
+  .creation-footer,
+  .combat-controls {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* ------------------------------------------------------------ companions -- */
 
 .companion-sigil {

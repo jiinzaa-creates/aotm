@@ -239,14 +239,21 @@
     padding: 8px;
     border-top: 1px solid var(--line);
     background: linear-gradient(180deg, #0b0b14e6, #0b0b14);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   }
   .combat-basic {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .rift {
     padding: 10px;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .combat-controls {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

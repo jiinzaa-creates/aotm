@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-blur-means-one-thing',
+    date: '2026-12-21',
+    title: 'Frosted glass and scrims agree',
+    body: 'Pop-up dialogs and legal pages now use the same frosted blur, so a legal page no longer looks like a different kind of veil. The combat controls bar uses the same frosted blur as other glass bars instead of the dialog scrim blur. Players who prefer reduced transparency get solid backgrounds with no blur on these surfaces.',
+    tags: ['play', 'ui', 'access'],
+  },
+  {
     id: '2026-12-21-dialogs-sit-above-toasts',
     date: '2026-12-21',
     title: 'Dialogs sit above toasts',
