@@ -783,6 +783,7 @@ function usePotion(state: MatchState, actor: Fighter, itemId: string | undefined
   );
   if (!row) throw new HttpError(404, 'That item is not in your bag.', 'no_item');
   const item = parseItem(row.item_json);
+  if (actor.level < item.minLevel) throw new HttpError(400, `Requires level ${item.minLevel}.`, 'low_level');
   if (row.kept) throw new HttpError(400, "You've marked this as kept. Unmark it first if you mean to use it.", 'kept');
   if (isPassOnlyItem(item.templateId)) throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
   if (item.kind !== 'consumable' || !item.effect?.heal) {

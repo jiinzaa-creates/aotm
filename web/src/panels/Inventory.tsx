@@ -558,7 +558,7 @@ export default function InventoryPanel({ game }: PanelProps) {
         staminaGain ? Math.ceil(staminaDeficit / staminaGain) : 0,
       )
     : cure
-      ? 1
+      ? 0
       : xpGain
         ? Number.POSITIVE_INFINITY
         : 0;

@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-used-means-consumed',
+    date: '2026-12-21',
+    title: 'A draught now says when it cannot be used',
+    body: 'A healing or curing item that would do nothing now stays disabled in the bag, in a fight and in the arena, instead of letting you spend it for no effect. Level-gated draughts are also refused honestly wherever they are used.',
+    tags: ['play', 'combat'],
+  },
+  {
     id: '2026-12-21-equipped-means-worn',
     date: '2026-12-21',
     title: 'Equipped gear shows its own look',

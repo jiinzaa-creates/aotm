@@ -697,6 +697,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         if (!itemRow) throw new HttpError(404, 'Item not found.', 'no_item');
         const item = parseItem(itemRow.item_json);
         if (item.kind !== 'consumable') throw new HttpError(400, 'That is not a consumable.', 'bad_item');
+        if (char.level < item.minLevel) throw new HttpError(400, `Requires level ${item.minLevel}.`, 'low_level');
         if (itemRow.kept) throw new HttpError(400, "You've marked this as kept. Unmark it first if you mean to use it.", 'kept');
         if (isPassOnlyItem(item.templateId)) throw new HttpError(400, 'A season reward stays with the account that earned it.', 'not_sellable');
         const effect = item.effect ?? {};
