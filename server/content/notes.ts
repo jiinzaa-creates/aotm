@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-marked-means-marked',
+    date: '2026-12-21',
+    title: 'Marked means marked',
+    body: 'A mark that stacks now increases the damage a marked target takes by the stated amount per stack. A single mark keeps its stated effect.',
+    tags: ['play', 'combat'],
+  },
+  {
     id: '2026-12-21-mending-honestly',
     date: '2026-12-21',
     title: 'Mending, honestly',

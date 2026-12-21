@@ -256,7 +256,7 @@ export function statusMods(statuses: StatusInstance[]): StatusMods {
         mods.evasionAdd -= s.power ?? 0.15;
         break;
       case 'mark':
-        mods.damageTakenMult += s.power ?? 0.15;
+        mods.damageTakenMult += (s.power ?? 0.15) * (s.stacks ?? 1);
         break;
       case 'weaken':
         mods.attackMult -= s.power ?? 0.25;
