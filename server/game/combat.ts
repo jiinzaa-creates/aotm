@@ -330,8 +330,9 @@ function tickDots(list: TimedStatus[], logs: LogEntry[], who: string): number {
         kind: 'status',
       });
     } else if (s.id === 'regen') {
+      const amount = Math.round((s.power ?? 20) * (s.stacks ?? 1));
       logs.push({
-        text: `${who} ${verbFor(who, 'regenerate', 'regenerates')} ${s.power ?? 20} health.`,
+        text: `${who} ${verbFor(who, 'regenerate', 'regenerates')} ${amount} health.`,
         kind: 'status',
       });
     }
@@ -920,6 +921,12 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
     if (outcome === 'ongoing') {
       enemyTurn(char, state, stats, logs, numbers, playerMods);
 
+      if (char.hp <= 0 && outcome === 'ongoing') {
+        outcome = 'defeat';
+        applyDefeat(char, stats, logs);
+        recordFaced(charId, state.enemy.contentId);
+      }
+
       const enemyDot = tickDots(state.enemy.statuses as TimedStatus[], logs, state.enemy.name);
       if (enemyDot > 0) {
         const dealtDot = absorbWithShield(state.enemy.statuses as TimedStatus[], enemyDot, logs, state.enemy.name);
@@ -937,7 +944,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         }
       }
       decayStatuses(state.enemy.statuses as TimedStatus[]);
-      if (state.enemy.hp <= 0) {
+      if (outcome === 'ongoing' && state.enemy.hp <= 0) {
         if (state.kind === 'worldboss' && state.worldBossId) rewards = settleWorldBossVictory(char, state, logs);
         else rewards = settleKill(char, state, stats, def, logs);
         outcome = 'victory';
@@ -956,7 +963,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           }
         }
         const regen = statusMods(state.playerStatuses).regen;
-        if (regen > 0) {
+        if (regen > 0 && char.hp > 0) {
           char.hp = Math.min(stats.maxHp, char.hp + regen);
           numbers.push({ target: 'player', amount: regen, kind: 'heal' });
         }

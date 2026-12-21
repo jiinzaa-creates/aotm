@@ -265,7 +265,7 @@ export function statusMods(statuses: StatusInstance[]): StatusMods {
         mods.silenced = true;
         break;
       case 'regen':
-        mods.regen += s.power ?? 20;
+        mods.regen += (s.power ?? 20) * (s.stacks ?? 1);
         break;
       default:
         if (s.kind === 'dot') mods.dots.push({ status: s, damage: s.damage ?? 5 });

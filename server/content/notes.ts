@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-mending-honestly',
+    date: '2026-12-21',
+    title: 'Mending, honestly',
+    body: 'Regeneration now scales when it stacks, and it no longer revives a fighter who has already fallen. Healing and regen ticks stop at full health with no hidden conversion.',
+    tags: ['play', 'combat'],
+  },
+  {
     id: '2026-12-21-stronger-weaker-honestly',
     date: '2026-12-21',
     title: 'Stronger, weaker, honestly',
