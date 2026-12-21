@@ -1822,6 +1822,12 @@ textarea {
   background: var(--danger);
   box-shadow: 0 0 8px var(--danger);
 }
+/* The activity dot is a different fact from the unread-messages dot, so it
+   wears a different colour: a world boss or a ready quest, not a new chat. */
+.side-dot.side-dot-activity {
+  background: var(--gold);
+  box-shadow: 0 0 8px var(--gold);
+}
 .side-facts {
   display: flex;
   flex-wrap: wrap;

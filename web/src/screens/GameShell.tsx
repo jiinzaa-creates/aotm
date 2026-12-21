@@ -690,7 +690,7 @@ export default function GameShell({
             >
               World
               {(Boolean(state.worldBoss) || pinnedQuest?.status === 'complete') && (
-                <i className="side-dot" aria-label="activity" />
+                <i className="side-dot side-dot-activity" aria-label="activity" />
               )}
             </button>
             <button

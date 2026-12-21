@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-same-dot-means-same-thing',
+    date: '2026-12-21',
+    title: 'The side dot says which kind of news',
+    body: 'The activity dot on the World tab is now gold, while the unread dot on the Chat tab stays red, so the same small mark no longer means two different things. Each colour names one kind of news.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-on-top-means-something',
     date: '2026-12-21',
     title: 'Connection status steps aside for dialogs',
