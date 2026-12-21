@@ -60,6 +60,8 @@ export function canReach(char: Character, from: LocationDef, to: LocationDef, di
 
 export function travel(charId: string, toId: string): TravelResult {
   return tx(() => {
+    const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
+    if (inFight) throw new HttpError(409, 'Finish the fight before travelling.', 'in_encounter');
     const char = loadCharacterOrThrow(charId);
     const from = LOCATION_BY_ID.get(char.locationId);
     const to = LOCATION_BY_ID.get(toId);
