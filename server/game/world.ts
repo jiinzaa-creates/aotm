@@ -258,6 +258,11 @@ export interface GatherResult {
 
 export function gather(charId: string, itemId: string): GatherResult {
   return tx(() => {
+    // Consume the stamina conditionally so two gather requests racing on the
+    // same character cannot both pass the check and grant twice: only the one
+    // that actually moved the stamina row gathers.
+    const consumed = run('UPDATE characters SET stamina = stamina - 6 WHERE id = ? AND stamina >= 6', charId);
+    if (consumed.changes !== 1) throw new HttpError(400, 'Not enough stamina to gather.', 'no_stamina');
     const char = loadCharacterOrThrow(charId);
     const location = LOCATION_BY_ID.get(char.locationId);
     if (!location) throw new HttpError(400, 'Unknown location.', 'bad_location');
@@ -265,8 +270,6 @@ export function gather(charId: string, itemId: string): GatherResult {
       throw new HttpError(400, 'That resource is not found here.', 'no_resource');
     const template = ITEM_BY_ID.get(itemId);
     if (!template) throw new HttpError(404, 'Unknown resource.', 'no_resource');
-    if (char.stamina < 6) throw new HttpError(400, 'Not enough stamina to gather.', 'no_stamina');
-    char.stamina -= 6;
 
     const stats = derivedFor(char);
     // The trade tier is read before the points this gather pays: a tier earned
