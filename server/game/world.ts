@@ -430,6 +430,12 @@ export function learnAbility(char: Character, abilityId: string, payment: 'gold'
 
   if (hasAccess(char.id, 'free-ability-learn')) {
     return tx(() => {
+      const alreadyKnown = one<{ ability_id: string }>(
+        'SELECT ability_id FROM abilities WHERE char_id = ? AND ability_id = ?',
+        char.id,
+        abilityId,
+      );
+      if (alreadyKnown) throw new HttpError(400, 'You already know that ability.', 'already_known');
       if (!consumeAccess(char.id, 'free-ability-learn')) {
         throw new HttpError(400, 'That free learn was already used.', 'access_spent');
       }
@@ -441,6 +447,12 @@ export function learnAbility(char: Character, abilityId: string, payment: 'gold'
   if (payment === 'skill') {
     if (char.skillPoints < 1) throw new HttpError(400, 'A skill point is needed to learn this way.', 'no_skill_point');
     return tx(() => {
+      const alreadyKnown = one<{ ability_id: string }>(
+        'SELECT ability_id FROM abilities WHERE char_id = ? AND ability_id = ?',
+        char.id,
+        abilityId,
+      );
+      if (alreadyKnown) throw new HttpError(400, 'You already know that ability.', 'already_known');
       const spent = run(
         'UPDATE characters SET skill_points = skill_points - 1 WHERE id = ? AND skill_points > 0',
         char.id,
@@ -456,6 +468,12 @@ export function learnAbility(char: Character, abilityId: string, payment: 'gold'
   if (char.gold < cost) throw new HttpError(400, `Training costs ${cost} gold.`, 'insufficient_gold');
 
   return tx(() => {
+    const alreadyKnown = one<{ ability_id: string }>(
+      'SELECT ability_id FROM abilities WHERE char_id = ? AND ability_id = ?',
+      char.id,
+      abilityId,
+    );
+    if (alreadyKnown) throw new HttpError(400, 'You already know that ability.', 'already_known');
     spendGold(char, cost, { kind: 'shop', refType: 'trainer', refId: abilityId });
     teachAbility(char.id, abilityId);
     return { ability: def, cost, gold: char.gold, payment: 'gold' as const, free: false };
