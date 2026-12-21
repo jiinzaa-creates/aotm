@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-gone-means-gone',
+    date: '2026-12-21',
+    title: 'A destroyed item now leaves your bag for certain',
+    body: 'Salvaging re-checks the item at the moment it is destroyed, so an equipped, kept, listed or moved piece is refused instead of being taken apart. The item you chose is the one that leaves, once.',
+    tags: ['play', 'inventory'],
+  },
+  {
     id: '2026-12-21-deposit-means-stored',
     date: '2026-12-21',
     title: 'A full bag now stops a chest withdrawal',

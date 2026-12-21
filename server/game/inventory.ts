@@ -269,7 +269,7 @@ export function sell(
     // Claim the row atomically: if a second tab sold or moved it after the read,
     // the delete matches nothing and no gold is minted twice for one item.
     const removed = run(
-      'DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL',
+      'DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL AND (kept = 0 OR kept IS NULL)',
       row.id,
       charId,
     );
@@ -518,7 +518,40 @@ export function salvage(
     const units = Math.max(1, row.qty);
     const dust = perUnitDust * units;
     const gold = perUnitGold * units;
-    const removed = run('DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0', row.id, charId);
+    // Re-read the whole row inside the transaction so a concurrent equip,
+    // list, keep, enhance or move cannot destroy a stale copy of it.
+    const fresh = one<{
+      id: string;
+      item_json: string;
+      template_id: string;
+      slot: string | null;
+      qty: number;
+      listed: number;
+      kept: number;
+    }>(
+      'SELECT id, item_json, template_id, slot, qty, listed, kept FROM inventory WHERE id = ? AND char_id = ?',
+      row.id,
+      charId,
+    );
+    if (!fresh || fresh.listed || fresh.slot || fresh.kept) {
+      throw new HttpError(409, 'That item moved before it could be salvaged.', 'item_moved');
+    }
+    if (fresh.qty !== row.qty) {
+      throw new HttpError(409, 'That item moved before it could be salvaged.', 'item_moved');
+    }
+    const freshItem = parseItem(fresh.item_json);
+    if (
+      isPassOnlyItem(freshItem.templateId) ||
+      freshItem.kind === 'material'
+    ) {
+      throw new HttpError(409, 'That item moved before it could be salvaged.', 'item_moved');
+    }
+    const removed = run(
+      'DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL AND (kept = 0 OR kept IS NULL) AND qty = ?',
+      row.id,
+      charId,
+      row.qty,
+    );
     if (removed.changes !== 1) throw new HttpError(409, 'That item moved before it could be salvaged.', 'item_moved');
     recordItem(charId, item.templateId, Math.max(1, row.qty), itemBalance(charId, item.templateId), {
       kind: 'salvage',
@@ -1188,7 +1221,7 @@ export function useConsumableOutOfCombat(
         teaches,
       );
       if (existing) throw new HttpError(400, 'You already know that art.', 'already_known');
-      const removed = run('DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0', row.id, charId);
+      const removed = run('DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND slot IS NULL AND (kept = 0 OR kept IS NULL) AND qty = ?', row.id, charId, row.qty);
       if (removed.changes !== 1) {
         throw new HttpError(409, 'That item moved before it could be used.', 'item_moved');
       }
