@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-gradient-points-the-same-way',
+    date: '2026-12-21',
+    title: 'Swatch gradients point the same way',
+    body: 'Companion swatches now use the same diagonal gradient direction as item, furniture, pass and rift swatches, so a companion no longer reads as a different kind of piece. All other gradients keep their existing direction.',
+    tags: ['play', 'ui'],
+  },
+  {
     id: '2026-12-21-blur-means-one-thing',
     date: '2026-12-21',
     title: 'Frosted glass and scrims agree',

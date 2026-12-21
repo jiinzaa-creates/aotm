@@ -40,7 +40,7 @@ export function CompanionSigil({
       style={{
         width: size,
         height: size,
-        background: `linear-gradient(145deg, ${palette[0]}, ${palette[1]})`,
+        background: `linear-gradient(135deg, ${palette[0]}, ${palette[1]})`,
         fontSize: Math.max(11, Math.round(size * 0.42)),
       }}
     >
