@@ -176,6 +176,8 @@ function beginEncounter(
 }
 
 export function startWildEncounter(charId: string, enemyId: string): EncounterState {
+  const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
+  if (inFight) throw new HttpError(409, 'Finish the fight before starting another.', 'in_encounter');
   const char = loadCharacterOrThrow(charId);
   const location = LOCATION_BY_ID.get(char.locationId);
   if (!location) throw new HttpError(400, 'Unknown location.', 'bad_location');
