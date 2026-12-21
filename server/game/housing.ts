@@ -22,7 +22,7 @@ import { guestbookTop, guestbookTotal } from './guestbook.ts';
 import { pairBlocked } from './blocks.ts';
 import { uid, type Character, type InventoryRow } from '../core.ts';
 import { HttpError } from '../http.ts';
-import { loadCharacterOrThrow, parseItem, saveCharacter, spendGold } from './character.ts';
+import { hasBagRoom, loadCharacterOrThrow, parseItem, saveCharacter, spendGold } from './character.ts';
 import { itemBalance, recordItem } from './receipts.ts';
 import { awardFor, hasAccess } from './achievements.ts';
 
@@ -523,6 +523,10 @@ export function takeItem(charId: string, inventoryId: string): { view: HouseView
       inventoryId,
     );
     if (!row) throw new HttpError(404, 'That item is not in your chest.', 'no_storage_item');
+    const item = parseItem(row.item_json);
+    if (!hasBagRoom(char.id, item, row.qty)) {
+      throw new HttpError(409, 'Your bag is full.', 'inventory_full');
+    }
 
     const claimed = run(
       'DELETE FROM house_storage WHERE char_id = ? AND inventory_id = ?',

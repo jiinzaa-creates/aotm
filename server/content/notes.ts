@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-deposit-means-stored',
+    date: '2026-12-21',
+    title: 'A full bag now stops a chest withdrawal',
+    body: 'Taking an item from your house chest into a full bag is refused, so nothing is lost or duplicated. Clear a slot first, then take it.',
+    tags: ['play', 'housing'],
+  },
+  {
     id: '2026-12-21-trade-means-traded',
     date: '2026-12-21',
     title: 'A trade now shows the agreed quantity',
