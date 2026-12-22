@@ -48,6 +48,7 @@ import { factionWarState, type FactionWarView } from './factionwar.ts';
 import { partyForChar } from './party.ts';
 import { chatChannelsFor, chatHistoryFor, type ChatLineView } from './chat.ts';
 import { raidViewsFor, type RaidView } from './raids.ts';
+import { dungeonViewFor, type DungeonView } from './dungeons.ts';
 import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, onlineCharacterIds, type PresenceSummary } from '../hub.ts';
 import { blockedPeerIds } from './blocks.ts';
@@ -224,6 +225,8 @@ export interface GameState {
   factions: FactionView[];
   factionWar: FactionWarView;
   raids: RaidView[];
+  /** The dungeon run board for the current dungeon location, if any. */
+  dungeon: DungeonView | null;
   market: { listings: MarketListing[]; mine: MarketListing[]; total: number };
   consumables: { id: string; name: string; qty: number; effect?: { heal?: number; energy?: number } }[];
   /**
@@ -562,6 +565,7 @@ export function buildState(charId: string): GameState {
     factions: factionViews(char),
     factionWar: factionWarState(char, undefined, false),
     raids: raidViewsFor(char, partyForChar(charId)),
+    dungeon: dungeonViewFor(char),
     market: { listings: marketListings(charId), mine: myListings(charId), total: marketTotal(charId) },
     // Every consumable effect is sent as data, so the client can label an
     // antidote or an insight tonic. Nothing is filtered out of the list.

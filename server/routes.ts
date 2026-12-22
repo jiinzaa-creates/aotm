@@ -79,7 +79,9 @@ import { maintenanceExempt, maintenanceState, setMaintenanceState } from './main
 import { equipmentBySlot, paperdollPreview } from './game/paperdoll.ts';
 import { learnAbility, gather, rest, scout, travel } from './game/world.ts';
 import {
+  enterDungeonRoom,
   performAction,
+  startDungeonRun,
   startLocationBoss,
   startRaid,
   startWildEncounter,
@@ -124,6 +126,11 @@ import {
   updateContent,
 } from './game/contentadmin.ts';
 import { raidViewsFor } from './game/raids.ts';
+import {
+  abandonDungeonRun,
+  claimDungeonRun,
+  dungeonViewFor,
+} from './game/dungeons.ts';
 import { chooseDialogue, startDialogue } from './game/dialogue.ts';
 import { dismissFirstSteps, dismissPanelHint, showFirstSteps } from './game/firstSteps.ts';
 import {
@@ -2285,6 +2292,64 @@ export const routes: RouteDef[] = [
       startRaid(char.id, body.raidId);
       const raid = RAID_BY_ID.get(body.raidId);
       return { state: buildState(char.id), message: `${raid?.name ?? 'The raid'} opens. Hold the line.` };
+    },
+  },
+  {
+    method: 'GET',
+    path: '/api/dungeon',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      return { dungeon: dungeonViewFor(char), serverNow: Date.now() };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/dungeon/start',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`dungeon:${char.id}`, 12, 60_000);
+      const encounter = startDungeonRun(char.id);
+      return {
+        state: buildState(char.id),
+        message: `${LOCATION_BY_ID.get(encounter.locationId)?.name ?? 'The dungeon'} run begins — room 1, ${encounter.enemy.name}.`,
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/dungeon/room',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`dungeon:${char.id}`, 20, 60_000);
+      const encounter = enterDungeonRoom(char.id);
+      return { state: buildState(char.id), message: `You enter the room: ${encounter.enemy.name}.` };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/dungeon/abandon',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`dungeon:${char.id}`, 20, 60_000);
+      const result = abandonDungeonRun(char.id);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/dungeon/claim',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`dungeon:${char.id}`, 20, 60_000);
+      const body = validateBody(schema.object({ runId: schema.string({ min: 1, max: 64 }).optional() }), ctx.body ?? {});
+      const result = claimDungeonRun(char.id, body.runId);
+      return {
+        state: buildState(char.id),
+        message: result.message,
+        paid: result.paid,
+        gold: result.gold,
+        xp: result.xp,
+      };
     },
   },
   {

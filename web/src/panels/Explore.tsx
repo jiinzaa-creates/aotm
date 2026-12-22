@@ -35,7 +35,8 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
   const [threat, setThreat] = useUiPref<ThreatId>('explore.threat', 'all');
   const [bagAll, setBagAll] = useUiPref<boolean>('explore.bagAll', false);
   const { isOpen, toggle } = useCollapse('explore', { heal: true, energy: true, recovery: true });
-  const { location, world, character, worldBoss, nearby } = state;
+  const { location, world, character, worldBoss, nearby, dungeon } = state;
+  const dungeonLocked = dungeon?.run?.status === 'active';
   const npc = location.npcs.find((n) => n.id === selectedNpc) ?? location.npcs[0];
 
   // Talk is server-authoritative: every step posts the choice, and the node in
@@ -197,6 +198,68 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
       )}
 
       <div className="explore-grid">
+        {dungeon && (
+          <Panel title="Dungeon run" kicker={`${dungeon.totalRooms} rooms · tier ${dungeon.tier}`} className="span-2">
+            <p>
+              Mini-boss: <strong>{dungeon.miniBoss.name}</strong> (level {dungeon.miniBoss.level}).
+            </p>
+            <p className="fineprint">
+              Clearing pays <strong>{dungeon.clearReward.gold} gold</strong> and <strong>{dungeon.clearReward.xp} experience</strong>{' '}
+              once per run, through the normal reward paths. There is no entry fee and no cooldown.
+            </p>
+            {dungeon.run?.status === 'active' ? (
+              <>
+                <p>
+                  <strong>
+                    Room {Math.min(dungeon.run.roomIndex + 1, dungeon.totalRooms)} of {dungeon.totalRooms}
+                  </strong>
+                  {dungeon.run.currentRoom
+                    ? ` · ${dungeon.run.currentRoom.name} (level ${dungeon.run.currentRoom.level}, ${dungeon.run.currentRoom.hp} health)`
+                    : ''}
+                </p>
+                <p className="fineprint">
+                  Exits are locked while the run is active. Abandoning loses run progress and costs nothing.
+                </p>
+                {!dungeon.run.inRoom && dungeon.run.currentRoom && (
+                  <button
+                    className="btn primary"
+                    disabled={game.busy}
+                    onClick={() => game.act('/api/dungeon/room', {})}
+                  >
+                    <Glyph name="blade" size={16} /> Enter room {dungeon.run.currentRoom.number}:{' '}
+                    {dungeon.run.currentRoom.name}
+                  </button>
+                )}
+                <button className="btn ghost" disabled={game.busy} onClick={() => game.act('/api/dungeon/abandon', {})}>
+                  Abandon run
+                </button>
+              </>
+            ) : (
+              <>
+                {dungeon.run && (
+                  <p className="fineprint">
+                    Last run: {dungeon.run.status}
+                    {dungeon.run.status === 'cleared'
+                      ? ` — completion bonus paid (${dungeon.run.reward.gold} gold, ${dungeon.run.reward.xp} experience)`
+                      : ' — no bonus paid'}.
+                  </p>
+                )}
+                <p className="fineprint">
+                  Rooms: {dungeon.rooms.map((room) => `${room.name}${room.miniBoss ? ' (mini-boss)' : ''}`).join(' → ')}
+                </p>
+                <button
+                  className="btn primary"
+                  disabled={game.busy || !dungeon.canStart}
+                  title={dungeon.issue ?? undefined}
+                  onClick={() => game.act('/api/dungeon/start', {})}
+                >
+                  <Glyph name="blade" size={16} /> Start dungeon run
+                </button>
+                {dungeon.issue && <p className="fineprint">{dungeon.issue}</p>}
+              </>
+            )}
+          </Panel>
+        )}
         <Panel title="Actions" kicker="what this place allows">
           <div className="action-list">
             <button className="btn" disabled={game.busy} onClick={() => game.act('/api/world/scout')}>
@@ -397,8 +460,14 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
                 <button
                   key={exit.id}
                   className="route"
-                  disabled={game.busy || tired}
-                  title={tired ? `Needs ${exit.staminaCost} stamina; you have ${character.stamina}` : undefined}
+                  disabled={game.busy || tired || dungeonLocked}
+                  title={
+                    dungeonLocked
+                      ? 'Exits are locked while a dungeon run is active'
+                      : tired
+                        ? `Needs ${exit.staminaCost} stamina; you have ${character.stamina}`
+                        : undefined
+                  }
                   onClick={() => game.act('/api/travel', { locationId: exit.id })}
                 >
                   <span>
@@ -406,6 +475,7 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
                     <small>
                       exit · {exit.kind} · danger {exit.danger} · {exit.staminaCost} stamina
                       {tired ? ' · too tired' : ''}
+                      {dungeonLocked ? ' · locked by dungeon run' : ''}
                     </small>
                   </span>
                   <span className="route-go">→</span>
@@ -419,7 +489,7 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
                 <button
                   key={portal.id}
                   className={`route portal ${portal.locked ? 'locked' : ''}`}
-                  disabled={game.busy || Boolean(portal.locked) || short || tired}
+                  disabled={game.busy || Boolean(portal.locked) || short || tired || dungeonLocked}
                   title={portal.flavor}
                   onClick={() => game.act('/api/travel', { locationId: portal.to })}
                 >

@@ -72,6 +72,20 @@ import { recordFaced, recordFelled } from './ledger.ts';
 import { recordExpeditionContribution } from './expeditions.ts';
 import { entryIssueFor } from './raids.ts';
 import {
+  activeRunForChar,
+  advanceDungeonAfterVictory,
+  dungeonForLocationId,
+  dungeonLockMessage,
+  dungeonRoomEnemyDef,
+  failDungeonRun,
+  loadDungeonRun,
+  parseDungeonRooms,
+  runParticipants,
+  startIssueFor,
+  type DungeonRunRow,
+} from './dungeons.ts';
+import type { DungeonRoomDef } from '../content/dungeons.ts';
+import {
   bossStateFor,
   finishWorldBoss,
   recordContribution,
@@ -130,6 +144,7 @@ function beginEncounter(
   kind: EncounterState['kind'],
   worldBoss: WorldBossRow | null,
   shared?: { id: string; hp: number; maxHp: number; joined: boolean; enemyId: string },
+  dungeon?: { runId: string; roomIndex: number },
 ): EncounterState {
   const enemy = makeCombatant(def);
   if (worldBoss) {
@@ -156,6 +171,8 @@ function beginEncounter(
     comboSetup: null,
     worldBossId: worldBoss?.id ?? null,
     partyEncounterId: shared?.id ?? null,
+    dungeonRunId: dungeon?.runId ?? null,
+    dungeonRoomIndex: dungeon?.roomIndex ?? null,
     log: [
       shared && shared.joined ? `You join your party's fight against ${def.name}.` : `${def.name} blocks your path.`,
     ],
@@ -176,9 +193,15 @@ function beginEncounter(
   return state;
 }
 
+function assertNoActiveDungeonRun(charId: string): void {
+  const run = activeRunForChar(charId);
+  if (run) throw new HttpError(409, dungeonLockMessage(run.id), 'dungeon_locked');
+}
+
 export function startWildEncounter(charId: string, enemyId: string): EncounterState {
   const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
   if (inFight) throw new HttpError(409, 'Finish the fight before starting another.', 'in_encounter');
+  assertNoActiveDungeonRun(charId);
   const char = loadCharacterOrThrow(charId);
   const location = LOCATION_BY_ID.get(char.locationId);
   if (!location) throw new HttpError(400, 'Unknown location.', 'bad_location');
@@ -195,6 +218,7 @@ export function startWildEncounter(charId: string, enemyId: string): EncounterSt
 
 export function startRaid(charId: string, raidId: string): EncounterState {
   const char = loadCharacterOrThrow(charId);
+  assertNoActiveDungeonRun(charId);
   const raid = RAID_BY_ID.get(raidId);
   if (!raid) throw new HttpError(404, 'Unknown raid.', 'no_raid');
   const party = partyForChar(charId);
@@ -225,6 +249,7 @@ export function startRaid(charId: string, raidId: string): EncounterState {
 export function startLocationBoss(charId: string): EncounterState {
   const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
   if (inFight) throw new HttpError(409, 'Finish the fight before challenging the boss.', 'in_encounter');
+  assertNoActiveDungeonRun(charId);
   const char = loadCharacterOrThrow(charId);
   const location = LOCATION_BY_ID.get(char.locationId);
   if (!location?.boss) throw new HttpError(400, 'There is no boss here.', 'no_boss');
@@ -246,11 +271,127 @@ export function startWorldBossFight(charId: string): {
 } {
   const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
   if (inFight) throw new HttpError(409, 'Finish the fight before challenging the boss.', 'in_encounter');
+  assertNoActiveDungeonRun(charId);
   const char = loadCharacterOrThrow(charId);
   const wb = worldBossAtLocation(char.locationId);
   if (!wb) throw new HttpError(400, 'No world boss is present here right now.', 'no_world_boss');
   const state = beginEncounter(char, wb.boss, 'worldboss', wb.row);
   return { state, boss: bossStateFor(wb.row, char.id) };
+}
+
+function beginDungeonRoomEncounter(
+  run: DungeonRunRow,
+  char: Character,
+  participants: Character[],
+  party: ReturnType<typeof partyForChar>,
+  room: DungeonRoomDef,
+): EncounterState {
+  const def = dungeonRoomEnemyDef(room);
+  if (!def) throw new HttpError(404, 'That room has no enemy.', 'no_enemy');
+  const dungeon = { runId: run.id, roomIndex: room.index };
+  if (participants.length > 1 && party) {
+    const shared = enterSharedFight(char, def, 'wild', party);
+    if (!shared) throw new HttpError(409, 'Your party is already in a fight.', 'dungeon_unavailable');
+    let leaderState: EncounterState | null = null;
+    for (const character of participants) {
+      addSharedParticipant(shared.id, character.id, character.name);
+      const memberState = beginEncounter(character, def, 'wild', null, shared, dungeon);
+      if (character.id === char.id) leaderState = memberState;
+    }
+    if (!leaderState) throw new HttpError(409, 'The room could not be opened.', 'dungeon_unavailable');
+    return leaderState;
+  }
+  return beginEncounter(char, def, 'wild', null, undefined, dungeon);
+}
+
+export function startDungeonRun(charId: string): EncounterState {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const location = LOCATION_BY_ID.get(char.locationId);
+    if (!location || location.kind !== 'dungeon') {
+      throw new HttpError(400, 'There is no dungeon run to start here.', 'not_dungeon');
+    }
+    const party = partyForChar(charId);
+    const issue = startIssueFor(char, location.id, party);
+    if (issue) {
+      const active = activeRunForChar(charId);
+      throw new HttpError(409, issue, active ? 'dungeon_active' : 'dungeon_unavailable');
+    }
+    const def = dungeonForLocationId(location.id);
+    if (!def) throw new HttpError(404, 'That dungeon has no rooms.', 'no_dungeon');
+    const participants: Character[] = party
+      ? party.members.map((member) => (member.charId === char.id ? char : loadCharacterOrThrow(member.charId)))
+      : [char];
+    const now = Date.now();
+    const runId = uid();
+    run(
+      `INSERT INTO dungeon_runs
+         (id, dungeon_id, world_id, party_id, leader_char_id, rooms_json, room_index, rooms_cleared,
+          status, started_at, updated_at, ended_at, cleared_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 'active', ?, ?, NULL, NULL)`,
+      runId,
+      location.id,
+      location.worldId,
+      party?.id ?? null,
+      char.id,
+      JSON.stringify(def.rooms),
+      now,
+      now,
+    );
+    for (const participant of participants) {
+      run(
+        `INSERT INTO dungeon_run_participants (run_id, char_id, active, joined_at)
+         VALUES (?, ?, 1, ?)`,
+        runId,
+        participant.id,
+        now,
+      );
+    }
+    const runRow = loadDungeonRun(runId);
+    if (!runRow) throw new HttpError(500, 'The run could not be created.', 'dungeon_unavailable');
+    const room = def.rooms[0];
+    if (!room) throw new HttpError(500, 'That dungeon has no first room.', 'dungeon_unavailable');
+    const state = beginDungeonRoomEncounter(runRow, char, participants, party, room);
+    if (state.partyEncounterId) notifySharedFight(state.partyEncounterId, char.id);
+    return state;
+  });
+}
+
+export function enterDungeonRoom(charId: string): EncounterState {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const run = activeRunForChar(charId);
+    if (!run) throw new HttpError(409, 'You have no active dungeon run.', 'no_dungeon_run');
+    const rooms = parseDungeonRooms(run.rooms_json);
+    if (run.room_index >= rooms.length) {
+      throw new HttpError(409, 'This dungeon run is already cleared.', 'dungeon_cleared');
+    }
+    if (one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId)) {
+      throw new HttpError(409, 'Finish the current room before entering the next.', 'in_encounter');
+    }
+    const activeParticipants = runParticipants(run.id, true).map((participant) =>
+      participant.charId === char.id ? char : loadCharacterOrThrow(participant.charId),
+    );
+    for (const participant of activeParticipants) {
+      if (participant.locationId !== run.dungeon_id) {
+        throw new HttpError(409, `${participant.name} is not in the dungeon.`, 'dungeon_unavailable');
+      }
+      if (one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', participant.id)) {
+        throw new HttpError(409, 'Your party is already in a fight.', 'in_encounter');
+      }
+      if (one<{ char_id: string }>('SELECT char_id FROM party_encounter_participants WHERE char_id = ?', participant.id)) {
+        throw new HttpError(409, 'Your party is already in a shared fight.', 'in_encounter');
+      }
+    }
+    const party = run.party_id ? partyForChar(charId) : null;
+    if (run.party_id && !party) {
+      throw new HttpError(409, 'Your party is no longer together. Abandon the run or regroup.', 'dungeon_unavailable');
+    }
+    const room = rooms[run.room_index]!;
+    const state = beginDungeonRoomEncounter(run, char, activeParticipants, party, room);
+    if (state.partyEncounterId) notifySharedFight(state.partyEncounterId, char.id);
+    return state;
+  });
 }
 
 /* ----------------------------------------------------------------- damage -- */
@@ -977,6 +1118,17 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           applyDefeat(char, stats, logs);
           recordFaced(charId, state.enemy.contentId);
         }
+      }
+    }
+
+    /* ---- dungeon run transitions ---- */
+    if (outcome === 'victory' && state.dungeonRunId) {
+      for (const line of advanceDungeonAfterVictory(char, state.dungeonRunId, state.dungeonRoomIndex ?? -1)) {
+        logs.push({ text: line, kind: 'loot' });
+      }
+    } else if (outcome === 'defeat' && state.dungeonRunId) {
+      for (const line of failDungeonRun(char, state.dungeonRunId)) {
+        logs.push({ text: line, kind: 'system' });
       }
     }
 

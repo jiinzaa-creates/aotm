@@ -556,9 +556,11 @@ export function settleSharedVictory(
     }
   }
 
+  // The shared fight row was deleted above as the once-only claim, so loot
+  // rolls cannot point at it; the nullable encounter link is left empty.
   const rolls = enqueueRolls(
     party.id,
-    fight.id,
+    null,
     party.lootRule,
     items,
     participants.map((participant) => participant.charId),

@@ -532,6 +532,9 @@ export interface EncounterState {
   worldBossId: string | null;
   /** Set when this fight is one participant's view of a party encounter. */
   partyEncounterId?: string | null;
+  /** Set when this fight is one room of a dungeon run. */
+  dungeonRunId?: string | null;
+  dungeonRoomIndex?: number | null;
   log: string[];
   /** Total lines ever written to this fight's log, including those trimmed from `log`. */
   logTotal?: number;

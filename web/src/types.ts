@@ -794,6 +794,49 @@ export interface FirstStepsView {
   title: string;
 }
 
+export interface DungeonRoomView {
+  number: number;
+  enemyId: string;
+  name: string;
+  level: number;
+  hp: number;
+  attack: number;
+  defense: number;
+  miniBoss: boolean;
+}
+
+export interface DungeonRunView {
+  id: string;
+  status: 'active' | 'cleared' | 'abandoned' | 'defeated';
+  roomIndex: number;
+  roomsCleared: number;
+  totalRooms: number;
+  currentRoom: DungeonRoomView | null;
+  rooms: DungeonRoomView[];
+  inRoom: boolean;
+  paid: boolean;
+  reward: { gold: number; xp: number };
+  startedAt: number;
+  endedAt: number | null;
+  clearedAt: number | null;
+  participants: { charId: string; name: string; active: boolean }[];
+}
+
+export interface DungeonView {
+  locationId: string;
+  worldId: string;
+  name: string;
+  tier: number;
+  totalRooms: number;
+  miniBoss: { name: string; level: number; hp: number };
+  clearReward: { gold: number; xp: number };
+  rooms: DungeonRoomView[];
+  active: boolean;
+  canStart: boolean;
+  issue: string | null;
+  run: DungeonRunView | null;
+}
+
 export interface GameState {
   /** The server clock when this payload was built, in epoch milliseconds. */
   serverNow: number;
@@ -863,6 +906,8 @@ export interface GameState {
   factions: FactionView[];
   factionWar: FactionWarView;
   raids: RaidView[];
+  /** The dungeon run board for the current dungeon location, if any. */
+  dungeon: DungeonView | null;
   market: { listings: MarketListing[]; mine: MarketListing[]; total: number };
   consumables: {
     id: string;

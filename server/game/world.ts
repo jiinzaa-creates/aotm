@@ -23,6 +23,7 @@ import {
 import { generateItem } from './loot.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { startWildEncounter } from './combat.ts';
+import { activeRunForChar, dungeonLockMessage } from './dungeons.ts';
 import { track } from './telemetry.ts';
 import { travelStaminaCost } from './stamina.ts';
 import { tollWaivedFor } from './factionranks.ts';
@@ -60,6 +61,8 @@ export function canReach(char: Character, from: LocationDef, to: LocationDef, di
 
 export function travel(charId: string, toId: string): TravelResult {
   return tx(() => {
+    const activeRun = activeRunForChar(charId);
+    if (activeRun) throw new HttpError(409, dungeonLockMessage(activeRun.id), 'dungeon_locked');
     const inFight = one<{ id: string }>('SELECT id FROM encounters WHERE char_id = ?', charId);
     if (inFight) throw new HttpError(409, 'Finish the fight before travelling.', 'in_encounter');
     const char = loadCharacterOrThrow(charId);

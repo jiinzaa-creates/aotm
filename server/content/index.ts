@@ -36,6 +36,7 @@ import { rotationContentErrors } from './rotation.ts';
 import { companionContentErrors } from './companions.ts';
 import { mentorshipContentErrors } from './mentorship.ts';
 import { noteContentErrors } from './notes.ts';
+import { dungeonContentErrors } from './dungeons.ts';
 
 /** Bumped when the bootstrap payload gains content, so a cached client refetches it. */
 export const CONTENT_VERSION = '1.1.0';
@@ -639,6 +640,9 @@ export function validateContent(): string[] {
   // Patch notes are content: unique slug ids, real UTC dates, honest length
   // caps and newest-first order, so a typo cannot ship silently.
   errors.push(...noteContentErrors());
+  // Every dungeon location owns a valid run: local enemies, 3 to 5 rooms and
+  // a final mini-boss built from an existing definition.
+  errors.push(...dungeonContentErrors());
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());

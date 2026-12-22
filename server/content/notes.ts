@@ -41,6 +41,20 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-22-party-loot-lands',
+    date: '2026-12-22',
+    title: 'Party loot lands',
+    body: 'A party or raid kill that drops loot now creates its loot rolls instead of failing after the shared fight row closes. Drops still follow the party loot rule you set.',
+    tags: ['play', 'items'],
+  },
+  {
+    id: '2026-12-22-dungeon-runs',
+    date: '2026-12-22',
+    title: 'Dungeons are runs now',
+    body: 'Each dungeon location now offers a dungeon run of three to five rooms drawn from the enemies already there, ending in a named mini-boss. Start it from the dungeon panel. Normal exits are locked while a run is active: clear the mini-boss, abandon the run at any time, or fall to end it. Clearing pays the listed gold and experience bonus once per run, with no entry fee and no cooldown. Party members at the dungeon share the run; ordinary exploration and fights remain for players not in a run.',
+    tags: ['play', 'combat', 'world'],
+  },
+  {
     id: '2026-12-22-the-world-moves-on-its-own',
     date: '2026-12-22',
     title: 'The world moves on its own',
