@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-22-the-world-moves-on-its-own',
+    date: '2026-12-22',
+    title: 'The world moves on its own',
+    body: 'A daily world event now runs on the server clock: one world gets a bonus each UTC day, and some weekends add a global bonus for every world. Everyone on the same day sees the same event, with its real start and end shown above the game. Missing an event costs no progress, streak or access; the rotation returns it. An operator event still works as before and stacks with a daily event on the same channel, up to ×3 in total. An admin can end any event early.',
+    tags: ['world', 'events'],
+  },
+  {
     id: '2026-12-22-repair-and-durability',
     date: '2026-12-22',
     title: 'Gear shows its wear',
