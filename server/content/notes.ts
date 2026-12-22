@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-21-strong-against-what',
+    date: '2026-12-21',
+    title: 'Strong against what',
+    body: 'A damage-over-time effect of an element an enemy resists or is weak to now respects that resistance or weakness, matching direct hits.',
+    tags: ['play', 'combat'],
+  },
+  {
     id: '2026-12-21-marked-means-marked',
     date: '2026-12-21',
     title: 'Marked means marked',

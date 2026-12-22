@@ -319,11 +319,12 @@ function applyStatus(list: TimedStatus[], def: StatusDef | undefined, logs: LogE
   logs.push({ text: `${who} ${verbFor(who, 'gain', 'gains')} ${def.name}. ${def.description}`, kind: 'status' });
 }
 
-function tickDots(list: TimedStatus[], logs: LogEntry[], who: string): number {
+function tickDots(list: TimedStatus[], logs: LogEntry[], who: string, weak: Element[] = [], resist: Element[] = []): number {
   let damage = 0;
   for (const s of list) {
     if (s.kind === 'dot') {
-      const dmg = Math.round((s.damage ?? 0) * s.stacks);
+      const base = Math.round((s.damage ?? 0) * s.stacks);
+      const dmg = Math.round(base * elementMultiplier(s.element, weak, resist));
       damage += dmg;
       logs.push({
         text: `${who} ${verbFor(who, 'suffer', 'suffers')} ${dmg} ${s.element ?? 'physical'} damage from ${s.name}.`,
@@ -927,7 +928,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         recordFaced(charId, state.enemy.contentId);
       }
 
-      const enemyDot = tickDots(state.enemy.statuses as TimedStatus[], logs, state.enemy.name);
+      const enemyDot = tickDots(state.enemy.statuses as TimedStatus[], logs, state.enemy.name, state.enemy.weak, state.enemy.resist);
       if (enemyDot > 0) {
         const dealtDot = absorbWithShield(state.enemy.statuses as TimedStatus[], enemyDot, logs, state.enemy.name);
         if (dealtDot > 0) {
