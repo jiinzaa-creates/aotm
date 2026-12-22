@@ -195,6 +195,7 @@ import {
   equip,
   listOnMarket,
   marketPage,
+  repair,
   salvage,
   sell,
   setKept,
@@ -2632,6 +2633,21 @@ export const routes: RouteDef[] = [
       const char = activeChar(ctx);
       const body = (ctx.body ?? {}) as { itemId?: string; confirm?: unknown; force?: unknown; confirmed?: unknown };
       const result = sell(char.id, str(body.itemId, 'Item', 64), (body.confirm ?? body.force ?? body.confirmed ?? false) as any);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/inventory/repair',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { itemId?: unknown; expectedCost?: unknown };
+      const itemId = body.itemId === undefined || body.itemId === null || body.itemId === '' ? undefined : str(body.itemId, 'Item', 64);
+      const expectedCost =
+        typeof body.expectedCost === 'number' && Number.isInteger(body.expectedCost) && body.expectedCost >= 0
+          ? body.expectedCost
+          : undefined;
+      const result = repair(char.id, itemId, expectedCost);
       return { state: buildState(char.id), message: result.message };
     },
   },

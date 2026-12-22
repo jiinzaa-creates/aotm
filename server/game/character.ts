@@ -222,6 +222,8 @@ export function loadItemBonuses(charId: string, excludeInventoryIds?: Set<string
     // rows that would leave the slots are named and skipped here.
     if (excludeInventoryIds?.has(row.id)) continue;
     const item = parseItem(row.item_json);
+    // Broken gear is still worn, but its stats stop applying until repaired.
+    if ((item.durability ?? row.durability ?? 100) <= 0) continue;
     bonuses.equipped[row.slot ?? item.slot] = item;
     const scale = 1 + item.upgrade * 0.08;
     bonuses.attack += Math.round(item.power * scale);
@@ -310,12 +312,13 @@ export function addItem(charId: string, item: ItemInstance, qty = 1, receipt?: R
   }
   const insert = (instance: ItemInstance, quantity: number) =>
     run(
-      'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, ?)',
+      'INSERT INTO inventory (id, char_id, item_json, template_id, slot, qty, listed, durability, created_at) VALUES (?, ?, ?, ?, NULL, ?, 0, ?, ?)',
       instance.id,
       charId,
       JSON.stringify(instance),
       instance.templateId,
       quantity,
+      Math.max(0, Math.min(100, Math.round(instance.durability ?? 100))),
       Date.now(),
     );
 
@@ -339,6 +342,34 @@ export function addItem(charId: string, item: ItemInstance, qty = 1, receipt?: R
     insert(index === 0 ? item : { ...item, id: uid() }, 1);
   }
   if (receipt) recordItem(charId, item.templateId, units, itemBalance(charId, item.templateId), receipt);
+}
+
+/**
+ * Wear every equipped piece by `amount` durability points. Server-side only:
+ * no client value and no appearance choice can change it. An item stops at 0
+ * (broken), never below, and is never destroyed or unequipped.
+ */
+export function wearEquipped(charId: string, amount: number): void {
+  const loss = Math.max(0, Math.round(amount));
+  if (loss <= 0) return;
+  const rows = all<InventoryRow>(
+    'SELECT * FROM inventory WHERE char_id = ? AND slot IS NOT NULL AND listed = 0',
+    charId,
+  );
+  for (const row of rows) {
+    const item = parseItem(row.item_json);
+    const current = Math.max(0, Math.min(100, Math.round(item.durability ?? row.durability ?? 100)));
+    const next = Math.max(0, current - loss);
+    if (next === current) continue;
+    item.durability = next;
+    run(
+      'UPDATE inventory SET item_json = ?, durability = ? WHERE id = ? AND char_id = ?',
+      JSON.stringify(item),
+      next,
+      row.id,
+      charId,
+    );
+  }
 }
 
 export function bagUsedSlots(charId: string): number {

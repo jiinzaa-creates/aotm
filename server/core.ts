@@ -188,6 +188,8 @@ export interface ItemInstance {
   desc: string;
   effect?: { heal?: number; energy?: number; stamina?: number; cure?: string; xp?: number; teaches?: string };
   setId?: string;
+  /** Wear percent 0-100 for equipment; absent on consumables and materials. */
+  durability?: number;
 }
 
 export interface InventoryRow {
@@ -199,6 +201,7 @@ export interface InventoryRow {
   qty: number;
   listed: number;
   kept: number;
+  durability?: number;
   created_at: number;
 }
 

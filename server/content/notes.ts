@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-22-repair-and-durability',
+    date: '2026-12-22',
+    title: 'Gear shows its wear',
+    body: 'Equipped gear now has durability. It wears a little when you take damage in a fight and more when you fall, and never wears from travel or a new look. At zero it is broken: it stays equipped and is never lost, but its stats stop counting. Repair one equipped item or all of them with gold from the Item details panel. Repairs are gold only, charged once, and listed or traded items are left alone.',
+    tags: ['play', 'items'],
+  },
+  {
     id: '2026-12-21-strong-against-what',
     date: '2026-12-21',
     title: 'Strong against what',
@@ -1330,7 +1337,7 @@ export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
 /** The seed for accounts that existed before this screen: they see one badge. */
 export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
 /** UTC day of the newest player-visible change this batch ships; the freshness guard fails if the newest note is older. */
-export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-21';
+export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-22';
 
 export function isNoteId(value: unknown): value is string {
   return typeof value === 'string' && NOTE_BY_ID.has(value);

@@ -707,6 +707,16 @@ export function ItemCard({
             {item.slotLabel}
             {item.qty > 1 ? ` · ×${item.qty}` : ''}
             {item.equipped ? ' · equipped' : ''}
+            {item.durability !== undefined
+              ? item.durability <= 0
+                ? ' · broken'
+                : ` · durability ${item.durability}%`
+              : ''}
+          </span>
+        )}
+        {compact && item.durability !== undefined && (
+          <span className="item-sub">
+            {item.durability <= 0 ? 'broken' : `${item.durability}%`}
           </span>
         )}
       </span>

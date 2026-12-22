@@ -539,6 +539,10 @@ export default function InventoryPanel({ game }: PanelProps) {
   }, [visible, groupBy]);
 
   const equippedSame = selected ? (state.inventory.equipped[selected.slot] ?? null) : null;
+  const repairAllCost = Object.values(state.inventory.equipped).reduce(
+    (sum, item) => sum + (item?.repairCost ?? 0),
+    0,
+  );
   const implemented = (item: ItemView) => isEquipment(item);
   // What using the selected consumable would do right now. The quantity chooser
   // uses this for its smart default and its live preview.
@@ -1002,6 +1006,12 @@ export default function InventoryPanel({ game }: PanelProps) {
                     {selected.element && <Chip color="var(--energy)">{selected.element}</Chip>}
                     {selected.qty > 1 && <Chip>×{selected.qty}</Chip>}
                     {selected.equipped && <Chip color="var(--good)">EQUIPPED</Chip>}
+                    {selected.durability !== undefined &&
+                      (selected.durability <= 0 ? (
+                        <Chip color="var(--danger)">BROKEN</Chip>
+                      ) : (
+                        <Chip>Durability {selected.durability}%</Chip>
+                      ))}
                     {selected.kept && <Chip color="var(--accent, #b8a9ff)">Kept</Chip>}
                     {selected.minLevel > state.character.level && (
                       <Chip color="var(--danger)">needs level {selected.minLevel}</Chip>
@@ -1010,6 +1020,11 @@ export default function InventoryPanel({ game }: PanelProps) {
                 </div>
               </div>
               <p className="item-desc">{selected.desc}</p>
+              {selected.durability !== undefined && selected.durability <= 0 && (
+                <p className="error-banner">
+                  Broken — this item's stats do not count until you repair it. It stays equipped and is never lost.
+                </p>
+              )}
 
               {equippedSame && equippedSame.inventoryId !== selected.inventoryId && (
                 <div className="compare-strip">
@@ -1050,6 +1065,12 @@ export default function InventoryPanel({ game }: PanelProps) {
                       </div>
                     ))}
                   </>
+                )}
+                {selected.durability !== undefined && (
+                  <div>
+                    <span>Durability</span>
+                    <strong className="mono">{selected.durability}%</strong>
+                  </div>
                 )}
                 <div>
                   <span>Sell value</span>
@@ -1100,6 +1121,21 @@ export default function InventoryPanel({ game }: PanelProps) {
                   onClick={() => game.act('/api/inventory/unequip', { itemId: selected.inventoryId })}
                 >
                   Unequip
+                </button>
+              )}
+              {selected.equipped && selected.durability !== undefined && selected.durability < 100 && (
+                <button
+                  className="btn"
+                  disabled={game.busy}
+                  title={`Repair for ${selected.repairCost ?? 0} gold`}
+                  onClick={() =>
+                    game.act('/api/inventory/repair', {
+                      itemId: selected.inventoryId,
+                      expectedCost: selected.repairCost ?? 0,
+                    })
+                  }
+                >
+                  Repair for {formatCount(selected.repairCost ?? 0)}g
                 </button>
               )}
               <button
@@ -1241,6 +1277,18 @@ export default function InventoryPanel({ game }: PanelProps) {
                 <p className="fineprint">Listed items leave your bag until sold or cancelled.</p>
               </div>
             </div>
+          </div>
+        )}
+        {repairAllCost > 0 && (
+          <div className="detail-actions">
+            <button
+              className="btn"
+              disabled={game.busy}
+              title={`Repair every equipped item for ${repairAllCost} gold`}
+              onClick={() => game.act('/api/inventory/repair', { expectedCost: repairAllCost })}
+            >
+              Repair all equipped for {formatCount(repairAllCost)}g
+            </button>
           </div>
         )}
       </Panel>

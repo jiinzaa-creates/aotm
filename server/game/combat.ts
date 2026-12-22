@@ -36,6 +36,7 @@ import {
   parseItem,
   removeItem,
   saveCharacter,
+  wearEquipped,
 } from './character.ts';
 import { deriveStats, elementMultiplier, mitigation, statusMods, type DerivedStats } from './formulas.ts';
 import { generateItem, rollLootTable, rollRarity } from './loot.ts';
@@ -958,6 +959,8 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
           const takenDot = absorbWithShield(state.playerStatuses as TimedStatus[], playerDot, logs, 'You');
           if (takenDot > 0) {
             char.hp -= takenDot;
+            wearEquipped(char.id, 1);
+            char.power = derivedFor(char).power;
             numbers.push({ target: 'player', amount: takenDot, kind: 'dot' });
           } else {
             logs.push({ text: 'Your ward absorbs the affliction.', kind: 'status' });
@@ -1136,6 +1139,8 @@ function enemyTurn(
   const taken = absorbWithShield(state.playerStatuses as TimedStatus[], finalDamage, logs, 'You');
   if (taken > 0) {
     char.hp -= taken;
+    wearEquipped(char.id, 1);
+    char.power = derivedFor(char).power;
     logs.push({
       text: `${label} ${taken} damage taken${state.guarding ? ' (guarded)' : ''}${res.crit ? ' — critical' : ''}.`,
       kind: 'damage',
@@ -1383,6 +1388,9 @@ function settleWorldBossVictory(char: Character, state: EncounterState, logs: Lo
 }
 
 function applyDefeat(char: Character, stats: DerivedStats, logs: LogEntry[]): void {
+  // Defeat wears every equipped piece more, but never destroys or unequips it.
+  wearEquipped(char.id, 5);
+  char.power = derivedFor(char).power;
   const penalty = Math.min(char.gold, Math.floor(char.level * 8) + 10);
   char.gold -= penalty;
   char.hp = Math.max(1, Math.round(stats.maxHp * 0.3));

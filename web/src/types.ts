@@ -194,6 +194,10 @@ export interface ItemView {
   slotLabel: string;
   value: number;
   rarityColor: string;
+  /** Wear percent 0-100 for gear; absent on consumables and materials. */
+  durability?: number;
+  /** Gold to restore this piece to 100 durability; 0 when full. */
+  repairCost?: number;
   /** Player-set keep flag. Private bag state. */
   kept?: boolean;
   /** Avatar art from the template, when it has any. */

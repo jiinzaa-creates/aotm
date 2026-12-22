@@ -82,6 +82,8 @@ export interface ItemView extends ItemInstance {
   slotLabel: string;
   value: number;
   rarityColor: string;
+  /** Gold to restore this piece to 100 durability; 0 when full, absent when it has none. */
+  repairCost?: number;
   /** Player-set keep flag. Private bag state: never shown to other players. */
   kept?: boolean;
   /** Avatar art from the template, when it has any. Null for most items. */
@@ -93,8 +95,14 @@ export function itemView(row: InventoryRow, cha = 0): ItemView {
   const item = parseItem(row.item_json);
   const bonus = Math.round(sellValue(item) * charismaSellFactor(cha));
   const ceiling = saleCeilingFor(item.templateId, cha);
+  const hasWear = (EQUIPMENT_KINDS as readonly string[]).includes(item.kind);
+  const durability = hasWear
+    ? Math.max(0, Math.min(100, Math.round(item.durability ?? row.durability ?? 100)))
+    : undefined;
   return {
     ...item,
+    durability,
+    repairCost: hasWear ? repairCostFor({ tier: item.tier, durability }) : undefined,
     inventoryId: row.id,
     qty: row.qty,
     equipped: Boolean(row.slot),
@@ -1354,8 +1362,92 @@ export function useConsumableOutOfCombat(
   });
 }
 
+export function repairCostFor(item: { tier: number; durability?: number }): number {
+  const durability = Math.max(0, Math.min(100, Math.round(item.durability ?? 100)));
+  const missing = 100 - durability;
+  if (missing <= 0) return 0;
+  return Math.max(1, Math.ceil((item.tier ?? 0) * 3 * (missing / 100)));
+}
+
 export function repairCost(equipped: ItemView[]): number {
-  return equipped.reduce((sum, item) => sum + (item?.tier ?? 0) * 3, 0);
+  return equipped.reduce((sum, item) => sum + repairCostFor(item), 0);
+}
+
+/**
+ * Repairs one equipped item or every equipped item for gold. The rows are read
+ * again inside the transaction, the gold is spent atomically with the restore,
+ * and a listed or trade-table item is never touched. The amount charged is the
+ * amount the player confirmed; if it changed in between, the action refuses.
+ */
+export function repair(
+  charId: string,
+  inventoryId?: string,
+  expectedCost?: number,
+): { character: Character; gold: number; cost: number; repaired: number; message: string } {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    let rows: InventoryRow[];
+    if (inventoryId) {
+      const row = one<InventoryRow>('SELECT * FROM inventory WHERE id = ? AND char_id = ?', inventoryId, charId);
+      if (!row) throw new HttpError(404, 'Item not found in your inventory.', 'no_item');
+      if (row.listed) throw new HttpError(400, 'Unlist the item before repairing it.', 'listed');
+      if (!row.slot) throw new HttpError(400, 'Only equipped items can be repaired.', 'not_equipped');
+      rows = [row];
+    } else {
+      rows = all<InventoryRow>(
+        'SELECT * FROM inventory WHERE char_id = ? AND slot IS NOT NULL AND listed = 0 ORDER BY created_at ASC, id ASC',
+        charId,
+      );
+    }
+    for (const row of rows) {
+      const onTrade = one<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM trade_items ti JOIN trades t ON t.id = ti.trade_id WHERE ti.inventory_id = ? AND t.status IN ('open', 'locked', 'invited')`,
+        row.id,
+      );
+      if (onTrade && onTrade.n > 0) {
+        throw new HttpError(400, 'That item is on the trade table.', 'in_trade');
+      }
+    }
+    const targets = rows
+      .map((row) => {
+        const item = parseItem(row.item_json);
+        const durability = Math.max(0, Math.min(100, Math.round(item.durability ?? row.durability ?? 100)));
+        return { row, item, durability, cost: repairCostFor({ tier: item.tier, durability }) };
+      })
+      .filter((entry) => entry.cost > 0);
+    const cost = targets.reduce((sum, entry) => sum + entry.cost, 0);
+    if (expectedCost !== undefined && expectedCost !== cost) {
+      throw new HttpError(409, 'The repair price changed. Review the new price and try again.', 'repair_cost_changed');
+    }
+    if (cost <= 0) {
+      return {
+        character: char,
+        gold: char.gold,
+        cost: 0,
+        repaired: 0,
+        message: 'Everything equipped is already at full durability.',
+      };
+    }
+    spendGold(char, cost);
+    for (const entry of targets) {
+      entry.item.durability = 100;
+      const updated = run(
+        'UPDATE inventory SET item_json = ?, durability = 100 WHERE id = ? AND char_id = ? AND listed = 0',
+        JSON.stringify(entry.item),
+        entry.row.id,
+        charId,
+      );
+      if (updated.changes !== 1) throw new HttpError(409, 'That item changed while repairing. Try again.', 'repair_changed');
+    }
+    const stats = derivedFor(char);
+    char.power = stats.power;
+    saveCharacter(char);
+    const message =
+      targets.length === 1
+        ? `Repaired ${targets[0]!.item.name} for ${cost} gold.`
+        : `Repaired ${targets.length} items for ${cost} gold.`;
+    return { character: char, gold: char.gold, cost, repaired: targets.length, message };
+  });
 }
 
 /* ----------------------------------------------------------------- buyback aliases --- */

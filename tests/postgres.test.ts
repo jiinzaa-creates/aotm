@@ -157,7 +157,7 @@ test(
       assert.equal(health.status, 200, JSON.stringify(health.body));
       assert.equal(health.body.db, 'ok');
       assert.equal(health.body.ready, true);
-      assert.equal(health.body.migrations.current, '0055');
+      assert.equal(health.body.migrations.current, '0056');
       assert.equal(health.body.migrations.pending, 0);
       const metrics = await api('/api/metrics');
       assert.equal(metrics.body.database.kind, 'postgres');
@@ -398,7 +398,7 @@ test(
         encoding: 'utf8',
       });
       assert.equal(status.status, 0, status.stderr);
-      assert.match(status.stdout, /"current": "0055"/);
+      assert.match(status.stdout, /"current": "0056"/);
       assert.match(status.stdout, /"engine": "postgres"/);
 
       // Batch 59 added 0047, so the newest rollback removes the notes marker table.
@@ -655,6 +655,7 @@ test(
             '0053',
             '0054',
             '0055',
+            '0056',
           ],
         );
         const chatScopeBack = await reapplied.query<{ n: string }>(
