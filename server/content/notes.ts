@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-22-healing-labels-match-the-mend',
+    date: '2026-12-22',
+    title: 'Healing labels now match the mend',
+    body: 'Hollow Regeneration now states that it restores 25% of your maximum health. In the arena, a healing art tooltip no longer shows a raw decimal and now says that each point of spell power increases the healing by 1%. The mastery rules now say they apply in combat, which is where mastery raises damage and healing.',
+    tags: ['play', 'abilities', 'arena'],
+  },
+  {
     id: '2026-12-22-party-loot-lands',
     date: '2026-12-22',
     title: 'Party loot lands',

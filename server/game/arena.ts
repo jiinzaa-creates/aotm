@@ -577,7 +577,9 @@ function fighterView(fighter: Fighter, rating: number, self: boolean, avatar: Av
             element: ability.element,
             power: ability.power,
             heal: ability.heal ?? 0,
-            description: ability.description,
+            description: ability.heal
+              ? `${ability.description} In the arena, each point of spell power increases this healing by 1%.`
+              : ability.description,
           }))
       : undefined,
   };

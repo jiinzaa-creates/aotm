@@ -399,7 +399,8 @@ export default function AbilitiesPanel({ game, navigate }: PanelProps) {
           <div>
             <h4>Mastery</h4>
             <p>
-              Every use counts. Mastery 10 adds 40% effectiveness to an art's damage and healing. Nothing is bought.
+              Every use in combat counts. Mastery 10 adds 40% effectiveness to an art's damage and healing there.
+              Nothing is bought.
             </p>
           </div>
           <div>

@@ -470,7 +470,7 @@ export default function ArenaPanel({ game, navigate }: PanelProps) {
                     key={ability.id}
                     className="btn tiny"
                     disabled={Boolean(pending) || waiting || !ability.ready}
-                    title={`${ability.description}${ability.heal ? ` · heals ${ability.heal}` : ''}`}
+                    title={ability.description}
                     onClick={() =>
                       void run(`ability:${ability.id}`, '/api/arena/action', {
                         matchId: match.id,

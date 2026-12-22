@@ -624,7 +624,7 @@ export const ABILITIES: AbilityDef[] = [
     tree: 'cursed',
     category: 'Recovery',
     rarity: 'rare',
-    description: 'Flesh reknits around the absence of something. Heals a quarter of your health.',
+    description: 'Flesh reknits around the absence of something. Heals 25% of your maximum health.',
     power: 0,
     cost: { energy: 20 },
     cooldown: 9,
