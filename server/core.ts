@@ -269,6 +269,8 @@ export interface EnemyAbility {
   power: number;
   element: Element;
   status?: StatusDef;
+  /** A buff the enemy gives itself, such as a ward. */
+  selfStatus?: StatusDef;
   telegraph?: boolean;
   cooldown?: number;
 }

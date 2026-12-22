@@ -445,11 +445,21 @@ function verbFor(who: string, second: string, third: string): string {
   return who === 'You' ? second : third;
 }
 
-function applyStatus(list: TimedStatus[], def: StatusDef | undefined, logs: LogEntry[], who: string): void {
+export function applyStatus(list: TimedStatus[], def: StatusDef | undefined, logs: LogEntry[], who: string): void {
   if (!def) return;
   const existing = list.find((s) => s.id === def.id);
   if (existing) {
     existing.remaining = Math.max(existing.remaining, def.rounds);
+    // A renewed ward keeps its remaining strength and tops up to the stated
+    // pool, without stacking or silently losing absorption.
+    if (def.id === 'shield') {
+      existing.power = Math.max(existing.power ?? 0, def.power ?? 0);
+      logs.push({
+        text: `${who} ${verbFor(who, 'are', 'is')} already ${def.name.toLowerCase()} — the ward is renewed.`,
+        kind: 'status',
+      });
+      return;
+    }
     existing.stacks = Math.min(5, existing.stacks + 1);
     logs.push({
       text: `${who} ${verbFor(who, 'are', 'is')} already ${def.name.toLowerCase()} — the effect deepens.`,
@@ -509,7 +519,7 @@ function damageEnemy(state: EncounterState, amount: number): void {
 
 // A ward is a finite pool: it absorbs damage up to its remaining power and
 // is consumed as it does so. Returns the damage that still gets through.
-function absorbWithShield(statuses: TimedStatus[], damage: number, logs: LogEntry[], who: string): number {
+export function absorbWithShield(statuses: TimedStatus[], damage: number, logs: LogEntry[], who: string): number {
   if (damage <= 0) return 0;
   let remaining = damage;
   for (const s of statuses) {
@@ -1243,6 +1253,7 @@ function enemyTurn(
   let power = enemy.attack * 0.8;
   let element: Element = 'physical';
   let status: StatusDef | undefined;
+  let selfStatus: StatusDef | undefined;
   let label = `${enemy.name} attacks.`;
   let usedName: string | null = null;
 
@@ -1252,6 +1263,7 @@ function enemyTurn(
       power = telegraphed.power * 1.3;
       element = telegraphed.element;
       status = telegraphed.status;
+      selfStatus = telegraphed.selfStatus;
       label = `${enemy.name} unleashes ${telegraphed.name}!`;
       usedName = telegraphed.name;
     }
@@ -1263,6 +1275,7 @@ function enemyTurn(
       power = chosen.power;
       element = chosen.element;
       status = chosen.status;
+      selfStatus = chosen.selfStatus;
       label = `${enemy.name} uses ${chosen.name}.`;
       usedName = chosen.name;
     }
@@ -1301,6 +1314,10 @@ function enemyTurn(
   } else {
     logs.push({ text: `${label} Your ward holds — no damage taken.`, kind: 'status' });
     numbers.push({ target: 'player', amount: 0, kind: res.crit ? 'crit' : element });
+  }
+
+  if (selfStatus) {
+    applyStatus(state.enemy.statuses as TimedStatus[], selfStatus, logs, enemy.name);
   }
 
   if (status && chance(state.guarding ? 0.4 : 0.8)) {

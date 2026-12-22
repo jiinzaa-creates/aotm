@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-22-wards-hold-their-stated-strength',
+    date: '2026-12-22',
+    title: 'Wards hold their stated strength',
+    body: 'Arena Ward arts now absorb damage up to the ward\'s full strength before health drops, and a depleted ward falls away. The Cinder Knight\'s Ash Bulwark now wards the knight instead of you. Reapplying an active ward renews its strength without stacking or claiming to deepen.',
+    tags: ['play', 'combat', 'arena'],
+  },
+  {
     id: '2026-12-22-quests-that-craft-talk-deliver',
     date: '2026-12-22',
     title: 'Quests can now ask you to craft, talk and deliver',

@@ -185,7 +185,7 @@ export const ENEMIES: EnemyDef[] = [
     abilities: [
       hit('Searing Greatblade', 40, 'fire'),
       hit('Ash Bulwark', 18, 'fire', {
-        status: {
+        selfStatus: {
           id: 'shield',
           name: 'Warded',
           kind: 'buff',

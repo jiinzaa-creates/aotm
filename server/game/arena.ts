@@ -696,6 +696,24 @@ function incoming(fighter: Fighter): number {
   return mult;
 }
 
+// A ward is a finite pool: absorb damage up to its remaining strength and fall
+// away when depleted. Returns the damage that still reaches health.
+function absorbWithShield(fighter: Fighter, state: MatchState, damage: number): number {
+  if (damage <= 0) return 0;
+  let remaining = damage;
+  for (const status of fighter.statuses) {
+    if (status.id === 'shield' && status.kind === 'buff' && (status.power ?? 0) > 0 && remaining > 0) {
+      const pool = status.power ?? 0;
+      const absorbed = Math.min(pool, remaining);
+      status.power = pool - absorbed;
+      remaining -= absorbed;
+      state.log.push({ text: `${fighter.name}'s ward absorbs ${absorbed} damage.`, kind: 'status' });
+    }
+  }
+  fighter.statuses = fighter.statuses.filter((status) => !(status.id === 'shield' && (status.power ?? 0) <= 0));
+  return remaining;
+}
+
 function strike(
   state: MatchState,
   attacker: Fighter,
@@ -720,9 +738,14 @@ function strike(
       base * outgoing(attacker) * mitigation * incoming(defender) * (defender.guard ? 0.5 : 1) * (crit ? 1.75 : 1),
     ),
   );
-  defender.hp = Math.max(0, defender.hp - damage);
+  const dealt = absorbWithShield(defender, state, damage);
+  if (dealt <= 0) {
+    state.log.push({ text: `${attacker.name} ${opts.label}, but ${defender.name}'s ward holds.`, kind: 'status' });
+    return;
+  }
+  defender.hp = Math.max(0, defender.hp - dealt);
   state.log.push({
-    text: `${attacker.name} ${opts.label} ${defender.name} for ${damage}${crit ? ' (critical)' : ''}.`,
+    text: `${attacker.name} ${opts.label} ${defender.name} for ${dealt}${crit ? ' (critical)' : ''}.`,
     kind: 'damage',
   });
 }
@@ -730,9 +753,11 @@ function strike(
 function tickStatuses(fighter: Fighter, state: MatchState): void {
   for (const status of fighter.statuses) {
     if (status.kind === 'dot') {
-      const damage = Math.max(1, status.damage ?? 5);
-      fighter.hp = Math.max(0, fighter.hp - damage);
-      state.log.push({ text: `${fighter.name} suffers ${damage} from ${status.name}.`, kind: 'status' });
+      const damage = absorbWithShield(fighter, state, Math.max(1, status.damage ?? 5));
+      if (damage > 0) {
+        fighter.hp = Math.max(0, fighter.hp - damage);
+        state.log.push({ text: `${fighter.name} suffers ${damage} from ${status.name}.`, kind: 'status' });
+      }
     }
     if (status.id === 'regen') {
       const healed = Math.min(fighter.maxHp - fighter.hp, status.power ?? 20);
@@ -770,8 +795,17 @@ function applyAbility(state: MatchState, actor: Fighter, target: Fighter, abilit
     if (!statusDef) continue;
     const holder = statusDef === ability.selfStatus ? actor : target;
     const existing = holder.statuses.find((status) => status.id === statusDef.id);
-    if (existing) existing.rounds = statusDef.rounds;
-    else holder.statuses.push({ ...statusDef, stacks: 1 });
+    if (existing) {
+      if (statusDef.id === 'shield') {
+        existing.rounds = Math.max(existing.rounds, statusDef.rounds);
+        existing.power = Math.max(existing.power ?? 0, statusDef.power ?? 0);
+        state.log.push({ text: `${holder.name}'s ward is renewed.`, kind: 'status' });
+        continue;
+      }
+      existing.rounds = statusDef.rounds;
+    } else {
+      holder.statuses.push({ ...statusDef, stacks: 1 });
+    }
     state.log.push({ text: `${holder.name} is ${statusDef.name}.`, kind: 'status' });
   }
 }
