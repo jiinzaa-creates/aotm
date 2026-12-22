@@ -180,6 +180,7 @@ export default function CombatStage({
 
   const enemy = encounter.enemy;
   const player = encounter.player;
+  const activeForm = state.character.activeForm;
   const telegraph = enemy.telegraph;
 
   return (
@@ -290,6 +291,15 @@ export default function CombatStage({
 
         <div className="combat-player">
           <span className="kicker">you · round {encounter.round}</span>
+          {activeForm && (
+            <p className="form-active-banner" role="status">
+              <Glyph name={activeForm.icon} size={20} />
+              <span>
+                <strong>{activeForm.name} form</strong> · {activeForm.effect} · {activeForm.remaining} round
+                {activeForm.remaining === 1 ? '' : 's'} left
+              </span>
+            </p>
+          )}
           <div className="player-bars">
             <div className="bar-with-fx">
               <Bar value={player.hp} max={player.maxHp} color="var(--hp)" label="Health" />

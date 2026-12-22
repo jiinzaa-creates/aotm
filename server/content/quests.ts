@@ -225,7 +225,7 @@ export const QUESTS: QuestDef[] = [
     prereq: ['cinder-salvage'],
     faction: 'ashen-covenant',
     objectives: [boss('o1', 'the-ashen-king', 'Unseat the Ashen King')],
-    rewards: { xp: 1400, gold: 560, ability: 'blood-sacrifice', title: 'Ashwalker', reputation: 120 },
+    rewards: { xp: 1400, gold: 560, title: 'Ashwalker', reputation: 120 },
     text: 'He burned the capital to deny it to an enemy who was already dead. He has been sitting in the ash ever since, waiting to be told it was worth it. Tell him otherwise.',
     completion:
       'The ash finally began to settle. Vale said the kingdom would need a new king, then looked at you for slightly too long.',

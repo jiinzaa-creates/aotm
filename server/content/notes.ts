@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-22-transformation-forms-earned-exclusive-visible',
+    date: '2026-12-22',
+    title: 'Transformation forms: earned, exclusive, visible',
+    body: 'Surge Art: Redline, Blood Sacrifice and Ascendant Form are now true forms. Each unlock needs its quest, a boss kill and a resource consumed once at the trainer; no gold, gem or skill-point shortcut. Existing owners keep their forms. Only one form can be active; starting another ends the old one with a clear log line, while haste, fortify, flow, clones and focus still stack. Your sheet and combat show the active form with rounds left and exact effects; arena opponents see it in statuses. Forms drain no health or energy per round. Appearance never affects form stats, unlocks or rewards.',
+    tags: ['play', 'combat', 'abilities'],
+  },
+  {
     id: '2026-12-22-wards-hold-their-stated-strength',
     date: '2026-12-22',
     title: 'Wards hold their stated strength',

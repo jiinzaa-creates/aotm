@@ -2443,7 +2443,9 @@ export const routes: RouteDef[] = [
         ? 'with a free learn'
         : result.payment === 'skill'
           ? 'for 1 skill point'
-          : `for ${result.cost} gold`;
+          : result.payment === 'form'
+            ? 'after meeting its form requirement'
+            : `for ${result.cost} gold`;
       return { state: buildState(char.id), message: `Learned ${result.ability.name} ${paid}.` };
     },
   },

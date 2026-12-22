@@ -53,6 +53,7 @@ import { sendToChar } from '../hub.ts';
 import { avatarsFor, type AvatarView } from './avatar.ts';
 import { awardFor } from './achievements.ts';
 import { blockedPeerIds, pairBlocked } from './blocks.ts';
+import { takeForm } from './forms.ts';
 
 /* ------------------------------------------------------------------ types -- */
 
@@ -794,6 +795,15 @@ function applyAbility(state: MatchState, actor: Fighter, target: Fighter, abilit
   for (const statusDef of [ability.status, ability.selfStatus]) {
     if (!statusDef) continue;
     const holder = statusDef === ability.selfStatus ? actor : target;
+    const form = takeForm(holder.statuses, statusDef, holder.name, (text) =>
+      state.log.push({ text, kind: 'status' }),
+    );
+    if (form === 'renewed') continue;
+    if (form === 'new') {
+      holder.statuses.push({ ...statusDef, stacks: 1 });
+      state.log.push({ text: `${holder.name} is ${statusDef.name}.`, kind: 'status' });
+      continue;
+    }
     const existing = holder.statuses.find((status) => status.id === statusDef.id);
     if (existing) {
       if (statusDef.id === 'shield') {

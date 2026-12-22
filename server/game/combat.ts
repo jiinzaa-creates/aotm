@@ -44,6 +44,7 @@ import { grantXp } from './progression.ts';
 import { UNTAUGHT_MAX_LEVEL } from '../content/prestige.ts';
 import { isPassOnlyItem } from '../content/pass.ts';
 import { progressQuestObjectives } from './quests.ts';
+import { takeForm } from './forms.ts';
 import { BLOODLINES } from '../content/species.ts';
 import { LOCATION_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
 import { partyForChar } from './party.ts';
@@ -447,6 +448,8 @@ function verbFor(who: string, second: string, third: string): string {
 
 export function applyStatus(list: TimedStatus[], def: StatusDef | undefined, logs: LogEntry[], who: string): void {
   if (!def) return;
+  const form = takeForm(list, def, who, (text) => logs.push({ text, kind: 'status' }));
+  if (form === 'renewed') return;
   const existing = list.find((s) => s.id === def.id);
   if (existing) {
     existing.remaining = Math.max(existing.remaining, def.rounds);

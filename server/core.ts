@@ -315,6 +315,13 @@ export interface LootEntry {
   rarityBonus?: number;
 }
 
+export interface FormRequirement {
+  questId: string;
+  bossId: string;
+  itemId: string;
+  itemQty: number;
+}
+
 export interface AbilityDef {
   id: string;
   name: string;
@@ -334,6 +341,8 @@ export interface AbilityDef {
   comboWith?: string;
   comboBonus?: number;
   heal?: number;
+  /** Transformation forms require a claimed quest, a boss kill and a consumed resource. */
+  form?: FormRequirement;
   minLevel: number;
   trainer?: string;
   questOnly?: boolean;

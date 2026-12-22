@@ -65,6 +65,13 @@ import { syncFactionRankTitle, tollWaivedFor } from './factionranks.ts';
 import { noticesUnread } from '../notices.ts';
 import { notesUnread } from './notes.ts';
 import { firstStepsFor, panelHintsFor, syncFirstSteps, type FirstStepsView } from './firstSteps.ts';
+import { activeFormFromStatuses, type ActiveFormView } from './forms.ts';
+
+const FORM_ICONS = new Map([
+  ['surge', 'surge'],
+  ['bloodlust', 'blood'],
+  ['ascension', 'wings'],
+]);
 
 /** A player in the same world, with the look their cosmetics give. */
 export type NearbyView = PresenceSummary;
@@ -114,6 +121,8 @@ export interface CharacterView {
   gearScore: number;
   /** The one active companion bonus folded into the derived numbers above. */
   companionBonus: ActiveCompanionBonus | null;
+  /** The active transformation form, if any. Forms are exclusive. */
+  activeForm: ActiveFormView | null;
   attrs: Record<string, number>;
   attributePoints: number;
   skillPoints: number;
@@ -262,6 +271,7 @@ export interface GameState {
 export function buildCharacterView(
   char: Character,
   recovery: StaminaRecovery = { regenerated: 0, nextInMs: 120_000, rateMs: 120_000 },
+  activeForm: ActiveFormView | null = null,
 ): CharacterView {
   const stats = derivedFor(char);
   const species = SPECIES_BY_ID.get(char.species);
@@ -314,6 +324,7 @@ export function buildCharacterView(
     power: stats.power,
     gearScore: stats.gearScore,
     companionBonus: activeCompanionBonus(char.id),
+    activeForm,
     attrs: stats.attrs as unknown as Record<string, number>,
     attributePoints: char.attributePoints,
     skillPoints: char.skillPoints,
@@ -461,6 +472,7 @@ export function buildState(charId: string): GameState {
   );
   const mastery = new Map(masteryRows.map((r) => [r.ability_id, r.mastery]));
   const encounter = encounterForChar(charId);
+  const activeForm = activeFormFromStatuses(encounter?.playerStatuses ?? [], FORM_ICONS);
   const world = WORLD_BY_ID.get(char.worldId);
   // One discovery read and one presence read serve both the state and its
   // counters; the response carries only what the client renders.
@@ -521,7 +533,7 @@ export function buildState(charId: string): GameState {
 
   return {
     serverNow: Date.now(),
-    character: buildCharacterView(char, recovery),
+    character: buildCharacterView(char, recovery, activeForm),
     daily: dailySummary(char),
     goalCue: goalCue(char),
     location,

@@ -1,5 +1,5 @@
 /** The ability catalogue: 6 trees, 36 arts, status library, combos. */
-import type { AbilityDef, StatusDef } from '../core.ts';
+import type { AbilityDef, FormRequirement, StatusDef } from '../core.ts';
 
 export const STATUSES: Record<string, StatusDef> = {
   burn: {
@@ -117,7 +117,7 @@ export const STATUSES: Record<string, StatusDef> = {
     kind: 'buff',
     rounds: 3,
     power: 0.3,
-    description: 'Power output pushed past safe limits.',
+    description: 'Form: +30% attack. Only one form can be active.',
   },
   flow: {
     id: 'flow',
@@ -141,7 +141,7 @@ export const STATUSES: Record<string, StatusDef> = {
     kind: 'buff',
     rounds: 4,
     power: 0.2,
-    description: 'Pain converted into output.',
+    description: 'Form: +20% attack. Only one form can be active.',
   },
   ascension: {
     id: 'ascension',
@@ -149,7 +149,7 @@ export const STATUSES: Record<string, StatusDef> = {
     kind: 'buff',
     rounds: 3,
     power: 0.25,
-    description: 'Something above the mortal scale is lending a hand.',
+    description: 'Form: +25% attack and +25% defence. Only one form can be active.',
   },
   focus: {
     id: 'focus',
@@ -160,6 +160,12 @@ export const STATUSES: Record<string, StatusDef> = {
     description: 'The next openings are obvious.',
   },
 };
+
+export const FORM_STATUS_IDS: ReadonlySet<string> = new Set(['surge', 'bloodlust', 'ascension']);
+
+export function isFormStatus(id: string): boolean {
+  return FORM_STATUS_IDS.has(id);
+}
 
 function st(id: string): StatusDef {
   const s = STATUSES[id];
@@ -186,6 +192,7 @@ interface AbilitySeed {
   comboWith?: string;
   comboBonus?: number;
   heal?: number;
+  form?: FormRequirement;
   minLevel: number;
   trainer?: string;
   questOnly?: boolean;
@@ -213,6 +220,7 @@ function A(s: AbilitySeed): AbilityDef {
     comboWith: s.comboWith,
     comboBonus: s.comboBonus,
     heal: s.heal,
+    form: s.form,
     minLevel: s.minLevel,
     trainer: s.trainer,
     questOnly: s.questOnly,
@@ -424,11 +432,13 @@ export const ABILITIES: AbilityDef[] = [
     tree: 'ki',
     category: 'Transformation',
     rarity: 'rare',
-    description: "Output pushed past the body's warranty. Devastating and briefly affordable.",
+    description:
+      "Output pushed past the body's warranty. Enter a form for 3 rounds: +30% attack. Only one form can be active; activating another ends this one.",
     power: 0,
     cost: { energy: 15 },
     cooldown: 8,
     scaling: 'wil',
+    form: { questId: 'scroll-recovery', bossId: 'orochi-echo', itemId: 'spirit-ember', itemQty: 2 },
     selfStatus: 'surge',
     minLevel: 10,
     trainer: 'instructor-ki',
@@ -607,11 +617,13 @@ export const ABILITIES: AbilityDef[] = [
     tree: 'cursed',
     category: 'Transformation',
     rarity: 'uncommon',
-    description: 'You pay in the only currency the dark respects. Attack rises for four rounds.',
+    description:
+      'Enter a form for 4 rounds: +20% attack. It costs no health, and only one form can be active; activating another ends this one.',
     power: 0,
     cost: { energy: 5 },
     cooldown: 6,
     scaling: 'wil',
+    form: { questId: 'ashen-throne', bossId: 'the-ashen-king', itemId: 'aether-dust', itemQty: 3 },
     selfStatus: 'bloodlust',
     minLevel: 3,
     trainer: 'instructor-cursed',
@@ -769,11 +781,13 @@ export const ABILITIES: AbilityDef[] = [
     tree: 'divine',
     category: 'Transformation',
     rarity: 'legendary',
-    description: 'You borrow the posture of something worshipped. Attack and defence rise.',
+    description:
+      'You borrow the posture of something worshipped. Enter a form for 3 rounds: +25% attack and +25% defence. Only one form can be active; activating another ends this one.',
     power: 0,
     cost: { energy: 30 },
     cooldown: 12,
     scaling: 'wil',
+    form: { questId: 'paper-cull', bossId: 'lantern-warden', itemId: 'void-shard', itemQty: 2 },
     selfStatus: 'ascension',
     minLevel: 22,
     trainer: 'instructor-divine',

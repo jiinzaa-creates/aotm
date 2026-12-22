@@ -12,6 +12,23 @@
 .offer-head {
   align-items: flex-start;
 }
+.form-requirements {
+  list-style: none;
+  margin: 6px 0 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: #0b0b16;
+  display: grid;
+  gap: 4px;
+  font-size: 0.78rem;
+}
+.form-requirements li.met {
+  color: var(--good);
+}
+.form-requirements li.unmet {
+  color: var(--gold);
+}
 
 @media (max-width: 720px) {
   .ability-card-head {

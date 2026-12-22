@@ -136,7 +136,7 @@ function OfferRow({
   skillPoints: number;
   affinity: string;
   busy: boolean;
-  onLearn: (pay: 'gold' | 'skill') => void;
+  onLearn: (pay: 'gold' | 'skill' | 'form') => void;
 }) {
   const shortfall = Math.max(0, offer.cost - gold);
   const affordable = shortfall === 0;
@@ -154,9 +154,34 @@ function OfferRow({
         </span>
       </div>
       <p className="fineprint">{offer.description}</p>
+      {offer.form && !offer.known && (
+        <ul className="form-requirements" aria-label="Form requirements">
+          <li className={offer.form.questMet ? 'met' : 'unmet'}>
+            {offer.form.questMet ? 'Met' : 'Missing'}: claim “{offer.form.questName}”
+          </li>
+          <li className={offer.form.bossMet ? 'met' : 'unmet'}>
+            {offer.form.bossMet ? 'Met' : 'Missing'}: defeat {offer.form.bossName}
+          </li>
+          <li className={offer.form.itemMet ? 'met' : 'unmet'}>
+            {offer.form.itemMet ? 'Met' : 'Missing'}: {offer.form.itemQty} × {offer.form.itemName} (you have{' '}
+            {offer.form.itemUnkept} unmarked)
+          </li>
+        </ul>
+      )}
       <div className="offer-foot">
         {offer.known ? (
           <Chip color="var(--good)">known · mastery {offer.mastery}</Chip>
+        ) : offer.form ? (
+          <>
+            <button
+              className="btn small"
+              disabled={busy || !offer.form.ready || Boolean(offer.locked)}
+              onClick={() => onLearn('form')}
+            >
+              {offer.form.ready && !offer.locked ? 'Unlock form' : 'Requirements not met'}
+            </button>
+            {offer.locked && <Chip color="var(--muted)">{offer.locked}</Chip>}
+          </>
         ) : offer.locked ? (
           <Chip color="var(--muted)">{offer.locked}</Chip>
         ) : (
@@ -176,7 +201,7 @@ function OfferRow({
             )}
           </>
         )}
-        {!offer.known && !offer.locked && !affordable && !canSpendPoint && (
+        {!offer.known && !offer.locked && !offer.form && !affordable && !canSpendPoint && (
           <Chip color="var(--danger)">need {shortfall.toLocaleString()} more gold</Chip>
         )}
         <span className="fineprint">{offer.trainer}</span>
@@ -389,6 +414,11 @@ export default function AbilitiesPanel({ game, navigate }: PanelProps) {
               Learn prices come from the server. Your affinity tree costs 25% less where the trainer applies the
               discount. A skill point learns an art for no gold, and an unspent free learn from the Seasoned achievement
               is used first because it cannot be saved.
+            </p>
+            <p className="fineprint">
+              Transformation forms are earned, never bought with gold or skill points. Meet the listed quest, boss and
+              resource requirements; the unmarked resource is consumed once on unlock. An active form lasts its stated
+              rounds, drains no health or energy per round, and only one form can be active at a time.
             </p>
           </>
         )}

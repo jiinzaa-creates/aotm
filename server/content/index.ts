@@ -1,6 +1,6 @@
 /** Content registry + boot-time integrity validation. Broken content refuses to boot. */
-import { ABILITIES, ABILITY_BY_ID } from './abilities.ts';
-import { BOSSES, ENEMIES, WORLD_BOSSES } from './enemies.ts';
+import { ABILITIES, ABILITY_BY_ID, FORM_STATUS_IDS } from './abilities.ts';
+import { BOSSES, BOSS_BY_ID, ENEMIES, WORLD_BOSSES } from './enemies.ts';
 import { ITEM_BY_ID, ITEM_SET_BY_ID, ITEM_SETS, ITEM_TEMPLATES, RECIPES, itemAppearanceErrors } from './items.ts';
 import { NPCS, PORTALS, LOCATION_BY_ID, LOCATIONS, WORLD_BY_ID, WORLDS } from './worlds.ts';
 import { QUESTS } from './quests.ts';
@@ -676,6 +676,44 @@ export function validateContent(): string[] {
   // Every faction rank carries exactly one thing it does: a merchant discount
   // or one structured effect, with real worlds and exact titles.
   errors.push(...factionRankErrors());
+  // Transformation forms are content: each form status belongs to one ability
+  // that names a real quest, boss and consumable resource. No quest grants a
+  // form directly, so the resource cannot be skipped.
+  const formByStatus = new Map<string, string>();
+  for (const ability of ABILITIES) {
+    if (ability.form) {
+      if (!ability.selfStatus || !FORM_STATUS_IDS.has(ability.selfStatus.id)) {
+        errors.push(`Form ability ${ability.id} needs a form selfStatus`);
+      }
+      if (!QUESTS.some((quest) => quest.id === ability.form!.questId)) {
+        errors.push(`Form ability ${ability.id} names unknown quest ${ability.form.questId}`);
+      }
+      if (!BOSS_BY_ID.has(ability.form.bossId)) {
+        errors.push(`Form ability ${ability.id} names unknown boss ${ability.form.bossId}`);
+      }
+      const item = ITEM_BY_ID.get(ability.form.itemId);
+      if (!item) errors.push(`Form ability ${ability.id} names unknown item ${ability.form.itemId}`);
+      else if (item.kind !== 'material') errors.push(`Form ability ${ability.id} needs a material resource, not ${item.kind}`);
+      if (!Number.isInteger(ability.form.itemQty) || ability.form.itemQty < 1) {
+        errors.push(`Form ability ${ability.id} needs a positive whole resource quantity`);
+      }
+    }
+    if (ability.selfStatus && FORM_STATUS_IDS.has(ability.selfStatus.id)) {
+      if (!ability.form) errors.push(`Form ability ${ability.id} needs a form requirement`);
+      const prior = formByStatus.get(ability.selfStatus.id);
+      if (prior) errors.push(`Form status ${ability.selfStatus.id} belongs to ${prior} and ${ability.id}`);
+      formByStatus.set(ability.selfStatus.id, ability.id);
+    }
+  }
+  for (const statusId of FORM_STATUS_IDS) {
+    if (!formByStatus.has(statusId)) errors.push(`Form status ${statusId} has no ability`);
+  }
+  for (const quest of QUESTS) {
+    const grant = quest.rewards.ability;
+    if (!grant) continue;
+    const granted = ABILITY_BY_ID.get(grant);
+    if (granted?.form) errors.push(`Quest ${quest.id} grants form ability ${grant} directly`);
+  }
 
   return errors;
 }

@@ -489,6 +489,15 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                 : ' This is the cap.'}
             </p>
           )}
+          {character.activeForm && (
+            <p className="companion-active-chip form-active-chip">
+              <Glyph name={character.activeForm.icon} size={20} />
+              <span>
+                <strong>{character.activeForm.name} form</strong> · {character.activeForm.effect} ·{' '}
+                {character.activeForm.remaining} round{character.activeForm.remaining === 1 ? '' : 's'} left
+              </span>
+            </p>
+          )}
           {mentorshipPair && (
             <p className="companion-active-chip mentorship-chip">
               <span>

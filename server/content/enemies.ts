@@ -1195,7 +1195,7 @@ export const BOSSES: BossDef[] = [
     abilities: [
       hit('Moonlit Maul', 184),
       hit('Blood Moon Rise', 140, 'shadow', {
-        status: {
+        selfStatus: {
           id: 'bloodlust',
           name: 'Bloodlust',
           kind: 'buff',

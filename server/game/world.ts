@@ -32,6 +32,7 @@ import { grantProfessionPoints, learnRecipe, professionTier } from './profession
 import { QUEST_BY_ID } from '../content/quests.ts';
 import { assertWorldOpen } from './cadence.ts';
 import { markSkillPointSpent } from './firstSteps.ts';
+import { consumeFormResource, formRequirementFor, type FormRequirementView } from './forms.ts';
 
 export function discoveriesFor(charId: string): Set<string> {
   return new Set(
@@ -357,6 +358,7 @@ export interface TrainerOffer {
   known: boolean;
   locked?: string;
   mastery: number;
+  form?: FormRequirementView;
 }
 
 export function trainerOffers(char: Character): TrainerOffer[] {
@@ -374,9 +376,17 @@ export function trainerOffers(char: Character): TrainerOffer[] {
       const def = ABILITY_BY_ID.get(abilityId);
       if (!def) continue;
       const discount = species?.affinity === def.tree ? 0.75 : 1;
+      const alreadyKnown = known.has(abilityId);
+      const form = def.form && !alreadyKnown ? formRequirementFor(char.id, def) ?? undefined : undefined;
       let locked: string | undefined;
-      if (def.questOnly) locked = 'This art cannot be taught — it must be earned.';
-      else if (char.level < def.minLevel) locked = `Requires level ${def.minLevel}`;
+      if (alreadyKnown) locked = undefined;
+      else if (def.questOnly) locked = 'This art cannot be taught — it must be earned.';
+      else {
+        const missing: string[] = [];
+        if (char.level < def.minLevel) missing.push(`Requires level ${def.minLevel}`);
+        if (form && !form.ready) missing.push(...form.missing);
+        if (missing.length > 0) locked = missing.join(' · ');
+      }
       offers.push({
         abilityId,
         name: def.name,
@@ -384,11 +394,12 @@ export function trainerOffers(char: Character): TrainerOffer[] {
         description: def.description,
         rarity: def.rarity,
         minLevel: def.minLevel,
-        cost: Math.round(abilityCostGold(def) * discount),
+        cost: def.form ? 0 : Math.round(abilityCostGold(def) * discount),
         trainer: npc.name,
-        known: known.has(abilityId),
+        known: alreadyKnown,
         locked,
         mastery: mastery.get(abilityId) ?? 0,
+        form,
       });
     }
   }
@@ -400,7 +411,7 @@ export interface LearnResult {
   /** Gold charged, zero when a skill point or a free learn paid. */
   cost: number;
   gold: number;
-  payment: 'gold' | 'skill' | 'free';
+  payment: 'gold' | 'skill' | 'free' | 'form';
   free: boolean;
 }
 
@@ -419,13 +430,39 @@ export function learnAbility(char: Character, abilityId: string, payment: 'gold'
   const npc = NPCS_AT(char.locationId).find((n) => (n.trains ?? []).includes(abilityId));
   if (!npc) throw new HttpError(400, 'No trainer here teaches that.', 'no_trainer');
   if (def.questOnly) throw new HttpError(400, 'That art must be earned, not bought.', 'quest_only');
-  if (char.level < def.minLevel) throw new HttpError(400, `Requires level ${def.minLevel}.`, 'low_level');
   const known = one<{ ability_id: string }>(
     'SELECT ability_id FROM abilities WHERE char_id = ? AND ability_id = ?',
     char.id,
     abilityId,
   );
   if (known) throw new HttpError(400, 'You already know that ability.', 'already_known');
+  const formRequirement = def.form ? formRequirementFor(char.id, def) : null;
+  if (char.level < def.minLevel) {
+    const extra = formRequirement && !formRequirement.ready ? ` Also missing: ${formRequirement.missing.join('; ')}.` : '';
+    throw new HttpError(400, `Requires level ${def.minLevel}.${extra}`, 'low_level');
+  }
+  if (def.form && formRequirement) {
+    if (!formRequirement.ready) {
+      throw new HttpError(
+        400,
+        `Form requirement not met: ${formRequirement.missing.join('; ')}.`,
+        'form_requirement',
+      );
+    }
+    return tx(() => {
+      const alreadyKnown = one<{ ability_id: string }>(
+        'SELECT ability_id FROM abilities WHERE char_id = ? AND ability_id = ?',
+        char.id,
+        abilityId,
+      );
+      if (alreadyKnown) throw new HttpError(400, 'You already know that ability.', 'already_known');
+      if (!consumeFormResource(char.id, def)) {
+        throw new HttpError(409, 'The form resource moved before it could be consumed.', 'item_moved');
+      }
+      teachAbility(char.id, abilityId);
+      return { ability: def, cost: 0, gold: char.gold, payment: 'form' as const, free: false };
+    });
+  }
 
   const species = SPECIES_BY_ID.get(char.species);
   const discount = species?.affinity === def.tree ? 0.75 : 1;

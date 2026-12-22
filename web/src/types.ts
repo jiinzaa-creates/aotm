@@ -375,6 +375,8 @@ export interface CharacterView {
   gearScore: number;
   /** The one active companion bonus folded into the derived numbers above. */
   companionBonus: ActiveCompanionBonus | null;
+  /** The active transformation form, if any. Forms are exclusive. */
+  activeForm: ActiveFormView | null;
   attrs: Record<AttrKey, number>;
   attributePoints: number;
   skillPoints: number;
@@ -489,6 +491,31 @@ export interface QuestOffer {
   locked?: string;
 }
 
+export interface FormRequirementView {
+  questId: string;
+  questName: string;
+  questMet: boolean;
+  bossId: string;
+  bossName: string;
+  bossMet: boolean;
+  itemId: string;
+  itemName: string;
+  itemQty: number;
+  itemHave: number;
+  itemUnkept: number;
+  itemMet: boolean;
+  missing: string[];
+  ready: boolean;
+}
+
+export interface ActiveFormView {
+  id: string;
+  name: string;
+  icon: string;
+  remaining: number;
+  effect: string;
+}
+
 export interface TrainerOffer {
   abilityId: string;
   name: string;
@@ -501,6 +528,7 @@ export interface TrainerOffer {
   known: boolean;
   locked?: string;
   mastery: number;
+  form?: FormRequirementView;
 }
 
 export interface StatusView {
@@ -509,6 +537,7 @@ export interface StatusView {
   kind: string;
   stacks: number;
   description: string;
+  remaining?: number;
 }
 
 export interface CombatView {
