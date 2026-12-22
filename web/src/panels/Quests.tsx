@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from '../game-types.ts';
 import {
   Chip,
@@ -293,13 +293,37 @@ export default function QuestsPanel({ game, boot }: PanelProps) {
                       <p className="quest-text">{quest.text}</p>
                       <div className="objective-list">
                         {quest.objectives.map((objective) => (
-                          <ProgressRow
-                            key={objective.id}
-                            label={objective.text}
-                            value={objective.done}
-                            max={objective.count}
-                            color={objective.done >= objective.count ? 'var(--good)' : 'var(--accent)'}
-                          />
+                          <Fragment key={objective.id}>
+                            <ProgressRow
+                              label={objective.text}
+                              value={objective.done}
+                              max={objective.count}
+                              color={objective.done >= objective.count ? 'var(--good)' : 'var(--accent)'}
+                            />
+                            {objective.hint && objective.done < objective.count && (
+                              <p className="fineprint objective-hint">{objective.hint}</p>
+                            )}
+                            {objective.type === 'deliver' && objective.done < objective.count && (
+                              <button
+                                className="btn tiny objective-deliver"
+                                disabled={game.busy || !objective.canDeliver}
+                                title={
+                                  objective.hint ??
+                                  `Hand over ${objective.count} × ${objective.itemName} to ${objective.npcName} in ${objective.locationName}`
+                                }
+                                onClick={() => {
+                                  const message = `Hand over ${objective.count} × ${objective.itemName} to ${objective.npcName} in ${objective.locationName}? These items will be taken from your bag.`;
+                                  if (!window.confirm(message)) return;
+                                  void game.act('/api/quests/deliver', {
+                                    questId: quest.id,
+                                    objectiveId: objective.id,
+                                  });
+                                }}
+                              >
+                                Hand over {objective.count} × {objective.itemName}
+                              </button>
+                            )}
+                          </Fragment>
                         ))}
                       </div>
                       <footer>

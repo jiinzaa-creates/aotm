@@ -15,6 +15,14 @@
   text-align: left;
 }
 
+.objective-hint {
+  margin: -2px 0 8px;
+}
+
+.objective-deliver {
+  margin: 0 0 8px;
+}
+
 @media (max-width: 720px) {
   .quest-card header {
     flex-wrap: wrap;

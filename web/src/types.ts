@@ -449,6 +449,21 @@ export interface LocationView {
   hiddenHint: string | null;
 }
 
+export interface QuestObjectiveView {
+  id: string;
+  text: string;
+  done: number;
+  count: number;
+  type: string;
+  target: string;
+  npcName?: string;
+  locationName?: string;
+  itemName?: string;
+  have?: number;
+  canDeliver?: boolean;
+  hint?: string;
+}
+
 export interface QuestView {
   id: string;
   name: string;
@@ -458,7 +473,7 @@ export interface QuestView {
   text: string;
   completion: string;
   repeatable: boolean;
-  objectives: { id: string; text: string; done: number; count: number }[];
+  objectives: QuestObjectiveView[];
   rewards: { xp: number; gold: number; item?: string; ability?: string; title?: string; reputation?: number };
 }
 

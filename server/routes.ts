@@ -191,7 +191,7 @@ import {
   unbanPlayer,
   updateCharacterProfile,
 } from './game/playermanagement.ts';
-import { abandonQuest, acceptQuest, claimMessage, claimQuest } from './game/quests.ts';
+import { abandonQuest, acceptQuest, claimMessage, claimQuest, deliverQuestItems } from './game/quests.ts';
 import {
   buyBack,
   buybackShelf,
@@ -2466,6 +2466,24 @@ export const routes: RouteDef[] = [
       const body = (ctx.body ?? {}) as { questId?: string };
       const result = claimQuest(char, str(body.questId, 'Quest', 64));
       return { state: buildState(char.id), message: claimMessage(result), rewards: result };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/quests/deliver',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { questId?: string; objectiveId?: string };
+      const result = deliverQuestItems(
+        char,
+        str(body.questId, 'Quest', 64),
+        str(body.objectiveId, 'Objective', 64),
+      );
+      return {
+        state: buildState(char.id),
+        message: result.complete ? `${result.message} ${result.questName} is ready to turn in.` : result.message,
+        delivered: result,
+      };
     },
   },
   {

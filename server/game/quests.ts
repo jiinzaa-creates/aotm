@@ -1,12 +1,25 @@
 /** Quest acceptance, objective progress, turn-in and rewards. */
 import { all, one, run } from '../db.ts';
 import { QUEST_BY_ID, QUESTS } from '../content/quests.ts';
-import { NPC_BY_ID } from '../content/worlds.ts';
+import { LOCATION_BY_ID, NPC_BY_ID, WORLD_BY_ID } from '../content/worlds.ts';
+import { ITEM_BY_ID, RECIPES } from '../content/items.ts';
 import { FACTION_BY_ID, rankForReputation } from '../content/factions.ts';
 import { ABILITY_BY_ID } from '../content/abilities.ts';
-import type { Character, QuestDef } from '../core.ts';
+import type { Character, QuestDef, QuestObjective } from '../core.ts';
 import { HttpError } from '../http.ts';
-import { addItem, grantGold, safeJson, saveCharacter, teachAbility } from './character.ts';
+import {
+  addItem,
+  consumeUnkeptItems,
+  countMaterials,
+  countUnkeptMaterials,
+  grantGold,
+  loadCharacterOrThrow,
+  safeJson,
+  saveCharacter,
+  teachAbility,
+} from './character.ts';
+import { worldIsOpen } from './cadence.ts';
+import { learnedRecipeIds, recipeLock } from './professions.ts';
 import { eventModifiers } from './events.ts';
 import { generateItem } from './loot.ts';
 import { grantXp } from './progression.ts';
@@ -40,6 +53,21 @@ export interface QuestProgressEntry {
   total: number;
 }
 
+export interface QuestObjectiveView {
+  id: string;
+  text: string;
+  done: number;
+  count: number;
+  type: QuestObjective['type'];
+  target: string;
+  npcName?: string;
+  locationName?: string;
+  itemName?: string;
+  have?: number;
+  canDeliver?: boolean;
+  hint?: string;
+}
+
 export interface QuestView {
   id: string;
   name: string;
@@ -48,7 +76,7 @@ export interface QuestView {
   world: string;
   text: string;
   completion: string;
-  objectives: { id: string; text: string; done: number; count: number }[];
+  objectives: QuestObjectiveView[];
   rewards: QuestDef['rewards'];
   repeatable: boolean;
 }
@@ -73,10 +101,73 @@ export function questsFor(charId: string): QuestRow[] {
   return all<QuestRow>('SELECT * FROM quests WHERE char_id = ? ORDER BY accepted_at ASC', charId);
 }
 
+function objectiveView(
+  char: Character,
+  learned: Set<string>,
+  objective: QuestObjective,
+  doneRaw: number,
+): QuestObjectiveView {
+  const done = Math.min(Math.max(0, doneRaw), objective.count);
+  const view: QuestObjectiveView = {
+    id: objective.id,
+    text: objective.text,
+    done,
+    count: objective.count,
+    type: objective.type,
+    target: objective.target,
+  };
+  if (done >= objective.count) return view;
+
+  if (objective.type === 'craft') {
+    const recipe = RECIPES.find((entry) => entry.output === objective.target);
+    if (!recipe) {
+      view.hint = 'No recipe makes this item.';
+    } else {
+      const lock = recipeLock(char, learned, recipe);
+      if (lock) view.hint = lock;
+      else if (char.level < recipe.minLevel) view.hint = `Requires level ${recipe.minLevel}.`;
+    }
+  } else if (objective.type === 'talk') {
+    const npc = NPC_BY_ID.get(objective.target);
+    const loc = npc ? LOCATION_BY_ID.get(npc.locationId) : undefined;
+    const world = loc ? WORLD_BY_ID.get(loc.worldId) : undefined;
+    if (npc && loc && world && !worldIsOpen(world.id)) {
+      view.hint = `${npc.name} is in ${world.name}, which is closed.`;
+    }
+  } else if (objective.type === 'deliver') {
+    const item = ITEM_BY_ID.get(objective.target);
+    const npc = objective.npc ? NPC_BY_ID.get(objective.npc) : undefined;
+    const loc = npc ? LOCATION_BY_ID.get(npc.locationId) : undefined;
+    const world = loc ? WORLD_BY_ID.get(loc.worldId) : undefined;
+    const itemName = item?.name ?? objective.target;
+    const npcName = npc?.name ?? objective.npc ?? 'the quest giver';
+    view.itemName = itemName;
+    view.npcName = npcName;
+    view.locationName = loc?.name ?? 'the quest location';
+    const have = countUnkeptMaterials(char.id, objective.target);
+    const total = countMaterials(char.id, objective.target);
+    view.have = have;
+    if (world && loc && !worldIsOpen(world.id)) {
+      view.hint = `${npcName} is in ${world.name}, which is closed.`;
+    } else if (loc && char.locationId !== loc.id) {
+      view.hint = `Stand with ${npcName} in ${view.locationName} to hand these over.`;
+    } else if (have < objective.count) {
+      view.hint =
+        total >= objective.count
+          ? `You have ${have} of ${objective.count} ${itemName} unkept. Unmark the kept ones first.`
+          : `You have ${have} of ${objective.count} ${itemName}.`;
+    }
+    view.canDeliver = !view.hint && have >= objective.count;
+  }
+  return view;
+}
+
 export function activeQuestViews(charId: string): QuestView[] {
   // A claimed quest is finished: the panel counts it under completed, so it must
   // not sit in the in-progress list labelled active.
   const rows = questsFor(charId).filter((row) => row.status !== 'claimed');
+  const char = loadCharacterOrThrow(charId);
+  const learned = learnedRecipeIds(charId);
   const out: QuestView[] = [];
   for (const row of rows) {
     const def = QUEST_BY_ID.get(row.quest_id);
@@ -92,12 +183,7 @@ export function activeQuestViews(charId: string): QuestView[] {
       completion: def.completion,
       repeatable: def.repeatable,
       rewards: def.rewards,
-      objectives: def.objectives.map((o) => ({
-        id: o.id,
-        text: o.text,
-        done: Math.min(progress[o.id] ?? 0, o.count),
-        count: o.count,
-      })),
+      objectives: def.objectives.map((o) => objectiveView(char, learned, o, progress[o.id] ?? 0)),
     });
   }
   return out;
@@ -132,6 +218,8 @@ export function completedQuestViews(charId: string): QuestView[] {
         text: o.text,
         done: o.count,
         count: o.count,
+        type: o.type,
+        target: o.target,
       })),
     });
   }
@@ -227,6 +315,8 @@ export function acceptQuest(char: Character, questId: string): QuestView {
   }
 
   const progress = questRow(char.id, questId)!;
+  const progressJson = safeJson<Record<string, number>>(progress.progress_json, {});
+  const learned = learnedRecipeIds(char.id);
   return {
     id: def.id,
     name: def.name,
@@ -237,18 +327,15 @@ export function acceptQuest(char: Character, questId: string): QuestView {
     completion: def.completion,
     repeatable: def.repeatable,
     rewards: def.rewards,
-    objectives: def.objectives.map((o) => ({
-      id: o.id,
-      text: o.text,
-      done: safeJson<Record<string, number>>(progress.progress_json, {})[o.id] ?? 0,
-      count: o.count,
-    })),
+    objectives: def.objectives.map((o) => objectiveView(char, learned, o, progressJson[o.id] ?? 0)),
   };
 }
 
+export type ProgressObjectiveType = Exclude<QuestObjective['type'], 'deliver'>;
+
 export function progressQuestObjectives(
   charId: string,
-  type: 'kill' | 'gather' | 'visit' | 'boss',
+  type: ProgressObjectiveType,
   target: string,
   count: number,
 ): QuestProgressEntry[] {
@@ -282,6 +369,93 @@ export function progressQuestObjectives(
     });
   }
   return updates;
+}
+
+export interface DeliverResult {
+  message: string;
+  questName: string;
+  itemName: string;
+  qty: number;
+  npcName: string;
+  complete: boolean;
+}
+
+/**
+ * Hand the exact items named by a deliver objective to its NPC. The bag is
+ * checked and the items are consumed inside one transaction, so a short or
+ * racing bag leaves the quest and inventory unchanged.
+ */
+export function deliverQuestItems(char: Character, questId: string, objectiveId: string): DeliverResult {
+  return tx(() => {
+    const def = QUEST_BY_ID.get(questId);
+    if (!def) throw new HttpError(404, 'Unknown quest.', 'no_quest');
+    const objective = def.objectives.find((o) => o.id === objectiveId && o.type === 'deliver');
+    if (!objective) throw new HttpError(404, 'That is not a hand-in objective.', 'no_deliver');
+    const npc = objective.npc ? NPC_BY_ID.get(objective.npc) : undefined;
+    const item = ITEM_BY_ID.get(objective.target);
+    if (!npc || !item) throw new HttpError(400, 'That hand-in is broken.', 'bad_quest');
+
+    const current = loadCharacterOrThrow(char.id);
+    if (current.locationId !== npc.locationId) {
+      throw new HttpError(400, `You must stand with ${npc.name} to hand these over.`, 'wrong_location');
+    }
+    const row = questRow(current.id, questId);
+    if (!row) throw new HttpError(400, 'You have not taken that quest.', 'no_quest');
+    if (row.status === 'claimed') throw new HttpError(400, 'Already claimed.', 'claimed');
+    const progress = safeJson<Record<string, number>>(row.progress_json, {});
+    if ((progress[objective.id] ?? 0) >= objective.count) {
+      throw new HttpError(409, 'That hand-in is already complete.', 'already_delivered');
+    }
+    if (row.status !== 'active') {
+      throw new HttpError(400, 'That quest is not waiting for a hand-in.', 'bad_status');
+    }
+
+    const owned = countMaterials(current.id, objective.target);
+    const usable = countUnkeptMaterials(current.id, objective.target);
+    if (usable < objective.count) {
+      if (owned >= objective.count) {
+        throw new HttpError(
+          400,
+          `You have ${usable} of ${objective.count} × ${item.name} unkept. Unmark the kept ones first if you mean to hand them over.`,
+          'kept',
+        );
+      }
+      throw new HttpError(
+        400,
+        `You need ${objective.count} × ${item.name}; you have ${owned}.`,
+        'no_items',
+      );
+    }
+
+    const consumed = consumeUnkeptItems(current.id, objective.target, objective.count, {
+      kind: 'quest',
+      refType: 'quest_deliver',
+      refId: `${def.id}:${objective.id}`,
+    });
+    if (!consumed) throw new HttpError(409, 'Those items moved before they could be handed over.', 'item_moved');
+
+    progress[objective.id] = objective.count;
+    const complete = def.objectives.every((o) => (progress[o.id] ?? 0) >= o.count);
+    const updated = run(
+      'UPDATE quests SET progress_json = ?, status = ?, completed_at = ? WHERE id = ? AND status = ?',
+      JSON.stringify(progress),
+      complete ? 'complete' : 'active',
+      complete ? Date.now() : null,
+      row.id,
+      'active',
+    );
+    if (updated.changes !== 1) {
+      throw new HttpError(409, 'That quest changed before the hand-in.', 'quest_changed');
+    }
+    return {
+      message: `You hand over ${objective.count} × ${item.name} to ${npc.name}.`,
+      questName: def.name,
+      itemName: item.name,
+      qty: objective.count,
+      npcName: npc.name,
+      complete,
+    };
+  });
 }
 
 export interface ClaimResult {

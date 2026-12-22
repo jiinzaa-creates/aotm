@@ -11,7 +11,7 @@ import { NPC_BY_ID } from '../content/worlds.ts';
 import type { Character, DialogueDef, DialogueNodeDef } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { safeJson } from './character.ts';
-import { questsFor } from './quests.ts';
+import { progressQuestObjectives, questsFor, type QuestProgressEntry } from './quests.ts';
 import { awardFor } from './achievements.ts';
 import { oracleFirstStepsLine, showFirstSteps } from './firstSteps.ts';
 
@@ -41,6 +41,8 @@ export interface DialogueChooseResult {
   flags: string[];
   /** True when this answer brought a dismissed First Steps card back. */
   reshown: boolean;
+  /** Active quests this completed answer advanced, if any. */
+  questProgress?: QuestProgressEntry[];
 }
 
 interface DialogueStateRow {
@@ -193,10 +195,12 @@ export function chooseDialogue(
   if (choice.nextNodeId === null) {
     // Closing the conversation clears the current node but keeps the flags.
     saveState(char.id, def.id, '', [...flags], at);
+    // Finishing the conversation, not merely opening it, advances a talk quest.
+    const questProgress = progressQuestObjectives(char.id, 'talk', def.npcId, 1);
     // The end of a tree is the event: finish, all fourteen, and the Oracle's
     // number are checked from these two tables, never from the client.
     awardFor(char.id);
-    return { ended: true, node: null, flags: [...flags], reshown };
+    return { ended: true, node: null, flags: [...flags], reshown, questProgress };
   }
 
   const next = nodeOf(def, choice.nextNodeId);

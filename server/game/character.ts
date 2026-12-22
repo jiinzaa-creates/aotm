@@ -411,6 +411,48 @@ export function removeItem(charId: string, itemId: string, qty = 1, receipt?: Re
   return true;
 }
 
+export function consumeUnkeptItems(
+  charId: string,
+  templateId: string,
+  qty: number,
+  receipt?: ReceiptContext,
+): boolean {
+  if (!Number.isInteger(qty) || qty <= 0) return false;
+  const rows = all<InventoryRow>(
+    "SELECT * FROM inventory WHERE char_id = ? AND listed = 0 AND template_id = ? AND (kept = 0 OR kept IS NULL) ORDER BY created_at ASC",
+    charId,
+    templateId,
+  );
+  let remaining = qty;
+  for (const row of rows) {
+    if (remaining <= 0) break;
+    const take = Math.min(row.qty, remaining);
+    remaining -= take;
+    let changed = false;
+    if (take >= row.qty) {
+      const removed = run(
+        'DELETE FROM inventory WHERE id = ? AND char_id = ? AND listed = 0 AND qty = ?',
+        row.id,
+        charId,
+        row.qty,
+      );
+      changed = removed.changes === 1;
+    } else {
+      const updated = run(
+        'UPDATE inventory SET qty = qty - ? WHERE id = ? AND char_id = ? AND listed = 0 AND qty >= ?',
+        take,
+        row.id,
+        charId,
+        take,
+      );
+      changed = updated.changes === 1;
+    }
+    if (!changed) return false;
+    if (receipt) recordItem(charId, templateId, take, itemBalance(charId, templateId), receipt);
+  }
+  return remaining === 0;
+}
+
 export function countMaterials(charId: string, templateId: string): number {
   const row = one<{ total: number | null }>(
     'SELECT SUM(qty) AS total FROM inventory WHERE char_id = ? AND listed = 0 AND template_id = ?',

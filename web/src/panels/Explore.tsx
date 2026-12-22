@@ -59,9 +59,16 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
     // Asking the Oracle for the first step can bring a hidden card back. The
     // dialogue answer carries the signal; the card itself is read from state.
     if (result.reshown) void game.refresh();
+    const questProgress = result.questProgress as
+      | { questName: string; done: number; total: number }[]
+      | undefined;
+    if (questProgress?.length) {
+      for (const entry of questProgress) game.toast(`Quest updated: ${entry.questName} (${entry.done}/${entry.total})`);
+    }
     const node = result.node as DialogueNodeView | undefined;
     if (result.ended || !node) {
       setTalk(null);
+      if (result.ended) void game.refresh();
       return;
     }
     setTalk({ ...talk, node });

@@ -435,12 +435,16 @@ export interface DialogueDef {
   nodes: DialogueNodeDef[];
 }
 
+export type QuestObjectiveType = 'kill' | 'gather' | 'visit' | 'boss' | 'craft' | 'talk' | 'deliver';
+
 export interface QuestObjective {
   id: string;
-  type: 'kill' | 'gather' | 'visit' | 'boss';
+  type: QuestObjectiveType;
   target: string;
   count: number;
   text: string;
+  /** For deliver objectives: the NPC who receives the items. */
+  npc?: string;
 }
 
 export interface QuestDef {

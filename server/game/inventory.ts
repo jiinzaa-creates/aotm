@@ -38,6 +38,7 @@ import { charismaSellFactor, sellValue } from './formulas.ts';
 import { saleCeilingFor } from './shop.ts';
 import { blockedPeerIds, pairBlocked } from './blocks.ts';
 import { grantXp } from './progression.ts';
+import { progressQuestObjectives } from './quests.ts';
 import { violatesBareHands } from './prestige.ts';
 import { itemBalance, recordGold, recordItem, recordXp } from './receipts.ts';
 
@@ -796,11 +797,13 @@ export function craft(charId: string, recipeId: string): CraftResult {
       points: recipe.tier,
     });
 
+    const questUpdates = progressQuestObjectives(charId, 'craft', recipe.output, qty);
     const qualityLabel = RARITY_BY_ID.get(quality)?.name ?? quality;
     const parts = [`Crafted ${qty} × ${item.name}${quality !== 'common' ? ` (${qualityLabel})` : ''}.`];
     if (refunded) parts.push(`Refunded 1 × ${refunded}.`);
     if (award.tierUp) parts.push(`${PROFESSION_LABELS[recipe.profession]} reached ${award.tierName}.`);
     if (award.learned.length > 0) parts.push(`New recipe: ${award.learned.join(', ')}.`);
+    for (const update of questUpdates) parts.push(`Quest updated: ${update.questName} (${update.done}/${update.total}).`);
 
     return {
       character: char,

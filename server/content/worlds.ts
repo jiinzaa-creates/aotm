@@ -1045,6 +1045,7 @@ export const NPCS: NpcDef[] = [
     title: 'Instructor of Divine Arts',
     greeting: 'Light does not care whether you deserve it. Use that responsibly.',
     trains: ['smite', 'radiant-mend', 'sanctuary', 'judgment', 'ascendant-form'],
+    quests: ['mercy-in-measure', 'ask-before-you-pour', 'the-draught-delivered'],
   },
   {
     id: 'instructor-tech',

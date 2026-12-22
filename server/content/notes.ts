@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-22-quests-that-craft-talk-deliver',
+    date: '2026-12-22',
+    title: 'Quests can now ask you to craft, talk and deliver',
+    body: 'Quest objectives now include crafting, finishing a conversation, and handing items to an NPC. A new three-quest chain from Cantor Elyn in the Hall of Instructors teaches all three. The quest panel names who and where to find for talk and hand-in steps, says plainly when a recipe or world is not ready, and asks before taking the exact items a hand-in requires.',
+    tags: ['play', 'quests', 'items', 'world'],
+  },
+  {
     id: '2026-12-22-healing-labels-match-the-mend',
     date: '2026-12-22',
     title: 'Healing labels now match the mend',

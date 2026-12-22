@@ -17,6 +17,22 @@ const gather = (id: string, target: string, count: number, text: string) => ({
 });
 const visit = (id: string, target: string, text: string) => ({ id, type: 'visit' as const, target, count: 1, text });
 const boss = (id: string, target: string, text: string) => ({ id, type: 'boss' as const, target, count: 1, text });
+const craft = (id: string, target: string, count: number, text: string) => ({
+  id,
+  type: 'craft' as const,
+  target,
+  count,
+  text,
+});
+const talk = (id: string, target: string, text: string) => ({ id, type: 'talk' as const, target, count: 1, text });
+const deliver = (id: string, item: string, npc: string, count: number, text: string) => ({
+  id,
+  type: 'deliver' as const,
+  target: item,
+  npc,
+  count,
+  text,
+});
 
 export const QUESTS: QuestDef[] = [
   {
@@ -78,6 +94,63 @@ export const QUESTS: QuestDef[] = [
     text: 'Warden Maelin keeps the hedge at Hedgegate and has opinions about it. Report to her. She will put you to work; that is how the Frontier says hello.',
     completion:
       "Maelin looks you over the way farmers look at weather. 'Oracle sent you,' she says. 'Then you can hold a blade. The hedge is pushing again.'",
+  },
+  {
+    id: 'mercy-in-measure',
+    name: 'Mercy in Measure',
+    world: 'crossroads',
+    giver: 'instructor-divine',
+    giverName: 'Cantor Elyn',
+    minLevel: 1,
+    repeatable: false,
+    prereq: [],
+    objectives: [
+      craft('o1', 'minor-potion', 2, 'Brew 2 Minor Healing Draughts at the crafting bench'),
+    ],
+    rewards: { xp: 100, gold: 35 },
+    text: 'Light is not a lecture. Brew two minor healing draughts at the crafting bench. The recipe is known from your first day: two measures of aether dust and a little gold. Bring them back, and bring your hands steady.',
+    completion:
+      "Two draughts, clean and sealed. 'Good,' Elyn says. 'A mercy you can measure is a mercy you can trust.'",
+  },
+  {
+    id: 'ask-before-you-pour',
+    name: 'Ask Before You Pour',
+    world: 'crossroads',
+    giver: 'instructor-divine',
+    giverName: 'Cantor Elyn',
+    minLevel: 1,
+    repeatable: false,
+    prereq: ['mercy-in-measure'],
+    objectives: [
+      talk('o1', 'the-oracle', 'Finish a conversation with The Oracle in Nexus Plaza'),
+    ],
+    rewards: { xp: 120, gold: 45 },
+    text: 'The Oracle in Nexus Plaza has watched more legends end than you have begun. Go and finish a conversation with her. Ask what a healed wound is for. Do not stop at the first door; leave only when you have your answer.',
+    completion:
+      "You return with the Oracle's answer folded small. Elyn nods. 'Now you know who the draught is for.'",
+  },
+  {
+    id: 'the-draught-delivered',
+    name: 'The Draught Delivered',
+    world: 'crossroads',
+    giver: 'instructor-divine',
+    giverName: 'Cantor Elyn',
+    minLevel: 1,
+    repeatable: false,
+    prereq: ['ask-before-you-pour'],
+    objectives: [
+      deliver(
+        'o1',
+        'minor-potion',
+        'the-oracle',
+        2,
+        'Hand 2 Minor Healing Draughts to The Oracle in Nexus Plaza',
+      ),
+    ],
+    rewards: { xp: 200, gold: 75 },
+    text: 'Take two minor healing draughts to The Oracle in Nexus Plaza and hand them over. She will not say thank you. She will write something down, which from her is the same.',
+    completion:
+      "The Oracle takes both draughts and sets them beside the fountain. 'For the next one who arrives worse off than you did,' she says. Elyn will want to hear that you did not spill a drop.",
   },
   {
     id: 'hedge-patrol',

@@ -283,6 +283,22 @@ export function validateContent(): string[] {
         errors.push(`Quest ${q.id} gather target missing: ${o.target}`);
       if (o.type === 'visit' && !LOCATION_BY_ID.has(o.target))
         errors.push(`Quest ${q.id} visit target missing: ${o.target}`);
+      if (o.type === 'craft' && !RECIPES.some((recipe) => recipe.output === o.target))
+        errors.push(`Quest ${q.id} craft target missing recipe: ${o.target}`);
+      if (o.type === 'talk') {
+        if (!NPCS.some((npc) => npc.id === o.target)) {
+          errors.push(`Quest ${q.id} talk target missing: ${o.target}`);
+        } else if (!DIALOGUES.some((dialogue) => dialogue.npcId === o.target)) {
+          errors.push(`Quest ${q.id} talk target has no dialogue: ${o.target}`);
+        }
+      }
+      if (o.type === 'deliver') {
+        if (!ITEM_BY_ID.has(o.target)) errors.push(`Quest ${q.id} deliver item missing: ${o.target}`);
+        if (!o.npc) errors.push(`Quest ${q.id} deliver objective needs an NPC`);
+        else if (!NPCS.some((npc) => npc.id === o.npc)) {
+          errors.push(`Quest ${q.id} deliver NPC missing: ${o.npc}`);
+        }
+      }
     }
     for (const pre of q.prereq)
       if (!QUESTS.some((x) => x.id === pre)) errors.push(`Quest ${q.id} prereq missing: ${pre}`);
