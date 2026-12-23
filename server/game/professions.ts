@@ -54,8 +54,8 @@ export function learnedRecipeIds(charId: string): Set<string> {
 
 /**
  * True when the character knows a recipe. `known` recipes are known from the
- * first day; a `tier` recipe is known at its tier; a `gather` or `salvage`
- * recipe needs the row its trigger wrote.
+ * first day; a `tier` recipe is known at its tier; a `gather`, `fish` or
+ * `salvage` recipe needs the row its trigger wrote.
  */
 export function recipeLearned(char: Character, learned: Set<string>, recipe: RecipeDef): boolean {
   if (recipe.discovery === 'known') return true;
@@ -83,6 +83,9 @@ export function discoveryHint(recipe: RecipeDef): string {
   const condition = recipe.discoverOn;
   if (condition?.kind === 'gather') {
     return `Gather ${ITEM_BY_ID.get(condition.itemId)?.name ?? condition.itemId} once.`;
+  }
+  if (condition?.kind === 'fish') {
+    return `Catch ${ITEM_BY_ID.get(condition.itemId)?.name ?? condition.itemId} once.`;
   }
   if (condition?.kind === 'salvage') {
     return `Salvage a piece of equipment of tier ${condition.minTier} or higher.`;

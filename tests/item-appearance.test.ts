@@ -21,8 +21,8 @@ test('the appearance data passes every boot check', () => {
   assert.deepEqual(failures, [], 'validateContent() reports no item art problem');
 });
 
-test('the catalog is 73 items, 57 of them equippable', () => {
-  assert.equal(ITEM_TEMPLATES.length, 73);
+test('the catalog is 82 items, 57 of them equippable', () => {
+  assert.equal(ITEM_TEMPLATES.length, 82);
   assert.equal(EQUIPPABLE.length, 57);
   const perSlot = (slot: string): number => EQUIPPABLE.filter((item) => item.slot === slot).length;
   assert.deepEqual(
@@ -79,7 +79,7 @@ test('every art path stays inside the avatar tree with a unique file', () => {
 
 test('a consumable, material or manual is never worn and has no appearance', () => {
   const never = ITEM_TEMPLATES.filter((item) => item.slot === 'none');
-  assert.equal(never.length, 16);
+  assert.equal(never.length, 25);
   for (const item of never) {
     assert.equal(item.appearance, undefined, `${item.id} is not worn and must not claim a layer`);
   }

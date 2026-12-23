@@ -307,6 +307,39 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
               <p className="fineprint">6 stamina per attempt. Mastery of gathering is tracked under Character.</p>
             </>
           )}
+
+          {location.fishingSpots?.map((spot) => (
+            <div key={spot.id} className="fishing-spot">
+              <p className="kicker">Fishing · {spot.name}</p>
+              <p className="fineprint">{spot.description}</p>
+              <p className="fineprint">
+                {spot.stamina} stamina per cast, only while you stand at this spot. One server roll picks one result from the
+                exact odds below; an empty result still costs the stamina.
+              </p>
+              <div className="fishing-odds">
+                {spot.odds.map((odd) => (
+                  <div key={odd.itemId ?? 'empty'} className={`fishing-odd${odd.itemId ? '' : ' is-empty'}`}>
+                    <Glyph name={odd.icon} size={14} />
+                    <span>{odd.name}</span>
+                    <strong className="mono">{Math.round(odd.chance * 100)}%</strong>
+                  </div>
+                ))}
+              </div>
+              <button
+                className="btn"
+                disabled={game.busy}
+                onClick={() => game.act('/api/world/fish', { spotId: spot.id })}
+              >
+                <Glyph name="fish" size={16} /> Cast line at {spot.name}
+                <small>{spot.stamina} stamina · one roll from the odds above</small>
+              </button>
+              <p className="fineprint">
+                A catch goes to your bag and pays 1 fishing point, or 2 for a tier 3 or higher catch. Catches are materials
+                used by some alchemy and smithing recipes, or sold to merchants like other materials. Rank and title are under
+                Character.
+              </p>
+            </div>
+          ))}
         </Panel>
 
         <Panel

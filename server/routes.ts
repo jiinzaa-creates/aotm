@@ -78,6 +78,7 @@ import { buildState } from './game/state.ts';
 import { maintenanceExempt, maintenanceState, setMaintenanceState } from './maintenance.ts';
 import { equipmentBySlot, paperdollPreview } from './game/paperdoll.ts';
 import { learnAbility, gather, rest, scout, travel } from './game/world.ts';
+import { fish } from './game/fishing.ts';
 import {
   enterDungeonRoom,
   performAction,
@@ -539,6 +540,7 @@ const adminProfileSchema = schema.object({
   professions: schema
     .object({
       gathering: schema.int({ min: 0, max: UNBOUNDED }).optional(),
+      fishing: schema.int({ min: 0, max: UNBOUNDED }).optional(),
       smithing: schema.int({ min: 0, max: UNBOUNDED }).optional(),
       alchemy: schema.int({ min: 0, max: UNBOUNDED }).optional(),
     })
@@ -2295,6 +2297,16 @@ export const routes: RouteDef[] = [
       const body = (ctx.body ?? {}) as { itemId?: string };
       const result = gather(char.id, str(body.itemId, 'Resource', 64));
       return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/world/fish',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const body = (ctx.body ?? {}) as { spotId?: string };
+      const result = fish(char.id, str(body.spotId, 'Fishing spot', 64));
+      return { state: buildState(char.id), message: result.message, fishing: result };
     },
   },
   {

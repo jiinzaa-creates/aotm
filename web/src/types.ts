@@ -402,7 +402,7 @@ export interface CharacterView {
 
 /** One trade's tier, progress and unlocks, as the server derives them. */
 export interface ProfessionView {
-  id: 'gathering' | 'smithing' | 'alchemy';
+  id: 'gathering' | 'fishing' | 'smithing' | 'alchemy';
   label: string;
   points: number;
   tier: number;
@@ -448,6 +448,13 @@ export interface LocationView {
   }[];
   npcs: NpcView[];
   resources: { id: string; name: string }[];
+  fishingSpots: {
+    id: string;
+    name: string;
+    description: string;
+    stamina: number;
+    odds: { itemId: string | null; name: string; icon: string; weight: number; chance: number }[];
+  }[];
   enemies: { id: string; name: string; level: number; archetype: string; hp: number; icon: string }[];
   boss: { id: string; name: string; level: number; worldBoss: boolean; hp: number; maxHp: number | null } | null;
   hiddenHint: string | null;
@@ -1206,7 +1213,7 @@ export interface Codex {
     description: string;
     profession: 'smithing' | 'alchemy';
     tier: number;
-    discovery: 'known' | 'tier' | 'gather' | 'salvage';
+    discovery: 'known' | 'tier' | 'gather' | 'fish' | 'salvage';
     /** True when the output is gear, so quality can roll. */
     rollsQuality: boolean;
     /** The exact condition that reveals an undiscovered recipe. */

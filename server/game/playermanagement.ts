@@ -18,6 +18,7 @@ import { logger } from '../logger.ts';
 import { ABILITIES, ABILITY_BY_ID } from '../content/abilities.ts';
 import { FACTION_BY_ID, FACTIONS, rankForReputation } from '../content/factions.ts';
 import { RARITY_BY_ID, ITEM_BY_ID } from '../content/items.ts';
+import { PROFESSION_IDS, type ProfessionId } from '../content/professions.ts';
 import {
   BACKGROUNDS,
   BACKGROUNDS_BY_ID,
@@ -922,7 +923,7 @@ export interface CharacterProfileInput {
   skillPoints?: number;
   attributePoints?: number;
   prestige?: number;
-  professions?: Partial<Record<'gathering' | 'smithing' | 'alchemy', number>>;
+  professions?: Partial<Record<ProfessionId, number>>;
   titles?: string[];
   faction?: string;
   factionRank?: number;
@@ -942,7 +943,7 @@ export interface AbilityUpdateResult {
   changed: boolean;
 }
 
-const PROFESSION_KEYS = ['gathering', 'smithing', 'alchemy'] as const;
+const PROFESSION_KEYS: readonly ProfessionId[] = PROFESSION_IDS;
 const ALIGNMENTS = ['order', 'balance', 'chaos'] as const;
 
 function bonusText(bonus: Partial<Attributes>): string {

@@ -162,11 +162,11 @@ test('a fresh character has every goal open and nothing pinned', () => {
   assert.equal(view.counts.pinned, 0);
   assert.equal(view.counts.completed, 0);
   assert.equal(view.counts.max, MAX_PINNED_GOALS);
-  assert.equal(view.counts.soloTotal, 24, '24 of the 28 goals can be finished without a guild');
+  assert.equal(view.counts.soloTotal, 25, '25 of the 29 goals can be finished without a guild');
   const allRows = [...view.short, ...view.medium, ...view.long];
   const guildRows = allRows.filter((row) => row.needsGuild).map((row) => row.key).sort();
   assert.deepEqual(guildRows, ['guild-join', 'guild-level-2', 'guild-level-4', 'guild-war-chest']);
-  assert.equal(allRows.filter((row) => !row.needsGuild).length, 24);
+  assert.equal(allRows.filter((row) => !row.needsGuild).length, 25);
   const panel = readFileSync('web/src/panels/Goals.tsx', 'utf8');
   assert.match(panel, /needs a guild/);
   assert.match(panel, /goals can be finished alone/);

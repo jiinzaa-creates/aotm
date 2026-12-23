@@ -38,6 +38,7 @@ import { travelCompanionContentErrors } from './travelcompanions.ts';
 import { mentorshipContentErrors } from './mentorship.ts';
 import { noteContentErrors } from './notes.ts';
 import { dungeonContentErrors } from './dungeons.ts';
+import { fishingContentErrors } from './fishing.ts';
 
 /** Bumped when the bootstrap payload gains content, so a cached client refetches it. */
 export const CONTENT_VERSION = '1.1.0';
@@ -475,7 +476,7 @@ export function validateContent(): string[] {
   }
 
   const trades = new Set(['smithing', 'alchemy']);
-  const discoveries = new Set(['known', 'tier', 'gather', 'salvage']);
+  const discoveries = new Set(['known', 'tier', 'gather', 'fish', 'salvage']);
   for (const r of RECIPES) {
     if (!ITEM_BY_ID.has(r.output)) errors.push(`Recipe ${r.id} output missing ${r.output}`);
     for (const m of r.materials) if (!ITEM_BY_ID.has(m.id)) errors.push(`Recipe ${r.id} material missing ${m.id}`);
@@ -485,11 +486,13 @@ export function validateContent(): string[] {
     }
     if (!discoveries.has(r.discovery)) errors.push(`Recipe ${r.id} names unknown discovery ${String(r.discovery)}`);
     if (r.discovery === 'tier' && r.tier < 1) errors.push(`Recipe ${r.id} is found at a tier it can never reach`);
-    if (r.discovery === 'gather' || r.discovery === 'salvage') {
+    if (r.discovery === 'gather' || r.discovery === 'fish' || r.discovery === 'salvage') {
       const condition = r.discoverOn;
       if (!condition) errors.push(`Recipe ${r.id} is discovered by a condition it does not name`);
       else if (condition.kind === 'gather' && !ITEM_BY_ID.has(condition.itemId)) {
         errors.push(`Recipe ${r.id} is discovered by gathering missing ${condition.itemId}`);
+      } else if (condition.kind === 'fish' && !ITEM_BY_ID.has(condition.itemId)) {
+        errors.push(`Recipe ${r.id} is discovered by catching missing ${condition.itemId}`);
       } else if (condition.kind === 'salvage' && (condition.minTier < 1 || condition.minTier > 5)) {
         errors.push(`Recipe ${r.id} is discovered by an impossible salvage tier`);
       }
@@ -663,6 +666,9 @@ export function validateContent(): string[] {
   // Every dungeon location owns a valid run: local enemies, 3 to 5 rooms and
   // a final mini-boss built from an existing definition.
   errors.push(...dungeonContentErrors());
+  // Fishing spots name real locations and real material catches, with honest
+  // weights and 6 to 10 catches across the set.
+  errors.push(...fishingContentErrors());
   errors.push(...passRewardErrors());
   errors.push(...itemAppearanceErrors());
   errors.push(...speciesFeatureErrors());
@@ -747,3 +753,4 @@ export * from './companions.ts';
 export * from './travelcompanions.ts';
 export * from './mentorship.ts';
 export * from './notes.ts';
+export * from './fishing.ts';

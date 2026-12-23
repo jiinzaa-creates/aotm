@@ -296,8 +296,10 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     // while random names and market rows move the exact size.
     // Faction-war history now loads through its own route instead of the state
     // payload, and Batch 99 deduplicated buyback/presence aliases. Measured
-    // size is 25,868 bytes, under the 27k ceiling.
-    assert.ok(Buffer.byteLength(raw) < 27_000, `state payload is ${Buffer.byteLength(raw)} bytes`);
+    // size was 25,868 bytes under the 27k ceiling. Fishing adds the fourth
+    // profession view to the sheet (measured at 27,332 bytes), so the ceiling
+    // moves to 28k rather than dropping a trade the Character sheet renders.
+    assert.ok(Buffer.byteLength(raw) < 28_000, `state payload is ${Buffer.byteLength(raw)} bytes`);
     assert.equal(JSON.parse(raw).character.name, characterName);
     assert.match(String(plain.headers.get('vary')), /Accept-Encoding/i);
 

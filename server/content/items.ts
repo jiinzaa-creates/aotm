@@ -1036,6 +1036,116 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     desc: 'A shard drawn thin enough to sew. It resents the needle.',
   },
 
+  /* fishing catches ------------------------------------------------------ */
+  {
+    id: 'rust-minnow',
+    name: 'Rust Minnow',
+    slot: 'none',
+    kind: 'material',
+    tier: 1,
+    power: 0,
+    defense: 0,
+    icon: 'beast',
+    minLevel: 1,
+    desc: 'A small fish that has eaten more rust than water. Common at the Dustport docks.',
+  },
+  {
+    id: 'coolant-eel',
+    name: 'Coolant Eel',
+    slot: 'none',
+    kind: 'material',
+    tier: 2,
+    power: 0,
+    defense: 0,
+    icon: 'beast',
+    minLevel: 1,
+    desc: 'Slick with sump runoff. Alchemists render it into a sharp tonic.',
+  },
+  {
+    id: 'brass-carp',
+    name: 'Brass Carp',
+    slot: 'none',
+    kind: 'material',
+    tier: 3,
+    power: 0,
+    defense: 0,
+    icon: 'shard',
+    minLevel: 10,
+    desc: 'Its scales ring like a struck bell. Smiths prize the metal in its fins.',
+  },
+  {
+    id: 'glassfin',
+    name: 'Glassfin',
+    slot: 'none',
+    kind: 'material',
+    tier: 2,
+    power: 0,
+    defense: 0,
+    icon: 'frost',
+    minLevel: 1,
+    desc: 'A pale fish with a glass-clear fin that bends light into old reflections.',
+  },
+  {
+    id: 'prism-ray',
+    name: 'Prism Ray',
+    slot: 'none',
+    kind: 'material',
+    tier: 3,
+    power: 0,
+    defense: 0,
+    icon: 'orb',
+    minLevel: 10,
+    desc: 'A flat ray that splits lamplight into seven quiet colours.',
+  },
+  {
+    id: 'hourglass-sturgeon',
+    name: 'Hourglass Sturgeon',
+    slot: 'none',
+    kind: 'material',
+    tier: 3,
+    power: 0,
+    defense: 0,
+    icon: 'beast',
+    minLevel: 10,
+    desc: 'An ancient sturgeon with sand trapped in its scales; its roe keeps time.',
+  },
+  {
+    id: 'choirfish',
+    name: 'Choirfish',
+    slot: 'none',
+    kind: 'material',
+    tier: 3,
+    power: 0,
+    defense: 0,
+    icon: 'beast',
+    minLevel: 10,
+    desc: 'A blind fish that hums one low note from the drowned choir’s register.',
+  },
+  {
+    id: 'tidewell-roe',
+    name: 'Tidewell Roe',
+    slot: 'none',
+    kind: 'material',
+    tier: 4,
+    power: 0,
+    defense: 0,
+    icon: 'orb',
+    minLevel: 20,
+    desc: 'A clutch of pale roe; alchemists say it keeps a body steady against the tide.',
+  },
+  {
+    id: 'drowned-pearl',
+    name: 'Drowned Pearl',
+    slot: 'none',
+    kind: 'material',
+    tier: 4,
+    power: 0,
+    defense: 0,
+    icon: 'shard',
+    minLevel: 20,
+    desc: 'A dark pearl carried up from the cathedral floor. It is warm, and it is listening.',
+  },
+
   /* consumables ---------------------------------------------------------- */
   {
     id: 'minor-potion',
@@ -1229,15 +1339,18 @@ export const AFFIX_BY_ID = new Map(AFFIXES.map((a) => [a.id, a]));
 
 /**
  * A recipe belongs to one trade, sits at one tier of it, and is found in one of
- * four ways. `known` is learned from the first day (the four recipes that always
- * shipped); `tier` is learned the moment the trade reaches that tier; `gather`
- * and `salvage` are learned once by doing the named thing and are then kept
- * forever. Discovery is deterministic: no roll ever decides whether a recipe is
- * known, so no player pays for a rumour.
+ * five ways. `known` is learned from the first day (the four recipes that always
+ * shipped); `tier` is learned the moment the trade reaches that tier; `gather`,
+ * `fish` and `salvage` are learned once by doing the named thing and are then
+ * kept forever. Discovery is deterministic: no roll ever decides whether a
+ * recipe is known, so no player pays for a rumour.
  */
 export type RecipeProfession = 'smithing' | 'alchemy';
-export type RecipeDiscovery = 'known' | 'tier' | 'gather' | 'salvage';
-export type RecipeCondition = { kind: 'gather'; itemId: string } | { kind: 'salvage'; minTier: number };
+export type RecipeDiscovery = 'known' | 'tier' | 'gather' | 'fish' | 'salvage';
+export type RecipeCondition =
+  | { kind: 'gather'; itemId: string }
+  | { kind: 'fish'; itemId: string }
+  | { kind: 'salvage'; minTier: number };
 
 export interface RecipeDef {
   id: string;
@@ -1528,6 +1641,58 @@ export const RECIPES: RecipeDef[] = [
     tier: 3,
     discovery: 'gather',
     discoverOn: { kind: 'gather', itemId: 'aether-dust' },
+  },
+  /* ------------------------------------------------------------- fishing --- */
+  {
+    id: 'brew-coolant-tonic',
+    name: 'Brew Coolant Tonic',
+    output: 'energy-tonic',
+    qty: 2,
+    gold: 35,
+    materials: [
+      { id: 'coolant-eel', qty: 1 },
+      { id: 'aether-dust', qty: 1 },
+    ],
+    minLevel: 4,
+    description: 'The eel gives the tonic its bite; the dust keeps the bite from spreading.',
+    profession: 'alchemy',
+    tier: 2,
+    discovery: 'fish',
+    discoverOn: { kind: 'fish', itemId: 'coolant-eel' },
+  },
+  {
+    id: 'brew-tide-draught',
+    name: 'Brew Tidewell Draught',
+    output: 'greater-potion',
+    qty: 1,
+    gold: 55,
+    materials: [
+      { id: 'tidewell-roe', qty: 1 },
+      { id: 'aether-dust', qty: 2 },
+      { id: 'beast-hide', qty: 1 },
+    ],
+    minLevel: 10,
+    description: 'Roe and dust, strained through hide. It closes a wound the way a tide closes a footprint.',
+    profession: 'alchemy',
+    tier: 3,
+    discovery: 'tier',
+  },
+  {
+    id: 'forge-pearl-charm',
+    name: 'Forge Pearl Charm',
+    output: 'hunter-tag',
+    qty: 1,
+    gold: 80,
+    materials: [
+      { id: 'drowned-pearl', qty: 1 },
+      { id: 'iron-ingot', qty: 1 },
+      { id: 'beast-hide', qty: 1 },
+    ],
+    minLevel: 10,
+    description: 'A drowned pearl set in an iron tag. The cord is new; the weight is old.',
+    profession: 'smithing',
+    tier: 3,
+    discovery: 'tier',
   },
 ];
 

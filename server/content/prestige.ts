@@ -11,6 +11,7 @@
  * `server/game/prestige.ts`; the boot checks in `server/content/index.ts` refuse
  * a keepsake or a vow that names something the game cannot apply.
  */
+import { PROFESSION_IDS, PROFESSION_LABELS, type ProfessionId } from './professions.ts';
 
 /** A character may start a new journey only at this level. */
 export const PRESTIGE_GATE_LEVEL = 50;
@@ -89,11 +90,10 @@ export const KEEPSAKES: KeepsakeDef[] = [
 
 export const KEEPSAKE_BY_ID = new Map(KEEPSAKES.map((entry) => [entry.id, entry]));
 
-export const PROFESSION_CHOICES: { id: 'gathering' | 'smithing' | 'alchemy'; label: string }[] = [
-  { id: 'gathering', label: 'Gathering' },
-  { id: 'smithing', label: 'Smithing' },
-  { id: 'alchemy', label: 'Alchemy' },
-];
+export const PROFESSION_CHOICES: { id: ProfessionId; label: string }[] = PROFESSION_IDS.map((id) => ({
+  id,
+  label: PROFESSION_LABELS[id],
+}));
 
 export type ConstraintId = 'bare-hands' | 'lone-road' | 'untaught' | 'ascetic';
 

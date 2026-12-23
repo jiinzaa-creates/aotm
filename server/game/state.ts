@@ -57,6 +57,7 @@ import { dailySummary, type DailySummary } from './daily.ts';
 import { goalCue } from './goals.ts';
 import { syncAchievementRewards } from './achievements.ts';
 import { professionViewsFor, type ProfessionView } from '../content/professions.ts';
+import { FISHING_SPOTS_BY_LOCATION, FISHING_STAMINA, fishingOdds } from '../content/fishing.ts';
 import { prestigeSummary, type PrestigeSummary } from './prestige.ts';
 import { mailUnread } from './mail.ts';
 import { bountyBoard } from './bounties.ts';
@@ -183,6 +184,13 @@ export interface LocationView {
     dialogueId: string | null;
   }[];
   resources: { id: string; name: string }[];
+  fishingSpots: {
+    id: string;
+    name: string;
+    description: string;
+    stamina: number;
+    odds: { itemId: string | null; name: string; icon: string; weight: number; chance: number }[];
+  }[];
   enemies: { id: string; name: string; level: number; archetype: string; hp: number; icon: string }[];
   boss: { id: string; name: string; level: number; worldBoss: boolean; hp: number; maxHp: number | null } | null;
   hiddenHint: string | null;
@@ -446,6 +454,22 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
       dialogueId: DIALOGUE_BY_NPC.get(n.id)?.id ?? null,
     })),
     resources: location.resources.map((id) => ({ id, name: ITEM_BY_ID.get(id)?.name ?? id })),
+    fishingSpots: (FISHING_SPOTS_BY_LOCATION.get(location.id) ?? []).map((spot) => ({
+      id: spot.id,
+      name: spot.name,
+      description: spot.description,
+      stamina: FISHING_STAMINA,
+      odds: fishingOdds(spot).map((entry) => {
+        const item = entry.itemId ? ITEM_BY_ID.get(entry.itemId) : undefined;
+        return {
+          itemId: entry.itemId,
+          name: item?.name ?? (entry.itemId ? entry.itemId : 'Nothing'),
+          icon: item?.icon ?? 'fish',
+          weight: entry.weight,
+          chance: entry.chance,
+        };
+      }),
+    })),
     enemies: location.enemies
       .map((id) => ENEMY_BY_ID.get(id))
       .filter((d): d is NonNullable<typeof d> => Boolean(d))

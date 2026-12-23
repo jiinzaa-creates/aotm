@@ -18,6 +18,7 @@
  */
 import type { Character } from '../core.ts';
 import { PASS_TIERS } from './pass.ts';
+import { PROFESSION_IDS } from './professions.ts';
 
 export type GoalKind =
   'quest' | 'achievement' | 'dialogue' | 'pass' | 'faction' | 'guild' | 'profession' | 'collection' | 'custom';
@@ -141,7 +142,7 @@ export const GOAL_KINDS: GoalKind[] = [
   'custom',
 ];
 
-export const GOAL_PROFESSIONS = ['gathering', 'smithing', 'alchemy'] as const;
+export const GOAL_PROFESSIONS: readonly string[] = PROFESSION_IDS;
 
 export const GOAL_HORIZONS: { id: GoalHorizon; label: string; description: string }[] = [
   { id: 'short', label: 'Short-term', description: 'A session or two.' },
@@ -290,6 +291,16 @@ export const GOALS: GoalDef[] = [
     horizon: 'short',
     ref: { professions: ['smithing', 'alchemy'] },
     progress: profession(['smithing', 'alchemy'], 1),
+  },
+  {
+    key: 'first-catch',
+    kind: 'profession',
+    name: 'First Catch',
+    desc: 'Land one fish at any fishing spot.',
+    icon: 'beast',
+    horizon: 'short',
+    ref: { professions: ['fishing'] },
+    progress: profession(['fishing'], 1),
   },
   {
     key: 'three-worlds',

@@ -121,15 +121,15 @@ function craftError(charId: string, recipeId: string): { code?: string; message:
 
 /* --------------------------------------------------------------- content -- */
 
-test('content validates and the books hold sixteen recipes', () => {
+test('content validates and the books hold nineteen recipes', () => {
   assert.deepEqual(validateContent(), [], 'content validates');
-  assert.equal(RECIPES.length, 16, 'sixteen recipes ship');
-  assert.equal(new Set(RECIPES.map((recipe) => recipe.id)).size, 16, 'recipe ids are unique');
+  assert.equal(RECIPES.length, 19, 'nineteen recipes ship');
+  assert.equal(new Set(RECIPES.map((recipe) => recipe.id)).size, 19, 'recipe ids are unique');
 
   for (const recipe of RECIPES) {
     assert.ok(recipe.tier >= 1 && recipe.tier <= 5, `${recipe.id} has a real tier`);
     assert.ok(recipe.profession === 'smithing' || recipe.profession === 'alchemy');
-    if (recipe.discovery === 'gather' || recipe.discovery === 'salvage') {
+    if (recipe.discovery === 'gather' || recipe.discovery === 'fish' || recipe.discovery === 'salvage') {
       assert.ok(recipe.discoverOn, `${recipe.id} names what reveals it`);
     }
   }

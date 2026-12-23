@@ -1430,7 +1430,7 @@ export default function InventoryPanel({ game }: PanelProps) {
           )}
         </div>
         <p className="fineprint">
-          Gathering ranks up as you collect; materials come from locations, enemies and the market.
+          Gathering and fishing rank up in the field; crafting ranks up at the bench. Materials come from locations, fishing spots, enemies and the market.
         </p>
       </Panel>
     </div>

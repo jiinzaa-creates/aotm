@@ -179,7 +179,7 @@ export function createCharacter(userId: string, input: CreateInput): Character {
 
   const id = uid();
   const now = Date.now();
-  const profession = { gathering: 0, smithing: 0, alchemy: 0 };
+  const profession = { gathering: 0, fishing: 0, smithing: 0, alchemy: 0 };
 
   const char: Character = {
     id,

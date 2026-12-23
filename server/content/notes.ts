@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-23-fishing-fourth-profession',
+    date: '2026-12-23',
+    title: 'Fishing joins as a fourth profession',
+    body: 'Fishing is a fourth profession. Cast at Dustport Docks, Mirror Harbour Shallows or Drowned Cathedral Tidepool; each cast costs 6 stamina and requires standing at that spot. Each spot prints its exact catch odds, and one server roll picks it. A catch enters your bag and pays 1 fishing point (2 for tier 3+ catches); an empty cast still costs 6 stamina and pays nothing. No bait, rods or paid boosts exist. Catches feed new alchemy and smithing recipes and sell like other materials. Existing characters keep points and start fishing at 0; rank and title are under Character; recipes are in the Codex.',
+    tags: ['play', 'professions', 'world'],
+  },
+  {
     id: '2026-12-23-heavy-attacks-respect-agility',
     date: '2026-12-23',
     title: 'Heavy attacks now respect enemy agility',

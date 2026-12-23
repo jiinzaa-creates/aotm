@@ -87,7 +87,7 @@ The sheet patch accepts:
 - **Progression** — `level` (1 or more, no ceiling), `xp` (whole, below that level's requirement),
   `skillPoints`, `attributePoints`, `prestige` (0 or more, no ceiling).
 - **Attributes** — any of the ten, each 1 or more with no ceiling.
-- **Professions** — gathering, smithing and alchemy, 0 or more with no ceiling.
+- **Professions** — gathering, fishing, smithing and alchemy, 0 or more with no ceiling.
 - **Social** — `titles` (up to 40, trimmed and de-duplicated), `faction` (empty string clears it),
   `factionRep` (0 or more, no ceiling) and `factionRank` (0–4; an omitted rank follows reputation).
 

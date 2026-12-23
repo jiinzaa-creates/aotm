@@ -87,6 +87,7 @@ const ALIASES: Record<string, string> = {
   shard: 'shard',
   shard2: 'shard',
   beast: 'beast',
+  fish: 'beast',
   wolf: 'beast',
   hound: 'beast',
   mechhound: 'beast',

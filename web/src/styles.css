@@ -1550,6 +1550,37 @@ textarea {
   border-color: #3a3a5e;
   color: var(--ink);
 }
+.fishing-spot {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fishing-odds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+}
+.fishing-odd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #0d0d1a;
+  color: var(--ink-2);
+  font-size: 0.71875rem;
+}
+.fishing-odd strong {
+  margin-left: auto;
+  color: var(--ink);
+}
+.fishing-odd.is-empty {
+  color: var(--ink-3);
+}
 
 .enemy-list {
   display: flex;

@@ -1,5 +1,5 @@
 /**
- * The three trades, their five tiers and what each tier unlocks.
+ * The four trades, their five tiers and what each tier unlocks.
  *
  * A profession is still one counter in `profession_json`, exactly as it shipped:
  * this module turns that counter into a tier and prints the unlock. Nothing here
@@ -12,12 +12,13 @@
  */
 import type { RarityId } from '../core.ts';
 
-export type ProfessionId = 'gathering' | 'smithing' | 'alchemy';
+export type ProfessionId = 'gathering' | 'fishing' | 'smithing' | 'alchemy';
 
-export const PROFESSION_IDS: ProfessionId[] = ['gathering', 'smithing', 'alchemy'];
+export const PROFESSION_IDS: ProfessionId[] = ['gathering', 'fishing', 'smithing', 'alchemy'];
 
 export const PROFESSION_LABELS: Record<ProfessionId, string> = {
   gathering: 'Gathering',
+  fishing: 'Fishing',
   smithing: 'Smithing',
   alchemy: 'Alchemy',
 };
@@ -35,6 +36,13 @@ export const TIER_NAMES: Record<ProfessionId, string[]> = {
     'Master Gatherer',
     'Grandmaster Gatherer',
   ],
+  fishing: [
+    'Novice Angler',
+    'Apprentice Angler',
+    'Journeyman Angler',
+    'Master Angler',
+    'Grandmaster Angler',
+  ],
   smithing: ['Novice Smith', 'Apprentice Smith', 'Journeyman Smith', 'Master Smith', 'Grandmaster Smith'],
   alchemy: [
     'Novice Alchemist',
@@ -48,6 +56,7 @@ export const TIER_NAMES: Record<ProfessionId, string[]> = {
 /** The title a trade pays at tier 5, through the existing titles list. */
 export const TIER_TITLES: Record<ProfessionId, string> = {
   gathering: TIER_NAMES.gathering[MAX_TIER - 1]!,
+  fishing: TIER_NAMES.fishing[MAX_TIER - 1]!,
   smithing: TIER_NAMES.smithing[MAX_TIER - 1]!,
   alchemy: TIER_NAMES.alchemy[MAX_TIER - 1]!,
 };
@@ -168,13 +177,18 @@ export function professionView(profession: ProfessionId, rawPoints: number): Pro
   };
 }
 
-/** All three trades, always in the same order. */
+/** All four trades, always in the same order. */
 export function professionViewsFor(counters: Record<string, number>): ProfessionView[] {
   return PROFESSION_IDS.map((id) => professionView(id, counters[id] ?? 0));
 }
 
 /** What a tier gives, in the words the client shows. */
 export function tierUnlocks(profession: ProfessionId, tier: number): string[] {
+  if (profession === 'fishing') {
+    const lines = [`Fishing tier ${tier}: catch odds and stamina cost stay the same at every tier.`];
+    if (tier >= 5) lines.push(`Title: ${TIER_TITLES.fishing}.`);
+    return lines;
+  }
   const lines: string[] = [`Tier ${tier} recipes.`];
   if (tier >= 2) {
     if (profession === 'smithing') lines.push('Crafted gear can roll Uncommon.');

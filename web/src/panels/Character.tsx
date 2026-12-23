@@ -1257,7 +1257,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                     </button>
                   }
                 >
-                  No trade practised yet. Gather, craft or salvage to start one.
+                  No trade practised yet. Gather, fish, craft or salvage to start one.
                 </Empty>
               ) : (
                 <div className="profession-list">
