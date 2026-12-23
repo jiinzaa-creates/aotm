@@ -38,7 +38,7 @@ import {
   saveCharacter,
   wearEquipped,
 } from './character.ts';
-import { deriveStats, elementMultiplier, mitigation, statusMods, type DerivedStats } from './formulas.ts';
+import { attackHitChance, deriveStats, elementMultiplier, mitigation, statusMods, type DerivedStats } from './formulas.ts';
 import { generateItem, rollLootTable, rollRarity } from './loot.ts';
 import { grantXp } from './progression.ts';
 import { UNTAUGHT_MAX_LEVEL } from '../content/prestige.ts';
@@ -777,7 +777,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
 
     switch (input.action) {
       case 'attack': {
-        if (!chance(0.93 + (stats.attrs.dex - enemyStats.agility) * 0.004)) {
+        if (!chance(attackHitChance(stats.attrs.dex, enemyStats.agility, 'attack'))) {
           logs.push({ text: `${enemyStats.name} turns the strike aside.`, kind: 'action' });
           break;
         }
@@ -813,7 +813,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
       case 'heavy': {
         if (char.stamina < HEAVY_COST) throw new HttpError(400, 'Not enough stamina for a heavy attack.', 'no_stamina');
         char.stamina -= HEAVY_COST;
-        if (!chance(0.84 + stats.attrs.dex * 0.004)) {
+        if (!chance(attackHitChance(stats.attrs.dex, enemyStats.agility, 'heavy'))) {
           logs.push({ text: `Your heavy attack goes wide. ${enemyStats.name} steps aside.`, kind: 'action' });
           break;
         }
@@ -997,7 +997,7 @@ export function performAction(charId: string, input: ActionInput): ActionResult 
         if (ability.selfStatus) applyStatus(state.playerStatuses as TimedStatus[], ability.selfStatus, logs, 'You');
 
         if (ability.power > 0) {
-          if (!chance(0.92 + (stats.attrs.dex - enemyStats.agility) * 0.004)) {
+          if (!chance(attackHitChance(stats.attrs.dex, enemyStats.agility, 'ability'))) {
             logs.push({ text: `${enemyStats.name} slips the technique.`, kind: 'action' });
           } else {
             const res = rollDamage({

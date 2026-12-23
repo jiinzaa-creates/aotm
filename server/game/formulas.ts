@@ -43,6 +43,20 @@ export function companionFactor(companion: CompanionModifier | null | undefined,
   return 1 + Math.max(0, Math.min(5, companion.pct)) / 100;
 }
 
+export type HitActionKind = 'attack' | 'ability' | 'heavy';
+
+/**
+ * Campaign hit chance for one player action. Dexterity opposes enemy Agility
+ * at 0.4 percentage points per point, additive. There is no floor or ceiling:
+ * a result at or above 1 always lands and at or below 0 never lands, matching
+ * `chance()`. Heavy uses the same enemy-Agility term with an 84% base, so it
+ * stays exactly 9 percentage points below a plain strike.
+ */
+export function attackHitChance(dex: number, enemyAgility: number, kind: HitActionKind = 'attack'): number {
+  const base = kind === 'heavy' ? 0.84 : kind === 'ability' ? 0.92 : 0.93;
+  return base + (dex - enemyAgility) * 0.004;
+}
+
 export interface DerivedStats {
   maxHp: number;
   maxEnergy: number;

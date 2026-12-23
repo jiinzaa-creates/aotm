@@ -82,7 +82,10 @@ spellPower = focusPower  + int*1.7 + wis*0.8 + level*1.2 + setPower
 defense    = armorDef + vit*0.9 + level*0.8 + setDefense
 critChance = 0.04 + per*0.006 + gearCrit (cap 0.55)
 evasion    = 0.03 + agi*0.005 (cap 0.40)
-hitChance  = clamp(0.92 + (dex - enemyAgi)*0.004, 0.55, 0.99)
+hitChance  = 0.93 + (dex - enemyAgi)*0.004    (plain; uncapped)
+abilityHit = 0.92 + (dex - enemyAgi)*0.004    (damaging art; uncapped)
+heavyHit   = 0.84 + (dex - enemyAgi)*0.004    (heavy; uncapped)
+arenaHit   = 0.93 - defenderEvasion - evadeBonus   (arena attack and heavy; uncapped; evadeBonus 0.25)
 
 raw        = ability.power * (1 + scalingStat*0.035) + (physical? attack : spellPower) * ability.coeff
 afterDef   = raw * (100 / (100 + defense*1.6))
@@ -90,6 +93,9 @@ afterElem  = afterDef * (weak 1.5 | resist 0.55 | immune 0 | neutral 1)
 afterCrit  = afterElem * (crit ? 1.75 : 1)
 final      = round(afterCrit * rand(0.9, 1.1))
 ```
+
+Campaign hit chance has no floor or ceiling: a result at or above 1 always lands
+and at or below 0 never lands (the same roll `chance()` gives).
 
 A plain strike and a heavy blow use the equipped weapon's `element` (unarmed and
 physical weapons stay physical); abilities use their own element. Enemies weak to
@@ -103,7 +109,9 @@ chance), `poison`, `bound` (cannot evade, -25% evasion), `weaken` (-25% outgoing
 (abilities locked), `fortify` (+40% defense), `mark` (+15% damage taken).
 
 Guard: incoming × 0.45 this round, +20% energy regen. Evade: +50% evasion this round,
-next attack against you checks twice. Heavy: 1.55× power, −18% accuracy, 12 stamina.
+next attack against you checks twice. Heavy: 1.55× power, 84% base hit chance and
+the same enemy-Agility term as a plain strike (9 percentage points less accurate),
+12 stamina.
 
 ## 6. Progression math
 

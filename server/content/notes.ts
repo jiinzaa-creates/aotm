@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-23-heavy-attacks-respect-agility',
+    date: '2026-12-23',
+    title: 'Heavy attacks now respect enemy agility',
+    body: 'A heavy attack now uses the same enemy agility as a plain strike, so the button\'s "less accurate" note stays true against fast enemies. A heavy attack stays 9 percentage points harder to land than a plain strike against the same target. No other attack, ability or arena rule changed.',
+    tags: ['play', 'combat'],
+  },
+  {
     id: '2026-12-23-travel-companions-ease-the-road',
     date: '2026-12-23',
     title: 'Travel companions ease the road',
