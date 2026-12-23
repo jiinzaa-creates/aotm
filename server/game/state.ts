@@ -27,7 +27,7 @@ import {
   saveCharacter,
 } from './character.ts';
 import { activeCompanionBonus, type ActiveCompanionBonus } from './companionbonus.ts';
-import { applyOutOfCombatStaminaRegen, travelStaminaCost, type StaminaRecovery } from './stamina.ts';
+import { applyOutOfCombatStaminaRegen, type StaminaRecovery } from './stamina.ts';
 import { xpToNext } from './formulas.ts';
 import { activeEventViews, type EventView } from './events.ts';
 import { activeQuestViews, availableQuests, completedQuestViews, questCounts } from './quests.ts';
@@ -66,6 +66,13 @@ import { noticesUnread } from '../notices.ts';
 import { notesUnread } from './notes.ts';
 import { firstStepsFor, panelHintsFor, syncFirstSteps, type FirstStepsView } from './firstSteps.ts';
 import { activeFormFromStatuses, type ActiveFormView } from './forms.ts';
+import {
+  activeTravelCompanionFor,
+  travelCompanionsFor,
+  travelStaminaQuote,
+  type TravelCompanionChip,
+  type TravelCompanionsView,
+} from './travelcompanions.ts';
 
 const FORM_ICONS = new Map([
   ['surge', 'surge'],
@@ -123,6 +130,8 @@ export interface CharacterView {
   companionBonus: ActiveCompanionBonus | null;
   /** The active transformation form, if any. Forms are exclusive. */
   activeForm: ActiveFormView | null;
+  /** The earned travel companion easing stamina costs, if one is active. */
+  activeTravelCompanion: TravelCompanionChip | null;
   attrs: Record<string, number>;
   attributePoints: number;
   skillPoints: number;
@@ -266,6 +275,8 @@ export interface GameState {
 
   /** Appearance only: what this character wears, one cosmetic per slot. */
   cosmetics: { equipped: ReturnType<typeof equippedCosmetics> };
+  /** Earned travel companions: per-character ownership, active choice and rule. */
+  travelCompanions: TravelCompanionsView;
 }
 
 export function buildCharacterView(
@@ -325,6 +336,7 @@ export function buildCharacterView(
     gearScore: stats.gearScore,
     companionBonus: activeCompanionBonus(char.id),
     activeForm,
+    activeTravelCompanion: activeTravelCompanionFor(char.id),
     attrs: stats.attrs as unknown as Record<string, number>,
     attributePoints: char.attributePoints,
     skillPoints: char.skillPoints,
@@ -383,7 +395,7 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
       flavor: p.flavor,
       // The counter shows the price this character would pay now.
       toll: tollWaivedFor(char, target?.worldId ?? '') ? 0 : p.toll,
-      staminaCost: travelStaminaCost(target?.danger ?? 0),
+      staminaCost: travelStaminaQuote(char.id, target?.danger ?? 0).staminaCost,
       locked,
     };
   });
@@ -420,7 +432,7 @@ function buildLocationView(char: Character, discovered: Set<string>): LocationVi
         kind: exit?.kind ?? 'wild',
         worldId: exit?.worldId ?? location.worldId,
         danger: exit?.danger ?? 0,
-        staminaCost: travelStaminaCost(exit?.danger ?? 0),
+        staminaCost: travelStaminaQuote(char.id, exit?.danger ?? 0).staminaCost,
       };
     }),
     portals,
@@ -601,6 +613,7 @@ export function buildState(charId: string): GameState {
     panelHints: panelHintsFor(char),
     events: activeEventViews(char.worldId),
     cosmetics: { equipped: equippedCosmetics(charId) },
+    travelCompanions: travelCompanionsFor(charId),
   };
 }
 

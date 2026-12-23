@@ -13,6 +13,7 @@ import { all, one, run } from '../server/db.ts';
 import { addItem, loadCharacterOrThrow } from '../server/game/character.ts';
 import { generateItem } from '../server/game/loot.ts';
 import { claimQuest } from '../server/game/quests.ts';
+import { QUEST_BY_ID } from '../server/content/quests.ts';
 import { buyFromMerchant } from '../server/game/shop.ts';
 import { buyFromMarket, listOnMarket, marketListings } from '../server/game/inventory.ts';
 import {
@@ -75,12 +76,15 @@ function rowsFor(charId: string): {
 }
 
 function markQuestComplete(charId: string, questId: string): void {
+  const def = QUEST_BY_ID.get(questId);
+  const progress = Object.fromEntries((def?.objectives ?? []).map((objective) => [objective.id, objective.count]));
   run(
     `INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at, journey, claimed_journey)
-     VALUES (?, ?, ?, 'complete', '{}', ?, NULL, 0, NULL)`,
+     VALUES (?, ?, ?, 'complete', ?, ?, NULL, 0, NULL)`,
     `${charId}:${questId}`,
     charId,
     questId,
+    JSON.stringify(progress),
     NOW,
   );
 }

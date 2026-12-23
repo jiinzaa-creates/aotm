@@ -236,6 +236,7 @@ const PROFILE_KEYS = [
   'species',
   'speciesName',
   'titles',
+  'travelCompanion',
   'world',
 ].sort();
 

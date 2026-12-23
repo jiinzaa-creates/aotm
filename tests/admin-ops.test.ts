@@ -17,6 +17,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { rollLootTable } from '../server/game/loot.ts';
+import { QUEST_BY_ID } from '../server/content/quests.ts';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = 8825;
@@ -693,12 +694,21 @@ test('operators can manage players and run live events', async (t) => {
   // and must not touch a turn-in; a quest event doubles the same reward.
   const seedCompleteQuest = (questId: string): void => {
     const handle = db();
+    const def = QUEST_BY_ID.get(questId);
+    const progress = Object.fromEntries((def?.objectives ?? []).map((objective) => [objective.id, objective.count]));
     handle
       .prepare(
         `INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at)
-         VALUES (?, ?, ?, 'complete', '{}', ?, ?)`,
+         VALUES (?, ?, ?, 'complete', ?, ?, ?)`,
       )
-      .run(`q-${questId}-${Math.random().toString(36).slice(2, 8)}`, player.charId, questId, Date.now(), Date.now());
+      .run(
+        `q-${questId}-${Math.random().toString(36).slice(2, 8)}`,
+        player.charId,
+        questId,
+        JSON.stringify(progress),
+        Date.now(),
+        Date.now(),
+      );
     handle.close();
   };
 

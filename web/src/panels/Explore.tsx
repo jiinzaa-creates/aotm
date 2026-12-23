@@ -460,6 +460,13 @@ export default function ExplorePanel({ game, navigate }: PanelProps) {
             </button>
           }
         >
+          <p className="fineprint">
+            <strong>Travel companion:</strong>{' '}
+            {state.travelCompanions.active
+              ? `${state.travelCompanions.active.name} — ${state.travelCompanions.active.staminaDiscountPct}% less travel stamina after Wayfarer.`
+              : 'none active. Unlock or switch one on the Character sheet.'}
+          </p>
+          <p className="fineprint">{state.travelCompanions.rule}</p>
           <div className="route-list">
             {location.exits.map((exit) => {
               const tired = character.stamina < exit.staminaCost;

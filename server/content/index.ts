@@ -34,6 +34,7 @@ import { EXPEDITIONS } from './expeditions.ts';
 import { bountyContentErrors } from './bounties.ts';
 import { rotationContentErrors } from './rotation.ts';
 import { companionContentErrors } from './companions.ts';
+import { travelCompanionContentErrors } from './travelcompanions.ts';
 import { mentorshipContentErrors } from './mentorship.ts';
 import { noteContentErrors } from './notes.ts';
 import { dungeonContentErrors } from './dungeons.ts';
@@ -651,6 +652,9 @@ export function validateContent(): string[] {
   // Companions name real worlds, quests, items and trades, and their bond
   // rewards are titles and a pose only.
   errors.push(...companionContentErrors());
+  // Travel companions are earned through real quests or bosses, carry only a
+  // stated stamina discount, and stay distinct from cosmetic mounts.
+  errors.push(...travelCompanionContentErrors());
   // Mentorship names real consumables and keeps its honour titles unique.
   errors.push(...mentorshipContentErrors());
   // Patch notes are content: unique slug ids, real UTC dates, honest length
@@ -740,5 +744,6 @@ export * from './expeditions.ts';
 export * from './crossboss.ts';
 export * from './cadence.ts';
 export * from './companions.ts';
+export * from './travelcompanions.ts';
 export * from './mentorship.ts';
 export * from './notes.ts';

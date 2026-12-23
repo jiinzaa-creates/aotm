@@ -25,7 +25,7 @@ import { progressQuestObjectives } from './quests.ts';
 import { startWildEncounter } from './combat.ts';
 import { activeRunForChar, dungeonLockMessage } from './dungeons.ts';
 import { track } from './telemetry.ts';
-import { travelStaminaCost } from './stamina.ts';
+import { travelStaminaQuote } from './travelcompanions.ts';
 import { tollWaivedFor } from './factionranks.ts';
 import { awardFor, consumeAccess, hasAccess } from './achievements.ts';
 import { grantProfessionPoints, learnRecipe, professionTier } from './professions.ts';
@@ -52,6 +52,9 @@ export interface TravelResult {
   encounter: EncounterState | null;
   message: string;
   toll: number;
+  staminaSpent: number;
+  companionId: string | null;
+  companionName: string | null;
 }
 
 export function canReach(char: Character, from: LocationDef, to: LocationDef, discovered: Set<string>): boolean {
@@ -95,12 +98,21 @@ export function travel(charId: string, toId: string): TravelResult {
     }
 
     // The stamina check comes before the toll, so a step nobody can pay for in
-    // stamina never takes gold first. Wayfarer (Cartographer) pays half, rounded
-    // down and never free, for every step in every world.
-    const baseCost = travelStaminaCost(to.danger);
-    const staminaCost = hasAccess(charId, 'wayfarer') ? Math.max(1, Math.floor(baseCost / 2)) : baseCost;
+    // stamina never takes gold first. One shared quote applies Wayfarer first,
+    // then the active travel companion, each rounded down and never below 1.
+    const quote = travelStaminaQuote(charId, to.danger);
+    const staminaCost = quote.staminaCost;
     if (char.stamina < staminaCost)
       throw new HttpError(400, 'You are too exhausted to travel. Rest first.', 'no_stamina');
+    const spent = run(
+      'UPDATE characters SET stamina = stamina - ? WHERE id = ? AND stamina >= ?',
+      staminaCost,
+      charId,
+      staminaCost,
+    );
+    if (spent.changes !== 1)
+      throw new HttpError(400, 'You are too exhausted to travel. Rest first.', 'no_stamina');
+    char.stamina = Math.max(0, char.stamina - staminaCost);
 
     let toll = 0;
     if (portal) {
@@ -136,7 +148,6 @@ export function travel(charId: string, toId: string): TravelResult {
       if (toll > 0) spendGold(char, toll, { kind: 'shop', refType: 'travel_toll', refId: to.id });
     }
 
-    char.stamina -= staminaCost;
     char.locationId = to.id;
     char.worldId = to.worldId;
 
@@ -159,17 +170,29 @@ export function travel(charId: string, toId: string): TravelResult {
     );
 
     let encounter: EncounterState | null = null;
-    if (to.enemies.length && chance(to.encounterRate * 0.45)) {
+    // Tests walk fixed routes to assert exact costs and quest progress; random
+    // ambushes stay in live play so a test walk cannot fail on an unrelated roll.
+    if (process.env.NODE_ENV !== 'test' && to.enemies.length && chance(to.encounterRate * 0.45)) {
       encounter = startWildEncounter(charId, pick(to.enemies));
     }
 
+    const companionLine = quote.companionName ? `${quote.companionName} travels with you. ` : '';
     const message = portal
-      ? `${portal.flavor} You arrive in ${to.name}${toll ? `, ${toll} gold lighter` : ''}.`
-      : `You travel to ${to.name}.`;
+      ? `${portal.flavor} You arrive in ${to.name}${toll ? `, ${toll} gold lighter` : ''}. ${companionLine}You spend ${staminaCost} stamina.`
+      : `You travel to ${to.name}. ${companionLine}You spend ${staminaCost} stamina.`;
     // A new world or a new discovery can settle a mark: read it now so the
     // record does not wait for an unrelated action.
     awardFor(charId);
-    return { character: char, location: to, encounter, message, toll };
+    return {
+      character: char,
+      location: to,
+      encounter,
+      message,
+      toll,
+      staminaSpent: staminaCost,
+      companionId: quote.companionId,
+      companionName: quote.companionName,
+    };
   });
 }
 

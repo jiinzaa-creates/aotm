@@ -430,14 +430,16 @@ test('the title keepsake names each journey count', () => {
 test('a quest re-run pays full experience, half gold and no item', () => {
   const quest = QUESTS.find((entry) => !entry.repeatable && entry.rewards.item && (entry.rewards.gold ?? 0) >= 20);
   assert.ok(quest, 'a non-repeatable quest with an item and gold exists');
+  const progress = JSON.stringify(Object.fromEntries(quest.objectives.map((objective) => [objective.id, objective.count])));
 
   const first = seed({ level: 50 });
   run(
     `INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at, journey, claimed_journey)
-     VALUES (?, ?, ?, 'complete', '{}', ?, ?, 0, NULL)`,
+     VALUES (?, ?, ?, 'complete', ?, ?, ?, 0, NULL)`,
     `${first}:${quest.id}`,
     first,
     quest.id,
+    progress,
     NOW,
     NOW,
   );
@@ -448,10 +450,11 @@ test('a quest re-run pays full experience, half gold and no item', () => {
   const later = seed({ level: 50, prestige: 1 });
   run(
     `INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at, journey, claimed_journey)
-     VALUES (?, ?, ?, 'complete', '{}', ?, ?, 1, NULL)`,
+     VALUES (?, ?, ?, 'complete', ?, ?, ?, 1, NULL)`,
     `${later}:${quest.id}`,
     later,
     quest.id,
+    progress,
     NOW,
     NOW,
   );

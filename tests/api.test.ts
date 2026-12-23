@@ -384,11 +384,29 @@ test('the API is authoritative, persistent and rejects forged input', { timeout:
     assert.equal(join.body.boss.kind, 'cross');
 
     // Leave the fight for the next subtest and return to the hub, so the rest
-    // of the API walk starts from the place it expects.
-    await api('/api/travel', { locationId: 'hedgegate' });
+    // of the API walk starts from the place it expects. Travel refuses during a
+    // fight, so close the world-boss encounter directly as a defeat would.
+    const clear = new DatabaseSync(DB_PATH);
+    const selfRow = clear.prepare('SELECT id FROM characters WHERE name = ?').get(characterName) as { id: string };
+    clear.prepare('DELETE FROM encounters WHERE char_id = ?').run(selfRow.id);
+    clear.close();
+    const left = await api('/api/travel', { locationId: 'hedgegate' });
+    assert.equal(left.status, 200, JSON.stringify(left.body));
   });
 
   await t.test('the world calendar reports every window, and the new world waits', async () => {
+    // Keep this check about the calendar UI, not the wall clock: place the two
+    // newest windows ahead of now, then read the calendar the server serves.
+    const seeded = await api('/api/cadence');
+    assert.equal(seeded.status, 200, JSON.stringify(seeded.body));
+    const handle = new DatabaseSync(DB_PATH);
+    handle.exec('PRAGMA busy_timeout = 5000');
+    const glassOpensAt = Date.now() + 24 * 60 * 60 * 1000;
+    handle.prepare("UPDATE world_windows SET opens_at = ? WHERE world_id = 'glass-coast'").run(glassOpensAt);
+    handle
+      .prepare("UPDATE world_windows SET opens_at = ? WHERE world_id = 'bell-orchard'")
+      .run(glassOpensAt + 42 * 24 * 60 * 60 * 1000);
+    handle.close();
     const cadence = await api('/api/cadence');
     assert.equal(cadence.status, 200, JSON.stringify(cadence.body));
     assert.equal(cadence.body.days, 42);

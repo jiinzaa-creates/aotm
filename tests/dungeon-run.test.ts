@@ -203,7 +203,7 @@ test('migration 0057 creates dungeon run tables and rolls back cleanly', () => {
   const mem = new DatabaseSync(':memory:', { enableForeignKeyConstraints: true });
   mem.exec('PRAGMA foreign_keys = ON');
   applyMigrations(mem);
-  assert.equal(migrationStatus(mem).current, '0057');
+  assert.equal(migrationStatus(mem).current, '0058');
   const tables = (
     mem.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]
   ).map((row) => row.name);
@@ -214,6 +214,8 @@ test('migration 0057 creates dungeon run tables and rolls back cleanly', () => {
     mem.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as { name: string }[]
   ).map((row) => row.name);
   assert.ok(indexes.includes('idx_dungeon_run_participants_active'), 'one-active-run index exists');
+  assert.equal(rollbackMigration(mem), '0058');
+  assert.equal(migrationStatus(mem).current, '0057');
   assert.equal(rollbackMigration(mem), '0057');
   assert.equal(migrationStatus(mem).current, '0056');
   const after = (

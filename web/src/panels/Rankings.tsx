@@ -309,6 +309,12 @@ export default function RankingsPanel({ game }: PanelProps) {
                   {profile.location} · power {profile.power.toLocaleString()} · boss damage{' '}
                   {profile.bossDamage.toLocaleString()}
                 </p>
+                {profile.travelCompanion && (
+                  <p className="fineprint profile-travel-companion">
+                    <strong>Travel companion:</strong> {profile.travelCompanion.name} ({profile.travelCompanion.species}) —{' '}
+                    {profile.travelCompanion.staminaDiscountPct}% less travel stamina after Wayfarer.
+                  </p>
+                )}
                 {profile.titles.length > 0 && (
                   <div className="chips">
                     {profile.titles.map((title) => (

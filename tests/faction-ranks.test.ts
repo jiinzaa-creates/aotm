@@ -223,7 +223,7 @@ test('a quest turn-in hands over the top title once, and never takes it back', (
   });
   run(
     `INSERT INTO quests (id, char_id, quest_id, status, progress_json, accepted_at, completed_at)
-     VALUES (?, ?, 'thunder-trial', 'complete', '{}', ?, ?)`,
+     VALUES (?, ?, 'thunder-trial', 'complete', '{"o1":5}', ?, ?)`,
     `${charId}:thunder-trial`,
     charId,
     NOW,

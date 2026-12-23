@@ -1419,6 +1419,12 @@ export default function SocialPanel({ game, navigate }: PanelProps) {
                 <p className="fineprint">
                   {profile.factionName ?? 'unaffiliated'} · boss damage {profile.bossDamage.toLocaleString()}
                 </p>
+                {profile.travelCompanion && (
+                  <p className="fineprint profile-travel-companion">
+                    <strong>Travel companion:</strong> {profile.travelCompanion.name} ({profile.travelCompanion.species}) —{' '}
+                    {profile.travelCompanion.staminaDiscountPct}% less travel stamina after Wayfarer.
+                  </p>
+                )}
                 {profile.mentorship && (
                   <p className="fineprint">
                     <Chip color="var(--gold)">

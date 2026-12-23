@@ -163,9 +163,10 @@ test('the milestone 3 migrations apply in order and build the full data model', 
       '0055',
       '0056',
       '0057',
+      '0058',
     ],
   );
-  assert.equal(status.current, '0057');
+  assert.equal(status.current, '0058');
   assert.equal(status.upToDate, true);
   assert.deepEqual(status.pending, []);
 
@@ -316,7 +317,7 @@ test('the milestone 3 migrations apply in order and build the full data model', 
   }
 
   const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as { value: string };
-  assert.equal(version.value, '57');
+  assert.equal(version.value, '58');
   // The streak grace, the freezes, the bank and the welcome bundle live beside
   // the streak they belong to; the age attestation is one stamp on the account.
   const dailyColumns = (db.prepare("SELECT name FROM pragma_table_info('character_daily')").all() as { name: string }[])
@@ -380,7 +381,7 @@ test('re-running the migrations changes nothing', () => {
   const again = applyMigrations(db);
   assert.deepEqual(again.applied, []);
   assert.deepEqual(again.adopted, []);
-  assert.equal(migrationStatus(db).current, '0057');
+  assert.equal(migrationStatus(db).current, '0058');
   db.close();
 });
 
@@ -1183,6 +1184,9 @@ test('every migration rolls back cleanly even with data in the new tables', () =
     `INSERT INTO content_tuning (kind, content_id, field, value_json, updated_by, updated_at)
      VALUES ('enemy', 'training-construct', 'hp', '120', 'u-c1', ?)`,
   ).run(NOW);
+  db.prepare(
+    'INSERT INTO character_travel_companions (char_id, companion_id, unlocked_at, active) VALUES (?, ?, ?, 1)',
+  ).run('c1', 'mossback', NOW);
 
   assert.deepEqual(
     [
@@ -1243,8 +1247,10 @@ test('every migration rolls back cleanly even with data in the new tables', () =
       rollbackMigration(db),
       rollbackMigration(db),
       rollbackMigration(db),
+      rollbackMigration(db),
     ],
     [
+      '0058',
       '0057',
       '0056',
       '0055',

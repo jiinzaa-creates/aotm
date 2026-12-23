@@ -41,6 +41,13 @@ export interface NoteEntry {
  */
 export const NOTES: readonly NoteEntry[] = [
   {
+    id: '2026-12-23-travel-companions-ease-the-road',
+    date: '2026-12-23',
+    title: 'Travel companions ease the road',
+    body: 'Travel companions ease travel stamina only — never combat, experience, gold, loot, encounters or tolls. Earn free: Mossback 25% (finish The Rootmother Rite); Soot Pacer 30% (defeat The Ashen King); Mist Elk 35% (finish What the Shrine Keeps); Rail Hound 40% (defeat The Skyline Harbinger); Lantern Heron 50% (finish Paper Cull). Base danger cost; Wayfarer halves it, rounded down, minimum 1; then the active companion cuts that price by its printed percentage, rounded down, minimum 1. Per character, never uses the cosmetic mount slot; free to unlock or switch on your sheet while travel is allowed.',
+    tags: ['play', 'travel', 'world'],
+  },
+  {
     id: '2026-12-22-transformation-forms-earned-exclusive-visible',
     date: '2026-12-22',
     title: 'Transformation forms: earned, exclusive, visible',
@@ -1386,7 +1393,7 @@ export const NEWEST_NOTE_ID: string = NOTES[0]?.id ?? '';
 /** The seed for accounts that existed before this screen: they see one badge. */
 export const SECOND_NEWEST_NOTE_ID: string = NOTES[1]?.id ?? NEWEST_NOTE_ID;
 /** UTC day of the newest player-visible change this batch ships; the freshness guard fails if the newest note is older. */
-export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-22';
+export const NEWEST_PLAYER_VISIBLE_CHANGE_DATE: string = '2026-12-23';
 
 export function isNoteId(value: unknown): value is string {
   return typeof value === 'string' && NOTE_BY_ID.has(value);

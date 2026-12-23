@@ -217,7 +217,7 @@ test('a new character cannot wake in a world that is still closed', () => {
     .replace(/[^a-z]/g, '')
     .padEnd(5, 'x')
     .slice(0, 5);
-  const name = `Glassborn ${letters}`;
+  const name = `Bellborn ${letters}`;
   seedUser(userId, name);
 
   assert.equal(
@@ -225,33 +225,33 @@ test('a new character cannot wake in a world that is still closed', () => {
       createCharacter(userId, {
         name,
         species: 'human',
-        origin: 'glass-coast',
+        origin: 'bell-orchard',
         background: 'street-orphan',
         alignment: 'balance',
         attributes: {},
       }),
     ),
     'world_closed',
-    'the coast refuses a spawn before its window',
+    'the orchard refuses a spawn before its window',
   );
 
-  // An operator can open the coast early. Then the same origin is allowed, and
-  // the window goes back the way it was so later suites see a closed coast.
+  // An operator can open the orchard early. Then the same origin is allowed, and
+  // the window goes back the way it was so later suites see it closed.
   const admin = 'c-ledger-admin';
-  openWorldNow('glass-coast', admin);
+  openWorldNow('bell-orchard', admin);
   try {
     const created = createCharacter(userId, {
       name,
       species: 'human',
-      origin: 'glass-coast',
+      origin: 'bell-orchard',
       background: 'street-orphan',
       alignment: 'balance',
       attributes: {},
     });
-    assert.equal(created.origin, 'glass-coast');
-    assert.equal(created.worldId, 'glass-coast');
-    assert.equal(created.locationId, 'mirror-harbour', 'the character wakes at the coast hub');
+    assert.equal(created.origin, 'bell-orchard');
+    assert.equal(created.worldId, 'bell-orchard');
+    assert.equal(created.locationId, 'orchard-yard', 'the character wakes at the orchard hub');
   } finally {
-    resetWorldWindow('glass-coast', admin);
+    resetWorldWindow('bell-orchard', admin);
   }
 });

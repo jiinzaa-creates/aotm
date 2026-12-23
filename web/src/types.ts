@@ -377,6 +377,8 @@ export interface CharacterView {
   companionBonus: ActiveCompanionBonus | null;
   /** The active transformation form, if any. Forms are exclusive. */
   activeForm: ActiveFormView | null;
+  /** The earned travel companion easing stamina costs, if one is active. */
+  activeTravelCompanion: TravelCompanionChip | null;
   attrs: Record<AttrKey, number>;
   attributePoints: number;
   skillPoints: number;
@@ -970,6 +972,37 @@ export interface GameState {
 
   /** Appearance only: what this character wears, one cosmetic per slot. */
   cosmetics: { equipped: { slot: string; id: string; name: string; colors: [string, string] }[] };
+  /** Earned travel companions: per-character ownership, active choice and rule. */
+  travelCompanions: TravelCompanionsView;
+}
+
+export interface TravelCompanionChip {
+  id: string;
+  name: string;
+  species: string;
+  staminaDiscountPct: number;
+}
+
+export interface TravelCompanionView {
+  id: string;
+  name: string;
+  species: string;
+  worldId: string;
+  worldName: string;
+  description: string;
+  staminaDiscountPct: number;
+  glyph: string;
+  condition: string;
+  conditionMet: boolean;
+  owned: boolean;
+  active: boolean;
+}
+
+export interface TravelCompanionsView {
+  activeId: string | null;
+  active: TravelCompanionView | null;
+  roster: TravelCompanionView[];
+  rule: string;
 }
 
 export interface WorldWindow {
@@ -1994,6 +2027,8 @@ export interface Profile {
   avatar: AvatarView;
   /** Role and name only: no location, presence or account detail. */
   mentorship: MentorshipChipView | null;
+  /** The active earned travel companion; null for a blocked pair. */
+  travelCompanion: TravelCompanionChip | null;
   /** Shown only when the owner opted in; null otherwise. */
   formerName: string | null;
 }

@@ -287,6 +287,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
   // condition; a claimed card shows bond, meals left and the feed list.
   const [roster, setRoster] = useState<CompanionRosterView | null>(null);
   const [companionBusy, setCompanionBusy] = useState('');
+  const [travelBusy, setTravelBusy] = useState('');
   const [renaming, setRenaming] = useState('');
   const [renameValue, setRenameValue] = useState('');
   const [feedChoice, setFeedChoice] = useState<Record<string, string>>({});
@@ -333,6 +334,16 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
       if (next) setRoster(next);
     } finally {
       setCompanionBusy('');
+    }
+  }
+
+  async function travelAct(path: string) {
+    if (travelBusy || game.busy) return;
+    setTravelBusy(path);
+    try {
+      await game.act(path, {});
+    } finally {
+      setTravelBusy('');
     }
   }
 
@@ -487,6 +498,15 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
               {activeCompanion.bonus.nextTier
                 ? ` Next: +${activeCompanion.bonus.nextPct}% at tier ${activeCompanion.bonus.nextTier}.`
                 : ' This is the cap.'}
+            </p>
+          )}
+          {character.activeTravelCompanion && (
+            <p className="companion-active-chip travel-companion-chip">
+              <Glyph name="step" size={20} />
+              <span>
+                <strong>Travel companion</strong> · {character.activeTravelCompanion.name} ·{' '}
+                {character.activeTravelCompanion.staminaDiscountPct}% less travel stamina after Wayfarer
+              </span>
             </p>
           )}
           {character.activeForm && (
@@ -799,6 +819,67 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
             ))}
           </div>
         )}
+      </Panel>
+
+      <Panel
+        title="Travel companions"
+        kicker={
+          state.travelCompanions.active
+            ? `${state.travelCompanions.active.name} eases the road`
+            : `${state.travelCompanions.roster.filter((entry) => entry.owned).length} of ${state.travelCompanions.roster.length} earned`
+        }
+      >
+        <p className="fineprint">
+          Travel companions are earned mounts that ease travel only. {state.travelCompanions.rule} They never change
+          combat, experience, gold, loot or encounters, and they never use the wardrobe's cosmetic mount slot.
+          Switching is free and instant while travel is allowed. Appearance choices never unlock one or change its
+          discount.
+        </p>
+        <div className="companion-grid">
+          {state.travelCompanions.roster.map((entry) => (
+            <article
+              key={entry.id}
+              className={`companion-card travel-companion-card ${entry.active ? 'active' : ''} ${entry.owned ? '' : 'locked'}`}
+            >
+              <div className="companion-head">
+                <Glyph name={entry.glyph} size={34} />
+                <div>
+                  <strong>{entry.name}</strong>
+                  <small>
+                    {entry.species} · {entry.worldName}
+                  </small>
+                </div>
+                {entry.active && <Chip color="var(--good)">active</Chip>}
+              </div>
+              <p className="fineprint">{entry.description}</p>
+              <p className="fineprint travel-companion-effect">
+                <strong>{entry.staminaDiscountPct}% less travel stamina</strong> after Wayfarer, rounded down, minimum 1.
+              </p>
+              {!entry.owned ? (
+                <>
+                  <p className="fineprint">{entry.condition}</p>
+                  <button
+                    className="btn small"
+                    disabled={!entry.conditionMet || Boolean(travelBusy) || game.busy}
+                    onClick={() => void travelAct(`/api/travel-companions/${entry.id}/unlock`)}
+                  >
+                    {entry.conditionMet ? 'Unlock' : 'Locked'}
+                  </button>
+                </>
+              ) : entry.active ? (
+                <p className="fineprint">Active travel companion. Free to switch.</p>
+              ) : (
+                <button
+                  className="btn small"
+                  disabled={Boolean(travelBusy) || game.busy}
+                  onClick={() => void travelAct(`/api/travel-companions/${entry.id}/activate`)}
+                >
+                  Travel with me
+                </button>
+              )}
+            </article>
+          ))}
+        </div>
       </Panel>
 
       {(character.level >= view.sectionLevel || character.prestige > 0) && (

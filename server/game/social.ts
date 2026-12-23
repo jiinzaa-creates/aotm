@@ -11,6 +11,7 @@ import { prestigePips, type PrestigePip } from '../content/prestige.ts';
 import { mentorshipChip, type MentorshipChipView } from './mentorship.ts';
 import { publicFormerName } from './rename.ts';
 import { pairBlocked, blockedPeerIds } from './blocks.ts';
+import { activeTravelCompanionFor, type TravelCompanionChip } from './travelcompanions.ts';
 
 function titlesOf(value: unknown): string[] {
   if (typeof value !== 'string') return [];
@@ -558,6 +559,8 @@ export interface ProfileView {
   avatar: AvatarView;
   /** Role and name only: no location, presence or account detail. */
   mentorship: MentorshipChipView | null;
+  /** The active earned travel companion; null for a blocked pair. */
+  travelCompanion: TravelCompanionChip | null;
   /**
    * The last name this character left, and only when the owner switched the
    * line on. Off by default; never part of search, chat or any list.
@@ -636,6 +639,7 @@ export function profileByName(a: any, b?: any): ProfileView {
     bossDamage: damage?.total ?? 0,
     avatar: avatarFor(char.id)!,
     mentorship: mentorshipChip(char.id, viewerId),
+    travelCompanion: blocked ? null : activeTravelCompanionFor(char.id),
     formerName: publicFormerName(char.id),
   };
 }

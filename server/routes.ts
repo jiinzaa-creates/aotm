@@ -155,6 +155,11 @@ import {
   renameCompanion,
 } from './game/companions.ts';
 import {
+  activateTravelCompanion,
+  travelCompanionsFor,
+  unlockTravelCompanion,
+} from './game/travelcompanions.ts';
+import {
   claimMentorshipMilestone,
   endMentorship,
   mentorshipHistoryPage,
@@ -939,6 +944,34 @@ export const routes: RouteDef[] = [
       rateLimit(`companions:${char.id}`, 30, 60_000);
       const body = validateBody(schema.object({ inventoryId: schema.string({ min: 1, max: 80 }) }), ctx.body);
       return feedCompanion(char.id, String(ctx.params.id ?? ''), body.inventoryId);
+    },
+  },
+  /* ------------------------------------------------------- travel companions --- */
+  {
+    // The roster is authenticated: all cards, locked ones with their printed
+    // condition. Ownership is per character, never per account.
+    method: 'GET',
+    path: '/api/travel-companions',
+    handler: (ctx) => travelCompanionsFor(activeChar(ctx).id),
+  },
+  {
+    method: 'POST',
+    path: '/api/travel-companions/:id/unlock',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`travel-companions:${char.id}`, 30, 60_000);
+      const result = unlockTravelCompanion(char.id, String(ctx.params.id ?? ''));
+      return { state: buildState(char.id), message: result.message, travelCompanions: result.view };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/travel-companions/:id/activate',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`travel-companions:${char.id}`, 30, 60_000);
+      const result = activateTravelCompanion(char.id, String(ctx.params.id ?? ''));
+      return { state: buildState(char.id), message: result.message, travelCompanions: result.view };
     },
   },
   /* ------------------------------------------------------------ mentorship --- */
