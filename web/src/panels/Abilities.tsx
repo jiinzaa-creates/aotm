@@ -180,10 +180,16 @@ function OfferRow({
             >
               {offer.form.ready && !offer.locked ? 'Unlock form' : 'Requirements not met'}
             </button>
-            {offer.locked && <Chip color="var(--muted)">{offer.locked}</Chip>}
+            {offer.locked && (
+              <span className="offer-lock">
+                <Chip color="var(--muted)">{offer.locked}</Chip>
+              </span>
+            )}
           </>
         ) : offer.locked ? (
-          <Chip color="var(--muted)">{offer.locked}</Chip>
+          <span className="offer-lock">
+            <Chip color="var(--muted)">{offer.locked}</Chip>
+          </span>
         ) : (
           <>
             <button className="btn small" disabled={busy || !affordable} onClick={() => onLearn('gold')}>

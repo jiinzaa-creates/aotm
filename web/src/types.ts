@@ -1327,6 +1327,7 @@ export interface LiveEventView {
 export interface UpcomingEventView {
   id: string;
   kind: LiveEventKind;
+  kindLabel: string;
   label: string;
   multiplier: number;
   worldId: string | null;

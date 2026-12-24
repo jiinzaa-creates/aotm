@@ -385,3 +385,22 @@ test('profession views, goals, prestige and admin catalog list fishing exactly o
   assert.equal(admin.catalog.professions.filter((entry) => entry === 'fishing').length, 1);
   assert.equal(admin.catalog.professions.length, 4);
 });
+
+test('the fishing panel prints exact odds, cost and points, and disables a cast without stamina', () => {
+  const source = readFileSync(resolve(ROOT, 'web/src/panels/Explore.tsx'), 'utf8');
+  assert.ok(source.includes("game.act('/api/world/fish', { spotId: spot.id })"), 'the cast button calls the fish endpoint');
+  assert.ok(source.includes('{Math.round(odd.chance * 100)}%'), 'each odds row prints its server chance');
+  assert.ok(source.includes('One server roll picks one result from'), 'the panel explains the single roll');
+  assert.ok(source.includes('an empty result still costs the stamina.'), 'the empty result is honest about cost');
+  assert.ok(source.includes('{spot.stamina} stamina per cast'), 'the panel prints the server stamina cost');
+  assert.ok(source.includes('const tired = character.stamina < spot.stamina;'));
+  assert.ok(source.includes('disabled={game.busy || tired}'), 'a cast with too little stamina is disabled');
+  assert.ok(source.includes('Needs ${spot.stamina} stamina; you have ${character.stamina}'), 'the disabled cast says why');
+  assert.ok(source.includes('pays 1 fishing point, or 2 for a tier 3 or higher catch'));
+  for (const spot of FISHING_SPOTS) {
+    for (const entry of spot.catches) {
+      const tier = ITEM_BY_ID.get(entry.itemId)?.tier ?? 1;
+      assert.equal(fishingPointsForCatch(entry.itemId), tier >= 3 ? 2 : 1, 'printed point rule matches the server');
+    }
+  }
+});

@@ -8,6 +8,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { one, run } from '../server/db.ts';
 import { ABILITY_BY_ID, STATUSES } from '../server/content/abilities.ts';
 import { validateContent } from '../server/content/index.ts';
@@ -310,4 +311,28 @@ test('arena forms replace each other and expire cleanly without negative resourc
   );
   assert.ok(state.attacker.hp >= 0 && state.attacker.energy >= 0 && state.attacker.stamina >= 0);
   assert.equal(activeFormFromStatuses(state.attacker.statuses, new Map()), null);
+});
+
+test('form offers list every requirement and the active form chip shows effect and rounds', () => {
+  const abilities = readFileSync(new URL('../web/src/panels/Abilities.tsx', import.meta.url), 'utf8');
+  assert.ok(abilities.includes("offer.form.questMet ? 'Met' : 'Missing'"));
+  assert.ok(abilities.includes("offer.form.bossMet ? 'Met' : 'Missing'"));
+  assert.ok(abilities.includes("offer.form.itemMet ? 'Met' : 'Missing'"));
+  assert.ok(abilities.includes('disabled={busy || !offer.form.ready || Boolean(offer.locked)}'));
+  assert.ok(abilities.includes("offer.form.ready && !offer.locked ? 'Unlock form' : 'Requirements not met'"));
+  assert.ok(abilities.includes('only one form can be active at a time.'), 'the exclusivity rule is printed');
+  assert.ok(abilities.includes('className="offer-lock"'), 'long lock reasons sit in a wrapping wrapper');
+  const abilitiesCss = readFileSync(new URL('../web/src/panels/Abilities.css', import.meta.url), 'utf8');
+  assert.ok(abilitiesCss.includes('.offer-lock .chip'), 'the lock chip has a wrapping rule');
+  assert.ok(abilitiesCss.includes('white-space: normal;'), 'the long lock reason may wrap on small screens');
+
+  const character = readFileSync(new URL('../web/src/panels/Character.tsx', import.meta.url), 'utf8');
+  assert.ok(character.includes('character.activeForm.name} form'));
+  assert.ok(character.includes('character.activeForm.effect}'));
+  assert.ok(character.includes("character.activeForm.remaining === 1 ? '' : 's'} left"));
+
+  const combat = readFileSync(new URL('../web/src/panels/Combat.tsx', import.meta.url), 'utf8');
+  assert.ok(combat.includes('activeForm.name} form'));
+  assert.ok(combat.includes('activeForm.effect}'));
+  assert.ok(combat.includes("activeForm.remaining === 1 ? '' : 's'} left"));
 });

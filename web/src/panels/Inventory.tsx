@@ -25,6 +25,7 @@ import {
 } from '../ui.tsx';
 import { Glyph } from '../glyphs.tsx';
 import { http } from '../api.ts';
+import { effective, gearStat, repairShortfall } from '../item-stats.ts';
 import type { AvatarView, Codex, ItemView } from '../types.ts';
 import './Inventory.css';
 
@@ -82,8 +83,6 @@ function scrollToDetails(): void {
 }
 const isUsable = (item: ItemView) =>
   item.kind === 'consumable' || item.kind === 'manual' || Boolean(item.effect?.teaches);
-/** Upgrades add 8% of the base number, the same way the server reads them. */
-const effective = (base: number, upgrade: number) => Math.round(base * (1 + upgrade * 0.08));
 
 function kindOf(item: ItemView): KindFilter {
   if (isEquipment(item)) return 'equipment';
@@ -148,13 +147,17 @@ function BagCard({
             <span className="chip">tier {item.tier}</span>
             {item.qty > 1 && <span className="chip">×{item.qty}</span>}
             {locked && <span className="chip bag-lock">needs level {item.minLevel}</span>}
+            {item.durability !== undefined && item.durability <= 0 && (
+              <span className="chip bag-lock">BROKEN</span>
+            )}
           </span>
           <span className="bag-card-foot fineprint">
             {slotName(item.slot)} · {formatCount(item.value)}g sell value
           </span>
           {equipment && (
             <span className="bag-card-stats mono">
-              Pwr {effective(item.power, item.upgrade)} · Def {effective(item.defense, item.upgrade)}
+              Pwr {gearStat(item.power, item.upgrade, item.durability)} · Def{' '}
+              {gearStat(item.defense, item.upgrade, item.durability)}
             </span>
           )}
         </span>
@@ -489,9 +492,10 @@ export default function InventoryPanel({ game }: PanelProps) {
           return b.tier - a.tier || a.name.localeCompare(b.name);
         case 'stats':
           return (
-            effective(b.power, b.upgrade) +
-              effective(b.defense, b.upgrade) -
-              (effective(a.power, a.upgrade) + effective(a.defense, a.upgrade)) || a.name.localeCompare(b.name)
+            gearStat(b.power, b.upgrade, b.durability) +
+              gearStat(b.defense, b.upgrade, b.durability) -
+              (gearStat(a.power, a.upgrade, a.durability) + gearStat(a.defense, a.upgrade, a.durability)) ||
+            a.name.localeCompare(b.name)
           );
         case 'value':
           return b.value * b.qty - a.value * a.qty || a.name.localeCompare(b.name);
@@ -543,6 +547,9 @@ export default function InventoryPanel({ game }: PanelProps) {
     (sum, item) => sum + (item?.repairCost ?? 0),
     0,
   );
+  const repairAllShort = repairShortfall(repairAllCost, state.character.gold);
+  const selectedRepairCost = selected?.repairCost ?? 0;
+  const selectedRepairShort = repairShortfall(selectedRepairCost, state.character.gold);
   const implemented = (item: ItemView) => isEquipment(item);
   // What using the selected consumable would do right now. The quantity chooser
   // uses this for its smart default and its live preview.
@@ -1032,15 +1039,15 @@ export default function InventoryPanel({ game }: PanelProps) {
                   {selected.power > 0 || equippedSame.power > 0 ? (
                     <Delta
                       label="Power"
-                      a={effective(selected.power, selected.upgrade)}
-                      b={effective(equippedSame.power, equippedSame.upgrade)}
+                      a={gearStat(selected.power, selected.upgrade, selected.durability)}
+                      b={gearStat(equippedSame.power, equippedSame.upgrade, equippedSame.durability)}
                     />
                   ) : null}
                   {selected.defense > 0 || equippedSame.defense > 0 ? (
                     <Delta
                       label="Defence"
-                      a={effective(selected.defense, selected.upgrade)}
-                      b={effective(equippedSame.defense, equippedSame.upgrade)}
+                      a={gearStat(selected.defense, selected.upgrade, selected.durability)}
+                      b={gearStat(equippedSame.defense, equippedSame.upgrade, equippedSame.durability)}
                     />
                   ) : null}
                   <Delta label="Value" a={selected.value} b={equippedSame.value} />
@@ -1052,11 +1059,15 @@ export default function InventoryPanel({ game }: PanelProps) {
                   <>
                     <div>
                       <span>Power</span>
-                      <strong className="mono">{effective(selected.power, selected.upgrade)}</strong>
+                      <strong className="mono">
+                        {gearStat(selected.power, selected.upgrade, selected.durability)}
+                      </strong>
                     </div>
                     <div>
                       <span>Defence</span>
-                      <strong className="mono">{effective(selected.defense, selected.upgrade)}</strong>
+                      <strong className="mono">
+                        {gearStat(selected.defense, selected.upgrade, selected.durability)}
+                      </strong>
                     </div>
                     {selected.affixes.map((affix, index) => (
                       <div key={`${affix.id}-${index}`}>
@@ -1126,16 +1137,23 @@ export default function InventoryPanel({ game }: PanelProps) {
               {selected.equipped && selected.durability !== undefined && selected.durability < 100 && (
                 <button
                   className="btn"
-                  disabled={game.busy}
-                  title={`Repair for ${selected.repairCost ?? 0} gold`}
+                  disabled={game.busy || selectedRepairShort > 0}
+                  title={
+                    selectedRepairShort > 0
+                      ? `Needs ${selectedRepairCost} gold; you have ${state.character.gold}`
+                      : `Repair for ${selectedRepairCost} gold`
+                  }
                   onClick={() =>
                     game.act('/api/inventory/repair', {
                       itemId: selected.inventoryId,
-                      expectedCost: selected.repairCost ?? 0,
+                      expectedCost: selectedRepairCost,
                     })
                   }
                 >
-                  Repair for {formatCount(selected.repairCost ?? 0)}g
+                  Repair for {formatCount(selectedRepairCost)}g
+                  {selectedRepairShort > 0 && (
+                    <small>Need {formatCount(selectedRepairShort)} more gold</small>
+                  )}
                 </button>
               )}
               <button
@@ -1283,11 +1301,16 @@ export default function InventoryPanel({ game }: PanelProps) {
           <div className="detail-actions">
             <button
               className="btn"
-              disabled={game.busy}
-              title={`Repair every equipped item for ${repairAllCost} gold`}
+              disabled={game.busy || repairAllShort > 0}
+              title={
+                repairAllShort > 0
+                  ? `Needs ${repairAllCost} gold; you have ${state.character.gold}`
+                  : `Repair every equipped item for ${repairAllCost} gold`
+              }
               onClick={() => game.act('/api/inventory/repair', { expectedCost: repairAllCost })}
             >
               Repair all equipped for {formatCount(repairAllCost)}g
+              {repairAllShort > 0 && <small>Need {formatCount(repairAllShort)} more gold</small>}
             </button>
           </div>
         )}

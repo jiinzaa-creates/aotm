@@ -549,3 +549,29 @@ test('combat, experience, gold and loot modules never read travel-companion stat
   activateTravelCompanion(mounted.charId, 'lantern-heron');
   assert.deepEqual(derivedFor(loadCharacterOrThrow(mounted.charId)), derivedFor(loadCharacterOrThrow(plain.charId)));
 });
+
+test('the roster, map and profiles print earned counts, conditions, effects and discounts', () => {
+  const character = readFileSync(new URL('../web/src/panels/Character.tsx', import.meta.url), 'utf8');
+  assert.ok(
+    character.includes('.filter((entry) => entry.owned).length} of ${state.travelCompanions.roster.length} earned'),
+    'the earned count stays visible while a companion is active',
+  );
+  assert.ok(character.includes("state.travelCompanions.active ? ` · ${state.travelCompanions.active.name} active` : ''"));
+  assert.ok(character.includes("entry.conditionMet ? 'Unlock' : 'Locked'"), 'locked cards say why they cannot unlock');
+  assert.ok(character.includes('entry.staminaDiscountPct}% less travel stamina'), 'each card prints its effect');
+  assert.ok(character.includes('/api/travel-companions/${entry.id}/unlock'));
+  assert.ok(character.includes('/api/travel-companions/${entry.id}/activate'));
+
+  const explore = readFileSync(new URL('../web/src/panels/Explore.tsx', import.meta.url), 'utf8');
+  assert.ok(explore.includes('staminaDiscountPct}% less travel stamina after Wayfarer.'), 'routes print the discount');
+  assert.ok(explore.includes('none active. Unlock or switch one on the Character sheet.'), 'no companion says so');
+
+  for (const file of ['Rankings.tsx', 'Social.tsx']) {
+    const source = readFileSync(new URL(`../web/src/panels/${file}`, import.meta.url), 'utf8');
+    assert.ok(source.includes('profile.travelCompanion'), `${file} reads the active companion`);
+    assert.ok(
+      source.includes('profile.travelCompanion.staminaDiscountPct}% less travel stamina after Wayfarer.'),
+      `${file} prints the printed discount`,
+    );
+  }
+});

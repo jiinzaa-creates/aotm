@@ -29,6 +29,19 @@
 .form-requirements li.unmet {
   color: var(--gold);
 }
+.offer-lock {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+}
+.offer-lock .chip {
+  max-width: 100%;
+  white-space: normal;
+  border-radius: 10px;
+  align-items: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 
 @media (max-width: 720px) {
   .ability-card-head {

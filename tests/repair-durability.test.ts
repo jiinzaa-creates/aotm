@@ -11,6 +11,7 @@ import { all, one, run } from '../server/db.ts';
 import { wearEquipped, loadItemBonuses, derivedFor, loadCharacterOrThrow } from '../server/game/character.ts';
 import { inventoryView, itemView, repair, repairCostFor } from '../server/game/inventory.ts';
 import type { InventoryRow, ItemInstance } from '../server/core.ts';
+import { effective, gearStat, repairShortfall } from '../web/src/item-stats.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RUN = Math.random().toString(36).slice(2, 8);
@@ -248,4 +249,25 @@ test('combat wears gear on damage and defeat, and wear never touches appearance'
   const fn = wear.match(/export function wearEquipped[\s\S]*?\n}\n/)?.[0] ?? '';
   assert.match(fn, /FROM inventory WHERE char_id = \? AND slot IS NOT NULL AND listed = 0/);
   assert.doesNotMatch(fn, /cosmetic|appearance/i, 'appearance and wardrobe never wear');
+});
+
+test('the inventory zeroes broken stats and disables repair when gold is short', () => {
+  assert.equal(gearStat(10, 2, 0), 0, 'broken gear shows no power or defence');
+  assert.equal(gearStat(10, 2, 50), effective(10, 2), 'worn gear keeps its scaled stat');
+  assert.equal(effective(10, 2), 12);
+  assert.equal(repairShortfall(5, 3), 2);
+  assert.equal(repairShortfall(5, 5), 0);
+  const source = readFileSync(resolve(ROOT, 'web/src/panels/Inventory.tsx'), 'utf8');
+  assert.ok(source.includes('gearStat(item.power, item.upgrade, item.durability)'), 'bag cards drop broken stats');
+  assert.ok(source.includes('gearStat(selected.power, selected.upgrade, selected.durability)'), 'details drop broken stats');
+  assert.ok(source.includes('<span className="chip bag-lock">BROKEN</span>'), 'bag cards mark broken gear');
+  assert.ok(
+    source.includes("Broken — this item's stats do not count until you repair it."),
+    'the detail panel explains broken gear',
+  );
+  assert.ok(source.includes('disabled={game.busy || selectedRepairShort > 0}'), 'repair disables when gold is short');
+  assert.ok(source.includes('disabled={game.busy || repairAllShort > 0}'), 'repair all disables when gold is short');
+  assert.ok(source.includes('Need {formatCount(selectedRepairShort)} more gold'));
+  assert.ok(source.includes('Need {formatCount(repairAllShort)} more gold'));
+  assert.ok(source.includes("game.act('/api/inventory/repair'"), 'both repair buttons call the repair endpoint');
 });

@@ -823,11 +823,9 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
 
       <Panel
         title="Travel companions"
-        kicker={
-          state.travelCompanions.active
-            ? `${state.travelCompanions.active.name} eases the road`
-            : `${state.travelCompanions.roster.filter((entry) => entry.owned).length} of ${state.travelCompanions.roster.length} earned`
-        }
+        kicker={`${state.travelCompanions.roster.filter((entry) => entry.owned).length} of ${state.travelCompanions.roster.length} earned${
+          state.travelCompanions.active ? ` · ${state.travelCompanions.active.name} active` : ''
+        }`}
       >
         <p className="fineprint">
           Travel companions are earned mounts that ease travel only. {state.travelCompanions.rule} They never change

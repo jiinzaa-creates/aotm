@@ -622,7 +622,7 @@ export default function GameShell({
             {tomorrow.map((event, index) => (
               <span key={event.id}>
                 {index > 0 ? ' · ' : ''}
-                <strong>{event.label}</strong> in {event.worldName ?? 'every world'} · ×{event.multiplier} {event.kind}{' '}
+                <strong>{event.label}</strong> in {event.worldName ?? 'every world'} · ×{event.multiplier} {event.kindLabel}{' '}
                 · {localText(event.startsAt, now)}
               </span>
             ))}
@@ -644,8 +644,8 @@ export default function GameShell({
               <strong>{event.label}</strong>
               <span className="mono">×{event.multiplier}</span>
               <small>
-                {event.worldName ?? 'all worlds'} · {relativeText(event.endsAt, now, 'ends', 'ending now')} ·{' '}
-                {localText(event.endsAt, now)}
+                {event.worldName ?? 'all worlds'} · {event.kindLabel} ·{' '}
+                {relativeText(event.endsAt, now, 'ends', 'ending now')} · {localText(event.endsAt, now)}
               </small>
             </span>
           ))}

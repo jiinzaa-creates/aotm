@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -455,4 +455,25 @@ test('dungeon runs: sequence, locked exit, abandon, defeat, clear payout and par
   assert.equal(evanAfter.body.encounter, null, 'the shared fight is closed for the party');
   const evanLeave = await api(evan, '/api/travel', { locationId: LEAVE_TO });
   assert.equal(evanLeave.status, 200, 'the party member can travel again after abandon');
+});
+
+test('the dungeon panel and map explain an active run and disable locked exits', () => {
+  const explore = readFileSync(new URL('../web/src/panels/Explore.tsx', import.meta.url), 'utf8');
+  assert.ok(explore.includes('/api/dungeon/start'));
+  assert.ok(explore.includes('/api/dungeon/room'));
+  assert.ok(explore.includes('/api/dungeon/abandon'));
+  assert.ok(explore.includes('dungeon.clearReward.gold'));
+  assert.ok(explore.includes('dungeon.issue'));
+  assert.ok(explore.includes('Exits are locked while the run is active.'));
+  assert.ok(explore.includes("dungeonLocked ? ' · locked by dungeon run' : ''"));
+
+  const map = readFileSync(new URL('../web/src/panels/WorldMap.tsx', import.meta.url), 'utf8');
+  assert.ok(map.includes("const dungeonLocked = state.dungeon?.run?.status === 'active';"));
+  assert.ok(map.includes('disabled={game.busy || tired || dungeonLocked}'), 'map exits disable during a run');
+  assert.ok(
+    map.includes('disabled={game.busy || Boolean(portal.locked) || short || tired || dungeonLocked}'),
+    'map portals disable during a run',
+  );
+  assert.ok(map.includes('disabled={game.busy || dungeonLocked}'), 'location travel disables during a run');
+  assert.ok(map.includes('Exits are locked while a dungeon run is active.'), 'the map says why travel is blocked');
 });

@@ -39,6 +39,7 @@ const SORT_OPTIONS: { id: SortId; label: string }[] = [
 export default function WorldMapPanel({ game, boot, me }: PanelProps) {
   const state = game.state!;
   const { location, world, character } = state;
+  const dungeonLocked = state.dungeon?.run?.status === 'active';
   const hubId = boot.worlds.find((meta) => meta.id === world.id)?.hubLocation;
   const [cadence, setCadence] = useState<CadenceView | null>(null);
   const [cadenceError, setCadenceError] = useState('');
@@ -132,6 +133,11 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
 
       <div className="map-columns">
         <Panel title="Local routes" kicker={`from ${location.name} · ${exits.length} exits · ${portals.length} gates`}>
+          {dungeonLocked && (
+            <p className="fineprint">
+              Exits are locked while a dungeon run is active. Clear the mini-boss or abandon the run.
+            </p>
+          )}
           <div className="route-list">
             {exits.map((exit) => {
               const tired = character.stamina < exit.staminaCost;
@@ -139,8 +145,14 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
                 <button
                   key={exit.id}
                   className="route"
-                  disabled={game.busy || tired}
-                  title={tired ? `Needs ${exit.staminaCost} stamina; you have ${character.stamina}` : undefined}
+                  disabled={game.busy || tired || dungeonLocked}
+                  title={
+                    dungeonLocked
+                      ? 'Exits are locked while a dungeon run is active'
+                      : tired
+                        ? `Needs ${exit.staminaCost} stamina; you have ${character.stamina}`
+                        : undefined
+                  }
                   onClick={() => game.act('/api/travel', { locationId: exit.id })}
                 >
                   <span>
@@ -148,6 +160,7 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
                     <small>
                       exit · {exit.kind} · danger {exit.danger} · {exit.staminaCost} stamina
                       {tired ? ' · too tired' : ''}
+                      {dungeonLocked ? ' · locked by dungeon run' : ''}
                     </small>
                   </span>
                   <span className="route-go">→</span>
@@ -161,8 +174,12 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
                 <button
                   key={portal.id}
                   className={`route portal ${portal.locked ? 'locked' : ''}`}
-                  disabled={game.busy || Boolean(portal.locked) || short || tired}
-                  title={portal.flavor}
+                  disabled={game.busy || Boolean(portal.locked) || short || tired || dungeonLocked}
+                  title={
+                    dungeonLocked
+                      ? 'Exits are locked while a dungeon run is active'
+                      : portal.flavor
+                  }
                   onClick={() => game.act('/api/travel', { locationId: portal.to })}
                 >
                   <span>
@@ -175,6 +192,7 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
                           ? ` · toll ${portal.toll} gold${short ? ` · you are ${portal.toll - character.gold} gold short` : ''}`
                           : ' · free passage'}
                       {tired ? ' · too tired' : ''}
+                      {dungeonLocked ? ' · locked by dungeon run' : ''}
                     </small>
                   </span>
                   <span className="route-go">✦</span>
@@ -222,14 +240,20 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
                         danger {place.danger}
                         {place.id === hubId ? ' · hub' : ''}
                         {here ? ' · you are here' : place.reached ? ' · charted' : ' · uncharted'}
+                        {dungeonLocked && !here ? ' · locked by dungeon run' : ''}
                       </small>
                       {place.reached && !here && (
                         <button
                           className="btn tiny ghost"
-                          disabled={game.busy}
+                          disabled={game.busy || dungeonLocked}
+                          title={
+                            dungeonLocked
+                              ? 'Exits are locked while a dungeon run is active'
+                              : `Travel to ${place.name}`
+                          }
                           onClick={() => game.act('/api/travel', { locationId: place.id })}
                         >
-                          Travel
+                          {dungeonLocked ? 'Run active' : 'Travel'}
                         </button>
                       )}
                     </div>
@@ -272,20 +296,29 @@ export default function WorldMapPanel({ game, boot, me }: PanelProps) {
           {worlds.map(({ meta, here, locked, gate, closed, door }) => {
             const tired = door ? character.stamina < door.staminaCost : false;
             const canTravel = Boolean(
-              door && !door.locked && !locked && !here && !closed && character.gold >= door.toll && !tired,
+              door &&
+                !door.locked &&
+                !locked &&
+                !here &&
+                !closed &&
+                !dungeonLocked &&
+                character.gold >= door.toll &&
+                !tired,
             );
             const needPower = Math.max(0, meta.minPower - character.power);
             const shortGold = door ? Math.max(0, door.toll - character.gold) : 0;
-            const hint = closed
-              ? `${meta.name} opens ${gate ? localText(gate.opensAt, now) : 'later'} — ${gate?.daysLeft} day${gate?.daysLeft === 1 ? '' : 's'} to wait.`
-              : door
-                ? (door.locked ??
-                  (shortGold > 0
-                    ? `The toll is ${door.toll} gold. You are ${shortGold} gold short.`
-                    : tired
-                      ? `The step costs ${door.staminaCost} stamina; you have ${character.stamina}. Rest first.`
-                      : `${door.toName} is open. The toll is ${door.toll} gold and ${door.staminaCost} stamina.`))
-                : 'No door stands here. The doors into this world open in Nexus Plaza.';
+            const hint = dungeonLocked
+              ? 'Exits are locked while a dungeon run is active. Clear the mini-boss or abandon the run.'
+              : closed
+                ? `${meta.name} opens ${gate ? localText(gate.opensAt, now) : 'later'} — ${gate?.daysLeft} day${gate?.daysLeft === 1 ? '' : 's'} to wait.`
+                : door
+                  ? (door.locked ??
+                    (shortGold > 0
+                      ? `The toll is ${door.toll} gold. You are ${shortGold} gold short.`
+                      : tired
+                        ? `The step costs ${door.staminaCost} stamina; you have ${character.stamina}. Rest first.`
+                        : `${door.toName} is open. The toll is ${door.toll} gold and ${door.staminaCost} stamina.`))
+                  : 'No door stands here. The doors into this world open in Nexus Plaza.';
             const style = meta.image
               ? { backgroundImage: `url(${meta.image})` }
               : { background: `linear-gradient(140deg, ${meta.palette[0]}44, ${meta.palette[1]})` };

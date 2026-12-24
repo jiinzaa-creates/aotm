@@ -306,6 +306,7 @@ export function ensureRotationEvents(now = Date.now()): RotationEnsureResult {
 export interface UpcomingEventView {
   id: string;
   kind: EventKind;
+  kindLabel: string;
   label: string;
   multiplier: number;
   worldId: string | null;
@@ -325,8 +326,9 @@ export function upcomingEventViews(
   horizonMs = 48 * 3_600_000,
 ): UpcomingEventView[] {
   // Keep the cache fresh so overlap-aware applied multipliers below reflect every
-  // active or scheduled event, not just the upcoming ones.
-  loadEventCache(now);
+  // active or scheduled event, not just the upcoming ones. Refresh against the
+  // real clock: a future horizon must not evict events that end before it.
+  loadEventCache();
   const sql =
     'SELECT * FROM live_events WHERE ended_at IS NULL AND starts_at > ? AND starts_at <= ?' +
     (worldId ? ' AND (world_id IS NULL OR world_id = ?)' : '') +
@@ -337,6 +339,7 @@ export function upcomingEventViews(
   return rows.map((row) => ({
     id: row.id,
     kind: row.kind,
+    kindLabel: kindInfo(row.kind).label,
     label: row.label,
     multiplier: eventModifiers(worldId, row.starts_at)[row.kind],
     worldId: row.world_id,

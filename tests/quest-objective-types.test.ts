@@ -281,7 +281,7 @@ test('blocked craft and talk objectives state plainly why they cannot finish yet
     },
   ];
   ensureWorldWindows();
-  run('UPDATE world_windows SET opens_at = ? WHERE world_id = ?', NOW + 24 * 60 * 60 * 1000, 'aegis-metro');
+  run('UPDATE world_windows SET opens_at = ? WHERE world_id = ?', Date.now() + 24 * 60 * 60 * 1000, 'aegis-metro');
   for (const def of defs) {
     QUEST_BY_ID.set(def.id, def);
     run(

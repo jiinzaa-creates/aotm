@@ -10,6 +10,7 @@
  */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { all, one, run } from '../server/db.ts';
 import { WORLDS } from '../server/content/worlds.ts';
 import {
@@ -23,6 +24,7 @@ import {
 } from '../server/content/rotation.ts';
 import { ensureWorldWindows } from '../server/game/cadence.ts';
 import {
+  EVENT_KINDS,
   EVENT_MULTIPLIER_CAP,
   activeEventViews,
   createEvent,
@@ -291,6 +293,53 @@ test('an ended rotation event stays ended and is not resurrected', () => {
     rotationRows().filter((candidate) => candidate.dedupe_key === ended.dedupe_key).length,
     1,
     'no second row is created for the ended slot',
+  );
+});
+
+test('the event strips print the server kind label, never a raw kind id', () => {
+  const upcoming = upcomingEventViews(undefined, Date.now());
+  assert.ok(upcoming.length > 0, 'there is a tomorrow event to label');
+  for (const view of upcoming) {
+    const info = EVENT_KINDS.find((entry) => entry.kind === view.kind);
+    assert.ok(info, `known kind ${view.kind}`);
+    assert.equal(view.kindLabel, info.label, 'upcoming kind label matches the server table');
+  }
+  for (const view of activeEventViews(undefined, Date.now())) {
+    const info = EVENT_KINDS.find((entry) => entry.kind === view.kind);
+    assert.ok(info);
+    assert.equal(view.kindLabel, info.label, 'live kind label matches the server table');
+  }
+  const shell = readFileSync(new URL('../web/src/screens/GameShell.tsx', import.meta.url), 'utf8');
+  assert.ok(shell.includes('×{event.multiplier} {event.kindLabel}'), 'tomorrow shows the kind label');
+  assert.ok(shell.includes('{event.worldName ?? \'all worlds\'} · {event.kindLabel}'), 'live pill shows the kind label');
+  assert.ok(!shell.includes('×{event.multiplier} {event.kind}'), 'tomorrow never prints a raw kind id');
+  const social = readFileSync(new URL('../web/src/panels/Social.tsx', import.meta.url), 'utf8');
+  assert.ok(social.includes("line.channel === 'system'"), 'session ledger reads the system feed');
+});
+
+test('reading tomorrow events does not hide live events that end before the horizon', () => {
+  const now = Date.now();
+  const at = new Date(now);
+  const nextDay = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + 1);
+  const id = `evt-live-${RUN}`;
+  run(
+    `INSERT INTO live_events (id, kind, label, note, multiplier, world_id, starts_at, ends_at, created_by, created_at, source)
+     VALUES (?, 'war', 'Keep Live QA', '', 1.25, NULL, ?, ?, ?, ?, 'operator')`,
+    id,
+    now - 1000,
+    nextDay,
+    ADMIN_USER,
+    now,
+  );
+  loadEventCache();
+  assert.ok(
+    activeEventViews(undefined, now).some((event) => event.id === id),
+    'the event is live before the tomorrow read',
+  );
+  upcomingEventViews(undefined, nextDay, DAY);
+  assert.ok(
+    activeEventViews(undefined, now).some((event) => event.id === id),
+    'the live event remains after reading tomorrow',
   );
 });
 
