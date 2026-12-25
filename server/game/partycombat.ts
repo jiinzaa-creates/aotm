@@ -25,6 +25,7 @@ import { partyEnemyHp, partyShares } from './formulas.ts';
 import { generateItem, rollLootTable, rollRarity } from './loot.ts';
 import { enqueueRolls } from './lootroll.ts';
 import { grantXp } from './progression.ts';
+import { boostLootFactor } from './boost.ts';
 import { progressQuestObjectives } from './quests.ts';
 import { recordFactionKill } from './factionwar.ts';
 import { recordBountyKill } from './bounties.ts';
@@ -493,7 +494,7 @@ export function settleSharedVictory(
 
   const items: ItemInstance[] = [];
   if (def) {
-    items.push(...rollLootTable(def.loot, lootLuck, modifiers.drops));
+    items.push(...rollLootTable(def.loot, lootLuck, modifiers.drops * boostLootFactor(actor.userId)));
     const boss = BOSS_BY_ID.get(def.id);
     if (boss)
       for (const guaranteed of boss.guaranteedLoot) items.push(generateItem(guaranteed, rollRarity(lootLuck, 0.35)));

@@ -36,3 +36,10 @@ services:
       # Asked for in the dashboard, never written here.
       - key: DATABASE_URL
         sync: false
+      # Stripe keys live in the Render dashboard only, never in this file.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: PUBLIC_URL
+        sync: false

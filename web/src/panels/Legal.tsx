@@ -5,9 +5,11 @@ import './Legal.css';
 /**
  * The two legal pages, written from what the game actually does.
  *
- * Every line here is checkable in the code: no email, no date of birth, no
- * payment data, no third-party fonts, no analytics and no session replay. The
- * only age data is the attestation timestamp on the account row.
+ * Play needs no email, no date of birth and no card. Optional purchases go
+ * through Stripe Checkout, whose hosted page takes the card and the receipt
+ * email. The game keeps a purchase ledger for tax and accounting, and clears
+ * the account identifier from it when an account is deleted. There are no
+ * third-party fonts, no analytics and no session replay.
  */
 
 export type LegalDocId = 'privacy' | 'terms';
@@ -35,37 +37,47 @@ export const PRIVACY: LegalDocView = {
   kicker: 'what we keep and why',
   updated: 'December 2026',
   lede:
-    'This is a small, free browser game. It keeps the least it can to run your account and keep the world fair. ' +
-    'Nothing here is sold, and there are no advertising or tracking companies on any page.',
+    'This is a small browser game. It keeps the least it can to run your account, take optional payments and keep the world fair. ' +
+    'Nothing here is sold to advertisers, and there are no advertising or tracking companies on any page.',
   sections: [
     {
       heading: 'What the game collects',
-      body: ['Only what a login and a fair world need:'],
+      body: ['Only what a login, a fair world and paid purchases need:'],
       bullets: [
         'Your username, chosen by you.',
         'A password hash. Your password itself is never stored — it is hashed with scrypt on the server and only the hash is kept.',
         'A session cookie, HttpOnly and lasting 14 days, so you stay signed in. It holds a random token, not your password.',
         'Your IP address, used for rate limiting and written to a security log when a sign-in fails.',
         'First-party gameplay telemetry: events like a quest turn-in or a fight won, stored on our own server to run the season pass and the game’s own reports.',
+        'Purchase ledger rows for paid items: account id, product, amount, currency, Stripe Checkout session reference, status and timestamps. The ledger is kept for tax and accounting records.',
+        'Aether Shard balance and ledger, premium entitlements, boost expiry, and a Relic Banner pull log with the server seed and result of every pull.',
       ],
     },
     {
       heading: 'What the game does not collect',
       body: ['None of the following is asked for, stored or bought from anyone:'],
       bullets: [
-        'No email address.',
-        'No date of birth. The only age data is a single yes/no answer: that you are 13 or older, or have parental consent.',
-        'No payment data. The game is free and takes no money, so there is no card, no bank and no billing record.',
+        'No email address. Checkout is hosted by Stripe, and Stripe holds the receipt email you type there. The game never receives or stores it.',
+        'No card or bank data. Stripe processes every payment on its own hosted Checkout page; the game server never sees your card.',
+        'No date of birth. The only age data is a single yes/no answer: that you are 13 or older, or have parental consent. A purchase adds a separate 18+ or parent/guardian consent confirmation.',
         'No location data.',
         'No third-party analytics and no session replay. No company records your clicks, your typing or your session.',
         'No third-party fonts or trackers loaded from another site. The page uses the fonts already on your device.',
       ],
     },
     {
+      heading: 'Stripe as payment processor',
+      body: [
+        'Checkout is provided by Stripe. Stripe receives your card details and the receipt email you enter, and emails your receipt. ' +
+          'Stripe acts as a payment processor for us; it does not receive your username or password from this game.',
+        'Our webhook from Stripe carries only the account id, product id, amount, currency, session id and payment status. It carries no card data and no email.',
+      ],
+    },
+    {
       heading: 'How the data is used',
       body: [
-        'For three things only: to run the game, to keep accounts and sessions secure, and to stop cheating and abuse.',
-        'It is never sold, never rented and never shared with advertisers. There is no profile of you to sell.',
+        'To run the game, to keep accounts and sessions secure, to take payments, keep tax and accounting records, handle refunds, and to stop cheating and abuse.',
+        'It is never sold to advertisers and never shared with them. There is no profile of you to sell.',
       ],
     },
     {
@@ -74,11 +86,12 @@ export const PRIVACY: LegalDocView = {
         'You can delete your account yourself, at any time, from Settings, under Your data. Type your password and your ' +
           'username and the account is removed at once. It cannot be undone, and there is no waiting period.',
         'What is removed: the account, every character, their gold, items, mail, house, quests, achievements, titles, ' +
-          'professions and guild membership. Open market listings are withdrawn, and the chat lines you wrote are deleted.',
+          'professions and guild membership. Open market listings are withdrawn, and the chat lines you wrote are deleted. Aether Shards, entitlements, boost time and gacha collection rows are removed with the account.',
         'What stays: your names. The username and every character name you used stay reserved, so nobody else can take ' +
           'them and speak for you. A tombstone holds that name and the date it was retired, and nothing else. Old battles, ' +
           'ledger rows and letters keep their history with your name and id taken out, so the other side still reads what ' +
           'happened.',
+        'Purchase ledger rows are kept after account deletion for tax and accounting records. The account identifier is cleared to NULL; the product, amount, currency, date, status and Stripe session reference remain, with no name and no email.',
         `If you cannot sign in — a lost password, an account made for a child under 13, or any other block — write to ${CONTACT} ` +
           'and the account is removed the same way. There is no email on file, so the request is matched to the username you give.',
       ],
@@ -94,7 +107,7 @@ export const PRIVACY: LegalDocView = {
       heading: 'Children',
       body: [
         'The game is for players 13 and older, or younger players with parental consent. Registration asks you to confirm this before an account exists. ' +
-          'If an account was made by a child under 13 without consent, write to us and it will be removed.',
+          'A purchase requires confirming that you are 18 or older, or have a parent or guardian’s consent. If an account was made by a child under 13 without consent, write to us and it will be removed.',
       ],
     },
     {
@@ -110,14 +123,53 @@ export const TERMS: LegalDocView = {
   kicker: 'the deal between us',
   updated: 'December 2026',
   lede:
-    'Age of the Multiverse is a free browser game. Play it, build a character, and treat the other players like people. ' +
-    'These are the short rules that keep it that way.',
+    'Age of the Multiverse is a browser game. Play it, build a character, and treat the other players like people. ' +
+    'Some optional items are sold for real money and some of those items grant power; this page says plainly what is sold and on what terms.',
   sections: [
     {
-      heading: 'Who can play',
+      heading: 'Who can play and who can buy',
       body: [
-        'You must be 13 years of age or older, or have permission from a parent or guardian. Registration asks you to confirm this. ' +
+        'You must be 13 years of age or older, or have permission from a parent or guardian, to play. Registration asks you to confirm this. ' +
           'One account per person; do not share your password.',
+        'To buy anything with real money, you must be 18 or older, or have a parent or guardian’s consent. Every checkout asks you to confirm this before Stripe is opened.',
+      ],
+    },
+    {
+      heading: 'Paid digital goods and power items',
+      body: [
+        'The game sells digital goods for US dollars through Stripe Checkout: the one-time Founder of the Multiverse pack, the premium season track, and packs of Aether Shards.',
+        'Power is sold here. Aether Shards buy Relic Banner pulls (stat gear, attribute points, gold and cosmetic companions), Ascendant Boost, instant-complete services and gold packs. The premium season track pays attribute points with no cap. These items are labeled in the store before purchase.',
+        'Purchased items are granted to the account that made the purchase, after Stripe confirms the payment. The game is not notified by your browser returning from checkout; only Stripe’s signed confirmation grants an item. Stripe emails the receipt to the address you enter at checkout.',
+        'Aether Shards cannot be exchanged for cash or transferred to another account. Nothing here sells another player’s items or account, and no purchase changes an arena match outcome.',
+      ],
+    },
+    {
+      heading: 'Randomized items (Relic Banner)',
+      body: [
+        'The Relic Banner is a randomized item sale paid in Aether Shards. Published odds per pull: legendary 1%, epic 9%, rare 30%, common 60%. Pity guarantees an epic or better within 30 pulls and a banner legendary within 90 pulls; the counters are shown in the store and carry across banners.',
+        'Every pull happens on the server and is logged with its seed and result. Duplicate companions and cosmetics convert to Aether Shards at the rates published in the store. Gear, gold and attribute points are granted every time and never convert.',
+        'The Relic Banner is a purchase of randomized items and requires the same 18+ or parent/guardian consent as every other purchase.',
+      ],
+    },
+    {
+      heading: 'Refund policy',
+      body: [
+        'You may request a refund within 14 days of purchase for unused items. Unused means the Aether Shards from that purchase have not been spent and the premium season track or Founder pack has not had its rewards claimed or equipped.',
+        `To request a refund, write to ${CONTACT} from the receipt or name the account and the purchase. Stripe handles the card refund.`,
+        'A refund or chargeback revokes unclaimed premium track tiers and the Founder pack cosmetics, title and badge. Shards from a refunded pack are deducted from your balance, down to zero if some were spent. Aether Shards and rewards already spent or claimed, and all character levels, items and progress, are not deleted by a refund.',
+      ],
+    },
+    {
+      heading: 'Chargebacks',
+      body: [
+        'If you dispute a charge with your bank or card issuer instead of asking us, the same revocation applies at once: the unclaimed premium track and Founder pack items are removed and the shard balance from that purchase is deducted as far as it goes. ' +
+          'A chargeback can also suspend or close the account and end access to paid features. Make a refund request first; it is faster for everyone.',
+      ],
+    },
+    {
+      heading: 'When power sales end',
+      body: [
+        'The owner may stop selling power or other paid items at any time. Existing Ascendant Boost expires on its own. Items and attribute points already granted stay with the account. Any Aether Shard balance stays spendable on cosmetics.',
       ],
     },
     {
@@ -144,14 +196,7 @@ export const TERMS: LegalDocView = {
         'An account that breaks these rules can be banned, temporarily or permanently, and content that breaks them can be removed. ' +
           'Bans are recorded with a reason and a duration, and a banned account is told both when it tries to sign in. ' +
           'The game may also remove a name or a note that breaks the rules without warning. ' +
-          'If you think a ban is a mistake, write to ' + CONTACT + '. There is no automatic appeal process and no promised reply time.'
-      ],
-    },
-    {
-      heading: 'Free to play',
-      body: [
-        'The game is free. There is no subscription, no premium currency and no way to buy power, items or progress with money. ' +
-          'Nothing in the game is pay-to-win, because nothing in the game is sold for real money.',
+          'If you think a ban is a mistake, write to ' + CONTACT + '. There is no automatic appeal process and no promised reply time.',
       ],
     },
     {
@@ -186,15 +231,15 @@ export const TERMS: LegalDocView = {
     {
       heading: 'Character names',
       body: [
-        'A character rename is free. It is never bought with gold, an item or a token, and there is no paid skip.',
-        'A name lasts at least 30 days. The first change is immediate. A change of letters only, such as Ash to ash, does not use the 30-day wait.',
+        'A character rename is free: it is never bought with gold or an item. The first change is immediate; after that a name lasts at least 30 days.',
+        'The 30-day wait can be skipped with Aether Shards in the Premium Store. The rename itself still costs no gold or money. A change of letters only, such as Ash to ash, does not use the 30-day wait.',
         'The name you leave stays reserved to you, so nobody else can take it and speak with your history. You may return to your own former name after the same wait.',
         'Friends, guild, mail and blocks follow the character, not the name. Old letters keep the name they were sent with. Your former name appears on your public profile only if you switch that line on.',
       ],
     },
     {
       heading: 'Contact',
-      body: [`Questions, reports and takedown notices: ${CONTACT}.`],
+      body: [`Questions, reports, refund requests and takedown notices: ${CONTACT}.`],
     },
   ],
 };

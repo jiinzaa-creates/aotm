@@ -53,6 +53,7 @@ import { bossStateFor, worldBossAtLocation } from './worldboss.ts';
 import { presenceInWorld, onlineCharacterIds, type PresenceSummary } from '../hub.ts';
 import { blockedPeerIds } from './blocks.ts';
 import { equippedCosmetics } from './cosmetics.ts';
+import { isFounder } from './entitlements.ts';
 import { dailySummary, type DailySummary } from './daily.ts';
 import { goalCue } from './goals.ts';
 import { syncAchievementRewards } from './achievements.ts';
@@ -131,6 +132,8 @@ export interface CharacterView {
   companionBonus: ActiveCompanionBonus | null;
   /** The active transformation form, if any. Forms are exclusive. */
   activeForm: ActiveFormView | null;
+  /** True while the one-time Founder pack is owned on the account. */
+  founderBadge: boolean;
   /** The earned travel companion easing stamina costs, if one is active. */
   activeTravelCompanion: TravelCompanionChip | null;
   attrs: Record<string, number>;
@@ -344,6 +347,7 @@ export function buildCharacterView(
     gearScore: stats.gearScore,
     companionBonus: activeCompanionBonus(char.id),
     activeForm,
+    founderBadge: isFounder(char.userId),
     activeTravelCompanion: activeTravelCompanionFor(char.id),
     attrs: stats.attrs as unknown as Record<string, number>,
     attributePoints: char.attributePoints,

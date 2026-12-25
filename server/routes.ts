@@ -92,7 +92,19 @@ import {
 import { RAID_BY_ID } from './content/raids.ts';
 import { COSMETIC_SLOTS, type CosmeticSlot } from './content/cosmetics.ts';
 import { buyCosmetic, cosmeticsFor, equipCosmetic, unequipCosmetic } from './game/cosmetics.ts';
-import { claimPassTier, passFor } from './game/pass.ts';
+import { claimPassTier, claimPremiumPassTier, passFor } from './game/pass.ts';
+import {
+  applyStripeEvent,
+  buyBoost,
+  buyGoldPack,
+  buyShardCosmetic,
+  gachaPull,
+  purchaseStatus,
+  rush,
+  startCheckout,
+  storeView,
+} from './game/store.ts';
+import { verifyStripeSignature } from './stripe.ts';
 import { claimDaily, claimWelcomeBundle, dailyFor } from './game/daily.ts';
 import { achievementsFor, syncAchievementRewards } from './game/achievements.ts';
 import { clearWardrobeOverride, setWardrobeOverride } from './game/avatar.ts';
@@ -593,6 +605,23 @@ const cosmeticBuySchema = schema.object<{ cosmeticId: string }>({
 const cosmeticSlotSchema = schema.object<{ slot: CosmeticSlot }>({
   slot: schema.enum(COSMETIC_SLOTS.map((slot) => slot.id)),
 });
+const storeCheckoutSchema = schema.object<{ productId: string; ageAttested: boolean }>({
+  productId: schema.string({ min: 1, max: 64 }),
+  ageAttested: schema.boolean(),
+});
+const storeGachaSchema = schema.object<{ count: number }>({
+  count: schema.int({ min: 1, max: 10 }),
+});
+const storeBoostSchema = schema.object<{ offerId: string }>({
+  offerId: schema.string({ min: 1, max: 64 }),
+});
+const storeRushSchema = schema.object<{ kind: string; tier?: number }>({
+  kind: schema.string({ min: 1, max: 64 }),
+  tier: schema.int({ min: 1, max: 200 }).optional(),
+});
+const storeGoldPackSchema = schema.object<{ packId: string }>({
+  packId: schema.string({ min: 1, max: 64 }),
+});
 const passClaimSchema = schema.object<{ tier: number }>({
   tier: schema.int({ min: 1, max: PASS_TIERS.length }),
 });
@@ -705,6 +734,15 @@ function str(value: unknown, field: string, max = 200): string {
   const out = value.trim();
   if (out.length > max) throw new HttpError(400, `${field} is too long.`, 'bad_input');
   return out;
+}
+
+function publicBaseUrl(ctx: Ctx): string {
+  if (config.publicUrl) return config.publicUrl;
+  const protoHeader = String(ctx.req.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim();
+  const socket = ctx.req.socket as { encrypted?: boolean };
+  const proto = protoHeader || (socket.encrypted ? 'https' : 'http');
+  const host = String(ctx.req.headers['x-forwarded-host'] ?? ctx.req.headers.host ?? 'localhost').split(',')[0]!.trim();
+  return `${proto}://${host}`;
 }
 
 function activeChar(ctx: Ctx): Character {
@@ -3208,6 +3246,113 @@ export const routes: RouteDef[] = [
       return { state: buildState(char.id), view: result.view, message: result.message };
     },
   },
+  /* ----------------------------------------------------------------- store --- */
+  {
+    method: 'GET',
+    path: '/api/store',
+    handler: (ctx) => storeView(activeChar(ctx)),
+  },
+  {
+    method: 'GET',
+    path: '/api/store/purchase-status',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      const sessionId = ctx.query.get('session_id') ?? '';
+      if (!sessionId) return { status: 'none', productId: null };
+      return purchaseStatus(char.userId, sessionId) ?? { status: 'none', productId: null };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/store/checkout',
+    handler: async (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`store:${char.userId}`, 20, 60_000);
+      const body = validateBody(storeCheckoutSchema, ctx.body);
+      const started = await startCheckout(char, body.productId, body.ageAttested, publicBaseUrl(ctx));
+      return { url: started.url, productId: started.productId };
+    },
+  },
+  {
+    // Stripe calls this from its own servers: no session cookie, no browser
+    // origin, and the raw body must be read exactly as sent for the signature.
+    method: 'POST',
+    path: '/api/store/webhook',
+    public: true,
+    rawBody: true,
+    skipOriginCheck: true,
+    handler: (ctx) => {
+      const signature = String(ctx.req.headers['stripe-signature'] ?? '');
+      const secret = config.stripeWebhookSecret ?? '';
+      if (!secret || !verifyStripeSignature(ctx.rawBody, signature, secret)) {
+        throw new HttpError(400, 'Invalid webhook signature.', 'bad_signature');
+      }
+      let event: unknown;
+      try {
+        event = JSON.parse(ctx.rawBody);
+      } catch {
+        throw new HttpError(400, 'Invalid JSON body.', 'bad_json');
+      }
+      if (!event || typeof event !== 'object') throw new HttpError(400, 'Invalid webhook body.', 'bad_webhook');
+      applyStripeEvent(event as Parameters<typeof applyStripeEvent>[0]);
+      return { received: true };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/store/gacha/pull',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`gacha:${char.id}`, 20, 60_000);
+      const body = validateBody(storeGachaSchema, ctx.body);
+      const result = gachaPull(char.id, body.count);
+      return { state: buildState(char.id), ...result };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/store/boost',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`store:${char.userId}`, 20, 60_000);
+      const body = validateBody(storeBoostSchema, ctx.body);
+      const result = buyBoost(char.id, body.offerId);
+      return { state: buildState(char.id), message: result.message, expiresAt: result.expiresAt };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/store/rush',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`store:${char.userId}`, 20, 60_000);
+      const body = validateBody(storeRushSchema, ctx.body);
+      const result = rush(char.id, body.kind, body.tier);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/store/buy-cosmetic',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`store:${char.userId}`, 20, 60_000);
+      const body = validateBody(cosmeticBuySchema, ctx.body);
+      const result = buyShardCosmetic(char.id, body.cosmeticId);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/store/gold-pack',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`store:${char.userId}`, 20, 60_000);
+      const body = validateBody(storeGoldPackSchema, ctx.body);
+      const result = buyGoldPack(char.id, body.packId);
+      return { state: buildState(char.id), message: result.message };
+    },
+  },
   /* ----------------------------------------------------------- season pass --- */
   /* --------------------------------------------------------- cross-server --- */
   {
@@ -3254,6 +3399,17 @@ export const routes: RouteDef[] = [
       const body = validateBody(passClaimSchema, ctx.body);
       const result = claimPassTier(char.id, body.tier);
       return { state: buildState(char.id), message: result.message, rewards: { tier: body.tier } };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/api/pass/premium/claim',
+    handler: (ctx) => {
+      const char = activeChar(ctx);
+      rateLimit(`pass:${char.id}`, 30, 60_000);
+      const body = validateBody(passClaimSchema, ctx.body);
+      const result = claimPremiumPassTier(char.id, body.tier);
+      return { state: buildState(char.id), message: result.message, rewards: { tier: body.tier, premium: true } };
     },
   },
   /* ---------------------------------------------------------- daily reward --- */

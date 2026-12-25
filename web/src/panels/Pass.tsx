@@ -16,6 +16,7 @@ import {
 import { http } from '../api.ts';
 import { localText } from '../time.ts';
 import { useResetRefresh, useServerNow } from '../useClock.ts';
+import { CheckoutConfirm, beginCheckout } from './Store.tsx';
 import './Pass.css';
 
 interface PassReward {
@@ -46,8 +47,40 @@ interface PassTier {
   item: PassItem | null;
   attributePoints: number;
   title: string | null;
+  shards: number;
   reached: boolean;
   claimed: boolean;
+}
+
+interface PremiumTier {
+  tier: number;
+  points: number;
+  cosmetic: PassReward | null;
+  attributePoints: number;
+  shards: number;
+  reached: boolean;
+  claimed: boolean;
+}
+
+interface PremiumTrack {
+  productId: string;
+  priceCents: number;
+  priceUsd: string;
+  paymentsEnabled: boolean;
+  season: string;
+  owned: boolean;
+  tiers: PremiumTier[];
+  overflow: {
+    stepPoints: number;
+    nextTier: number;
+    nextPoints: number;
+    remaining: number;
+    claimable: boolean;
+    claimedCount: number;
+    attributePoints: number;
+    shards: number;
+    maxTier: number;
+  };
 }
 
 interface PassView {
@@ -60,6 +93,7 @@ interface PassView {
   tier: number;
   next: { tier: number; points: number; remaining: number } | null;
   tiers: PassTier[];
+  premium: PremiumTrack;
 }
 
 type TierFilter = 'all' | 'ready' | 'claimed' | 'locked';
@@ -67,6 +101,8 @@ type TierFilter = 'all' | 'ready' | 'claimed' | 'locked';
 export default function PassPanel({ game, navigate }: PanelProps) {
   const [view, setView] = useState<PassView | null>(null);
   const [error, setError] = useState('');
+  const [premiumConfirm, setPremiumConfirm] = useState(false);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [filter, setFilter] = useUiPref<TierFilter>('pass.filter', 'all');
   const groups = useCollapse('pass', { claimable: true, next: true, claimed: true });
 
@@ -98,6 +134,12 @@ export default function PassPanel({ game, navigate }: PanelProps) {
    * the buttons send; the loop stops at the first refusal so a rate limit cannot
    * turn into a burst of errors.
    */
+  async function claimPremium(tier: number) {
+    const result = await game.act('/api/pass/premium/claim', { tier });
+    if (result) await load();
+    return Boolean(result);
+  }
+
   async function claimAll(ready: PassTier[]) {
     let claimed = 0;
     for (const tier of ready) {
@@ -185,7 +227,7 @@ export default function PassPanel({ game, navigate }: PanelProps) {
           </div>
           {/* The whole bundle, before any claim: what the tier pays is not a
               surprise and the stats are the stats the item really has. */}
-          {(tier.item || tier.attributePoints > 0 || tier.title) && (
+          {(tier.item || tier.attributePoints > 0 || tier.title || tier.shards > 0) && (
             <ul className="pass-bundle">
               {tier.item && (
                 <li>
@@ -200,6 +242,7 @@ export default function PassPanel({ game, navigate }: PanelProps) {
                 </li>
               )}
               {tier.title && <li>Title: {tier.title}</li>}
+              {tier.shards > 0 && <li>+{formatCount(tier.shards)} Aether Shards</li>}
             </ul>
           )}
           <Bar
@@ -230,9 +273,10 @@ export default function PassPanel({ game, navigate }: PanelProps) {
       actions={<Chip color="var(--gold)">{formatCount(view.points)} point${view.points === 1 ? '' : 's'}</Chip>}
     >
       <p className="lede">
-        The pass costs nothing. Win fights, claim quests, level up and enter new worlds, and the season track opens.
-        Every tier pays a cosmetic for the account. The later tiers also pay an attribute point or one unique item with
-        fixed stats, so the season gives a build something to aim at. Nothing here is bought with money.
+        The free track costs nothing. Win fights, claim quests, level up and enter new worlds, and season points open
+        it. Every free tier pays a cosmetic and a few Aether Shards; the later tiers also pay an attribute point or one
+        unique item with fixed stats. The separate premium track costs {view.premium.priceUsd} per season and pays a
+        cosmetic, attribute points and shards at every tier, with no attribute cap. Power is sold here, plainly.
       </p>
 
       <Bar value={view.points} max={barMax} color="var(--accent)" thin label="season points" />
@@ -310,6 +354,100 @@ export default function PassPanel({ game, navigate }: PanelProps) {
           <div className="shop-grid">{settled.map(tierRow)}</div>
         </Group>
       )}
+
+      <div className="pass-premium">
+        <h3 className="panel-title">Premium track · {view.premium.priceUsd} per season</h3>
+        <p className="fineprint">
+          The premium track for {view.season.name} pays a cosmetic, +2 attribute points and 50 Aether Shards at every
+          tier: +12 attribute points across the season, uncapped. Past tier 6, every {view.premium.overflow.stepPoints}{' '}
+          more season points pays +{view.premium.overflow.attributePoints} attribute point and{' '}
+          {view.premium.overflow.shards} shards, repeatedly. Buying mid-season unlocks claim of every tier already
+          reached, and earned rewards stay. This track grants power.
+        </p>
+        {view.premium.owned ? (
+          <Chip color="var(--good)">Premium owned this season</Chip>
+        ) : premiumConfirm ? (
+          <CheckoutConfirm
+            product={{ id: view.premium.productId, name: 'Premium season track', priceUsd: view.premium.priceUsd }}
+            paymentsEnabled={view.premium.paymentsEnabled}
+            busy={checkoutBusy}
+            onCancel={() => setPremiumConfirm(false)}
+            onConfirm={() => {
+              setCheckoutBusy(true);
+              void beginCheckout(view.premium.productId, (message) => {
+                setCheckoutBusy(false);
+                game.toast(message, 'bad');
+              });
+            }}
+          />
+        ) : (
+          <button
+            className="btn small primary"
+            disabled={!view.premium.paymentsEnabled || game.busy}
+            title={!view.premium.paymentsEnabled ? 'Payments are not enabled yet' : `Buy the premium track for ${view.premium.priceUsd}`}
+            onClick={() => setPremiumConfirm(true)}
+          >
+            {view.premium.paymentsEnabled ? `Buy premium track · ${view.premium.priceUsd}` : 'Payments not yet enabled'}
+          </button>
+        )}
+        <div className="shop-grid">
+          {view.premium.tiers.map((tier) => (
+            <div key={tier.tier} className={`shop-entry pass-tier ${tier.claimed ? 'claimed' : tier.reached ? 'ready' : ''}`}>
+              <div
+                className="sigil"
+                style={{
+                  background: tier.cosmetic
+                    ? `linear-gradient(135deg, ${tier.cosmetic.colors[0]}, ${tier.cosmetic.colors[1]})`
+                    : 'var(--panel-2, #1a1d26)',
+                }}
+              />
+              <div className="shop-meta">
+                <strong>Tier {tier.tier} · {tier.cosmetic?.name ?? 'Premium reward'}</strong>
+                <small>{formatCount(tier.points)} points · +{tier.attributePoints} attribute point{tier.attributePoints === 1 ? '' : 's'} · +{tier.shards} shards</small>
+                <div className="chips">
+                  {tier.claimed && <Chip color="var(--good)">claimed</Chip>}
+                  {!tier.reached && <Chip>{formatCount(Math.max(0, tier.points - view.points))} to go</Chip>}
+                </div>
+              </div>
+              {tier.claimed ? (
+                <Chip color="var(--good)">✓</Chip>
+              ) : tier.reached ? (
+                <button
+                  className="btn tiny primary"
+                  disabled={game.busy || !view.premium.owned}
+                  title={view.premium.owned ? `Claim premium tier ${tier.tier}` : 'Buy the premium season track to claim this reward'}
+                  onClick={() => void claimPremium(tier.tier)}
+                >
+                  {view.premium.owned ? 'Claim' : 'Premium only'}
+                </button>
+              ) : (
+                <span className="fineprint mono">{formatCount(Math.max(0, tier.points - view.points))} left</span>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="row-between pass-claim-all">
+          <span className="fineprint">
+            Overflow tier {view.premium.overflow.nextTier}: needs {formatCount(view.premium.overflow.nextPoints)} points
+            ({view.premium.overflow.remaining} to go) · +{view.premium.overflow.attributePoints} attribute point · +{view.premium.overflow.shards} shards.
+            {view.premium.overflow.claimedCount > 0 ? ` ${view.premium.overflow.claimedCount} overflow tier(s) claimed.` : ''}
+          </span>
+          <button
+            className="btn tiny primary"
+            disabled={game.busy || !view.premium.owned || !view.premium.overflow.claimable}
+            title={
+              !view.premium.owned
+                ? 'Buy the premium season track to claim overflow rewards'
+                : !view.premium.overflow.claimable
+                  ? `Needs ${view.premium.overflow.remaining} more season points`
+                  : `Claim overflow tier ${view.premium.overflow.nextTier}`
+            }
+            onClick={() => void claimPremium(view.premium.overflow.nextTier)}
+          >
+            Claim overflow
+          </button>
+        </div>
+      </div>
 
       <p className="fineprint" style={{ marginTop: 18 }}>
         Claim a tier before the season ends: an unclaimed reward does not carry into the next season, and season

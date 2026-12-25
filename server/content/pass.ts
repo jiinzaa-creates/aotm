@@ -86,14 +86,16 @@ export interface PassTierDef {
   attributePoints?: number;
   /** A title added to the character's list on claim. */
   title?: string;
+  /** Aether Shards paid slowly along the free track. */
+  shards?: number;
 }
 
 export const PASS_TIERS: PassTierDef[] = [
-  { tier: 1, points: 100, cosmeticId: 'ember-initiate' },
-  { tier: 2, points: 250, cosmeticId: 'archive-sparks', attributePoints: 1 },
-  { tier: 3, points: 500, cosmeticId: 'cinder-fox', itemId: 'ember-archive-blade' },
-  { tier: 4, points: 900, cosmeticId: 'ember-seal', itemId: 'cinder-fox-mantle', attributePoints: 1 },
-  { tier: 5, points: 1500, cosmeticId: 'archivist-regalia', itemId: 'solar-eclipse-signet', attributePoints: 2 },
+  { tier: 1, points: 100, cosmeticId: 'ember-initiate', shards: 10 },
+  { tier: 2, points: 250, cosmeticId: 'archive-sparks', attributePoints: 1, shards: 10 },
+  { tier: 3, points: 500, cosmeticId: 'cinder-fox', itemId: 'ember-archive-blade', shards: 10 },
+  { tier: 4, points: 900, cosmeticId: 'ember-seal', itemId: 'cinder-fox-mantle', attributePoints: 1, shards: 10 },
+  { tier: 5, points: 1500, cosmeticId: 'archivist-regalia', itemId: 'solar-eclipse-signet', attributePoints: 2, shards: 10 },
   {
     tier: 6,
     points: 2200,
@@ -101,6 +103,7 @@ export const PASS_TIERS: PassTierDef[] = [
     itemId: 'archivists-oath',
     attributePoints: 2,
     title: 'Ember Sovereign',
+    shards: 10,
   },
 ];
 

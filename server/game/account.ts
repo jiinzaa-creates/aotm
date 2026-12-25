@@ -385,6 +385,9 @@ export function deleteAccount(user: UserRow, input: DeleteInput, at = Date.now()
       chat = cleaned.chat;
     }
     run('UPDATE telemetry_event SET user_ref = NULL WHERE user_ref = ?', user.id);
+    // The purchase ledger is kept for tax and accounting records with the account
+    // identifier cleared; Stripe holds no email here and the amount stays.
+    run('UPDATE purchase_ledger SET user_id = NULL WHERE user_id = ?', user.id);
 
     // Remember only the names, so nobody can take them and stand in.
     tombstoneName('username', user.username, at);

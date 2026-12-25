@@ -13,20 +13,22 @@
  */
 
 export type CosmeticSlot = 'outfit' | 'mount' | 'vfx' | 'frame';
-export type CosmeticSource = 'store' | 'pass';
+export type CosmeticSource = 'store' | 'pass' | 'premium' | 'founder' | 'shards';
 export type CosmeticRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
 export interface CosmeticDef {
   id: string;
   name: string;
   slot: CosmeticSlot;
-  /** `store` items are sold for gold; `pass` items are season rewards only. */
+  /** `store` is sold for gold, `pass` is a free track reward, `premium` is the paid track, `founder` is the one-time pack, `shards` is sold for Aether Shards. */
   source: CosmeticSource;
-  /** Set on pass rewards: the season that first offered them. */
+  /** Set on pass and premium rewards: the season that first offered them. */
   season?: string;
   rarity: CosmeticRarity;
-  /** Gold price. Always a positive whole number. */
+  /** Gold price. Positive for `store`, 0 for every other source. */
   price: number;
+  /** Aether Shard price. Positive for `shards` items, absent otherwise. */
+  shardPrice?: number;
   desc: string;
   /** [primary, shadow] used by the client for the look strip and the card. */
   colors: [string, string];
@@ -225,6 +227,149 @@ export const COSMETICS: CosmeticDef[] = [
     price: 0,
     desc: 'A dark sun with a burning rim follows you. The light around it leans away.',
     colors: ['#ffd36b', '#1a0f2e'],
+  },
+  /* ------------------------------------------------ premium pass rewards --- */
+  {
+    id: 'premium-ember-crown',
+    name: 'Crown of the Ember Chorus',
+    slot: 'outfit',
+    source: 'premium',
+    season: 's1',
+    rarity: 'rare',
+    price: 0,
+    desc: 'A travelling coat of black velvet and ember thread. Premium track tier 1.',
+    colors: ['#ffb36b', '#2a1508'],
+  },
+  {
+    id: 'premium-archive-halo',
+    name: 'Archive Halo',
+    slot: 'vfx',
+    source: 'premium',
+    season: 's1',
+    rarity: 'rare',
+    price: 0,
+    desc: 'A slow ring of lit pages circles your shoulders. Premium track tier 2.',
+    colors: ['#ffe0a3', '#3a220c'],
+  },
+  {
+    id: 'premium-cinder-stag',
+    name: 'Cinder Stag',
+    slot: 'mount',
+    source: 'premium',
+    season: 's1',
+    rarity: 'epic',
+    price: 0,
+    desc: 'A stag of charred branch and glowing antler. Premium track tier 3.',
+    colors: ['#ff9a5a', '#241208'],
+  },
+  {
+    id: 'premium-gilded-frame',
+    name: 'Gilded Archive Frame',
+    slot: 'frame',
+    source: 'premium',
+    season: 's1',
+    rarity: 'epic',
+    price: 0,
+    desc: 'A frame of burnt gold with a small moving seal. Premium track tier 4.',
+    colors: ['#e8c15a', '#2b1a0a'],
+  },
+  {
+    id: 'premium-sovereign-mantle',
+    name: 'Sovereign Mantle',
+    slot: 'outfit',
+    source: 'premium',
+    season: 's1',
+    rarity: 'legendary',
+    price: 0,
+    desc: 'A mantle of ember-lit static that trails behind you. Premium track tier 5.',
+    colors: ['#ffd36b', '#1a0f2e'],
+  },
+  {
+    id: 'premium-eclipse-ring',
+    name: 'Eclipse Ring',
+    slot: 'vfx',
+    source: 'premium',
+    season: 's1',
+    rarity: 'legendary',
+    price: 0,
+    desc: 'A dark ring with a burning edge that turns over your head. Premium track tier 6.',
+    colors: ['#ffd36b', '#10081c'],
+  },
+  /* --------------------------------------------------- Founder pack set --- */
+  {
+    id: 'founder-mantle',
+    name: 'Founder’s Mantle',
+    slot: 'outfit',
+    source: 'founder',
+    rarity: 'legendary',
+    price: 0,
+    desc: 'The coat of the first people through the door. Only in the Founder pack.',
+    colors: ['#9ec5ff', '#141a33'],
+  },
+  {
+    id: 'founder-halo',
+    name: 'Founder’s Halo',
+    slot: 'vfx',
+    source: 'founder',
+    rarity: 'legendary',
+    price: 0,
+    desc: 'A quiet ring of pale light that marks a Founder. Only in the Founder pack.',
+    colors: ['#d7e8ff', '#182040'],
+  },
+  {
+    id: 'founder-frame',
+    name: 'Founder’s Frame',
+    slot: 'frame',
+    source: 'founder',
+    rarity: 'legendary',
+    price: 0,
+    desc: 'A frame of clean starlight for a Founder’s name. Only in the Founder pack.',
+    colors: ['#9ec5ff', '#0e1428'],
+  },
+  /* ------------------------------------------------- shard store pieces --- */
+  {
+    id: 'shard-void-regalia',
+    name: 'Void Regalia',
+    slot: 'outfit',
+    source: 'shards',
+    rarity: 'epic',
+    price: 0,
+    shardPrice: 400,
+    desc: 'A tailored coat of folded night. Sold for Aether Shards.',
+    colors: ['#7d7bff', '#120f2e'],
+  },
+  {
+    id: 'shard-starfall-aura',
+    name: 'Starfall Aura',
+    slot: 'vfx',
+    source: 'shards',
+    rarity: 'epic',
+    price: 0,
+    shardPrice: 300,
+    desc: 'Small white meteors fall through the air around you, again and again. Sold for Aether Shards.',
+    colors: ['#bfe3ff', '#101a33'],
+  },
+  {
+    id: 'shard-aether-frame',
+    name: 'Aether Frame',
+    slot: 'frame',
+    source: 'shards',
+    rarity: 'rare',
+    price: 0,
+    shardPrice: 250,
+    desc: 'A thin frame of flowing blue light. Sold for Aether Shards.',
+    colors: ['#8fd9ff', '#102436'],
+  },
+  {
+    id: 'starforge-mantle',
+    name: 'Starforge Mantle',
+    slot: 'vfx',
+    source: 'shards',
+    rarity: 'epic',
+    price: 0,
+    shardPrice: 600,
+    desc: 'An aura of cooling starlight. Also found in the Relic Banner.',
+    colors: ['#ffe6a8', '#1b1636'],
   },
 ];
 

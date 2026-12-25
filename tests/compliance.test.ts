@@ -81,7 +81,7 @@ test('the privacy policy states what the game collects', () => {
 
 test('the privacy policy states what the game does not collect', () => {
   const text = read(join(ROOT, 'web', 'src', 'panels', 'Legal.tsx')).toLowerCase();
-  for (const phrase of ['no email', 'no date of birth', 'no payment data', 'no location', 'no third-party analytics']) {
+  for (const phrase of ['no email', 'no date of birth', 'no card or bank data', 'no location', 'no third-party analytics']) {
     assert.ok(text.includes(phrase), `privacy policy never says ${phrase}`);
   }
   assert.ok(text.includes('never sold'), 'privacy policy never rules out selling data');
@@ -92,33 +92,54 @@ test('both legal pages carry the contact details the game answers on', () => {
   assert.ok(text.includes('jiinzaa@gmail.com'), 'the legal pages name no contact address');
   assert.match(text, /takedown/i, 'the legal pages say nothing about takedown notices');
   assert.match(text, /13 years of age or older/i, 'the terms never state the age floor');
-  assert.match(text, /no pay-to-win|no way to buy power/i, 'the terms never state the game is free and fair');
+  assert.match(text, /18 or older, or have a parent or guardian/i, 'the terms state the purchase age gate');
 });
 
-test('the terms rule out real-money sale, not the gold shops', () => {
+test('the legal pages disclose paid power, gacha odds, refunds and Stripe', () => {
   const text = read(join(ROOT, 'web', 'src', 'panels', 'Legal.tsx'));
-  assert.match(text, /nothing in the game is sold for real money/i, 'the terms say what is not for sale');
-  assert.doesNotMatch(text, /nothing in the game is for sale/i, 'the terms do not deny the in-game gold shops');
+  assert.doesNotMatch(text, /takes no money|nothing in the game is sold for real money|no premium currency/i, 'legal no longer claims the game takes no money');
+  for (const phrase of [
+    'power is sold here',
+    'Randomized items',
+    'legendary 1%, epic 9%, rare 30%, common 60%',
+    'within 30 pulls',
+    'within 90 pulls',
+    '14 days of purchase for unused items',
+    'chargeback',
+    'Stripe',
+    'never sold to advertisers',
+    'cleared to NULL',
+    'No trading accounts, gold or items for real money',
+  ]) {
+    assert.ok(text.toLowerCase().includes(phrase.toLowerCase()), `legal never states ${phrase}`);
+  }
 });
 
-test('store-shaped panels name gold and rule out real money', () => {
+test('store-shaped panels name gold and disclose the premium store plainly', () => {
   const flat = (path: string) => read(join(ROOT, path)).replace(/\s+/g, ' ');
   const cosmetics = flat('web/src/panels/Cosmetics.tsx');
   assert.match(cosmetics, /paid for with gold earned in play or claimed free from the season pass/i);
-  assert.match(cosmetics, /No real money is accepted/i);
+  assert.match(cosmetics, /Premium Store/i);
   assert.match(cosmetics, /nothing here changes a stat/i);
   assert.doesNotMatch(cosmetics, /The store is closed\./, 'a failed load names the wardrobe, not a store closing');
   assert.doesNotMatch(cosmetics, /label: 'For sale'|counts\.store\} for sale/, 'the filter names gold, not a vague sale');
 
+  const store = flat('web/src/panels/Store.tsx');
+  assert.match(store, /These items grant power\./i);
+  assert.match(store, /Payments are not enabled yet/i);
+  assert.match(store, /Stripe/i);
+  assert.match(store, /18 or older, or I have a parent or guardian’s consent/i);
+  assert.match(store, /Refund policy/i);
+
   const daily = flat('web/src/panels/Daily.tsx');
   assert.match(daily, /cheapest cosmetic sold for gold/i);
-  assert.match(daily, /pass itself is free/i);
+  assert.match(daily, /free pass track costs nothing/i);
   assert.doesNotMatch(daily, /cheapest store item/i, 'daily does not imply a paid store');
 
   const character = flat('web/src/panels/Character.tsx');
   assert.match(
     character,
-    /wardrobe has outfits, mounts, auras and frames; buy them with gold or earn them free from the season pass/i,
+    /buy them with gold, earn them free from the season pass, or buy premium looks with Aether Shards in the Premium Store/i,
   );
 });
 
@@ -140,17 +161,20 @@ test('ceiling copy names where effort stops paying', () => {
   assert.match(guild, /Guild experience earned past this adds nothing\./);
 });
 
-test('no payment provider or premium-only field is wired into the game source', () => {
-  const pattern = /stripe|paypal|paddle|braintree|lemonsqueezy|patreon|ko-fi|buymeacoffee|shopify/i;
-  const fields = /\b(isPremium|premiumOnly|supporterOnly|paidOnly|premium_currency|payment_id|stripe_|paypal_|purchase_token)\b/i;
+test('Stripe is the only payment provider and card data never enters the source', () => {
+  const otherProvider = /paypal|paddle|braintree|lemonsqueezy|patreon|ko-fi|buymeacoffee|shopify/i;
+  const cardFields = /\b(card_number|cardnumber|cvv|cvc|pan|iban)\b/i;
   for (const dir of ['server', 'web/src', 'shared']) {
     for (const file of sourceFiles(join(ROOT, dir))) {
       const text = read(file);
-      assert.doesNotMatch(text, pattern, `${file} names a payment provider`);
-      assert.doesNotMatch(text, fields, `${file} carries a premium or payment-only field`);
+      assert.doesNotMatch(text, otherProvider, `${file} names a second payment provider`);
+      assert.doesNotMatch(text, cardFields, `${file} carries a card-data field`);
+      // The secret key belongs in the environment only, never hardcoded.
+      assert.doesNotMatch(text, /sk_(test|live)_[A-Za-z0-9]{10,}/, `${file} hardcodes a Stripe secret key`);
+      assert.doesNotMatch(text, /whsec_[A-Za-z0-9]{10,}/, `${file} hardcodes a webhook secret`);
     }
   }
-  assert.doesNotMatch(read(join(ROOT, 'package.json')), pattern, 'package.json adds a payment provider');
+  assert.doesNotMatch(read(join(ROOT, 'package.json')), otherProvider, 'package.json adds a second payment provider');
 });
 
 /* ------------------------------------------------------------------- API --- */

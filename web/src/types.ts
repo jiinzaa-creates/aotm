@@ -377,6 +377,8 @@ export interface CharacterView {
   companionBonus: ActiveCompanionBonus | null;
   /** The active transformation form, if any. Forms are exclusive. */
   activeForm: ActiveFormView | null;
+  /** True while the one-time Founder pack is owned on the account. */
+  founderBadge: boolean;
   /** The earned travel companion easing stamina costs, if one is active. */
   activeTravelCompanion: TravelCompanionChip | null;
   attrs: Record<AttrKey, number>;

@@ -1,5 +1,6 @@
 /** Character persistence and derived-stat assembly. */
 import { all, audit, one, run, tx } from '../db.ts';
+import { boostActive } from './boost.ts';
 import {
   ATTR_KEYS,
   uid,
@@ -481,6 +482,12 @@ export function spendGold(char: Character, amount: number, receipt?: ReceiptCont
 
 export function grantGold(char: Character, amount: number, receipt?: ReceiptContext): void {
   if (amount <= 0) return;
+  // Ascendant Boost raises gold earned from combat and quests by 50%. Fixed
+  // grants, sales, salvage, repairs and market trades are not boosted.
+  const gameplay = receipt && (receipt.kind === 'combat' || receipt.kind === 'quest');
+  if (gameplay && boostActive(char.userId)) {
+    amount = Math.round(amount * 1.5);
+  }
   run('UPDATE characters SET gold = gold + ? WHERE id = ?', amount, char.id);
   char.gold += amount;
   if (receipt) recordGold(char.id, amount, char.gold, receipt);

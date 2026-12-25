@@ -41,6 +41,7 @@ import {
 import { attackHitChance, deriveStats, elementMultiplier, mitigation, statusMods, type DerivedStats } from './formulas.ts';
 import { generateItem, rollLootTable, rollRarity } from './loot.ts';
 import { grantXp } from './progression.ts';
+import { boostLootFactor } from './boost.ts';
 import { UNTAUGHT_MAX_LEVEL } from '../content/prestige.ts';
 import { isPassOnlyItem } from '../content/pass.ts';
 import { progressQuestObjectives } from './quests.ts';
@@ -1381,7 +1382,7 @@ function settleVictory(
   const receipt = { kind: 'combat' as const, refType: 'combat', refId: def?.id ?? state.enemy.contentId };
 
   if (def) {
-    for (const item of rollLootTable(def.loot, lootLuck, modifiers.drops)) {
+    for (const item of rollLootTable(def.loot, lootLuck, modifiers.drops * boostLootFactor(char.userId))) {
       if (hasBagRoom(char.id, item, 1)) {
         addItem(char.id, item, 1, { ...receipt, refType: 'combat_loot' });
         items.push(item);

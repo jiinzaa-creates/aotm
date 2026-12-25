@@ -50,6 +50,11 @@ export interface Config {
   maintenanceMode: boolean;
   maintenanceMessage: string | null;
   maintenanceUntil: number | null;
+  /** Stripe keys. Both empty means the store shows "payments not yet enabled". */
+  stripeSecretKey: string | null;
+  stripeWebhookSecret: string | null;
+  /** Public base URL used for checkout return links. Falls back to the request host. */
+  publicUrl: string | null;
   maxBodyBytes: number;
   sessionTtlHours: number;
   characterLimit: number;
@@ -237,6 +242,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     nodeEnv === 'production' ? 'info' : 'debug',
     problems,
   );
+  const stripeSecretKey = raw(env, 'STRIPE_SECRET_KEY') ?? null;
+  const stripeWebhookSecret = raw(env, 'STRIPE_WEBHOOK_SECRET') ?? null;
+  if (stripeSecretKey && !/^sk_(test|live)_/.test(stripeSecretKey)) {
+    problems.push('STRIPE_SECRET_KEY must be a Stripe secret key (sk_test_ or sk_live_).');
+  }
+  if (stripeWebhookSecret && !stripeWebhookSecret.startsWith('whsec_')) {
+    problems.push('STRIPE_WEBHOOK_SECRET must be a Stripe webhook signing secret (whsec_...).');
+  }
+  if (Boolean(stripeSecretKey) !== Boolean(stripeWebhookSecret)) {
+    problems.push('STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET must be set together; without both, payments stay disabled.');
+  }
+  const publicUrlRaw = raw(env, 'PUBLIC_URL') ?? null;
+  if (publicUrlRaw) {
+    try {
+      const parsed = new URL(publicUrlRaw);
+      if (parsed.protocol !== 'https:' && nodeEnv === 'production') {
+        problems.push('PUBLIC_URL must use https in production.');
+      }
+    } catch {
+      problems.push('PUBLIC_URL must be a full URL such as https://game.example.com.');
+    }
+  }
   const maxBodyBytes = readInt(env, 'MAX_BODY_BYTES', 128 * 1024, 1024, 8 * 1024 * 1024, problems);
   const sessionTtlHours = readInt(env, 'SESSION_TTL_HOURS', 14 * 24, 1, 24 * 365, problems);
   const characterLimit = readInt(env, 'CHARACTER_LIMIT', 4, 1, 24, problems);
@@ -325,6 +352,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maintenanceMode,
     maintenanceMessage,
     maintenanceUntil,
+    stripeSecretKey,
+    stripeWebhookSecret,
+    publicUrl: publicUrlRaw,
     maxBodyBytes,
     sessionTtlHours,
     characterLimit,
@@ -385,6 +415,9 @@ export function configWarnings(config: Config): string[] {
     warnings.push(
       'HUB_MODE is embedded; /ws is served by this process. Set HUB_MODE=remote, REDIS_URL and INTERNAL_TOKEN to run the gateway.',
     );
+  }
+  if (!config.stripeSecretKey || !config.stripeWebhookSecret) {
+    warnings.push('Stripe keys are not set; the store shows payments not yet enabled and refuses every checkout.');
   }
   if (config.host === '0.0.0.0' && config.isProduction) {
     warnings.push('HOST is 0.0.0.0; keep the database port closed at the firewall and expose only the proxy.');

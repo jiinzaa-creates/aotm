@@ -21,6 +21,7 @@ import {
 } from '../ui.tsx';
 import { http } from '../api.ts';
 import { AvatarCard, selfAvatar } from '../components/AvatarCard.tsx';
+import PremiumStore from './Store.tsx';
 
 interface CosmeticView {
   id: string;
@@ -32,6 +33,7 @@ interface CosmeticView {
   price: number;
   desc: string;
   colors: [string, string];
+  shardPrice?: number;
   owned: boolean;
   equipped: boolean;
 }
@@ -53,7 +55,9 @@ const SORTS: SortOption<SortKey>[] = [
   { id: 'rarity', label: 'Rarity' },
 ];
 
-export default function CosmeticsPanel({ game, navigate }: PanelProps) {
+export default function CosmeticsPanel(props: PanelProps) {
+  const { game, navigate } = props;
+  const [tab, setTab] = useUiPref<'wardrobe' | 'premium'>('cosmetics.tab', 'wardrobe');
   const [view, setView] = useState<CosmeticsView | null>(null);
   const [error, setError] = useState('');
   const [buying, setBuying] = useState('');
@@ -80,6 +84,29 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
   async function act(path: string, body: unknown) {
     const result = await game.act(path, body);
     if (result) await load();
+  }
+
+  const tabBar = (
+    <div className="store-tabs">
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: 'wardrobe', label: 'Wardrobe', count: view?.items.length },
+          { id: 'premium', label: 'Premium Store' },
+        ]}
+        label="Cosmetics view"
+      />
+    </div>
+  );
+
+  if (tab === 'premium') {
+    return (
+      <div>
+        {tabBar}
+        <PremiumStore {...props} />
+      </div>
+    );
   }
 
   if (error) {
@@ -209,6 +236,23 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
           <button className="btn tiny ghost" onClick={() => navigate('pass')}>
             Season pass
           </button>
+        ) : item.source === 'premium' ? (
+          <button className="btn tiny ghost" onClick={() => navigate('pass')}>
+            Premium pass
+          </button>
+        ) : item.source === 'founder' ? (
+          <button className="btn tiny ghost" onClick={() => setTab('premium')}>
+            Founder pack
+          </button>
+        ) : item.source === 'shards' ? (
+          <button
+            className="btn tiny"
+            disabled={game.busy}
+            title={`Buy in the Premium Store for ${item.shardPrice ?? 0} Aether Shards`}
+            onClick={() => setTab('premium')}
+          >
+            {formatCount(item.shardPrice ?? 0)} shards
+          </button>
         ) : (
           <button
             className="btn tiny"
@@ -240,14 +284,16 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
   }
 
   return (
-    <Panel
+    <div>
+      {tabBar}
+      <Panel
       title="Cosmetics"
       kicker="appearance only — no stats, no advantage"
       actions={<Chip color="var(--gold)">{formatCount(view.gold)} gold</Chip>}
     >
       <p className="fineprint">
-        Every cosmetic here is paid for with gold earned in play or claimed free from the season pass. No real money is
-        accepted, and nothing here changes a stat.
+        Gold cosmetics are paid for with gold earned in play or claimed free from the season pass. New premium
+        cosmetics cost Aether Shards in the Premium Store tab. Nothing here changes a stat.
       </p>
 
       <Group
@@ -355,6 +401,7 @@ export default function CosmeticsPanel({ game, navigate }: PanelProps) {
       )}
 
       <p className="fineprint">Owned pieces stay on the account. Equipping one slot never removes another slot.</p>
-    </Panel>
+      </Panel>
+    </div>
   );
 }

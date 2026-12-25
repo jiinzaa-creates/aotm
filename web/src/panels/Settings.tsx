@@ -463,7 +463,7 @@ export default function SettingsPanel({ game, boot, me, onLogout, onSwitchCharac
         <Panel title="Legal" kicker="privacy and terms">
           <p className="fineprint">
             What the game keeps: a username, a password hash, a session cookie, your IP for rate limiting and the
-            security log, and first-party gameplay telemetry. No email, no date of birth, no payment data, no analytics
+            security log, and first-party gameplay telemetry. No email, no date of birth, no card data (Stripe processes payments), no analytics
             and no session replay.
           </p>
           <LegalLinks onOpen={setLegal} note="Locked out or under 13? Ask for deletion at jiinzaa@gmail.com. Takedown notices go there too." />

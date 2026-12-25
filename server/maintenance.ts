@@ -36,5 +36,5 @@ export function clearMaintenanceState(): void {
 }
 
 export function maintenanceExempt(path: string): boolean {
-  return path === '/api/admin/maintenance';
+  return path === '/api/admin/maintenance' || path === '/api/store/webhook';
 }

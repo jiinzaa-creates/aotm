@@ -23,6 +23,8 @@ export interface Ctx {
   params: Record<string, string>;
   query: URLSearchParams;
   body: unknown;
+  /** Exact request body text, for Stripe webhook signature verification. */
+  rawBody: string;
   ip: string;
   token: string | null;
   session: SessionInfo | null;
@@ -43,6 +45,10 @@ export interface RouteDef {
   etag?: () => string;
   /** Cache-Control for that read. Defaults to `no-store`. */
   cacheControl?: string;
+  /** Read the body as text without JSON parsing (Stripe webhook). */
+  rawBody?: boolean;
+  /** Skip the browser-origin write check for a server-to-server callback. */
+  skipOriginCheck?: boolean;
 }
 
 /** Headers every response carries. HSTS is added only in production. */
@@ -139,9 +145,9 @@ function match(route: string, path: string): Record<string, string> | null {
   return out;
 }
 
-async function readBody(req: IncomingMessage): Promise<unknown> {
+async function readBody(req: IncomingMessage): Promise<string> {
   const method = req.method ?? 'GET';
-  if (method === 'GET' || method === 'DELETE') return null;
+  if (method === 'GET' || method === 'DELETE') return '';
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -150,8 +156,12 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
     if (size > config.maxBodyBytes) throw new HttpError(413, 'Request body too large.', 'body_too_large');
     chunks.push(buf);
   }
-  if (!size) return {};
-  const raw = Buffer.concat(chunks).toString('utf8');
+  if (!size) return '';
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function parseJsonBody(raw: string): unknown {
+  if (!raw) return {};
   try {
     return JSON.parse(raw);
   } catch {
@@ -285,6 +295,7 @@ export function makeRouter(routes: RouteDef[]) {
       query: url.searchParams,
       params: match(found.path, url.pathname)!,
       body: null,
+      rawBody: '',
       ip,
       token,
       session: token ? readSession(token) : null,
@@ -323,8 +334,11 @@ export function makeRouter(routes: RouteDef[]) {
         err.expose = true;
         throw err;
       }
-      assertWriteOrigin(req);
-      ctx.body = await readBody(req);
+      if (!found.skipOriginCheck) assertWriteOrigin(req);
+      ctx.rawBody = await readBody(req);
+      if (method === 'GET' || method === 'DELETE') ctx.body = null;
+      else if (found.rawBody) ctx.body = null;
+      else ctx.body = parseJsonBody(ctx.rawBody);
       if (!found.public) {
         if (!ctx.session) throw new HttpError(401, SESSION_ENDED_MESSAGE, 'unauthenticated');
         rateLimit(`user:${ctx.session.userId}`, config.limits.user.limit, config.limits.user.windowMs);

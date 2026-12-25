@@ -10,6 +10,7 @@ import { xpKeepsakeBonusFor } from './prestige.ts';
 import { sendToChar } from '../hub.ts';
 import { factionXpFactorFor } from './factionranks.ts';
 import { recordXp, type ReceiptContext } from './receipts.ts';
+import { boostActive } from './boost.ts';
 
 export function talentMultiplier(talent: string): number {
   return TALENTS.find((t) => t.id === talent)?.xpMultiplier ?? 1;
@@ -43,6 +44,8 @@ export interface GrantXpOptions {
   eventBoost?: boolean;
   /** Apply the active companion's XP bonus. Fixed rewards turn this off. */
   companionBoost?: boolean;
+  /** Apply the Ascendant Boost. Fixed rewards turn this off. */
+  boost?: boolean;
   /** When present, the gained experience is written as a player receipt. */
   ledger?: ReceiptContext;
 }
@@ -71,7 +74,9 @@ export function grantXp(char: Character, amount: number, options: GrantXpOptions
     const companion = activeCompanionBonus(char.id);
     if (companion?.channel === 'xp') companionPct = companion.pct;
   }
-  const gained = Math.max(0, Math.round(amount * talent * eventXpFactor(event, companionPct)));
+  const boostFactor =
+    options.applyTalent !== false && options.boost !== false && boostActive(char.userId) ? 1.5 : 1;
+  const gained = Math.max(0, Math.round(amount * talent * eventXpFactor(event, companionPct) * boostFactor));
   char.xp += gained;
   const startLevel = char.level;
   let levelUps = 0;

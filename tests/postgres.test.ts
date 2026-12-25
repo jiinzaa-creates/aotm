@@ -157,7 +157,7 @@ test(
       assert.equal(health.status, 200, JSON.stringify(health.body));
       assert.equal(health.body.db, 'ok');
       assert.equal(health.body.ready, true);
-      assert.equal(health.body.migrations.current, '0058');
+      assert.equal(health.body.migrations.current, '0059');
       assert.equal(health.body.migrations.pending, 0);
       const metrics = await api('/api/metrics');
       assert.equal(metrics.body.database.kind, 'postgres');
@@ -203,7 +203,7 @@ test(
         );
         assert.match(role.rows[0]!.column_default, /'player'/);
         const version = await db.query<{ value: string }>("SELECT value FROM meta WHERE key = 'schema_version'");
-        assert.equal(version.rows[0]!.value, '58');
+        assert.equal(version.rows[0]!.value, '59');
         const keepsakes = await db.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'character_keepsakes'",
         );
@@ -398,7 +398,7 @@ test(
         encoding: 'utf8',
       });
       assert.equal(status.status, 0, status.stderr);
-      assert.match(status.stdout, /"current": "0058"/);
+      assert.match(status.stdout, /"current": "0059"/);
       assert.match(status.stdout, /"engine": "postgres"/);
 
       // Batch 59 added 0047, so the newest rollback removes the notes marker table.
@@ -408,7 +408,7 @@ test(
         encoding: 'utf8',
       });
       assert.equal(rollback.status, 0, rollback.stderr);
-      assert.match(rollback.stdout, /rolled back 0058/);
+      assert.match(rollback.stdout, /rolled back 0059/);
 
       // Rolling back 0047 removes the notes marker and nothing else. The
       // trade tables (0044), the tombstone table (0041), the loadout table
@@ -576,10 +576,14 @@ test(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'age_confirmed_at'",
         );
         assert.equal(Number(age.rows[0]!.n), 1, 'the age stamp survives a 0033 rollback');
+        const storeTables = await afterQuestRollback.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('purchase_ledger', 'shard_account', 'gacha_pity', 'premium_pass_claim')",
+        );
+        assert.equal(Number(storeTables.rows[0]!.n), 0, 'the 0059 store tables are gone after rollback');
         const version = await afterQuestRollback.query<{ value: string }>(
           "SELECT value FROM meta WHERE key = 'schema_version'",
         );
-        assert.equal(version.rows[0]!.value, '57', 'the schema version moves back with the rollback');
+        assert.equal(version.rows[0]!.value, '58', 'the schema version moves back with the rollback');
         // 0013 is still applied, so the quest channel survives a 0014 rollback.
         await afterQuestRollback.query(
           "INSERT INTO live_events (id, kind, label, multiplier, starts_at, ends_at, created_at) VALUES ('ev-quest-rollback', 'quest', 'Double quest gold', 2, 1, 2, 1)",
@@ -658,8 +662,13 @@ test(
             '0056',
             '0057',
             '0058',
+            '0059',
           ],
         );
+        const storeTablesBack = await reapplied.query<{ n: string }>(
+          "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('purchase_ledger', 'shard_account', 'gacha_pity', 'premium_pass_claim')",
+        );
+        assert.equal(Number(storeTablesBack.rows[0]!.n), 4, 'the 0059 store tables are back after migrate');
         const chatScopeBack = await reapplied.query<{ n: string }>(
           "SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat' AND column_name = 'scope_id'",
         );

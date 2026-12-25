@@ -509,6 +509,11 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
               </span>
             </p>
           )}
+          {character.founderBadge && (
+            <Chip color="var(--gold)" title="Owns the one-time Founder of the Multiverse pack">
+              Founder
+            </Chip>
+          )}
           {character.activeForm && (
             <p className="companion-active-chip form-active-chip">
               <Glyph name={character.activeForm.icon} size={20} />
@@ -1369,8 +1374,7 @@ export default function CharacterPanel({ game, boot, navigate }: PanelProps) {
                   </button>
                 }
               >
-                Nothing worn. The wardrobe has outfits, mounts, auras and frames; buy them with gold or earn them free
-                from the season pass.
+                Nothing worn. The wardrobe has outfits, mounts, auras and frames; buy them with gold, earn them free from the season pass, or buy premium looks with Aether Shards in the Premium Store.
               </Empty>
             ) : (
               <div className="chips">

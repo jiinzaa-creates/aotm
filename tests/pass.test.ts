@@ -283,7 +283,7 @@ test('tier one pays its cosmetic for free and refuses a second claim', () => {
 
   const result = claimPassTier(charId, 1, NOW);
   const reward = COSMETIC_BY_ID.get('ember-initiate')!;
-  assert.equal(result.message, `Claimed ${reward.name}.`);
+  assert.equal(result.message, `Claimed ${reward.name} and +10 Aether Shards.`);
   const owned = one<{ price_paid: number }>(
     'SELECT price_paid FROM cosmetic_owned WHERE user_id = ? AND cosmetic_id = ?',
     userId,
@@ -316,7 +316,7 @@ test('tier two pays a cosmetic and one attribute point, once', () => {
   const skillBefore = start.skillPoints;
   const result = claimPassTier(charId, 2, NOW);
   const cosmetic = COSMETIC_BY_ID.get('archive-sparks')!;
-  assert.equal(result.message, `Claimed ${cosmetic.name} and +1 attribute point.`);
+  assert.equal(result.message, `Claimed ${cosmetic.name}, +1 attribute point and +10 Aether Shards.`);
 
   const after = loadCharacterOrThrow(charId);
   assert.equal(after.attributePoints, before + 1, 'the point lands in the spendable pool');
@@ -337,7 +337,7 @@ test('the unique item is granted at the template numbers, with no affixes', () =
   const result = claimPassTier(charId, 3, NOW);
   const cosmetic = COSMETIC_BY_ID.get('cinder-fox')!;
   const template = ITEM_BY_ID.get('ember-archive-blade')!;
-  assert.equal(result.message, `Claimed ${cosmetic.name} and ${template.name}.`);
+  assert.equal(result.message, `Claimed ${cosmetic.name}, ${template.name} and +10 Aether Shards.`);
 
   const row = one<{ item_json: string }>(
     'SELECT item_json FROM inventory WHERE char_id = ? AND template_id = ?',
@@ -395,7 +395,7 @@ test('tier five pays the crit ring and fires the Seasoned achievement', () => {
   const result = claimPassTier(charId, 5, NOW);
   const signet = ITEM_BY_ID.get('solar-eclipse-signet')!;
   const cosmetic = COSMETIC_BY_ID.get('archivist-regalia')!;
-  assert.equal(result.message, `Claimed ${cosmetic.name}, ${signet.name} and +2 attribute points.`);
+  assert.equal(result.message, `Claimed ${cosmetic.name}, ${signet.name}, +2 attribute points and +10 Aether Shards.`);
   assert.equal(loadCharacterOrThrow(charId).attributePoints, 2);
 
   const seasoned = one<{ achievement_id: string }>(
@@ -415,7 +415,7 @@ test('tier six pays the relic and the season title', () => {
   const cosmetic = COSMETIC_BY_ID.get('solar-eclipse-aura')!;
   assert.equal(
     result.message,
-    `Claimed ${cosmetic.name}, ${relic.name}, +2 attribute points and the title Ember Sovereign.`,
+    `Claimed ${cosmetic.name}, ${relic.name}, +2 attribute points, the title Ember Sovereign and +10 Aether Shards.`,
   );
 
   const char = loadCharacterOrThrow(charId);

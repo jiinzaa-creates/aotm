@@ -14,6 +14,7 @@ const COSMETIC_KEYS = new Set([
   'price',
   'desc',
   'colors',
+  'shardPrice',
 ]);
 
 const CUSTOM_OPTION_KEYS = new Set(['id', 'label', 'art', 'tint', 'blend', 'opacity']);
@@ -25,6 +26,7 @@ const PASS_TIER_KEYS = new Set([
   'itemId',
   'attributePoints',
   'title',
+  'shards',
 ]);
 
 test('cosmetics carry appearance data only', () => {

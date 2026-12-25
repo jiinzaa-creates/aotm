@@ -14,6 +14,18 @@
  */
 import { all, audit, one, run, tx } from '../db.ts';
 import { COSMETIC_BY_ID } from '../content/cosmetics.ts';
+import {
+  PREMIUM_PASS_PRICE_CENTS,
+  PREMIUM_PASS_PRODUCT_ID,
+  PREMIUM_TIERS,
+  PREMIUM_OVERFLOW_AP,
+  PREMIUM_OVERFLOW_CAP,
+  PREMIUM_OVERFLOW_SHARDS,
+  PREMIUM_OVERFLOW_STEP,
+  formatUsd,
+  premiumOverflowDef,
+  premiumTierDef,
+} from '../content/monetization.ts';
 import { ITEM_BY_ID, ITEM_SET_BY_ID } from '../content/items.ts';
 import {
   PASS_POINTS,
@@ -30,6 +42,9 @@ import { uid, type Character, type ItemInstance } from '../core.ts';
 import { HttpError } from '../http.ts';
 import { addItem, grantAttributePoints, grantTitle, loadCharacterOrThrow, saveCharacter } from './character.ts';
 import { awardFor } from './achievements.ts';
+import { grantShards } from './shards.ts';
+import { hasPremiumPass } from './entitlements.ts';
+import { paymentsEnabled } from '../stripe.ts';
 
 export interface PassRewardView {
   id: string;
@@ -60,8 +75,40 @@ export interface PassTierView {
   item: PassItemView | null;
   attributePoints: number;
   title: string | null;
+  shards: number;
   reached: boolean;
   claimed: boolean;
+}
+
+export interface PremiumTierView {
+  tier: number;
+  points: number;
+  cosmetic: PassRewardView | null;
+  attributePoints: number;
+  shards: number;
+  reached: boolean;
+  claimed: boolean;
+}
+
+export interface PremiumTrackView {
+  productId: string;
+  priceCents: number;
+  priceUsd: string;
+  paymentsEnabled: boolean;
+  season: string;
+  owned: boolean;
+  tiers: PremiumTierView[];
+  overflow: {
+    stepPoints: number;
+    nextTier: number;
+    nextPoints: number;
+    remaining: number;
+    claimable: boolean;
+    claimedCount: number;
+    attributePoints: number;
+    shards: number;
+    maxTier: number;
+  };
 }
 
 export interface PassView {
@@ -76,6 +123,8 @@ export interface PassView {
   tier: number;
   next: { tier: number; points: number; remaining: number } | null;
   tiers: PassTierView[];
+  /** The paid track: $4.99 per 28-day season, no attribute cap. */
+  premium: PremiumTrackView;
 }
 
 interface ProgressRow {
@@ -243,10 +292,42 @@ export function passFor(char: Character, now = Date.now()): PassView {
       item: passItemView(def.itemId),
       attributePoints: def.attributePoints ?? 0,
       title: def.title ?? null,
+      shards: def.shards ?? 0,
       reached: points >= def.points,
       claimed: claims.has(def.tier),
     });
   }
+  const premiumClaims = new Set(
+    all<{ tier: number }>(
+      'SELECT tier FROM premium_pass_claim WHERE user_id = ? AND season_id = ?',
+      char.userId,
+      season,
+    ).map((row) => row.tier),
+  );
+  const premiumTiers: PremiumTierView[] = PREMIUM_TIERS.map((def) => {
+    const cosmetic = def.cosmeticId ? COSMETIC_BY_ID.get(def.cosmeticId) : undefined;
+    return {
+      tier: def.tier,
+      points: def.points,
+      cosmetic: cosmetic
+        ? {
+            id: cosmetic.id,
+            name: cosmetic.name,
+            slot: cosmetic.slot,
+            rarity: cosmetic.rarity,
+            colors: cosmetic.colors,
+          }
+        : null,
+      attributePoints: def.attributePoints,
+      shards: def.shards,
+      reached: points >= def.points,
+      claimed: premiumClaims.has(def.tier),
+    };
+  });
+  let overflowClaimed = 0;
+  for (const tier of premiumClaims) if (tier > PREMIUM_TIERS.length) overflowClaimed += 1;
+  const nextOverflowTier = PREMIUM_TIERS.length + 1 + overflowClaimed;
+  const nextOverflowPoints = premiumOverflowDef(nextOverflowTier)?.points ?? 0;
   const nextDef = PASS_TIERS.find((def) => def.points > points);
   return {
     serverNow: now,
@@ -263,6 +344,26 @@ export function passFor(char: Character, now = Date.now()): PassView {
     tier: passTierFor(points),
     next: nextDef ? { tier: nextDef.tier, points: nextDef.points, remaining: nextDef.points - points } : null,
     tiers,
+    premium: {
+      productId: PREMIUM_PASS_PRODUCT_ID,
+      priceCents: PREMIUM_PASS_PRICE_CENTS,
+      priceUsd: formatUsd(PREMIUM_PASS_PRICE_CENTS),
+      paymentsEnabled: paymentsEnabled(),
+      season,
+      owned: hasPremiumPass(char.userId, season),
+      tiers: premiumTiers,
+      overflow: {
+        stepPoints: PREMIUM_OVERFLOW_STEP,
+        nextTier: nextOverflowTier,
+        nextPoints: nextOverflowPoints,
+        remaining: Math.max(0, nextOverflowPoints - points),
+        claimable: nextOverflowTier <= PREMIUM_TIERS.length + PREMIUM_OVERFLOW_CAP && points >= nextOverflowPoints,
+        claimedCount: overflowClaimed,
+        attributePoints: PREMIUM_OVERFLOW_AP,
+        shards: PREMIUM_OVERFLOW_SHARDS,
+        maxTier: PREMIUM_TIERS.length + PREMIUM_OVERFLOW_CAP,
+      },
+    },
   };
 }
 
@@ -337,6 +438,17 @@ export function claimPassTier(charId: string, tier: number, now = Date.now()): {
       parts.push(`the title ${def.title}`);
     }
 
+    if (def.shards) {
+      grantShards(char.userId, def.shards, {
+        reason: 'pass_claim',
+        refType: 'pass',
+        refId: `${season}:${tier}`,
+        idempotencyKey: `pass:${char.userId}:${season}:${tier}`,
+        now,
+      });
+      parts.push(`+${def.shards} Aether Shards`);
+    }
+
     audit(char.id, 'pass.claim', {
       season,
       tier,
@@ -344,9 +456,102 @@ export function claimPassTier(charId: string, tier: number, now = Date.now()): {
       itemId: def.itemId ?? null,
       attributePoints: def.attributePoints ?? 0,
       title: def.title ?? null,
+      shards: def.shards ?? 0,
     });
     // Points were synced above, so the tier check reads the season as it stands.
     awardFor(char.id, [], now);
     return { view: passFor(char, now), message: `Claimed ${listParts(parts)}.` };
+  });
+}
+
+/**
+ * Claims one tier of the paid track. A mid-season purchase is retroactive: as
+ * long as the entitlement for this season is active, every tier whose points
+ * threshold is already reached can be claimed. Paid attribute points are never
+ * capped. Overflow tiers past tier 6 repeat every 400 season points.
+ */
+export function claimPremiumPassTier(
+  charId: string,
+  tier: number,
+  now = Date.now(),
+): { view: PassView; message: string } {
+  return tx(() => {
+    const char = loadCharacterOrThrow(charId);
+    const season = passSeasonId(now);
+    if (!hasPremiumPass(char.userId, season)) {
+      throw new HttpError(403, 'Buy the premium season track to claim this reward.', 'premium_required');
+    }
+    const fixed = premiumTierDef(tier);
+    const overflow = fixed ? null : premiumOverflowDef(tier);
+    const def = fixed ?? overflow;
+    if (!def) throw new HttpError(404, 'No such premium pass tier.', 'no_tier');
+    const { points } = syncProgress(char, season, now);
+    if (points < def.points) {
+      throw new HttpError(400, `That tier needs ${def.points} season points.`, 'tier_locked');
+    }
+    if (overflow) {
+      const claimedOverflow = all<{ tier: number }>(
+        'SELECT tier FROM premium_pass_claim WHERE user_id = ? AND season_id = ? AND tier > ?',
+        char.userId,
+        season,
+        PREMIUM_TIERS.length,
+      ).length;
+      if (tier > PREMIUM_TIERS.length + 1 + claimedOverflow) {
+        throw new HttpError(400, 'Claim the earlier overflow tiers first.', 'overflow_order');
+      }
+    }
+    const inserted = run(
+      'INSERT OR IGNORE INTO premium_pass_claim (user_id, season_id, tier, claimed_at) VALUES (?, ?, ?, ?)',
+      char.userId,
+      season,
+      tier,
+      now,
+    );
+    if (inserted.changes !== 1) throw new HttpError(400, 'You already claimed that tier.', 'already_claimed');
+    const parts: string[] = [];
+    if (def.cosmeticId) {
+      const cosmetic = COSMETIC_BY_ID.get(def.cosmeticId);
+      if (cosmetic) {
+        const owned = one<{ ok: number }>(
+          'SELECT 1 AS ok FROM cosmetic_owned WHERE user_id = ? AND cosmetic_id = ?',
+          char.userId,
+          cosmetic.id,
+        );
+        if (!owned) {
+          run(
+            'INSERT INTO cosmetic_owned (user_id, cosmetic_id, acquired_at, price_paid) VALUES (?, ?, ?, 0)',
+            char.userId,
+            cosmetic.id,
+            now,
+          );
+          parts.push(cosmetic.name);
+        }
+      }
+    }
+    if (def.attributePoints > 0) {
+      grantAttributePoints(char, def.attributePoints);
+      parts.push(`+${def.attributePoints} attribute point${def.attributePoints === 1 ? '' : 's'}`);
+    }
+    if (def.shards > 0) {
+      grantShards(char.userId, def.shards, {
+        reason: 'premium_pass',
+        refType: 'premium_pass',
+        refId: `${season}:${tier}`,
+        idempotencyKey: `premium:${char.userId}:${season}:${tier}`,
+        now,
+      });
+      parts.push(`+${def.shards} Aether Shards`);
+    }
+    saveCharacter(char);
+    audit(char.id, 'pass.premium_claim', {
+      season,
+      tier,
+      cosmeticId: def.cosmeticId || null,
+      attributePoints: def.attributePoints,
+      shards: def.shards,
+      overflow: Boolean(overflow),
+    });
+    awardFor(char.id, [], now);
+    return { view: passFor(char, now), message: `Claimed premium tier ${tier}: ${listParts(parts)}.` };
   });
 }

@@ -9,6 +9,7 @@ import { FACTIONS, factionRankErrors } from './factions.ts';
 import { RAIDS } from './raids.ts';
 import { COSMETIC_BY_ID, COSMETICS, COSMETIC_SLOTS } from './cosmetics.ts';
 import { PASS_TIERS, passRewardErrors } from './pass.ts';
+import { PREMIUM_TIERS, monetizationContentErrors, monetizationPassErrors } from './monetization.ts';
 import { FURNITURE, FURNITURE_CATEGORIES, HOUSE_TYPES, MAX_HOUSE_SLOTS, MAX_HOUSE_STORAGE } from './housing.ts';
 import { BACKGROUNDS, speciesFeatureErrors, speciesPercentErrors } from './species.ts';
 import { avatarCandidateErrors, customizationContentErrors } from './customization.ts';
@@ -93,8 +94,24 @@ export function validateContent(): string[] {
       if (!cosmetic.season || !/^s\d+$/.test(cosmetic.season)) {
         errors.push(`Pass cosmetic ${cosmetic.id} needs a season tag like s1`);
       }
+    } else if (cosmetic.source === 'premium') {
+      if (cosmetic.price !== 0) errors.push(`Premium cosmetic ${cosmetic.id} must cost 0 gold, not ${cosmetic.price}`);
+      if (!cosmetic.season || !/^s\d+$/.test(cosmetic.season)) {
+        errors.push(`Premium cosmetic ${cosmetic.id} needs a season tag like s1`);
+      }
+    } else if (cosmetic.source === 'founder') {
+      if (cosmetic.price !== 0) errors.push(`Founder cosmetic ${cosmetic.id} must cost 0 gold, not ${cosmetic.price}`);
+      if (cosmetic.season) errors.push(`Founder cosmetic ${cosmetic.id} must not carry a season`);
+    } else if (cosmetic.source === 'shards') {
+      if (cosmetic.price !== 0) errors.push(`Shard cosmetic ${cosmetic.id} must cost 0 gold, not ${cosmetic.price}`);
+      if (!Number.isInteger(cosmetic.shardPrice) || (cosmetic.shardPrice ?? 0) <= 0) {
+        errors.push(`Shard cosmetic ${cosmetic.id} needs a positive whole-number shard price`);
+      }
     } else {
       errors.push(`Cosmetic ${cosmetic.id} has unknown source ${String(cosmetic.source)}`);
+    }
+    if (cosmetic.source !== 'shards' && cosmetic.shardPrice !== undefined) {
+      errors.push(`Cosmetic ${cosmetic.id} has a shard price without the shards source`);
     }
     for (const color of cosmetic.colors) {
       if (!/^#[0-9a-f]{6}$/i.test(color)) errors.push(`Cosmetic ${cosmetic.id} has a non-hex colour ${color}`);
@@ -154,7 +171,12 @@ export function validateContent(): string[] {
     if (cosmetic.source === 'pass' && !PASS_TIERS.some((tier) => tier.cosmeticId === cosmetic.id)) {
       errors.push(`Pass cosmetic ${cosmetic.id} is not granted by any tier`);
     }
+    if (cosmetic.source === 'premium' && !PREMIUM_TIERS.some((tier) => tier.cosmeticId === cosmetic.id)) {
+      errors.push(`Premium cosmetic ${cosmetic.id} is not granted by any premium tier`);
+    }
   }
+  errors.push(...monetizationPassErrors());
+  errors.push(...monetizationContentErrors());
 
   const houseIds = new Set<string>();
   for (const house of HOUSE_TYPES) {

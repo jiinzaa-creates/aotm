@@ -36,6 +36,7 @@ import { LOCATION_BY_ID, WORLDS } from '../content/worlds.ts';
 import { COSMETIC_SLOTS } from '../content/cosmetics.ts';
 import { passTierFor } from '../content/pass.ts';
 import { syncedSeasonPoints } from './pass.ts';
+import { grantShards } from './shards.ts';
 import { seasonIdFor } from '../content/arena.ts';
 import type { Character } from '../core.ts';
 import { sendToChar } from '../hub.ts';
@@ -49,6 +50,9 @@ import {
   saveCharacter,
   teachAbility,
 } from './character.ts';
+
+/** Small Aether Shard trickle per achievement unlock. */
+export const ACHIEVEMENT_SHARDS = 5;
 
 export interface AchievementProgress {
   have: number;
@@ -551,8 +555,16 @@ export function awardFor(charId: string, events: AchievementEvent[] = [], now = 
       );
       if (inserted.changes === 0) continue;
       grantGold(char, def.gold, { kind: 'reward', refType: 'achievement', refId: def.id, at: now });
+      // Aether Shards trickle in from achievements too, once per record.
+      grantShards(char.userId, ACHIEVEMENT_SHARDS, {
+        reason: 'achievement',
+        refType: 'achievement',
+        refId: def.id,
+        idempotencyKey: `achievement:${char.userId}:${def.id}`,
+        now,
+      });
       if (def.title && grantTitle(char, def.title)) changed = true;
-      audit(char.id, 'achievement.unlock', { achievementId: def.id, gold: def.gold, title: def.title ?? null });
+      audit(char.id, 'achievement.unlock', { achievementId: def.id, gold: def.gold, title: def.title ?? null, shards: ACHIEVEMENT_SHARDS });
       const unlock: AchievementUnlock = {
         id: def.id,
         name: def.name,

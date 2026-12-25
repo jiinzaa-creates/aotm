@@ -72,6 +72,14 @@ test('the catalog is valid and every slot has items', () => {
   for (const cosmetic of COSMETICS) {
     if (cosmetic.source === 'store') {
       assert.ok(Number.isInteger(cosmetic.price) && cosmetic.price > 0, `${cosmetic.id} price`);
+      assert.equal(cosmetic.season, undefined, `${cosmetic.id} gold store item has no season`);
+    } else if (cosmetic.source === 'shards') {
+      assert.equal(cosmetic.price, 0, `${cosmetic.id} shard item costs no gold`);
+      assert.ok(Number.isInteger(cosmetic.shardPrice) && (cosmetic.shardPrice ?? 0) > 0, `${cosmetic.id} shard price`);
+      assert.equal(cosmetic.season, undefined, `${cosmetic.id} shard item has no season`);
+    } else if (cosmetic.source === 'founder') {
+      assert.equal(cosmetic.price, 0, `${cosmetic.id} founder item costs no gold`);
+      assert.equal(cosmetic.season, undefined, `${cosmetic.id} founder item has no season`);
     } else {
       assert.equal(cosmetic.price, 0, `${cosmetic.id} pass reward costs nothing`);
       assert.match(cosmetic.season ?? '', /^s\d+$/, `${cosmetic.id} season tag`);

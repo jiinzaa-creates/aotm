@@ -286,7 +286,7 @@ export default function DailyPanel({ game }: PanelProps) {
         Day eight and later keep paying the day-seven reward while the streak holds. The cosmetic is chosen by the
         server: the cheapest cosmetic sold for gold that the account does not own. Once the account owns every cosmetic
         sold for gold, the cosmetic icon is absent and day seven pays gold and experience only. It is never a
-        season-pass reward; the pass itself is free.
+        season-pass reward; the free pass track costs nothing, and the paid premium track is separate.
       </p>
       <ConfirmDialog
         open={confirmDaily}
